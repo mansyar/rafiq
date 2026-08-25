@@ -30,7 +30,7 @@ First establish and test selected-month semantics in Rust, then add typed fronte
 
 ## Phase 2: Frontend month navigation and monthly history UI
 
-- [ ] Task: Write failing frontend tests for month/date helpers
+- [~] Task: Write failing frontend tests for month/date helpers
   - [ ] Generate inclusive ranges for past and current months.
   - [ ] Exclude future dates from the current-month range.
   - [ ] Verify previous-month, next-month, and Today navigation boundaries.

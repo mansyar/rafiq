@@ -22,11 +22,11 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [x] Validate year/month inputs at the Rust command boundary.
   - [x] Expose the typed command through `commands.rs` and `lib.rs`.
   - [x] Preserve the existing seven-day restriction in `log_prayer_impl`.
-- [~] Task: Refactor and verify new Rust logic
-  - [ ] Keep the implementation aligned with existing `MonthlySummary` semantics.
-  - [ ] Add documentation for public command/domain behavior.
-  - [ ] Verify new logic coverage exceeds 80% and Clippy remains clean.
-- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+- [x] Task: Refactor and verify new Rust logic [cf32e52]
+  - [x] Keep the implementation aligned with existing `MonthlySummary` semantics.
+  - [x] Add documentation for public command/domain behavior.
+  - [x] Verify new logic coverage exceeds 80% and Clippy remains clean.
+- [~] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
 
 ## Phase 2: Frontend month navigation and monthly history UI
 

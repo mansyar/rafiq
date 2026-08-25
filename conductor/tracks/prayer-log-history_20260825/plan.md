@@ -8,7 +8,7 @@
 
 First establish and test selected-month semantics in Rust, then add typed frontend date/query seams, then build the monthly UI and verify it through the deterministic E2E harness and full project gates. The existing seven-day write boundary remains intact throughout.
 
-## Phase 1: Selected-month domain logic and Tauri command
+## Phase 1: Selected-month domain logic and Tauri command [checkpoint: 5b28184]
 
 - [x] Task: Write failing Rust tests for selected-month summary semantics [74ddbfe]
   - [x] Past month includes every calendar day in the month.

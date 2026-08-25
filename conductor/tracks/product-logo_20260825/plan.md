@@ -34,7 +34,7 @@ existing suites remain regression gates.
   - [x] Confirm the mark is recognizable at actual tray dimensions
 - [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`) — 04bba16
 
-## Phase 2 - Frontend and native integration
+## Phase 2 - Frontend and native integration [checkpoint: f6e0c12]
 
 - [x] Task: Replace scaffold branding in the web shell — ca6cde7
   - [x] Replace the `/vite.svg` favicon reference in `index.html` with the
@@ -59,7 +59,7 @@ existing suites remain regression gates.
   - [x] Remove or replace stale scaffold files that are no longer referenced
   - [x] Confirm the product name, window title, and existing tray labels remain
     Rafiq-branded
-- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+- [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`) — f6e0c12
 
 ## Phase 3 - Documentation, quality gates, and visual verification
 

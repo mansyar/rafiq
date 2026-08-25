@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as log from './log';
 import {
   isLoggablePrayer,
   LOGGABLE_PRAYERS,
@@ -6,6 +7,16 @@ import {
   logWindowDates,
   prayerStatus,
 } from './log';
+
+type LogMonth = { year: number; month: number };
+type MonthHelpers = {
+  canAdvanceLogMonth(month: LogMonth, today?: Date): boolean;
+  getLogMonthDates(month: LogMonth, today?: Date): string[];
+  isCurrentLogMonth(month: LogMonth, today?: Date): boolean;
+  shiftLogMonth(month: LogMonth, offset: number): LogMonth;
+  todayLogMonth(now?: Date): LogMonth;
+};
+const monthHelpers = log as typeof log & MonthHelpers;
 
 function entry(logDate: string, prayer: string, status: 'on_time' | 'qada' = 'on_time'): LogEntry {
   return {
@@ -73,5 +84,46 @@ describe('prayerStatus', () => {
     expect(prayerStatus(entries, '2026-08-20', 'fajr')).toBe('missed');
     expect(prayerStatus(entries, '2026-08-19', 'dhuhr')).toBe('missed');
     expect(prayerStatus([], '2026-08-20', 'isha')).toBe('missed');
+  });
+});
+
+describe('selected log month helpers', () => {
+  const today = new Date(2026, 7, 20, 12, 0);
+
+  it('generates every date for a past month', () => {
+    const dates = monthHelpers.getLogMonthDates({ year: 2026, month: 7 }, today);
+
+    expect(dates).toHaveLength(31);
+    expect(dates[0]).toBe('2026-07-01');
+    expect(dates[dates.length - 1]).toBe('2026-07-31');
+  });
+
+  it('stops the current month at today and excludes future dates', () => {
+    const dates = monthHelpers.getLogMonthDates({ year: 2026, month: 8 }, today);
+
+    expect(dates).toHaveLength(20);
+    expect(dates[dates.length - 1]).toBe('2026-08-20');
+    expect(dates).not.toContain('2026-08-21');
+  });
+
+  it('handles leap-year February and rejects future months', () => {
+    expect(
+      monthHelpers.getLogMonthDates({ year: 2024, month: 2 }, new Date(2024, 2, 1)),
+    ).toHaveLength(29);
+    expect(monthHelpers.getLogMonthDates({ year: 2026, month: 9 }, today)).toEqual([]);
+  });
+
+  it('shifts across year boundaries and limits next navigation at today', () => {
+    const january: LogMonth = { year: 2026, month: 1 };
+    const december: LogMonth = { year: 2025, month: 12 };
+    const august: LogMonth = { year: 2026, month: 8 };
+
+    expect(monthHelpers.shiftLogMonth(january, -1)).toEqual(december);
+    expect(monthHelpers.shiftLogMonth(december, 1)).toEqual(january);
+    expect(monthHelpers.todayLogMonth(today)).toEqual(august);
+    expect(monthHelpers.isCurrentLogMonth(august, today)).toBe(true);
+    expect(monthHelpers.isCurrentLogMonth(december, today)).toBe(false);
+    expect(monthHelpers.canAdvanceLogMonth(december, today)).toBe(true);
+    expect(monthHelpers.canAdvanceLogMonth(august, today)).toBe(false);
   });
 });

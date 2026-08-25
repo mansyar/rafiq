@@ -63,14 +63,14 @@ existing suites remain regression gates.
 
 ## Phase 3 - Documentation, quality gates, and visual verification
 
-- [ ] Task: Document the brand asset contract
-  - [ ] Add source/variant/surface guidance and minimum-size rules beside the
+- [x] Task: Document the brand asset contract — 95c1231
+  - [x] Add source/variant/surface guidance and minimum-size rules beside the
     canonical assets
-  - [ ] Record asset provenance and font/licensing information where
+  - [x] Record asset provenance and font/licensing information where
     applicable
-  - [ ] Update `conductor/product-guidelines.md` with the approved logo
+  - [x] Update `conductor/product-guidelines.md` with the approved logo
     direction and usage constraints
-  - [ ] Do not change `tech-stack.md` unless implementation introduces a
+  - [x] Do not change `tech-stack.md` unless implementation introduces a
     material new asset/build tool
 - [ ] Task: Run automated regression and build gates
   - [ ] Run `pnpm check`

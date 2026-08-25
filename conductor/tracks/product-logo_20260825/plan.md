@@ -61,7 +61,7 @@ existing suites remain regression gates.
     Rafiq-branded
 - [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`) — f6e0c12
 
-## Phase 3 - Documentation, quality gates, and visual verification
+## Phase 3 - Documentation, quality gates, and visual verification [checkpoint: 95c1231]
 
 - [x] Task: Document the brand asset contract — 95c1231
   - [x] Add source/variant/surface guidance and minimum-size rules beside the
@@ -92,4 +92,4 @@ existing suites remain regression gates.
   - [x] Confirm no logo decoration intrudes into Quranic text presentation
   - [x] Record platform limitations or follow-up checks for macOS/Linux if they
     cannot be run on the host
-- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+- [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`) — 95c1231

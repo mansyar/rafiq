@@ -30,12 +30,12 @@ First establish and test selected-month semantics in Rust, then add typed fronte
 
 ## Phase 2: Frontend month navigation and monthly history UI
 
-- [~] Task: Write failing frontend tests for month/date helpers
-  - [ ] Generate inclusive ranges for past and current months.
-  - [ ] Exclude future dates from the current-month range.
-  - [ ] Verify previous-month, next-month, and Today navigation boundaries.
-  - [ ] Cover year transitions and leap-year February.
-- [ ] Task: Implement typed frontend month-query seams
+- [x] Task: Write failing frontend tests for month/date helpers [002a54c]
+  - [x] Generate inclusive ranges for past and current months.
+  - [x] Exclude future dates from the current-month range.
+  - [x] Verify previous-month, next-month, and Today navigation boundaries.
+  - [x] Cover year transitions and leap-year February.
+- [~] Task: Implement typed frontend month-query seams
   - [ ] Add the selected-month summary wrapper to `src/lib/log.ts`.
   - [ ] Add tested month/range helpers to the existing log library.
   - [ ] Use stable TanStack Query keys for selected-month history and summary.

@@ -55,7 +55,7 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [x] Preserve placeholder parity and localized date/month formatting.
 - [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
 
-## Phase 3: Integration, regression gates, and cross-surface verification
+## Phase 3: Integration, regression gates, and cross-surface verification [checkpoint: 02b9123]
 
 - [x] Task: Write failing E2E coverage for monthly history [4d0e0eb]
   - [x] Browse a seeded prior month and verify stored prayer statuses.

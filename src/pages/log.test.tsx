@@ -9,6 +9,7 @@ vi.mock('@/lib/log', async (importOriginal) => ({
   ...(await importOriginal()),
   getPrayerLog: vi.fn(),
   getLogAnalytics: vi.fn(),
+  getLogMonth: vi.fn(),
   deleteLogEntry: vi.fn(),
 }));
 
@@ -21,7 +22,14 @@ vi.mock('@/lib/prayer', async (importOriginal) => ({
   todayDateString: vi.fn(() => '2026-08-25'),
 }));
 
-import { deleteLogEntry, getLogAnalytics, getPrayerLog, type LogEntry } from '@/lib/log';
+import {
+  deleteLogEntry,
+  getLogAnalytics,
+  getLogMonth,
+  getPrayerLog,
+  type LogEntry,
+  type PrayerLogMonth,
+} from '@/lib/log';
 import {
   type CalculationMethod,
   getCalculationMethod,
@@ -35,6 +43,29 @@ const ENTRY: LogEntry = {
   prayer: 'fajr',
   logged_at: '2026-08-25T00:00:00Z',
   status: 'on_time',
+};
+
+const MONTH_RESPONSE: PrayerLogMonth = {
+  entries: [
+    ENTRY,
+    {
+      log_date: '2026-08-24',
+      prayer: 'dhuhr',
+      logged_at: '2026-08-24T13:00:00Z',
+      status: 'qada',
+    },
+  ],
+  summary: {
+    days_elapsed: 25,
+    complete_days: 2,
+    on_time: 90,
+    qada: 10,
+    missed: 25,
+    completion_pct: 8,
+    on_time_pct: 72,
+    qada_pct: 8,
+    missed_pct: 20,
+  },
 };
 
 function renderPage() {
@@ -56,6 +87,7 @@ describe('LogPage delete confirmation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getPrayerLog).mockResolvedValue([ENTRY]);
+    vi.mocked(getLogMonth).mockResolvedValue(MONTH_RESPONSE);
     vi.mocked(getLogAnalytics).mockResolvedValue({
       streaks: { current: 1, best: 1 },
       month: {
@@ -152,5 +184,63 @@ describe('LogPage delete confirmation', () => {
 
     await waitFor(() => expect(deleteLogEntry).toHaveBeenCalledTimes(1));
     expect(deleteLogEntry).toHaveBeenCalledWith('2026-08-25', 'fajr');
+  });
+});
+
+describe('LogPage monthly history', () => {
+  beforeAll(async () => {
+    await initI18n();
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getPrayerLog).mockResolvedValue([ENTRY]);
+    vi.mocked(getLogMonth).mockResolvedValue(MONTH_RESPONSE);
+    vi.mocked(getLogAnalytics).mockResolvedValue({
+      streaks: { current: 1, best: 3 },
+      month: MONTH_RESPONSE.summary,
+    });
+    vi.mocked(getResolvedLocation).mockResolvedValue({
+      city: null,
+      latitude: -6.2088,
+      longitude: 106.8456,
+      timezone: 'Asia/Jakarta',
+    });
+    vi.mocked(getCalculationMethod).mockResolvedValue('MWL' as CalculationMethod);
+    vi.mocked(getPrayerTimes).mockResolvedValue({
+      fajr: '04:30',
+      sunrise: '05:45',
+      dhuhr: '12:15',
+      asr: '15:30',
+      maghrib: '18:00',
+      isha: '19:15',
+    });
+  });
+
+  it('defaults to the current month with metrics and future-unavailable cells', async () => {
+    renderPage();
+
+    const history = await screen.findByRole('region', { name: 'Prayer history' });
+    expect(screen.getByRole('heading', { name: 'August 2026' })).toBeInTheDocument();
+    expect(getLogMonth).toHaveBeenCalledWith(2026, 8);
+    expect(screen.getByText('Complete days')).toBeInTheDocument();
+    expect(screen.getByText('2 / 25')).toBeInTheDocument();
+    expect(screen.getAllByText('Future — unavailable').length).toBeGreaterThan(0);
+    expect(history.querySelectorAll('button')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled();
+  });
+
+  it('navigates to a previous month and returns to Today', async () => {
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'August 2026' });
+    fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+    await waitFor(() => expect(getLogMonth).toHaveBeenCalledWith(2026, 7));
+    expect(screen.getByRole('heading', { name: 'July 2026' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next month' })).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    await waitFor(() => expect(getLogMonth).toHaveBeenCalledWith(2026, 8));
+    expect(screen.getByRole('heading', { name: 'August 2026' })).toBeInTheDocument();
   });
 });

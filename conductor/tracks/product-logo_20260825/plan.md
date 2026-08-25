@@ -45,14 +45,14 @@ existing suites remain regression gates.
     `src/components/layout.tsx` with the appropriate Rafiq logo asset
   - [x] Preserve the existing sidebar layout, accessible labeling, responsive
     behavior, and localized brand/tagline text
-- [ ] Task: Wire generated assets into Tauri packaging
-  - [ ] Confirm `src-tauri/tauri.conf.json` points only to the new Rafiq bundle
+- [x] Task: Wire generated assets into Tauri packaging — 6d5549d
+  - [x] Confirm `src-tauri/tauri.conf.json` points only to the new Rafiq bundle
     assets
-  - [ ] Update native asset references if generated filenames or locations
+  - [x] Update native asset references if generated filenames or locations
     change
-  - [ ] Update `src-tauri/src/tray/runtime.rs` to use the new tray asset while
+  - [x] Update `src-tauri/src/tray/runtime.rs` to use the new tray asset while
     preserving `icon_as_template(true)` and all existing tray behavior
-  - [ ] Verify release configuration uses the same branded icon set
+  - [x] Verify release configuration uses the same branded icon set
 - [ ] Task: Remove remaining default branding references
   - [ ] Search active source, configuration, and packaged asset directories for
     default Tauri/Vite logos

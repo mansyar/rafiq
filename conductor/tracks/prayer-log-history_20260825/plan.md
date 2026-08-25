@@ -1,0 +1,86 @@
+# Implementation Plan: Prayer Log History & Monthly Trends
+
+**Track:** Prayer Log History & Monthly Trends
+**Track ID:** `prayer-log-history_20260825`
+**Type:** Feature
+
+## Sequencing Rationale
+
+First establish and test selected-month semantics in Rust, then add typed frontend date/query seams, then build the monthly UI and verify it through the deterministic E2E harness and full project gates. The existing seven-day write boundary remains intact throughout.
+
+## Phase 1: Selected-month domain logic and Tauri command
+
+- [ ] Task: Write failing Rust tests for selected-month summary semantics
+  - [ ] Past month includes every calendar day in the month.
+  - [ ] Current month includes dates only through the local “today” date.
+  - [ ] Future dates are excluded from current-month totals.
+  - [ ] On-time, qada, missed, complete-day, and percentage values are correct.
+  - [ ] Empty months, month boundaries, leap years, and invalid month inputs are covered.
+- [ ] Task: Implement selected-month summary logic and command
+  - [ ] Extend the existing log domain model with a selected-month summary operation.
+  - [ ] Reuse the existing SQLite range repository and preserve all-history streak behavior.
+  - [ ] Validate year/month inputs at the Rust command boundary.
+  - [ ] Expose the typed command through `commands.rs` and `lib.rs`.
+  - [ ] Preserve the existing seven-day restriction in `log_prayer_impl`.
+- [ ] Task: Refactor and verify new Rust logic
+  - [ ] Keep the implementation aligned with existing `MonthlySummary` semantics.
+  - [ ] Add documentation for public command/domain behavior.
+  - [ ] Verify new logic coverage exceeds 80% and Clippy remains clean.
+- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+
+## Phase 2: Frontend month navigation and monthly history UI
+
+- [ ] Task: Write failing frontend tests for month/date helpers
+  - [ ] Generate inclusive ranges for past and current months.
+  - [ ] Exclude future dates from the current-month range.
+  - [ ] Verify previous-month, next-month, and Today navigation boundaries.
+  - [ ] Cover year transitions and leap-year February.
+- [ ] Task: Implement typed frontend month-query seams
+  - [ ] Add the selected-month summary wrapper to `src/lib/log.ts`.
+  - [ ] Add tested month/range helpers to the existing log library.
+  - [ ] Use stable TanStack Query keys for selected-month history and summary.
+  - [ ] Invalidate selected-month data after existing seven-day writes/deletions.
+- [ ] Task: Implement the monthly Log experience
+  - [ ] Default to the current local month.
+  - [ ] Add previous-month, disabled-next-at-current-month, and Today controls.
+  - [ ] Render the monthly prayer grid for Fajr, Dhuhr, Asr, Maghrib, and Isha.
+  - [ ] Show on-time, qada, missed, and future-unavailable states with non-color indicators.
+  - [ ] Keep older history read-only and preserve existing Today/seven-day controls.
+  - [ ] Show selected-month completion, complete-day, on-time, qada, and missed metrics.
+  - [ ] Preserve current/best streaks as all-history values.
+  - [ ] Add loading, retryable error, and empty-month states.
+  - [ ] Maintain responsive layout, keyboard access, focus visibility, and semantic labels.
+- [ ] Task: Add and verify English/Indonesian translations
+  - [ ] Add navigation, month heading, legend, status, unavailable, empty, and metric strings to both catalogs.
+  - [ ] Preserve placeholder parity and localized date/month formatting.
+- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+
+## Phase 3: Integration, regression gates, and cross-surface verification
+
+- [ ] Task: Write failing E2E coverage for monthly history
+  - [ ] Browse a seeded prior month and verify stored prayer statuses.
+  - [ ] Verify selected-month metrics and empty-month behavior.
+  - [ ] Verify Today returns to the current month and future navigation is disabled.
+  - [ ] Verify historical cells do not expose edit controls.
+  - [ ] Verify existing seven-day logging behavior remains available.
+- [ ] Task: Extend the deterministic Tauri mock and complete E2E integration
+  - [ ] Support selected-month summary responses and historical fixture dates.
+  - [ ] Preserve localStorage persistence and deterministic clock behavior.
+  - [ ] Make the new E2E scenarios pass without weakening product constraints.
+- [ ] Task: Run automated regression and build gates
+  - [ ] Run `pnpm check`.
+  - [ ] Run `pnpm exec tsc --noEmit`.
+  - [ ] Run `pnpm build`.
+  - [ ] Run `pnpm test`.
+  - [ ] From `src-tauri`, run `cargo fmt --check`.
+  - [ ] From `src-tauri`, run `cargo clippy --all-targets --all-features -- -D warnings`.
+  - [ ] From `src-tauri`, run `cargo test`.
+  - [ ] Run the relevant Playwright E2E suite and the full configured E2E command.
+  - [ ] Run a packaged Windows build if the environment permits, without changing repository signing configuration.
+- [ ] Task: Perform manual cross-surface verification
+  - [ ] Launch `pnpm tauri dev` and open Log.
+  - [ ] Verify current-month defaults, past-month navigation, Today, and disabled future navigation.
+  - [ ] Verify statuses, summaries, empty states, retry behavior, EN/ID labels, keyboard navigation, and screen-reader labels.
+  - [ ] Verify recent seven-day logging/correction behavior remains unchanged.
+  - [ ] Confirm no network request is introduced by historical browsing.
+- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)

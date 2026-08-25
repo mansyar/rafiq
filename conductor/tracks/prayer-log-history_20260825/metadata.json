@@ -1,0 +1,9 @@
+{
+  "id": "prayer-log-history_20260825",
+  "title": "Prayer Log History & Monthly Trends",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-08-25",
+  "updated": "2026-08-25",
+  "summary": "Add read-only browsing of local prayer history by month with selected-month summaries while preserving the existing seven-day logging boundary."
+}

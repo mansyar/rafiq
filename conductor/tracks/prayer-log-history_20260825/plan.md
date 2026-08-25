@@ -16,13 +16,13 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [x] Future dates are excluded from current-month totals.
   - [x] On-time, qada, missed, complete-day, and percentage values are correct.
   - [x] Empty months, month boundaries, leap years, and invalid month inputs are covered.
-- [~] Task: Implement selected-month summary logic and command
-  - [ ] Extend the existing log domain model with a selected-month summary operation.
-  - [ ] Reuse the existing SQLite range repository and preserve all-history streak behavior.
-  - [ ] Validate year/month inputs at the Rust command boundary.
-  - [ ] Expose the typed command through `commands.rs` and `lib.rs`.
-  - [ ] Preserve the existing seven-day restriction in `log_prayer_impl`.
-- [ ] Task: Refactor and verify new Rust logic
+- [x] Task: Implement selected-month summary logic and command [e8a39b7]
+  - [x] Extend the existing log domain model with a selected-month summary operation.
+  - [x] Reuse the existing SQLite range repository and preserve all-history streak behavior.
+  - [x] Validate year/month inputs at the Rust command boundary.
+  - [x] Expose the typed command through `commands.rs` and `lib.rs`.
+  - [x] Preserve the existing seven-day restriction in `log_prayer_impl`.
+- [~] Task: Refactor and verify new Rust logic
   - [ ] Keep the implementation aligned with existing `MonthlySummary` semantics.
   - [ ] Add documentation for public command/domain behavior.
   - [ ] Verify new logic coverage exceeds 80% and Clippy remains clean.

@@ -67,7 +67,7 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [x] Support selected-month summary responses and historical fixture dates.
   - [x] Preserve localStorage persistence and deterministic clock behavior.
   - [x] Make the new E2E scenarios pass without weakening product constraints.
-- [~] Task: Run automated regression and build gates
+- [x] Task: Run automated regression and build gates [1f6c993]
   - [ ] Run `pnpm check`.
   - [ ] Run `pnpm exec tsc --noEmit`.
   - [ ] Run `pnpm build`.
@@ -77,7 +77,7 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [ ] From `src-tauri`, run `cargo test`.
   - [ ] Run the relevant Playwright E2E suite and the full configured E2E command.
   - [ ] Run a packaged Windows build if the environment permits, without changing repository signing configuration.
-- [ ] Task: Perform manual cross-surface verification
+- [~] Task: Perform manual cross-surface verification
   - [ ] Launch `pnpm tauri dev` and open Log.
   - [ ] Verify current-month defaults, past-month navigation, Today, and disabled future navigation.
   - [ ] Verify statuses, summaries, empty states, retry behavior, EN/ID labels, keyboard navigation, and screen-reader labels.

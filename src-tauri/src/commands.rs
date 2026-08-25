@@ -1689,6 +1689,31 @@ mod tests {
     }
 
     #[test]
+    fn get_log_month_excludes_current_month_future_entries() {
+        let conn = conn("log-month-current");
+        PrayerLogRepo::new(&conn)
+            .insert(
+                "2026-08-21",
+                crate::log::Prayer::Fajr,
+                "2026-08-21T04:30:00Z",
+                crate::log::LogStatus::OnTime,
+            )
+            .unwrap();
+
+        let month = super::get_log_month_impl(
+            &conn,
+            2026,
+            8,
+            chrono::NaiveDate::from_ymd_opt(2026, 8, 20).unwrap(),
+        )
+        .unwrap();
+
+        assert!(month.entries.is_empty());
+        assert_eq!(month.summary.days_elapsed, 20);
+        assert_eq!(month.summary.missed, 100);
+    }
+
+    #[test]
     fn get_log_analytics_reports_streaks_and_month() {
         let conn = conn("log-analytics");
         set_jakarta(&conn);

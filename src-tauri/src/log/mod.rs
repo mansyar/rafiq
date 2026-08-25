@@ -1084,4 +1084,16 @@ mod selected_month_tests {
         assert!(selected_month_summary(&[], 2026, 13, today).is_err());
         assert!(selected_month_summary(&[], 2026, 9, today).is_err());
     }
+
+    #[test]
+    fn december_and_january_windows_cross_year_boundary() {
+        let (december_start, december_end) =
+            selected_month_window(2025, 12, d("2026-01-10")).unwrap();
+        assert_eq!(december_start, d("2025-12-01"));
+        assert_eq!(december_end, d("2025-12-31"));
+
+        let (january_start, january_end) = selected_month_window(2026, 1, d("2026-01-10")).unwrap();
+        assert_eq!(january_start, d("2026-01-01"));
+        assert_eq!(january_end, d("2026-01-10"));
+    }
 }

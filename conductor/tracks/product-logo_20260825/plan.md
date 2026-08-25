@@ -20,13 +20,13 @@ existing suites remain regression gates.
     and monochrome variants
   - [x] Validate clear space, padding, minimum-size legibility, contrast, and
     Arabic shaping
-- [ ] Task: Replace the Tauri application icon set
-  - [ ] Generate the required PNG, ICO, and ICNS assets from the canonical
+- [x] Task: Replace the Tauri application icon set — 6d5549d
+  - [x] Generate the required PNG, ICO, and ICNS assets from the canonical
     symbol
-  - [ ] Replace the default files used by `src-tauri/tauri.conf.json`
-  - [ ] Regenerate or replace the additional Windows Store/Square icon files in
+  - [x] Replace the default files used by `src-tauri/tauri.conf.json`
+  - [x] Regenerate or replace the additional Windows Store/Square icon files in
     `src-tauri/icons/`
-  - [ ] Verify alpha channels, square padding, and recognizable artwork at each
+  - [x] Verify alpha channels, square padding, and recognizable artwork at each
     required size
 - [ ] Task: Create the tray-safe Rafiq icon
   - [ ] Replace `src-tauri/icons/tray.png` with a monochrome/template-safe mark

@@ -781,12 +781,7 @@ export async function installMockTauri(page: Page): Promise<void> {
             const summary = selectedMonthSummary(currentEntries, current.daysElapsed);
             return {
               streaks: { current: hasToday ? 1 : 0, best: hasToday ? 1 : 0 },
-              month: {
-                completion_pct: summary.completion_pct,
-                on_time_pct: summary.on_time_pct,
-                qada_pct: summary.qada_pct,
-                missed_pct: summary.missed_pct,
-              },
+              month: summary,
             };
           }
           case 'fetch_ayah_audio': {

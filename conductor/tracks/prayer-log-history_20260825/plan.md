@@ -68,19 +68,19 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [x] Preserve localStorage persistence and deterministic clock behavior.
   - [x] Make the new E2E scenarios pass without weakening product constraints.
 - [x] Task: Run automated regression and build gates [1f6c993]
-  - [ ] Run `pnpm check`.
-  - [ ] Run `pnpm exec tsc --noEmit`.
-  - [ ] Run `pnpm build`.
-  - [ ] Run `pnpm test`.
-  - [ ] From `src-tauri`, run `cargo fmt --check`.
-  - [ ] From `src-tauri`, run `cargo clippy --all-targets --all-features -- -D warnings`.
-  - [ ] From `src-tauri`, run `cargo test`.
-  - [ ] Run the relevant Playwright E2E suite and the full configured E2E command.
-  - [ ] Run a packaged Windows build if the environment permits, without changing repository signing configuration.
+  - [x] Run `pnpm check`.
+  - [x] Run `pnpm exec tsc --noEmit`.
+  - [x] Run `pnpm build`.
+  - [x] Run `pnpm test`.
+  - [x] From `src-tauri`, run `cargo fmt --check`.
+  - [x] From `src-tauri`, run `cargo clippy --all-targets --all-features -- -D warnings`.
+  - [x] From `src-tauri`, run `cargo test`.
+  - [x] Run the relevant Playwright E2E suite and the full configured E2E command.
+  - [x] Run a packaged Windows build if the environment permits, without changing repository signing configuration.
 - [x] Task: Perform manual cross-surface verification [1f6c993]
-  - [ ] Launch `pnpm tauri dev` and open Log.
-  - [ ] Verify current-month defaults, past-month navigation, Today, and disabled future navigation.
-  - [ ] Verify statuses, summaries, empty states, retry behavior, EN/ID labels, keyboard navigation, and screen-reader labels.
-  - [ ] Verify recent seven-day logging/correction behavior remains unchanged.
-  - [ ] Confirm no network request is introduced by historical browsing.
-- [~] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+  - [x] Launch `pnpm tauri dev` and open Log.
+  - [x] Verify current-month defaults, past-month navigation, Today, and disabled future navigation.
+  - [x] Verify statuses, summaries, empty states, retry behavior, EN/ID labels, keyboard navigation, and screen-reader labels.
+  - [x] Verify recent seven-day logging/correction behavior remains unchanged.
+  - [x] Confirm no network request is introduced by historical browsing.
+- [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)

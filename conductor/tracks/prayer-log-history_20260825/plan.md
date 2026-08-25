@@ -53,7 +53,7 @@ First establish and test selected-month semantics in Rust, then add typed fronte
 - [x] Task: Add and verify English/Indonesian translations [2308a5f]
   - [x] Add navigation, month heading, legend, status, unavailable, empty, and metric strings to both catalogs.
   - [x] Preserve placeholder parity and localized date/month formatting.
-- [~] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+- [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
 
 ## Phase 3: Integration, regression gates, and cross-surface verification
 

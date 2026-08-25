@@ -87,6 +87,6 @@ First establish and test selected-month semantics in Rust, then add typed fronte
 
 ## Review Fixes: Principal-engineer follow-ups
 
-- [~] Task: Apply review findings
-  - [ ] Align the E2E analytics fixture with the complete `LogAnalytics` contract.
-  - [ ] Mark completed track metadata with its final status.
+- [x] Task: Apply review findings [b77fac8, 900c48c]
+  - [x] Align the E2E analytics fixture with the complete `LogAnalytics` contract.
+  - [x] Mark completed track metadata with its final status.

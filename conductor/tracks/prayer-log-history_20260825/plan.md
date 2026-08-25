@@ -35,12 +35,12 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [x] Exclude future dates from the current-month range.
   - [x] Verify previous-month, next-month, and Today navigation boundaries.
   - [x] Cover year transitions and leap-year February.
-- [~] Task: Implement typed frontend month-query seams
-  - [ ] Add the selected-month summary wrapper to `src/lib/log.ts`.
-  - [ ] Add tested month/range helpers to the existing log library.
-  - [ ] Use stable TanStack Query keys for selected-month history and summary.
-  - [ ] Invalidate selected-month data after existing seven-day writes/deletions.
-- [ ] Task: Implement the monthly Log experience
+- [x] Task: Implement typed frontend month-query seams [b3ff45b]
+  - [x] Add the selected-month summary wrapper to `src/lib/log.ts`.
+  - [x] Add tested month/range helpers to the existing log library.
+  - [x] Use stable TanStack Query keys for selected-month history and summary.
+  - [x] Invalidate selected-month data after existing seven-day writes/deletions.
+- [~] Task: Implement the monthly Log experience
   - [ ] Default to the current local month.
   - [ ] Add previous-month, disabled-next-at-current-month, and Today controls.
   - [ ] Render the monthly prayer grid for Fajr, Dhuhr, Asr, Maghrib, and Isha.

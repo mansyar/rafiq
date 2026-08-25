@@ -2,6 +2,7 @@ import { BookOpenText, CalendarDays, NotebookPen, Settings, Sun } from 'lucide-r
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router-dom';
+import rafiqMark from '@/assets/brand/rafiq-mark.svg';
 import { setWindowTitle } from '@/lib/tauri';
 
 const NAV_ITEMS = [
@@ -28,7 +29,7 @@ export function Layout() {
         className="flex w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
       >
         <div className="flex items-center gap-3 px-5 py-5">
-          <Sun aria-hidden="true" className="size-6 text-gold-500" strokeWidth={2} />
+          <img src={rafiqMark} alt="" aria-hidden="true" className="size-6 shrink-0" />
           <div>
             <p className="font-heading text-lg font-semibold leading-tight">{t('brand')}</p>
             <p className="text-xs text-muted-foreground">{t('tagline')}</p>

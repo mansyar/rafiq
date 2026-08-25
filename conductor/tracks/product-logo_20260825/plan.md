@@ -11,14 +11,14 @@ existing suites remain regression gates.
 
 ## Phase 1 - Canonical brand artwork and platform assets
 
-- [ ] Task: Create the canonical Rafiq logo asset set
-  - [ ] Add maintainable vector source assets under `src/assets/brand/`
-  - [ ] Create the full Latin-first lockup with geometric companion mark and
+- [x] Task: Create the canonical Rafiq logo asset set — 6eee7ad
+  - [x] Add maintainable vector source assets under `src/assets/brand/`
+  - [x] Create the full Latin-first lockup with geometric companion mark and
     supporting `رفيق` accent
-  - [ ] Create the symbol-only mark for compact surfaces
-  - [ ] Provide transparent, full-color, light-background, dark-background,
+  - [x] Create the symbol-only mark for compact surfaces
+  - [x] Provide transparent, full-color, light-background, dark-background,
     and monochrome variants
-  - [ ] Validate clear space, padding, minimum-size legibility, contrast, and
+  - [x] Validate clear space, padding, minimum-size legibility, contrast, and
     Arabic shaping
 - [ ] Task: Replace the Tauri application icon set
   - [ ] Generate the required PNG, ICO, and ICNS assets from the canonical

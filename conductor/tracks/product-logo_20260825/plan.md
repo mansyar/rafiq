@@ -28,10 +28,10 @@ existing suites remain regression gates.
     `src-tauri/icons/`
   - [x] Verify alpha channels, square padding, and recognizable artwork at each
     required size
-- [ ] Task: Create the tray-safe Rafiq icon
-  - [ ] Replace `src-tauri/icons/tray.png` with a monochrome/template-safe mark
-  - [ ] Preserve transparent background and light/dark tray legibility
-  - [ ] Confirm the mark is recognizable at actual tray dimensions
+- [x] Task: Create the tray-safe Rafiq icon — 04bba16
+  - [x] Replace `src-tauri/icons/tray.png` with a monochrome/template-safe mark
+  - [x] Preserve transparent background and light/dark tray legibility
+  - [x] Confirm the mark is recognizable at actual tray dimensions
 - [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
 
 ## Phase 2 - Frontend and native integration

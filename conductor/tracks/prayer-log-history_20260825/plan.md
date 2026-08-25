@@ -57,17 +57,17 @@ First establish and test selected-month semantics in Rust, then add typed fronte
 
 ## Phase 3: Integration, regression gates, and cross-surface verification
 
-- [~] Task: Write failing E2E coverage for monthly history
-  - [ ] Browse a seeded prior month and verify stored prayer statuses.
-  - [ ] Verify selected-month metrics and empty-month behavior.
-  - [ ] Verify Today returns to the current month and future navigation is disabled.
-  - [ ] Verify historical cells do not expose edit controls.
-  - [ ] Verify existing seven-day logging behavior remains available.
-- [ ] Task: Extend the deterministic Tauri mock and complete E2E integration
-  - [ ] Support selected-month summary responses and historical fixture dates.
-  - [ ] Preserve localStorage persistence and deterministic clock behavior.
-  - [ ] Make the new E2E scenarios pass without weakening product constraints.
-- [ ] Task: Run automated regression and build gates
+- [x] Task: Write failing E2E coverage for monthly history [4d0e0eb]
+  - [x] Browse a seeded prior month and verify stored prayer statuses.
+  - [x] Verify selected-month metrics and empty-month behavior.
+  - [x] Verify Today returns to the current month and future navigation is disabled.
+  - [x] Verify historical cells do not expose edit controls.
+  - [x] Verify existing seven-day logging behavior remains available.
+- [x] Task: Extend the deterministic Tauri mock and complete E2E integration [1f6c993]
+  - [x] Support selected-month summary responses and historical fixture dates.
+  - [x] Preserve localStorage persistence and deterministic clock behavior.
+  - [x] Make the new E2E scenarios pass without weakening product constraints.
+- [~] Task: Run automated regression and build gates
   - [ ] Run `pnpm check`.
   - [ ] Run `pnpm exec tsc --noEmit`.
   - [ ] Run `pnpm build`.

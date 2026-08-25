@@ -2,8 +2,8 @@
 
 use crate::city::{find_city_by_id, validate_coordinates, City};
 use crate::log::{
-    classify, compute_streaks, monthly_summary, DayWindows, LogAnalytics, LogEntry, Prayer,
-    PrayerLogRepo,
+    classify, compute_streaks, monthly_summary, selected_month_summary, selected_month_window,
+    DayWindows, LogAnalytics, LogEntry, Prayer, PrayerLogMonth, PrayerLogRepo,
 };
 use crate::prayer::{calculate_prayer_times, CalculationMethod, Coordinates, PrayerTimes};
 use crate::storage::{schema_version, CachedAudio, SettingsRepo};
@@ -369,6 +369,27 @@ pub fn get_prayer_log_impl(
             &to.format("%Y-%m-%d").to_string(),
         )
         .map_err(|e| e.to_string())
+}
+
+/// Returns the selected month's stored entries and elapsed-month summary.
+///
+/// Past months include their complete calendar range; the current month is
+/// limited through `today`, so future dates are not returned or counted.
+pub fn get_log_month_impl(
+    conn: &Connection,
+    year: i32,
+    month: u32,
+    today: NaiveDate,
+) -> Result<PrayerLogMonth, String> {
+    let (from, to) = selected_month_window(year, month, today)?;
+    let entries = PrayerLogRepo::new(conn)
+        .range(
+            &from.format("%Y-%m-%d").to_string(),
+            &to.format("%Y-%m-%d").to_string(),
+        )
+        .map_err(|e| e.to_string())?;
+    let summary = selected_month_summary(&entries, year, month, today)?;
+    Ok(PrayerLogMonth { entries, summary })
 }
 
 /// Current/best streaks plus the current-month summary over the stored log.
@@ -850,6 +871,19 @@ pub fn get_prayer_log(
         .lock()
         .map_err(|_| "app state lock poisoned".to_string())?;
     get_prayer_log_impl(&conn, &from, &to)
+}
+
+#[tauri::command]
+pub fn get_log_month(
+    state: State<'_, AppState>,
+    year: i32,
+    month: u32,
+) -> Result<PrayerLogMonth, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| "app state lock poisoned".to_string())?;
+    get_log_month_impl(&conn, year, month, chrono::Local::now().date_naive())
 }
 
 #[tauri::command]

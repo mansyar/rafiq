@@ -215,10 +215,10 @@ fn longest_run(dates: &[NaiveDate]) -> u32 {
     best
 }
 
-/// Aggregate of the month containing `today`, counted only up to `today`.
+/// Aggregate for the elapsed portion of a selected calendar month.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct MonthlySummary {
-    /// Days elapsed from the 1st of the month through `today` (inclusive).
+    /// Calendar days included in the summary (inclusive).
     pub days_elapsed: u32,
     /// Days on which all five prayers were logged (status-agnostic).
     pub complete_days: u32,
@@ -238,6 +238,59 @@ pub struct MonthlySummary {
     pub missed_pct: f64,
 }
 
+/// Resolves the inclusive date window for a selected month.
+///
+/// Past months include every calendar day. The current month ends at `today`,
+/// preventing future dates from becoming missed slots. Future months are not
+/// available because the log screen only browses the current or past history.
+pub fn selected_month_window(
+    year: i32,
+    month: u32,
+    today: NaiveDate,
+) -> Result<(NaiveDate, NaiveDate), String> {
+    let month_start = NaiveDate::from_ymd_opt(year, month, 1)
+        .ok_or_else(|| format!("invalid selected month: {year:04}-{month:02}"))?;
+    let current_month_start = NaiveDate::from_ymd_opt(today.year(), today.month(), 1)
+        .expect("today always has a valid month start");
+    if month_start > current_month_start {
+        return Err(format!(
+            "future selected month is not available: {year:04}-{month:02}"
+        ));
+    }
+
+    let next_month_start = if month == 12 {
+        let next_year = year
+            .checked_add(1)
+            .ok_or_else(|| format!("invalid selected month: {year:04}-{month:02}"))?;
+        NaiveDate::from_ymd_opt(next_year, 1, 1)
+            .ok_or_else(|| format!("invalid selected month: {year:04}-{month:02}"))?
+    } else {
+        NaiveDate::from_ymd_opt(year, month + 1, 1)
+            .ok_or_else(|| format!("invalid selected month: {year:04}-{month:02}"))?
+    };
+    let month_end = next_month_start
+        .pred_opt()
+        .ok_or_else(|| format!("invalid selected month: {year:04}-{month:02}"))?;
+    let end = if month_start.year() == today.year() && month_start.month() == today.month() {
+        today
+    } else {
+        month_end
+    };
+
+    Ok((month_start, end))
+}
+
+/// Computes a summary for a selected calendar month.
+pub fn selected_month_summary(
+    entries: &[LogEntry],
+    year: i32,
+    month: u32,
+    today: NaiveDate,
+) -> Result<MonthlySummary, String> {
+    let (month_start, end) = selected_month_window(year, month, today)?;
+    Ok(summary_for_range(entries, month_start, end))
+}
+
 /// Computes the summary for the month containing `today`.
 ///
 /// The window spans the 1st of the month through `today` inclusive; entries for
@@ -246,7 +299,16 @@ pub struct MonthlySummary {
 pub fn monthly_summary(entries: &[LogEntry], today: NaiveDate) -> MonthlySummary {
     let month_start =
         NaiveDate::from_ymd_opt(today.year(), today.month(), 1).expect("valid month start");
-    let days_elapsed = (today - month_start).num_days() as u32 + 1;
+    summary_for_range(entries, month_start, today)
+}
+
+/// Computes status and completion counts for an inclusive date range.
+fn summary_for_range(
+    entries: &[LogEntry],
+    month_start: NaiveDate,
+    end: NaiveDate,
+) -> MonthlySummary {
+    let days_elapsed = (end - month_start).num_days() as u32 + 1;
     let total_slots = days_elapsed * Prayer::ALL.len() as u32;
 
     let mut on_time = 0u32;
@@ -256,7 +318,7 @@ pub fn monthly_summary(entries: &[LogEntry], today: NaiveDate) -> MonthlySummary
         let Ok(date) = NaiveDate::parse_from_str(&entry.log_date, "%Y-%m-%d") else {
             continue;
         };
-        if date < month_start || date > today {
+        if date < month_start || date > end {
             continue;
         }
         match entry.status {
@@ -293,6 +355,13 @@ pub fn monthly_summary(entries: &[LogEntry], today: NaiveDate) -> MonthlySummary
 pub struct LogAnalytics {
     pub streaks: Streaks,
     pub month: MonthlySummary,
+}
+
+/// History entries and aggregate metrics for one selected calendar month.
+#[derive(Debug, Clone, Serialize)]
+pub struct PrayerLogMonth {
+    pub entries: Vec<LogEntry>,
+    pub summary: MonthlySummary,
 }
 
 /// A single logged prayer.

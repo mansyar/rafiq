@@ -79,6 +79,7 @@ pub fn run() {
             commands::log_prayer,
             commands::delete_log_entry,
             commands::get_prayer_log,
+            commands::get_log_month,
             commands::get_log_analytics,
             commands::hijri_from_gregorian,
             commands::hijri_to_gregorian,

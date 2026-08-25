@@ -1,18 +1,35 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const invokeMock = vi.fn();
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (...args: unknown[]) => invokeMock(...args),
+}));
+
 import * as log from './log';
 import {
   isLoggablePrayer,
   LOGGABLE_PRAYERS,
   type LogEntry,
   logWindowDates,
+  type MonthlySummary,
   prayerStatus,
 } from './log';
 
 type LogMonth = { year: number; month: number };
+type PrayerLogMonth = { entries: LogEntry[]; summary: MonthlySummary };
 type MonthHelpers = {
   canAdvanceLogMonth(month: LogMonth, today?: Date): boolean;
+  getLogMonth(year: number, month: number): Promise<PrayerLogMonth>;
   getLogMonthDates(month: LogMonth, today?: Date): string[];
   isCurrentLogMonth(month: LogMonth, today?: Date): boolean;
+  logQueryKeys: {
+    all: readonly ['prayer-log'];
+    range(from: string, to: string): readonly unknown[];
+    month(year: number, month: number): readonly unknown[];
+    analyticsAll: readonly ['log-analytics'];
+    analytics(today: string): readonly unknown[];
+  };
   shiftLogMonth(month: LogMonth, offset: number): LogMonth;
   todayLogMonth(now?: Date): LogMonth;
 };
@@ -125,5 +142,35 @@ describe('selected log month helpers', () => {
     expect(monthHelpers.isCurrentLogMonth(december, today)).toBe(false);
     expect(monthHelpers.canAdvanceLogMonth(december, today)).toBe(true);
     expect(monthHelpers.canAdvanceLogMonth(august, today)).toBe(false);
+  });
+});
+
+describe('selected log month query seam', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+
+  it('passes the selected year and month to the Tauri command', async () => {
+    const response: PrayerLogMonth = { entries: [], summary: {} as MonthlySummary };
+    invokeMock.mockResolvedValue(response);
+
+    await expect(monthHelpers.getLogMonth(2026, 7)).resolves.toBe(response);
+    expect(invokeMock).toHaveBeenCalledWith('get_log_month', { year: 2026, month: 7 });
+  });
+
+  it('keeps log query keys stable and invalidatable by the log prefix', () => {
+    expect(monthHelpers.logQueryKeys.all).toEqual(['prayer-log']);
+    expect(monthHelpers.logQueryKeys.range('2026-07-01', '2026-07-31')).toEqual([
+      'prayer-log',
+      'range',
+      '2026-07-01',
+      '2026-07-31',
+    ]);
+    expect(monthHelpers.logQueryKeys.month(2026, 7)).toEqual(['prayer-log', 'month', 2026, 7]);
+    expect(monthHelpers.logQueryKeys.analyticsAll).toEqual(['log-analytics']);
+    expect(monthHelpers.logQueryKeys.analytics('2026-08-20')).toEqual([
+      'log-analytics',
+      '2026-08-20',
+    ]);
   });
 });

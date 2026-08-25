@@ -11,6 +11,7 @@ import {
   getPrayerLog,
   type LoggablePrayer,
   logPrayer,
+  logQueryKeys,
   logWindowDates,
   prayerStatus,
 } from '@/lib/log';
@@ -51,11 +52,11 @@ export function LogPage() {
     staleTime: 5 * 60 * 1000,
   });
   const logQuery = useQuery({
-    queryKey: ['prayer-log', windowDates[0], today],
+    queryKey: logQueryKeys.range(windowDates[0], today),
     queryFn: () => getPrayerLog(windowDates[0], today),
   });
   const analyticsQuery = useQuery({
-    queryKey: ['log-analytics', today],
+    queryKey: logQueryKeys.analytics(today),
     queryFn: getLogAnalytics,
   });
   const methodQuery = useQuery({
@@ -91,8 +92,8 @@ export function LogPage() {
 
   async function refresh() {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['prayer-log'] }),
-      queryClient.invalidateQueries({ queryKey: ['log-analytics'] }),
+      queryClient.invalidateQueries({ queryKey: logQueryKeys.all }),
+      queryClient.invalidateQueries({ queryKey: logQueryKeys.analyticsAll }),
     ]);
   }
 

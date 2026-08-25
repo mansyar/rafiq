@@ -10,13 +10,13 @@ First establish and test selected-month semantics in Rust, then add typed fronte
 
 ## Phase 1: Selected-month domain logic and Tauri command
 
-- [ ] Task: Write failing Rust tests for selected-month summary semantics
-  - [ ] Past month includes every calendar day in the month.
-  - [ ] Current month includes dates only through the local “today” date.
-  - [ ] Future dates are excluded from current-month totals.
-  - [ ] On-time, qada, missed, complete-day, and percentage values are correct.
-  - [ ] Empty months, month boundaries, leap years, and invalid month inputs are covered.
-- [ ] Task: Implement selected-month summary logic and command
+- [x] Task: Write failing Rust tests for selected-month summary semantics [74ddbfe]
+  - [x] Past month includes every calendar day in the month.
+  - [x] Current month includes dates only through the local “today” date.
+  - [x] Future dates are excluded from current-month totals.
+  - [x] On-time, qada, missed, complete-day, and percentage values are correct.
+  - [x] Empty months, month boundaries, leap years, and invalid month inputs are covered.
+- [~] Task: Implement selected-month summary logic and command
   - [ ] Extend the existing log domain model with a selected-month summary operation.
   - [ ] Reuse the existing SQLite range repository and preserve all-history streak behavior.
   - [ ] Validate year/month inputs at the Rust command boundary.

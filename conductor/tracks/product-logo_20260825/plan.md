@@ -9,7 +9,7 @@ visual checks. This track is expected to contain static assets, configuration,
 and presentational UI only, so no new logic-bearing unit tests are planned;
 existing suites remain regression gates.
 
-## Phase 1 - Canonical brand artwork and platform assets
+## Phase 1 - Canonical brand artwork and platform assets [checkpoint: 04bba16]
 
 - [x] Task: Create the canonical Rafiq logo asset set — 6eee7ad
   - [x] Add maintainable vector source assets under `src/assets/brand/`
@@ -32,7 +32,7 @@ existing suites remain regression gates.
   - [x] Replace `src-tauri/icons/tray.png` with a monochrome/template-safe mark
   - [x] Preserve transparent background and light/dark tray legibility
   - [x] Confirm the mark is recognizable at actual tray dimensions
-- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+- [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`) — 04bba16
 
 ## Phase 2 - Frontend and native integration
 

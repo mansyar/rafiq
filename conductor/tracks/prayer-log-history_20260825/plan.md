@@ -50,10 +50,10 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [x] Preserve current/best streaks as all-history values.
   - [x] Add loading, retryable error, and empty-month states.
   - [x] Maintain responsive layout, keyboard access, focus visibility, and semantic labels.
-- [~] Task: Add and verify English/Indonesian translations
-  - [ ] Add navigation, month heading, legend, status, unavailable, empty, and metric strings to both catalogs.
-  - [ ] Preserve placeholder parity and localized date/month formatting.
-- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+- [x] Task: Add and verify English/Indonesian translations [2308a5f]
+  - [x] Add navigation, month heading, legend, status, unavailable, empty, and metric strings to both catalogs.
+  - [x] Preserve placeholder parity and localized date/month formatting.
+- [~] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
 
 ## Phase 3: Integration, regression gates, and cross-surface verification
 

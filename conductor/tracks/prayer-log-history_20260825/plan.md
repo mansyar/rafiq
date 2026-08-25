@@ -57,7 +57,7 @@ First establish and test selected-month semantics in Rust, then add typed fronte
 
 ## Phase 3: Integration, regression gates, and cross-surface verification
 
-- [ ] Task: Write failing E2E coverage for monthly history
+- [~] Task: Write failing E2E coverage for monthly history
   - [ ] Browse a seeded prior month and verify stored prayer statuses.
   - [ ] Verify selected-month metrics and empty-month behavior.
   - [ ] Verify Today returns to the current month and future navigation is disabled.

@@ -6,6 +6,24 @@
 - **Positioning:** Trustworthy, private, beautiful, locally-run companion for
   daily Islamic practice.
 
+## Logo System
+- **Primary mark:** An interlocking geometric companion motif formed from a
+  gold diamond, emerald rounded square, and central light diamond; it is the
+  default symbol-only mark for compact product surfaces.
+- **Wordmark:** The full lockup is Latin-first `Rafiq`, with `رفيق` as a
+  supporting Arabic accent rather than a separate localized lockup.
+- **Surface variants:** Use the full-colour transparent mark on neutral
+  surfaces, the light/dark variants where contrast requires them, and the
+  single-colour mark for system-template contexts.
+- **Clear space:** Preserve at least 1/8 of the rendered mark width on every
+  side; never crop, stretch, recolour, or decorate the mark.
+- **System icons:** Use the symbol only for packaged desktop icons. Use the
+  monochrome symbol for the tray so template rendering remains legible in both
+  light and dark system trays.
+- **Sacred-content separation:** Keep all logo marks and lockups outside Quranic
+  text and other sacred-content typography; do not place decorative branding in
+  the mushaf presentation.
+
 ## Visual Style
 - **Direction:** Modern-traditional hybrid — Islamic geometric motifs and
   calligraphic accents executed with clean, modern layouts.

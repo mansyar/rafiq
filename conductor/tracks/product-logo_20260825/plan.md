@@ -1,0 +1,95 @@
+# Implementation Plan - Product Logo & Tauri Branding
+
+**Track:** `product-logo_20260825` · **Spec:** [./spec.md](./spec.md)
+
+Sequencing rationale: establish one canonical logo source before generating
+platform assets; wire the generated variants into the web shell, browser
+metadata, Tauri bundle, and tray; then run regression/build gates and manual
+visual checks. This track is expected to contain static assets, configuration,
+and presentational UI only, so no new logic-bearing unit tests are planned;
+existing suites remain regression gates.
+
+## Phase 1 - Canonical brand artwork and platform assets
+
+- [ ] Task: Create the canonical Rafiq logo asset set
+  - [ ] Add maintainable vector source assets under `src/assets/brand/`
+  - [ ] Create the full Latin-first lockup with geometric companion mark and
+    supporting `رفيق` accent
+  - [ ] Create the symbol-only mark for compact surfaces
+  - [ ] Provide transparent, full-color, light-background, dark-background,
+    and monochrome variants
+  - [ ] Validate clear space, padding, minimum-size legibility, contrast, and
+    Arabic shaping
+- [ ] Task: Replace the Tauri application icon set
+  - [ ] Generate the required PNG, ICO, and ICNS assets from the canonical
+    symbol
+  - [ ] Replace the default files used by `src-tauri/tauri.conf.json`
+  - [ ] Regenerate or replace the additional Windows Store/Square icon files in
+    `src-tauri/icons/`
+  - [ ] Verify alpha channels, square padding, and recognizable artwork at each
+    required size
+- [ ] Task: Create the tray-safe Rafiq icon
+  - [ ] Replace `src-tauri/icons/tray.png` with a monochrome/template-safe mark
+  - [ ] Preserve transparent background and light/dark tray legibility
+  - [ ] Confirm the mark is recognizable at actual tray dimensions
+- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+
+## Phase 2 - Frontend and native integration
+
+- [ ] Task: Replace scaffold branding in the web shell
+  - [ ] Replace the `/vite.svg` favicon reference in `index.html` with the
+    Rafiq symbol
+  - [ ] Remove unused default Vite/Tauri artwork without removing any
+    referenced product asset
+  - [ ] Replace the `Sun` placeholder brand mark in
+    `src/components/layout.tsx` with the appropriate Rafiq logo asset
+  - [ ] Preserve the existing sidebar layout, accessible labeling, responsive
+    behavior, and localized brand/tagline text
+- [ ] Task: Wire generated assets into Tauri packaging
+  - [ ] Confirm `src-tauri/tauri.conf.json` points only to the new Rafiq bundle
+    assets
+  - [ ] Update native asset references if generated filenames or locations
+    change
+  - [ ] Update `src-tauri/src/tray/runtime.rs` to use the new tray asset while
+    preserving `icon_as_template(true)` and all existing tray behavior
+  - [ ] Verify release configuration uses the same branded icon set
+- [ ] Task: Remove remaining default branding references
+  - [ ] Search active source, configuration, and packaged asset directories for
+    default Tauri/Vite logos
+  - [ ] Remove or replace stale scaffold files that are no longer referenced
+  - [ ] Confirm the product name, window title, and existing tray labels remain
+    Rafiq-branded
+- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+
+## Phase 3 - Documentation, quality gates, and visual verification
+
+- [ ] Task: Document the brand asset contract
+  - [ ] Add source/variant/surface guidance and minimum-size rules beside the
+    canonical assets
+  - [ ] Record asset provenance and font/licensing information where
+    applicable
+  - [ ] Update `conductor/product-guidelines.md` with the approved logo
+    direction and usage constraints
+  - [ ] Do not change `tech-stack.md` unless implementation introduces a
+    material new asset/build tool
+- [ ] Task: Run automated regression and build gates
+  - [ ] Run `pnpm check`
+  - [ ] Run `pnpm build`
+  - [ ] Run `pnpm test`
+  - [ ] Run Rust formatting, clippy, and tests because native asset references
+    are compiled by the Tauri crate
+  - [ ] Run a Tauri packaged build and confirm the generated artifacts use the
+    new branding
+- [ ] Task: Perform manual cross-surface verification
+  - [ ] Start `pnpm tauri dev` and inspect the sidebar logo, browser/webview
+    icon, window title, and tray icon
+  - [ ] Inspect the packaged Windows application icon, installer/taskbar
+    surfaces, and window icon
+  - [ ] Verify light/dark backgrounds, transparent placement, scaling, and no
+    clipping
+  - [ ] Confirm tray interactions, countdown/menu behavior, and close-to-tray
+    behavior are unchanged
+  - [ ] Confirm no logo decoration intrudes into Quranic text presentation
+  - [ ] Record platform limitations or follow-up checks for macOS/Linux if they
+    cannot be run on the host
+- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)

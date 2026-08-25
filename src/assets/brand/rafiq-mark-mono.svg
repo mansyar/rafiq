@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
   <title id="title">Rafiq monochrome companion mark</title>
   <desc id="desc">A monochrome interlocking geometric companion mark.</desc>
-  <g id="rafiq-mark" fill="none" stroke="#F8F3E7" stroke-linecap="round" stroke-linejoin="round">
+  <g id="rafiq-mark" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
     <path d="M128 22 234 128 128 234 22 128Z" stroke-width="18" />
     <rect x="57" y="57" width="142" height="142" rx="34" stroke-width="18" transform="rotate(0 128 128)" />
     <path d="m128 92 36 36-36 36-36-36Z" stroke-width="8" />

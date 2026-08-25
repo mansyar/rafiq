@@ -53,11 +53,11 @@ existing suites remain regression gates.
   - [x] Update `src-tauri/src/tray/runtime.rs` to use the new tray asset while
     preserving `icon_as_template(true)` and all existing tray behavior
   - [x] Verify release configuration uses the same branded icon set
-- [ ] Task: Remove remaining default branding references
-  - [ ] Search active source, configuration, and packaged asset directories for
+- [x] Task: Remove remaining default branding references — f6e0c12
+  - [x] Search active source, configuration, and packaged asset directories for
     default Tauri/Vite logos
-  - [ ] Remove or replace stale scaffold files that are no longer referenced
-  - [ ] Confirm the product name, window title, and existing tray labels remain
+  - [x] Remove or replace stale scaffold files that are no longer referenced
+  - [x] Confirm the product name, window title, and existing tray labels remain
     Rafiq-branded
 - [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
 

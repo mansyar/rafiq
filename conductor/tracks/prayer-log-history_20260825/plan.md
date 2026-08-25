@@ -55,12 +55,6 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [x] Preserve placeholder parity and localized date/month formatting.
 - [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
 
-## Review Fixes: Principal-engineer follow-ups
-
-- [~] Task: Apply review findings
-  - [ ] Align the E2E analytics fixture with the complete `LogAnalytics` contract.
-  - [ ] Mark completed track metadata with its final status.
-
 ## Phase 3: Integration, regression gates, and cross-surface verification [checkpoint: 02b9123]
 
 - [x] Task: Write failing E2E coverage for monthly history [4d0e0eb]
@@ -90,3 +84,9 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [x] Verify recent seven-day logging/correction behavior remains unchanged.
   - [x] Confirm no network request is introduced by historical browsing.
 - [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+
+## Review Fixes: Principal-engineer follow-ups
+
+- [~] Task: Apply review findings
+  - [ ] Align the E2E analytics fixture with the complete `LogAnalytics` contract.
+  - [ ] Mark completed track metadata with its final status.

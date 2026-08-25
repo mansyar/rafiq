@@ -1618,6 +1618,43 @@ mod tests {
     }
 
     #[test]
+    fn get_log_month_returns_selected_history_and_summary() {
+        let conn = conn("log-month");
+        PrayerLogRepo::new(&conn)
+            .insert(
+                "2026-07-31",
+                crate::log::Prayer::Fajr,
+                "2026-07-31T04:30:00Z",
+                crate::log::LogStatus::OnTime,
+            )
+            .unwrap();
+
+        let month = super::get_log_month_impl(
+            &conn,
+            2026,
+            7,
+            chrono::NaiveDate::from_ymd_opt(2026, 8, 20).unwrap(),
+        )
+        .unwrap();
+
+        assert_eq!(month.entries.len(), 1);
+        assert_eq!(month.entries[0].log_date, "2026-07-31");
+        assert_eq!(month.summary.days_elapsed, 31);
+        assert_eq!(month.summary.on_time, 1);
+        assert_eq!(month.summary.missed, 154);
+    }
+
+    #[test]
+    fn get_log_month_rejects_invalid_or_future_month() {
+        let conn = conn("log-month-invalid");
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 8, 20).unwrap();
+
+        assert!(super::get_log_month_impl(&conn, 2026, 0, today).is_err());
+        assert!(super::get_log_month_impl(&conn, 2026, 13, today).is_err());
+        assert!(super::get_log_month_impl(&conn, 2026, 9, today).is_err());
+    }
+
+    #[test]
     fn get_log_analytics_reports_streaks_and_month() {
         let conn = conn("log-analytics");
         set_jakarta(&conn);

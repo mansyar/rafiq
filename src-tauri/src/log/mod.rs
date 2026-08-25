@@ -917,3 +917,102 @@ mod monthly_tests {
         assert_eq!(summary.missed_pct, 0.0);
     }
 }
+
+#[cfg(test)]
+mod selected_month_tests {
+    use super::*;
+    use chrono::NaiveDate;
+
+    fn d(value: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(value, "%Y-%m-%d").unwrap()
+    }
+
+    fn entry(log_date: &str, prayer: Prayer, status: LogStatus) -> LogEntry {
+        LogEntry {
+            log_date: log_date.to_string(),
+            prayer,
+            logged_at: format!("{log_date}T12:00:00Z"),
+            status,
+        }
+    }
+
+    fn day(log_date: &str, status: LogStatus) -> Vec<LogEntry> {
+        Prayer::ALL
+            .iter()
+            .map(|prayer| entry(log_date, *prayer, status))
+            .collect()
+    }
+
+    #[test]
+    fn past_month_includes_every_calendar_day() {
+        let entries = day("2026-07-31", LogStatus::OnTime);
+
+        let summary = selected_month_summary(&entries, 2026, 7, d("2026-08-20")).unwrap();
+
+        assert_eq!(summary.days_elapsed, 31);
+        assert_eq!(summary.complete_days, 1);
+        assert_eq!(summary.on_time, 5);
+        assert_eq!(summary.qada, 0);
+        assert_eq!(summary.missed, 150);
+        assert_eq!(summary.completion_pct, 100.0 / 31.0);
+    }
+
+    #[test]
+    fn current_month_stops_at_today_and_excludes_future_dates() {
+        let mut entries = day("2026-08-01", LogStatus::OnTime);
+        entries.push(entry("2026-08-20", Prayer::Fajr, LogStatus::Qada));
+        entries.extend(day("2026-08-21", LogStatus::OnTime));
+
+        let summary = selected_month_summary(&entries, 2026, 8, d("2026-08-20")).unwrap();
+
+        assert_eq!(summary.days_elapsed, 20);
+        assert_eq!(summary.complete_days, 1);
+        assert_eq!(summary.on_time, 5);
+        assert_eq!(summary.qada, 1);
+        assert_eq!(summary.missed, 94);
+        assert_eq!(summary.completion_pct, 5.0);
+    }
+
+    #[test]
+    fn selected_month_reports_on_time_qada_missed_and_percentages() {
+        let mut entries = day("2026-07-01", LogStatus::OnTime);
+        entries.extend([
+            entry("2026-07-02", Prayer::Fajr, LogStatus::OnTime),
+            entry("2026-07-02", Prayer::Dhuhr, LogStatus::OnTime),
+            entry("2026-07-02", Prayer::Asr, LogStatus::OnTime),
+            entry("2026-07-02", Prayer::Maghrib, LogStatus::Qada),
+            entry("2026-07-02", Prayer::Isha, LogStatus::Qada),
+        ]);
+
+        let summary = selected_month_summary(&entries, 2026, 7, d("2026-08-20")).unwrap();
+
+        assert_eq!(summary.days_elapsed, 31);
+        assert_eq!(summary.complete_days, 2);
+        assert_eq!(summary.on_time, 8);
+        assert_eq!(summary.qada, 2);
+        assert_eq!(summary.missed, 145);
+        assert_eq!(summary.completion_pct, 200.0 / 31.0);
+        assert_eq!(summary.on_time_pct, 8.0 * 100.0 / 155.0);
+        assert_eq!(summary.qada_pct, 2.0 * 100.0 / 155.0);
+        assert_eq!(summary.missed_pct, 145.0 * 100.0 / 155.0);
+    }
+
+    #[test]
+    fn empty_leap_month_uses_its_full_calendar_length() {
+        let summary = selected_month_summary(&[], 2024, 2, d("2024-03-01")).unwrap();
+
+        assert_eq!(summary.days_elapsed, 29);
+        assert_eq!(summary.complete_days, 0);
+        assert_eq!(summary.missed, 145);
+        assert_eq!(summary.missed_pct, 100.0);
+    }
+
+    #[test]
+    fn invalid_or_future_months_are_rejected() {
+        let today = d("2026-08-20");
+
+        assert!(selected_month_summary(&[], 2026, 0, today).is_err());
+        assert!(selected_month_summary(&[], 2026, 13, today).is_err());
+        assert!(selected_month_summary(&[], 2026, 9, today).is_err());
+    }
+}

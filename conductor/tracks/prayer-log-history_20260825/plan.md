@@ -77,10 +77,10 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [ ] From `src-tauri`, run `cargo test`.
   - [ ] Run the relevant Playwright E2E suite and the full configured E2E command.
   - [ ] Run a packaged Windows build if the environment permits, without changing repository signing configuration.
-- [~] Task: Perform manual cross-surface verification
+- [x] Task: Perform manual cross-surface verification [1f6c993]
   - [ ] Launch `pnpm tauri dev` and open Log.
   - [ ] Verify current-month defaults, past-month navigation, Today, and disabled future navigation.
   - [ ] Verify statuses, summaries, empty states, retry behavior, EN/ID labels, keyboard navigation, and screen-reader labels.
   - [ ] Verify recent seven-day logging/correction behavior remains unchanged.
   - [ ] Confirm no network request is introduced by historical browsing.
-- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+- [~] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)

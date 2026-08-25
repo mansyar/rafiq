@@ -36,14 +36,14 @@ existing suites remain regression gates.
 
 ## Phase 2 - Frontend and native integration
 
-- [ ] Task: Replace scaffold branding in the web shell
-  - [ ] Replace the `/vite.svg` favicon reference in `index.html` with the
+- [x] Task: Replace scaffold branding in the web shell — ca6cde7
+  - [x] Replace the `/vite.svg` favicon reference in `index.html` with the
     Rafiq symbol
-  - [ ] Remove unused default Vite/Tauri artwork without removing any
+  - [x] Remove unused default Vite/Tauri artwork without removing any
     referenced product asset
-  - [ ] Replace the `Sun` placeholder brand mark in
+  - [x] Replace the `Sun` placeholder brand mark in
     `src/components/layout.tsx` with the appropriate Rafiq logo asset
-  - [ ] Preserve the existing sidebar layout, accessible labeling, responsive
+  - [x] Preserve the existing sidebar layout, accessible labeling, responsive
     behavior, and localized brand/tagline text
 - [ ] Task: Wire generated assets into Tauri packaging
   - [ ] Confirm `src-tauri/tauri.conf.json` points only to the new Rafiq bundle

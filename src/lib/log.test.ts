@@ -21,6 +21,7 @@ type PrayerLogMonth = { entries: LogEntry[]; summary: MonthlySummary };
 type MonthHelpers = {
   canAdvanceLogMonth(month: LogMonth, today?: Date): boolean;
   getLogMonth(year: number, month: number): Promise<PrayerLogMonth>;
+  getLogMonthCalendarDates(month: LogMonth): string[];
   getLogMonthDates(month: LogMonth, today?: Date): string[];
   isCurrentLogMonth(month: LogMonth, today?: Date): boolean;
   logQueryKeys: {
@@ -121,6 +122,13 @@ describe('selected log month helpers', () => {
     expect(dates).toHaveLength(20);
     expect(dates[dates.length - 1]).toBe('2026-08-20');
     expect(dates).not.toContain('2026-08-21');
+  });
+
+  it('generates the complete display calendar for a current month', () => {
+    const dates = monthHelpers.getLogMonthCalendarDates({ year: 2026, month: 8 });
+
+    expect(dates).toHaveLength(31);
+    expect(dates[dates.length - 1]).toBe('2026-08-31');
   });
 
   it('handles leap-year February and rejects future months', () => {

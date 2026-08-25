@@ -277,6 +277,28 @@
       "qada": "Qada",
       "missed": "Missed"
     },
+    "history": {
+      "title": "Prayer history",
+      "previous": "Previous month",
+      "next": "Next month",
+      "today": "Today",
+      "loading": "Loading prayer history…",
+      "error": "Could not load prayer history.",
+      "tableCaption": "Prayer history for {{month}}",
+      "date": "Date",
+      "legend": "Status legend",
+      "status": {
+        "unavailable": "Future — unavailable"
+      },
+      "metrics": {
+        "completeDays": "Complete days",
+        "completion": "Completion",
+        "onTime": "On time",
+        "qada": "Qada",
+        "missed": "Missed"
+      },
+      "empty": "No prayers were logged in this month."
+    },
     "prompt": {
       "title": "{{name}} time",
       "prayed": "Prayed",

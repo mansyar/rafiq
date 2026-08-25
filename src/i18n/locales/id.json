@@ -277,6 +277,28 @@
       "qada": "Qada",
       "missed": "Terlewat"
     },
+    "history": {
+      "title": "Riwayat salat",
+      "previous": "Bulan sebelumnya",
+      "next": "Bulan berikutnya",
+      "today": "Hari ini",
+      "loading": "Memuat riwayat salat…",
+      "error": "Gagal memuat riwayat salat.",
+      "tableCaption": "Riwayat salat untuk {{month}}",
+      "date": "Tanggal",
+      "legend": "Legenda status",
+      "status": {
+        "unavailable": "Masa depan — tidak tersedia"
+      },
+      "metrics": {
+        "completeDays": "Hari lengkap",
+        "completion": "Penyelesaian",
+        "onTime": "Tepat waktu",
+        "qada": "Qada",
+        "missed": "Terlewat"
+      },
+      "empty": "Belum ada salat yang tercatat di bulan ini."
+    },
     "prompt": {
       "title": "Waktu {{name}}",
       "prayed": "Sudah salat",

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { initI18n } from '@/i18n';
+import { i18n, initI18n } from '@/i18n';
 
 vi.mock('@/lib/log', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -242,5 +242,25 @@ describe('LogPage monthly history', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Today' }));
     await waitFor(() => expect(getLogMonth).toHaveBeenCalledWith(2026, 8));
     expect(screen.getByRole('heading', { name: 'August 2026' })).toBeInTheDocument();
+  });
+});
+
+describe('monthly log translations', () => {
+  it('keeps the history labels and month placeholder localized in both catalogs', async () => {
+    await initI18n('en');
+    expect(i18n.t('log.history.title')).toBe('Prayer history');
+    expect(i18n.t('log.history.tableCaption', { month: 'August 2026' })).toBe(
+      'Prayer history for August 2026',
+    );
+    expect(i18n.t('log.history.status.unavailable')).toBe('Future — unavailable');
+
+    await initI18n('id');
+    expect(i18n.t('log.history.title')).toBe('Riwayat salat');
+    expect(i18n.t('log.history.tableCaption', { month: 'Agustus 2026' })).toBe(
+      'Riwayat salat untuk Agustus 2026',
+    );
+    expect(i18n.t('log.history.status.unavailable')).toBe('Masa depan — tidak tersedia');
+
+    await initI18n('en');
   });
 });

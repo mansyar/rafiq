@@ -123,6 +123,15 @@ export function getLogMonthDates(month: LogMonth, today = new Date()): string[] 
   });
 }
 
+/** Every local calendar date in a selected month, including future dates. */
+export function getLogMonthCalendarDates(month: LogMonth): string[] {
+  const lastDay = new Date(month.year, month.month, 0).getDate();
+  return Array.from({ length: lastDay }, (_, index) => {
+    const day = index + 1;
+    return `${month.year}-${pad2(month.month)}-${pad2(day)}`;
+  });
+}
+
 const PRAYER_LOG_QUERY_ROOT = ['prayer-log'] as const;
 const LOG_ANALYTICS_QUERY_ROOT = ['log-analytics'] as const;
 

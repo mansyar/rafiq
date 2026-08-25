@@ -6,14 +6,20 @@ import { QueryError } from '@/components/query-error';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
+  canAdvanceLogMonth,
   deleteLogEntry,
   getLogAnalytics,
+  getLogMonth,
+  getLogMonthCalendarDates,
   getPrayerLog,
+  type LogEntry,
   type LoggablePrayer,
+  type LogMonth,
   logPrayer,
   logQueryKeys,
   logWindowDates,
   prayerStatus,
+  shiftLogMonth,
 } from '@/lib/log';
 import {
   getCalculationMethod,
@@ -36,6 +42,37 @@ function dayLabel(date: string, locale: string): string {
   return d.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
 }
 
+function monthLabel(month: LogMonth, locale: string): string {
+  return new Date(month.year, month.month - 1, 1).toLocaleDateString(locale, {
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function monthFromDateString(date: string): LogMonth {
+  const [year, month] = date.split('-').map(Number);
+  return { year, month };
+}
+
+type HistoryCellStatus = 'on_time' | 'qada' | 'missed' | 'unavailable';
+
+const HISTORY_STATUS_GLYPHS: Record<HistoryCellStatus, string> = {
+  on_time: '✓',
+  qada: 'Q',
+  missed: '—',
+  unavailable: '·',
+};
+
+function historyCellStatus(
+  entries: readonly LogEntry[],
+  date: string,
+  prayer: LoggablePrayer,
+  today: string,
+): HistoryCellStatus {
+  if (date > today) return 'unavailable';
+  return prayerStatus(entries, date, prayer);
+}
+
 export function LogPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -44,6 +81,8 @@ export function LogPage() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const today = todayDateString();
+  const currentMonth = monthFromDateString(today);
+  const [selectedMonth, setSelectedMonth] = useState<LogMonth>(currentMonth);
   const windowDates = logWindowDates(7);
 
   const locationQuery = useQuery({
@@ -54,6 +93,10 @@ export function LogPage() {
   const logQuery = useQuery({
     queryKey: logQueryKeys.range(windowDates[0], today),
     queryFn: () => getPrayerLog(windowDates[0], today),
+  });
+  const monthQuery = useQuery({
+    queryKey: logQueryKeys.month(selectedMonth.year, selectedMonth.month),
+    queryFn: () => getLogMonth(selectedMonth.year, selectedMonth.month),
   });
   const analyticsQuery = useQuery({
     queryKey: logQueryKeys.analytics(today),
@@ -84,6 +127,12 @@ export function LogPage() {
   const entries = logQuery.data ?? [];
   const analytics = analyticsQuery.data;
   const locale = i18n.language;
+  const monthDates = getLogMonthCalendarDates(selectedMonth);
+  const monthEntries = monthQuery.data?.entries ?? [];
+  const monthSummary = monthQuery.data?.summary;
+  const todayDate = new Date(`${today}T00:00:00`);
+  const currentMonthSelected =
+    selectedMonth.year === currentMonth.year && selectedMonth.month === currentMonth.month;
 
   function fail(message: string) {
     setError(message);
@@ -329,6 +378,233 @@ export function LogPage() {
                   </table>
                 </div>
                 <p className="mt-1.5 text-xs text-muted-foreground">{t('log.week.legend')}</p>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setSelectedMonth((month) => shiftLogMonth(month, -1))}
+                      aria-label={t('log.history.previous', { defaultValue: 'Previous month' })}
+                    >
+                      <span aria-hidden="true">←</span>
+                      <span className="sr-only">
+                        {t('log.history.previous', { defaultValue: 'Previous month' })}
+                      </span>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setSelectedMonth(currentMonth)}
+                      disabled={currentMonthSelected}
+                    >
+                      {t('log.history.today', { defaultValue: 'Today' })}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setSelectedMonth((month) => shiftLogMonth(month, 1))}
+                      disabled={!canAdvanceLogMonth(selectedMonth, todayDate)}
+                      aria-label={t('log.history.next', { defaultValue: 'Next month' })}
+                    >
+                      <span aria-hidden="true">→</span>
+                      <span className="sr-only">
+                        {t('log.history.next', { defaultValue: 'Next month' })}
+                      </span>
+                    </Button>
+                  </div>
+                </div>
+
+                <section
+                  aria-labelledby="log-history-title"
+                  className="space-y-4 rounded-lg border p-4"
+                >
+                  <div>
+                    <h2 id="log-history-title" className="font-heading text-lg">
+                      {t('log.history.title', { defaultValue: 'Prayer history' })}
+                    </h2>
+                    <h3 className="text-sm font-medium text-muted-foreground">
+                      {monthLabel(selectedMonth, locale)}
+                    </h3>
+                  </div>
+
+                  {monthQuery.isLoading && (
+                    <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
+                      {t('log.history.loading', { defaultValue: 'Loading prayer history…' })}
+                    </p>
+                  )}
+                  {monthQuery.isError && (
+                    <QueryError
+                      message={t('log.history.error', {
+                        defaultValue: 'Could not load prayer history.',
+                      })}
+                      onRetry={() => void monthQuery.refetch()}
+                      retrying={monthQuery.isFetching}
+                    />
+                  )}
+                  {monthSummary && !monthQuery.isLoading && !monthQuery.isError && (
+                    <>
+                      <div className="overflow-x-auto rounded-md border">
+                        <table className="min-w-[38rem] w-full border-collapse">
+                          <caption className="sr-only">
+                            {t('log.history.tableCaption', {
+                              defaultValue: 'Prayer history for {{month}}',
+                              month: monthLabel(selectedMonth, locale),
+                            })}
+                          </caption>
+                          <thead>
+                            <tr className="border-b bg-muted/30">
+                              <th
+                                scope="col"
+                                className="sticky left-0 z-10 bg-muted/30 px-3 py-2 text-left text-xs font-medium text-muted-foreground"
+                              >
+                                {t('log.history.date', { defaultValue: 'Date' })}
+                              </th>
+                              {PRAYERS.map((prayer) => (
+                                <th
+                                  key={prayer}
+                                  scope="col"
+                                  className="px-3 py-2 text-center text-xs font-medium text-muted-foreground"
+                                >
+                                  {t(`prayer.${prayer}`)}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {monthDates.map((date) => (
+                              <tr key={date} className="border-b last:border-b-0">
+                                <th
+                                  scope="row"
+                                  className="sticky left-0 z-10 whitespace-nowrap bg-background px-3 py-2 text-left text-xs font-normal text-muted-foreground"
+                                >
+                                  {weekdayLetter(date, locale)} {dayLabel(date, locale)}
+                                  {date === today && (
+                                    <span className="sr-only"> ({t('log.week.today')})</span>
+                                  )}
+                                </th>
+                                {PRAYERS.map((prayer) => {
+                                  const status = historyCellStatus(
+                                    monthEntries,
+                                    date,
+                                    prayer,
+                                    today,
+                                  );
+                                  const statusLabel =
+                                    status === 'unavailable'
+                                      ? t('log.history.status.unavailable', {
+                                          defaultValue: 'Future — unavailable',
+                                        })
+                                      : t(`log.status.${status}`);
+                                  return (
+                                    <td
+                                      key={prayer}
+                                      data-status={status}
+                                      aria-label={`${t(`prayer.${prayer}`)} — ${statusLabel} (${dayLabel(date, locale)})`}
+                                      className="px-3 py-2 text-center"
+                                    >
+                                      <span
+                                        className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold ${
+                                          status === 'on_time'
+                                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                            : status === 'qada'
+                                              ? 'bg-gold-500/15 text-gold-700 dark:text-gold-300'
+                                              : status === 'unavailable'
+                                                ? 'bg-muted text-muted-foreground'
+                                                : 'bg-destructive/10 text-destructive'
+                                        }`}
+                                      >
+                                        <span aria-hidden="true">
+                                          {HISTORY_STATUS_GLYPHS[status]}
+                                        </span>
+                                        <span className="sr-only">{statusLabel}</span>
+                                      </span>
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <ul
+                        aria-label={t('log.history.legend', { defaultValue: 'Status legend' })}
+                        className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground"
+                      >
+                        {(['on_time', 'qada', 'missed', 'unavailable'] as const).map((status) => (
+                          <li key={status} className="flex items-center gap-1.5">
+                            <span aria-hidden="true" className="font-semibold">
+                              {HISTORY_STATUS_GLYPHS[status]}
+                            </span>
+                            <span>
+                              {status === 'unavailable'
+                                ? t('log.history.status.unavailable', {
+                                    defaultValue: 'Future — unavailable',
+                                  })
+                                : t(`log.status.${status}`)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                        <div className="rounded-md bg-muted/50 p-3">
+                          <dt className="text-muted-foreground">
+                            {t('log.history.metrics.completeDays', {
+                              defaultValue: 'Complete days',
+                            })}
+                          </dt>
+                          <dd className="mt-1 text-lg font-semibold">
+                            {monthSummary.complete_days} / {monthSummary.days_elapsed}
+                          </dd>
+                        </div>
+                        <div className="rounded-md bg-muted/50 p-3">
+                          <dt className="text-muted-foreground">
+                            {t('log.history.metrics.completion', { defaultValue: 'Completion' })}
+                          </dt>
+                          <dd className="mt-1 text-lg font-semibold">
+                            {Math.round(monthSummary.completion_pct)}%
+                          </dd>
+                        </div>
+                        <div className="rounded-md bg-muted/50 p-3">
+                          <dt className="text-muted-foreground">
+                            {t('log.history.metrics.onTime', { defaultValue: 'On time' })}
+                          </dt>
+                          <dd className="mt-1 text-lg font-semibold">
+                            {monthSummary.on_time} ({Math.round(monthSummary.on_time_pct)}%)
+                          </dd>
+                        </div>
+                        <div className="rounded-md bg-muted/50 p-3">
+                          <dt className="text-muted-foreground">
+                            {t('log.history.metrics.qada', { defaultValue: 'Qada' })}
+                          </dt>
+                          <dd className="mt-1 text-lg font-semibold">
+                            {monthSummary.qada} ({Math.round(monthSummary.qada_pct)}%)
+                          </dd>
+                        </div>
+                        <div className="rounded-md bg-muted/50 p-3 sm:col-span-2">
+                          <dt className="text-muted-foreground">
+                            {t('log.history.metrics.missed', { defaultValue: 'Missed' })}
+                          </dt>
+                          <dd className="mt-1 text-lg font-semibold">
+                            {monthSummary.missed} ({Math.round(monthSummary.missed_pct)}%)
+                          </dd>
+                        </div>
+                      </dl>
+
+                      {monthEntries.length === 0 && (
+                        <p className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
+                          {t('log.history.empty', {
+                            defaultValue: 'No prayers were logged in this month.',
+                          })}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </section>
               </div>
 
               {analytics ? (

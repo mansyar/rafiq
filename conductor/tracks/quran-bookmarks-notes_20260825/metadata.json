@@ -1,0 +1,9 @@
+{
+  "id": "quran-bookmarks-notes_20260825",
+  "title": "Quran Bookmarks, Reading Notes & Reading Progress",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-08-25",
+  "updated": "2026-08-25",
+  "summary": "Add on-device Quran reading depth: ayah bookmarks with optional notes, per-surah study notes, and automatic last-read progress with a Continue resume affordance on the reader and Quran list, backed by a new SQLite migration (4) and Tauri commands."
+}

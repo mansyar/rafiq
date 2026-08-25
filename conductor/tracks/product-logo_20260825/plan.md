@@ -72,13 +72,13 @@ existing suites remain regression gates.
     direction and usage constraints
   - [x] Do not change `tech-stack.md` unless implementation introduces a
     material new asset/build tool
-- [ ] Task: Run automated regression and build gates
-  - [ ] Run `pnpm check`
-  - [ ] Run `pnpm build`
-  - [ ] Run `pnpm test`
-  - [ ] Run Rust formatting, clippy, and tests because native asset references
+- [x] Task: Run automated regression and build gates — 95c1231
+  - [x] Run `pnpm check`
+  - [x] Run `pnpm build`
+  - [x] Run `pnpm test`
+  - [x] Run Rust formatting, clippy, and tests because native asset references
     are compiled by the Tauri crate
-  - [ ] Run a Tauri packaged build and confirm the generated artifacts use the
+  - [x] Run a Tauri packaged build and confirm the generated artifacts use the
     new branding
 - [ ] Task: Perform manual cross-surface verification
   - [ ] Start `pnpm tauri dev` and inspect the sidebar logo, browser/webview

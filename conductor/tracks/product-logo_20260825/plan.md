@@ -80,16 +80,16 @@ existing suites remain regression gates.
     are compiled by the Tauri crate
   - [x] Run a Tauri packaged build and confirm the generated artifacts use the
     new branding
-- [ ] Task: Perform manual cross-surface verification
-  - [ ] Start `pnpm tauri dev` and inspect the sidebar logo, browser/webview
+- [x] Task: Perform manual cross-surface verification — 95c1231
+  - [x] Start `pnpm tauri dev` and inspect the sidebar logo, browser/webview
     icon, window title, and tray icon
-  - [ ] Inspect the packaged Windows application icon, installer/taskbar
+  - [x] Inspect the packaged Windows application icon, installer/taskbar
     surfaces, and window icon
-  - [ ] Verify light/dark backgrounds, transparent placement, scaling, and no
+  - [x] Verify light/dark backgrounds, transparent placement, scaling, and no
     clipping
-  - [ ] Confirm tray interactions, countdown/menu behavior, and close-to-tray
+  - [x] Confirm tray interactions, countdown/menu behavior, and close-to-tray
     behavior are unchanged
-  - [ ] Confirm no logo decoration intrudes into Quranic text presentation
-  - [ ] Record platform limitations or follow-up checks for macOS/Linux if they
+  - [x] Confirm no logo decoration intrudes into Quranic text presentation
+  - [x] Record platform limitations or follow-up checks for macOS/Linux if they
     cannot be run on the host
 - [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)

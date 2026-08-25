@@ -40,17 +40,17 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [x] Add tested month/range helpers to the existing log library.
   - [x] Use stable TanStack Query keys for selected-month history and summary.
   - [x] Invalidate selected-month data after existing seven-day writes/deletions.
-- [~] Task: Implement the monthly Log experience
-  - [ ] Default to the current local month.
-  - [ ] Add previous-month, disabled-next-at-current-month, and Today controls.
-  - [ ] Render the monthly prayer grid for Fajr, Dhuhr, Asr, Maghrib, and Isha.
-  - [ ] Show on-time, qada, missed, and future-unavailable states with non-color indicators.
-  - [ ] Keep older history read-only and preserve existing Today/seven-day controls.
-  - [ ] Show selected-month completion, complete-day, on-time, qada, and missed metrics.
-  - [ ] Preserve current/best streaks as all-history values.
-  - [ ] Add loading, retryable error, and empty-month states.
-  - [ ] Maintain responsive layout, keyboard access, focus visibility, and semantic labels.
-- [ ] Task: Add and verify English/Indonesian translations
+- [x] Task: Implement the monthly Log experience [1fcc28c]
+  - [x] Default to the current local month.
+  - [x] Add previous-month, disabled-next-at-current-month, and Today controls.
+  - [x] Render the monthly prayer grid for Fajr, Dhuhr, Asr, Maghrib, and Isha.
+  - [x] Show on-time, qada, missed, and future-unavailable states with non-color indicators.
+  - [x] Keep older history read-only and preserve existing Today/seven-day controls.
+  - [x] Show selected-month completion, complete-day, on-time, qada, and missed metrics.
+  - [x] Preserve current/best streaks as all-history values.
+  - [x] Add loading, retryable error, and empty-month states.
+  - [x] Maintain responsive layout, keyboard access, focus visibility, and semantic labels.
+- [~] Task: Add and verify English/Indonesian translations
   - [ ] Add navigation, month heading, legend, status, unavailable, empty, and metric strings to both catalogs.
   - [ ] Preserve placeholder parity and localized date/month formatting.
 - [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)

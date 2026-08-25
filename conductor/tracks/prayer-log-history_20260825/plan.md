@@ -28,7 +28,7 @@ First establish and test selected-month semantics in Rust, then add typed fronte
   - [x] Verify new logic coverage exceeds 80% and Clippy remains clean.
 - [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
 
-## Phase 2: Frontend month navigation and monthly history UI
+## Phase 2: Frontend month navigation and monthly history UI [checkpoint: 05d1352]
 
 - [x] Task: Write failing frontend tests for month/date helpers [002a54c]
   - [x] Generate inclusive ranges for past and current months.

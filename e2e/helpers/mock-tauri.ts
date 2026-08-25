@@ -60,15 +60,48 @@ export async function installMockTauri(page: Page): Promise<void> {
           latitude: number | null;
           longitude: number | null;
         } | null;
-        prayerLog: Array<{ date: string; prayer: string; status: string; logged_at: string }>;
+        prayerLog: Array<{ log_date: string; prayer: string; status: string; logged_at: string }>;
         quranTranslation: string;
       };
+
+      const seededPrayerLog: Persisted['prayerLog'] = [
+        ...['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'].map((prayer) => ({
+          log_date: '2026-07-01',
+          prayer,
+          status: 'on_time',
+          logged_at: '2026-07-01T12:00:00Z',
+        })),
+        {
+          log_date: '2026-07-02',
+          prayer: 'fajr',
+          status: 'qada',
+          logged_at: '2026-07-02T12:00:00Z',
+        },
+        ...['dhuhr', 'asr', 'maghrib', 'isha'].map((prayer) => ({
+          log_date: '2026-07-02',
+          prayer,
+          status: 'on_time',
+          logged_at: '2026-07-02T12:00:00Z',
+        })),
+        {
+          log_date: '2026-07-03',
+          prayer: 'fajr',
+          status: 'on_time',
+          logged_at: '2026-07-03T12:00:00Z',
+        },
+      ];
+
       function loadPersisted(): Persisted {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) return JSON.parse(raw) as Persisted;
         } catch {}
-        return { settings: {}, location: null, prayerLog: [], quranTranslation: 'sahih' };
+        return {
+          settings: {},
+          location: null,
+          prayerLog: seededPrayerLog,
+          quranTranslation: 'sahih',
+        };
       }
       function savePersisted(p: Persisted) {
         try {
@@ -458,15 +491,85 @@ export async function installMockTauri(page: Page): Promise<void> {
           ...(eventOverride ? { event: eventOverride } : {}),
         };
       }
-      function prayerLogEntries(from: string, to: string) {
-        return prayerLog.filter((e) => e.date >= from && e.date <= to);
+      const LOGGABLE_PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+
+      function pad2(value: number) {
+        return String(value).padStart(2, '0');
       }
-      function logPrayer(prayer: string, date: string) {
+
+      function dateString(year: number, month: number, day: number) {
+        return `${year}-${pad2(month)}-${pad2(day)}`;
+      }
+
+      function selectedMonthWindow(year: number, month: number) {
+        if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+          throw new Error('invalid month');
+        }
+        const today = mockToday();
+        const currentYear = today.getUTCFullYear();
+        const currentMonth = today.getUTCMonth() + 1;
+        if (year > currentYear || (year === currentYear && month > currentMonth)) {
+          throw new Error('future month is not available');
+        }
+        const current = year === currentYear && month === currentMonth;
+        const daysElapsed = current
+          ? today.getUTCDate()
+          : new Date(Date.UTC(year, month, 0)).getUTCDate();
+        return {
+          from: dateString(year, month, 1),
+          to: dateString(year, month, daysElapsed),
+          daysElapsed,
+        };
+      }
+
+      function selectedMonthSummary(entries: Persisted['prayerLog'], daysElapsed: number) {
+        let completeDays = 0;
+        let onTime = 0;
+        let qada = 0;
+        let missed = 0;
+        for (let day = 1; day <= daysElapsed; day += 1) {
+          const date = entries.find((entry) => entry.log_date.endsWith(`-${pad2(day)}`))?.log_date;
+          const dayEntries = entries.filter((entry) => entry.log_date === date);
+          if (
+            LOGGABLE_PRAYERS.every((prayer) => dayEntries.some((entry) => entry.prayer === prayer))
+          ) {
+            completeDays += 1;
+          }
+          for (const prayer of LOGGABLE_PRAYERS) {
+            const entry = dayEntries.find((candidate) => candidate.prayer === prayer);
+            if (!entry) missed += 1;
+            else if (entry.status === 'qada') qada += 1;
+            else onTime += 1;
+          }
+        }
+        const totalSlots = daysElapsed * LOGGABLE_PRAYERS.length;
+        const pct = (value: number, total: number) => (total ? (value / total) * 100 : 0);
+        return {
+          days_elapsed: daysElapsed,
+          complete_days: completeDays,
+          completion_pct: pct(completeDays, daysElapsed),
+          on_time: onTime,
+          qada,
+          missed,
+          on_time_pct: pct(onTime, totalSlots),
+          qada_pct: pct(qada, totalSlots),
+          missed_pct: pct(missed, totalSlots),
+        };
+      }
+
+      function prayerLogEntries(from: string, to: string) {
+        return prayerLog.filter((e) => e.log_date >= from && e.log_date <= to);
+      }
+      function logPrayer(prayer: string, date: string, loggedAt?: string) {
         const p = String(prayer).toLowerCase();
-        const valid = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
-        if (!valid.includes(p)) throw new Error(`unknown prayer ${prayer}`);
-        const entry = { date, prayer: p, status: 'on_time', logged_at: new Date().toISOString() };
-        const idx = prayerLog.findIndex((e) => e.date === date && e.prayer === p);
+        if (!LOGGABLE_PRAYERS.includes(p)) throw new Error(`unknown prayer ${prayer}`);
+        const entry = {
+          log_date: date,
+          prayer: p,
+          status: 'on_time',
+          logged_at: loggedAt ?? mockToday().toISOString(),
+        };
+        const idx = prayerLog.findIndex((e) => e.log_date === date && e.prayer === p);
         if (idx >= 0) prayerLog[idx] = entry;
         else prayerLog.push(entry);
         persist();
@@ -638,10 +741,15 @@ export async function installMockTauri(page: Page): Promise<void> {
           case 'get_daily_content':
             return getDailyContent();
           case 'log_prayer':
-            return logPrayer(String(args.prayer), String(args.date));
+            return logPrayer(
+              String(args.prayer),
+              String(args.logDate ?? args.date),
+              args.loggedAt ? String(args.loggedAt) : undefined,
+            );
           case 'delete_log_entry': {
+            const logDate = String(args.logDate ?? args.date);
             const idx = prayerLog.findIndex(
-              (e) => e.date === String(args.date) && e.prayer === String(args.prayer).toLowerCase(),
+              (e) => e.log_date === logDate && e.prayer === String(args.prayer).toLowerCase(),
             );
             if (idx >= 0) {
               prayerLog.splice(idx, 1);
@@ -651,16 +759,33 @@ export async function installMockTauri(page: Page): Promise<void> {
           }
           case 'get_prayer_log':
             return prayerLogEntries(String(args.from), String(args.to));
+          case 'get_log_month': {
+            const year = Number(args.year);
+            const month = Number(args.month);
+            const window = selectedMonthWindow(year, month);
+            const entries = prayerLogEntries(window.from, window.to);
+            return { entries, summary: selectedMonthSummary(entries, window.daysElapsed) };
+          }
           case 'get_log_analytics': {
-            const todayStr = new Date().toISOString().slice(0, 10);
-            const hasToday = prayerLog.some((e) => e.date === todayStr);
+            const todayStr = dateString(
+              mockToday().getUTCFullYear(),
+              mockToday().getUTCMonth() + 1,
+              mockToday().getUTCDate(),
+            );
+            const hasToday = prayerLog.some((e) => e.log_date === todayStr);
+            const current = selectedMonthWindow(
+              mockToday().getUTCFullYear(),
+              mockToday().getUTCMonth() + 1,
+            );
+            const currentEntries = prayerLogEntries(current.from, current.to);
+            const summary = selectedMonthSummary(currentEntries, current.daysElapsed);
             return {
               streaks: { current: hasToday ? 1 : 0, best: hasToday ? 1 : 0 },
               month: {
-                completion_pct: hasToday ? 20 : 0,
-                on_time_pct: hasToday ? 20 : 0,
-                qada_pct: 0,
-                missed_pct: hasToday ? 80 : 100,
+                completion_pct: summary.completion_pct,
+                on_time_pct: summary.on_time_pct,
+                qada_pct: summary.qada_pct,
+                missed_pct: summary.missed_pct,
               },
             };
           }

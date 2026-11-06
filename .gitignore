@@ -29,6 +29,9 @@ dist-ssr
 # Test coverage
 coverage
 
+# Conductor runtime state (evidence, backups, run state)
+.conductor/
+
 # E2E (Playwright + tauri-driver)
 test-results/
 playwright-report/

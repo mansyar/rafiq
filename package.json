@@ -11,6 +11,7 @@
     "tauri": "tauri",
     "check": "biome check .",
     "format": "biome format --write .",
+    "verify": "pnpm check && pnpm exec tsc --noEmit && pnpm test && cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings && cargo test --manifest-path src-tauri/Cargo.toml",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",

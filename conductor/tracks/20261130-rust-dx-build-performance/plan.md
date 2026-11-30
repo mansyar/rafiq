@@ -50,14 +50,18 @@
 - **Covers:** FR-4, NFR-3, AC-3, AC-6
 - **Touches:** `Cargo.toml`, `src-tauri/Cargo.toml`, `crates/rafiq-core/**`, `src-tauri/src/lib.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/{city,daily,hijri,hijri_events,log,prayer,quran,recitation,storage}/**`
 - **Verification:** `cargo test -p rafiq-core && pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Add workspace and rafiq-core package skeleton** — covers: FR-4
-- [ ] **P3.T2: Move city, prayer, and hijri modules** — covers: FR-4
-- [ ] **P3.T3: Move quran, recitation, daily, log, and storage modules** — covers: FR-4
-- [ ] **P3.T4: Update app imports and command adapters without changing command names** — covers: FR-4
-- [ ] **P3.T5: Prove the core dependency graph excludes Tauri** — covers: NFR-3
-- [ ] **P3.T6: Measure and record the core check/test loop against baseline** — covers: AC-3
+- [x] **P3.T1: Add workspace and rafiq-core package skeleton** — covers: FR-4
+- [x] **P3.T2: Move city, prayer, and hijri modules** — covers: FR-4
+- [x] **P3.T3: Move quran, recitation, daily, log, and storage modules** — covers: FR-4
+- [x] **P3.T4: Update app imports and command adapters without changing command names** — covers: FR-4
+- [x] **P3.T5: Prove the core dependency graph excludes Tauri** — covers: NFR-3
+- [x] **P3.T6: Measure and record the core check/test loop against baseline** — covers: AC-3
+
+**Result:** verified
+**Checkpoint:** a27e8f1
+**Evidence:** conductor/tracks/20261130-rust-dx-build-performance/verification/phase-3.md
 
 ## Phase 4: Core Test and Behavior Parity
 

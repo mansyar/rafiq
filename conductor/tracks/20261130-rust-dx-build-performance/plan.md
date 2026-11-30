@@ -40,7 +40,7 @@
 - [x] **P2.T4: Document the crate-type fallback and measure the new target size** — covers: NFR-1
 
 **Result:** verified
-**Checkpoint:** 3777dea
+**Checkpoint:** befee55
 **Evidence:** conductor/tracks/20261130-rust-dx-build-performance/verification/phase-2.md
 
 ## Phase 3: Core Crate and Pure Domain Extraction

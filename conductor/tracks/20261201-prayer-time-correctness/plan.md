@@ -62,7 +62,7 @@
 - **Covers:** FR-4, AC-2
 - **Touches:** `src-tauri/src/scheduler/mod.rs`, `src-tauri/src/commands.rs`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Add a pure notification formatter using the resolved zone** — covers: FR-4
 - [ ] **P4.T2: Wire the formatter into `fire_prayer` without changing firing instants** — covers: FR-4

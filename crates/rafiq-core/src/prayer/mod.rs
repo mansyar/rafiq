@@ -167,6 +167,29 @@ mod tests {
     }
 
     #[test]
+    fn muslim_world_league_exact_instants_match_frozen_snapshot() {
+        // Regression snapshot (AC-6): the current, exact MWL output for the
+        // Raleigh fixture. Any silent change to the instants fails here even
+        // while the one-minute tolerance test above still passes.
+        let times = calculate_prayer_times(
+            NaiveDate::from_ymd_opt(2015, 7, 12).unwrap(),
+            Coordinates {
+                latitude: 35.7750,
+                longitude: -78.6336,
+            },
+            CalculationMethod::MuslimWorldLeague,
+        )
+        .unwrap();
+
+        assert_eq!(times.fajr, "2015-07-12T08:21:00Z");
+        assert_eq!(times.sunrise, "2015-07-12T10:07:00Z");
+        assert_eq!(times.dhuhr, "2015-07-12T17:21:00Z");
+        assert_eq!(times.asr, "2015-07-12T21:09:00Z");
+        assert_eq!(times.maghrib, "2015-07-13T00:32:00Z");
+        assert_eq!(times.isha, "2015-07-13T02:11:00Z");
+    }
+
+    #[test]
     fn calculation_method_exposes_the_seven_supported_methods() {
         let methods = [
             CalculationMethod::MuslimWorldLeague,

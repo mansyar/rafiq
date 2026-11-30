@@ -417,4 +417,20 @@ mod tests {
         let body = notification_body("dhuhr", dt("2026-08-20T06:00:00Z"), "Mars/Olympus_Mons");
         assert_eq!(body, "Dhuhr prayer time — 06:00 (UTC)");
     }
+
+    #[test]
+    fn notification_body_tracks_new_york_spring_forward_clock() {
+        // 02:00 EST → 03:00 EDT on 2025-03-09: the body must see the new
+        // wall clock, not the host zone nor the pre-transition offset.
+        let body = notification_body("fajr", dt("2025-03-09T07:30:00Z"), "America/New_York");
+        assert_eq!(body, "Fajr prayer time — 03:30 (America/New_York)");
+    }
+
+    #[test]
+    fn notification_body_tracks_new_york_fall_back_clock() {
+        // 02:00 EDT → 01:00 EST on 2025-11-02: the repeated hour still
+        // resolves to the correct location-local clock time.
+        let body = notification_body("isha", dt("2025-11-02T06:30:00Z"), "America/New_York");
+        assert_eq!(body, "Isha prayer time — 01:30 (America/New_York)");
+    }
 }

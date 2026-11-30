@@ -83,6 +83,20 @@ describe('formatPrayerTime', () => {
   });
 });
 
+describe('DST clock and calendar date', () => {
+  it('keeps the clock and date aligned across America/New_York transitions', () => {
+    // Spring forward: 02:00 EST → 03:00 EDT on 2025-03-09.
+    const springInstant = '2025-03-09T07:30:00Z';
+    expect(formatPrayerTime(springInstant, 'en-GB', 'America/New_York')).toBe('03:30');
+    expect(todayDateString(new Date(springInstant), 'America/New_York')).toBe('2025-03-09');
+
+    // Fall back: 02:00 EDT → 01:00 EST on 2025-11-02.
+    const fallInstant = '2025-11-02T06:30:00Z';
+    expect(formatPrayerTime(fallInstant, 'en-GB', 'America/New_York')).toBe('01:30');
+    expect(todayDateString(new Date(fallInstant), 'America/New_York')).toBe('2025-11-02');
+  });
+});
+
 describe('getNextPrayer', () => {
   it('returns the first prayer when now is before fajr', () => {
     const next = getNextPrayer(simpleDay(), new Date('2025-08-20T01:00:00Z'));

@@ -81,3 +81,47 @@ test.describe('Today + Daily Reflection', () => {
     await expect(page.getByText(/fajr/i).first()).toBeVisible();
   });
 });
+
+// Regression: the selected city zone — not the device zone — drives both the
+// prayer clock and the calendar date. The browser context is Los Angeles while
+// Jakarta is selected, and the instant/date boundary differs between them.
+test.describe('Today follows the selected city zone over the device zone', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' });
+
+  test.beforeEach(async ({ page }) => {
+    // 10:30 in Los Angeles on 20 August; 00:30 on 21 August in Jakarta.
+    await page.clock.setFixedTime(new Date('2026-08-20T17:30:00Z'));
+    await installMockTauri(page);
+    await page.goto('/onboarding');
+    await page.getByRole('button', { name: /skip/i }).click();
+    await expect(page).toHaveURL('/');
+  });
+
+  test('renders Jakarta prayer times and date while the device is in Los Angeles', async ({
+    page,
+  }) => {
+    await page.evaluate(async () => {
+      const w = window as unknown as {
+        __TAURI__?: { core: { invoke: (c: string, a?: unknown) => Promise<unknown> } };
+      };
+      await w.__TAURI__!.core.invoke('set_location', {
+        location: { city_id: 'jakarta-id-1', latitude: null, longitude: null },
+      });
+    });
+    await page.goto('/');
+
+    // The active timezone is the city's, shown in the meta row and footnote.
+    await expect(page.getByText(/Asia\/Jakarta/).first()).toBeVisible();
+
+    // The location-local calendar date (21 August), not the device date.
+    await expect(page.getByText('2026-08-21').first()).toBeVisible();
+
+    // Fajr is the mocked 2026-08-21T04:50:00Z instant rendered in Jakarta.
+    const fajrTime = page.locator('li').filter({ hasText: /Fajr/i }).first().locator('time');
+    await expect(fajrTime).toHaveAttribute('datetime', '2026-08-21T04:50:00Z');
+    await expect(fajrTime).toHaveText('11:50');
+
+    // The device-zone rendering is never the displayed Fajr time.
+    await expect(fajrTime).not.toHaveText('04:50');
+  });
+});

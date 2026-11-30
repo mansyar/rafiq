@@ -89,9 +89,9 @@
 - **Covers:** FR-5, NFR-2, AC-4, AC-8
 - **Touches:** `package.json`, `scripts/**`, `conductor/workflow.md`
 - **Verification:** `pnpm check:ui && pnpm check:rust && pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
-- [ ] **P5.T1: Add check:ui and check:rust fast commands** — covers: FR-5
+- [ ] **P5.T1: Add check:ui and check:rust fast commands** - covers: FR-5
 - [ ] **P5.T2: Keep pnpm verify as the full phase gate and document command ownership** — covers: FR-5
 - [ ] **P5.T3: Measure the new fast loops and full verify duration** — covers: NFR-2
 

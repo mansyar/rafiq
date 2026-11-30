@@ -119,10 +119,10 @@
 - **Covers:** FR-8, NFR-8, AC-10, AC-11
 - **Touches:** `README.md`, `CHANGELOG.md`, `conductor/tech-stack.md`, `conductor/workflow.md`, `conductor/tracks/20261130-rust-dx-build-performance/verification/phase-7.md`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P7.T1: Document fast/full commands and the rafiq-core boundary** — covers: FR-8
-- [ ] **P7.T2: Document target cleanup and the 20 GiB budget** — covers: FR-8
-- [ ] **P7.T3: Update tech stack, workflow, README, and changelog** — covers: FR-8
-- [ ] **P7.T4: Run the final size and timing measurements against baseline** — covers: NFR-8
-- [ ] **P7.T5: Run final frontend, Rust, build, and E2E verification** — covers: AC-10
+- [x] **P7.T1: Document fast/full commands and the rafiq-core boundary** — covers: FR-8
+- [x] **P7.T2: Document target cleanup and the 20 GiB budget** — covers: FR-8
+- [x] **P7.T3: Update tech stack, workflow, README, and changelog** — covers: FR-8
+- [x] **P7.T4: Run the final size and timing measurements against baseline** — covers: NFR-8
+- [x] **P7.T5: Run final frontend, Rust, build, and E2E verification** — covers: AC-10

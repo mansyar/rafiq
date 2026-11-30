@@ -14,12 +14,16 @@
 - **Covers:** FR-1, NFR-6, NFR-8, AC-1
 - **Touches:** `conductor/tracks/20261130-rust-dx-build-performance/verification/phase-1.md`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Record environment and repository baseline** — covers: FR-1
-- [ ] **P1.T2: Measure target size and artifact breakdown** — covers: FR-1
-- [ ] **P1.T3: Measure cold/warm check, test, and full verify timings** — covers: FR-1
-- [ ] **P1.T4: Record no-dependency-upgrade and test-count guardrails** — covers: NFR-6
+- [x] **P1.T1: Record environment and repository baseline** — covers: FR-1
+- [x] **P1.T2: Measure target size and artifact breakdown** — covers: FR-1
+- [x] **P1.T3: Measure cold/warm check, test, and full verify timings** — covers: FR-1
+- [x] **P1.T4: Record no-dependency-upgrade and test-count guardrails** — covers: NFR-6
+
+**Result:** verified
+**Checkpoint:** 20e27a7
+**Evidence:** conductor/tracks/20261130-rust-dx-build-performance/verification/phase-1.md
 
 ## Phase 2: Cargo Artifact Diet
 

@@ -125,3 +125,13 @@ None. All work stayed within the single touched file (the evidence report). No
   5,108.1 MiB clean rebuild (which is a fresh rebuild, not a product-size
   reduction).
 - Product behavior, command names, schema, and data paths were unchanged.
+
+## Primary verification
+
+- **Verified by:** conductor-implement primary
+- **Date:** 2026-11-30T22:34:12+11:00
+- **Command:** `pnpm verify`
+- **Exit code:** 0
+- **Result:** pass
+- **Evidence:** Biome checked 139 files with one pre-existing warning; `tsc --noEmit` passed; Vitest passed 29 files / 259 tests; rustfmt and Clippy (`-D warnings`) passed; Cargo tests passed 245 unit + 6 integration = 251 tests.
+- **Working tree:** clean after the subagent commit; the only phase diff was this evidence file.

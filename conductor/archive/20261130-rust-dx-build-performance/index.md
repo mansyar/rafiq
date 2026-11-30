@@ -6,8 +6,10 @@
 
 **Type:** `refactor`
 **Priority:** `high`
+**Status:** `complete`
 **Branch:** `refactor/20261130-rust-dx-build-performance`
 **Depends on:** `none`
+**PR:** [#1](https://github.com/mansyar/rafiq/pull/1)
 
 ## Artifacts
 

@@ -32,7 +32,7 @@
 - **Covers:** FR-2, FR-3, NFR-1, NFR-5, AC-2, AC-5
 - **Touches:** `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`, `src-tauri/tauri.release.json`
 - **Verification:** `pnpm verify && pnpm tauri build`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Add reduced-debug dev and test profiles** — covers: FR-2
 - [ ] **P2.T2: Remove desktop-unneeded staticlib and cdylib crate types** — covers: FR-3

@@ -124,5 +124,19 @@
 - [x] **P7.T1: Document fast/full commands and the rafiq-core boundary** — covers: FR-8
 - [x] **P7.T2: Document target cleanup and the 20 GiB budget** — covers: FR-8
 - [x] **P7.T3: Update tech stack, workflow, README, and changelog** — covers: FR-8
-- [x] **P7.T4: Run the final size and timing measurements against baseline** — covers: NFR-8
-- [x] **P7.T5: Run final frontend, Rust, build, and E2E verification** — covers: AC-10
+- [x] **P7.T4: Run the final size and timing measurements against baseline** - covers: NFR-8
+- [x] **P7.T5: Run final frontend, Rust, build, and E2E verification** - covers: AC-10
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1–F4.
+- **Depends on:** Phase 7
+- **Covers:** F1, F2, F3, F4
+- **Touches:** `conductor/tracks/20261130-rust-dx-build-performance/verification/phase-6.md`, `.cargo/config.toml`, `lefthook.yml`, `.github/workflows/release.yml`, `conductor/tracks/20261130-rust-dx-build-performance/verification/phase-R1.md`
+- **Verification:** `pnpm verify && git diff --check`
+- **Status:** pending
+
+- [ ] **R1.T1: Remove the Phase 6 evidence blank line at EOF** — covers: F1
+- [ ] **R1.T2: Correct the `.cargo/config.toml` target-dir comment** — covers: F2
+- [ ] **R1.T3: Extend the pre-commit rustfmt hook to the workspace** — covers: F3
+- [ ] **R1.T4: Align the release workflow cache with the workspace root** — covers: F4

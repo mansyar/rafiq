@@ -209,7 +209,7 @@ assertion above confirms the workflow contains no `fail-under` occurrence.
 
 ## Primary verification
 
-Verified independently by the primary agent on 2026-12-01T07:00:00+11:00 at HEAD `d74a02d`:
+Verified independently by the primary agent on 2026-12-01T06:59:41+11:00 at HEAD `d74a02d`:
 
 - Reviewed the full phase diff `9541738..d74a02d`: only `.github/workflows/ci.yml` and this evidence file changed.
 - Confirmed the Rust job runs from the repository root with `cargo fmt --all --check`, workspace Clippy, exactly one `cargo llvm-cov --workspace --all-features --cobertura --output-dir coverage` step, no `cargo test`, no tarpaulin, and uploads `coverage/cobertura.xml`.

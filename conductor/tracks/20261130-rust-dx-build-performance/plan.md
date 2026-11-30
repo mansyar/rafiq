@@ -105,12 +105,12 @@
 - **Covers:** FR-6, FR-7, NFR-1, AC-9
 - **Touches:** `.github/workflows/ci.yml`, `.github/workflows/e2e.yml`
 - **Verification:** `pnpm verify && git diff --check`
-- **Status:** in_progress
+- **Status:** verified (2026-12-01, checkpoint `27b60c4`)
 
-- [ ] **P6.T1: Replace cargo test plus tarpaulin with one coverage compile** — covers: FR-6
-- [ ] **P6.T2: Set non-incremental and reduced-debug CI environment** — covers: FR-7
-- [ ] **P6.T3: Tune or bound the Rust cache strategy for the new target size** — covers: NFR-1
-- [ ] **P6.T4: Validate workflow syntax and preserve coverage enforcement** — covers: AC-9
+- [x] **P6.T1: Replace cargo test plus tarpaulin with one coverage compile** — covers: FR-6
+- [x] **P6.T2: Set non-incremental and reduced-debug CI environment** — covers: FR-7
+- [x] **P6.T3: Tune or bound the Rust cache strategy for the new target size** — covers: NFR-1
+- [x] **P6.T4: Validate workflow syntax and preserve coverage enforcement** — covers: AC-9
 
 ## Phase 7: Documentation and Final Measurement
 

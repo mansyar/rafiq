@@ -105,7 +105,7 @@
 - **Covers:** FR-6, FR-7, NFR-1, AC-9
 - **Touches:** `.github/workflows/ci.yml`, `.github/workflows/e2e.yml`
 - **Verification:** `pnpm verify && git diff --check`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P6.T1: Replace cargo test plus tarpaulin with one coverage compile** — covers: FR-6
 - [ ] **P6.T2: Set non-incremental and reduced-debug CI environment** — covers: FR-7

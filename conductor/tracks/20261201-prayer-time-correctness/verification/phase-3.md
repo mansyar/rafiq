@@ -97,3 +97,16 @@ None. No files outside Touches were modified. The `pnpm exec biome format` pass 
 - `todayDateString(now, timeZone?)` already existed at the phase base (Phase 2); this phase wires it through the window/prompt/page paths rather than re-adding it.
 - The only Biome finding is a pre-existing warning in `e2e/recitation.spec.ts` (`page` unused); it does not fail the gate.
 - No month-boundary redirect was added, per the brief; location-local `today` feeds the current-month comparison instead.
+
+## Primary verification
+
+The primary agent independently inspected the Phase 3 range and reran the gate rather than relying on the phase report.
+
+- Starting tree: clean; branch `fix/20261201-prayer-time-correctness`; phase commit `a026d81`; `git diff --check 113efa0..HEAD` exited 0.
+- Scope: eight files changed, all in the Phase 3 Touches list; no Conductor state files were touched by the phase.
+- Command: `pnpm verify`
+- Exit code: **0**
+- Elapsed: **48.42 s**
+- Results: Biome checked 141 files with only the pre-existing `e2e/recitation.spec.ts:285` warning; tsc clean; Vitest **30 files / 272 tests passed**; workspace rustfmt and Clippy `-D warnings` clean; Rust **259 passed** (81 app + 0 bin + 6 integration + 172 core + 0 doctests).
+- Evidence log: `.conductor/evidence/phase-3-verify.log`
+- Spot-check: `date_in_zone` maps `2026-08-20T17:30:00Z` to `2026-08-21` in Jakarta and `2026-08-20` in Los Angeles; `log_prayer_impl` resolves the stored location before the inclusive `0..=7` window; `get_log_month` and analytics use the location date.

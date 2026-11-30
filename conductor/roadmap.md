@@ -16,7 +16,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-1 | Fix prayer-time timezone correctness | bug | high | — | — | user |
+| RM-1 | Fix prayer-time timezone correctness | bug | high | — | 20261201-prayer-time-correctness | user |
 | RM-2 | Harden release configuration and attribution | chore | high | — | — | user |
 | RM-3 | Make the prayer scheduler resilient to sleep and clock changes | bug | high | RM-1 | — | user |
 

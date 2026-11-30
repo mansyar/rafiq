@@ -14,7 +14,7 @@ pub struct City {
 }
 
 /// Embedded JSON — loaded once at runtime.
-static CITIES_JSON: &str = include_str!("../../assets/cities.json");
+static CITIES_JSON: &str = include_str!("../../../../src-tauri/assets/cities.json");
 
 static CITIES: OnceLock<Vec<City>> = OnceLock::new();
 

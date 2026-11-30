@@ -1,16 +1,11 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-pub mod city;
 pub mod commands;
-pub mod daily;
-pub mod hijri;
-pub mod hijri_events;
-pub mod log;
-pub mod prayer;
-pub mod quran;
-pub mod recitation;
 pub mod scheduler;
-pub mod storage;
 pub mod tray;
+
+// Domain logic lives in the Tauri-free `rafiq-core` crate; `storage` is
+// re-exported so existing `rafiq_lib::storage` callers keep working.
+pub use rafiq_core::storage;
 
 use tauri::Manager;
 use tauri_plugin_autostart::MacosLauncher;

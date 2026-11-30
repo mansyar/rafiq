@@ -4,6 +4,20 @@
 Desktop application built with **Tauri 2**: Rust backend core + OS-native
 webview frontend (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux).
 
+Cargo uses a root workspace. The Tauri-free domain crate `crates/rafiq-core`
+owns `city`, `daily`, `hijri`, `hijri_events`, `log`, `prayer`, `quran`,
+`recitation`, and `storage`; `src-tauri` keeps Tauri commands, the tray,
+the scheduler, and OS glue. Build artifacts go to `src-tauri/target` (pinned by
+`.cargo/config.toml`), which keeps local tooling, the 20 GiB target budget, and
+the coverage/target layout aligned.
+
+> **Note (2026-12-01):** Track
+> `20261130-rust-dx-build-performance` split the crate without changing
+> behavior: command names, SQLite schema, and data paths are unchanged.
+> `cargo check -p rafiq-core` / `cargo test -p rafiq-core` now provide a fast
+> domain loop that never builds Tauri, while `cargo test --workspace` and
+> `pnpm verify` cover the full boundary.
+
 ## Frontend
 - **Framework:** React + TypeScript (strict mode)
 - **Package manager:** **pnpm**
@@ -111,9 +125,20 @@ webview frontend (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux).
   Frontend — **Biome** (lint + format + import organization)
 - **Git hooks:** **lefthook** running staged checks (format, lint, typecheck) +
   **Conventional Commits**
-- **CI/CD:** GitHub Actions — PR gate (fmt, clippy, biome, typecheck, tests,
-  coverage) + release workflow via `tauri-action` on version tags producing
-  Win/macOS/Linux artifacts on GitHub Releases
+- **CI/CD:** GitHub Actions — PR gate (workspace `cargo fmt --all --check` +
+  workspace Clippy, Biome, typecheck, one `cargo llvm-cov` workspace
+  test/coverage compile) + release workflow via `tauri-action` on version tags
+  producing Win/macOS/Linux artifacts on GitHub Releases
+  > **Note (2026-12-01):** Track `20261130-rust-dx-build-performance`
+  > consolidated the Rust CI job. It runs from the repository root, checks
+  > formatting with `cargo fmt --all --check` and lint with workspace Clippy
+  > (`-D warnings`), then executes exactly one
+  > `cargo llvm-cov --workspace --all-features --cobertura` step that both
+  > runs the tests and produces coverage. Tarpaulin and the separate
+  > `cargo test` step were removed. CI sets `CARGO_INCREMENTAL=0` and
+  > dev/test `debug=1`, and no longer caches the full `src-tauri/target`
+  > (`cache-targets: "false"`, main-only saves), because that target exceeds
+  > the repository's GitHub Actions cache budget.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +
@@ -139,6 +164,11 @@ webview frontend (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux).
   > **Note (2026-08-22):** E2E hardened for track `v1-release_20260821`: `.github/workflows/e2e.yml` now runs a **blocking matrix** on windows/macos/ubuntu with per-OS failure artifacts. Suite is 26 tests / 8 specs (`onboarding`, `today`, `quran`, `log`, `calendar`, `settings`, `recitation`, `adhan`). The browser mock delivers real Tauri events (`plugin:event|listen`/`unlisten` registry + `emitTauriEvent`; `trigger_test_prayer` emits `prayer-fired`/`prayer-time`) and serves a fully playable recitation state — complete `get_recitation_state` with reciter/per-surah global offsets/cache, `fetch_ayah_audio` for Al-Fatiha globals 1–7 from `/tmp/mock/recitation/N.mp3` (fulfilled in-spec by the decodable silent fixture `e2e/fixtures/silence.mp3`), and a `convertFileSrc` identity stub. `E2E_REAL_CDN=1` opts the recitation spec into proxying the production CDN (`cdn.islamic.network/…/128/ar.alafasy/<global>.mp3`) as a pre-release manual gate.
 
   > **Note (2026-08-23):** Track `recitation-follow-scroll_20260823`: pure follow-state machine in `src/lib/follow-scroll.ts` (following⇄suspended; suspend on viewport exit, auto-resume on any overlap, button resume, reset on stop/new-play/surah-change) + `scrollBehaviorFor` honoring `prefers-reduced-motion`. Reader wires a passive scroll/resize observer and centers the active card via `scrollIntoView`; fixed jump-back pill appears only while playback is active and suspended. E2E: recitation mock also serves Baqarah globals 8–10; new describe covers AC-1..AC-4.
+
+  > **Note (2026-12-01):** Track `20261130-rust-dx-build-performance` totals
+  > after the workspace split: **251 Rust tests** = 167 `rafiq-core` + 78 app
+  > unit + 6 integration; **259 Vitest tests in 29 files**; Playwright suite
+  > **45 tests**. The earlier counts above are retained as historical figures.
 
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),

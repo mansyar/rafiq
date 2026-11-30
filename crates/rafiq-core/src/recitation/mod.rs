@@ -121,9 +121,9 @@ pub(crate) fn try_e2e_fixture_bytes(global_ayah: u32) -> Option<Vec<u8>> {
             }
         }
     }
-    // 2) Crate manifest dir is `src-tauri`; `../e2e/fixtures/ayah-1.mp3` is the canonical location.
+    // 2) Crate manifest dir is `crates/rafiq-core`; `../../e2e/fixtures/ayah-1.mp3` is the canonical location.
     let manifest_fixture =
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../e2e/fixtures/ayah-1.mp3");
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../e2e/fixtures/ayah-1.mp3");
     if let Ok(b) = std::fs::read(&manifest_fixture) {
         if !b.is_empty() {
             return Some(b);

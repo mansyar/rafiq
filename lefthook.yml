@@ -9,6 +9,6 @@ pre-commit:
       glob: "*.{ts,tsx}"
       run: pnpm exec tsc --noEmit
     rustfmt:
-      root: "src-tauri/"
+      root: "."
       glob: "*.rs"
-      run: cargo fmt --check
+      run: cargo fmt --all --check

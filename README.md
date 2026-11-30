@@ -40,10 +40,53 @@ pnpm tauri dev
 
 ## Development
 
-- `pnpm dev` — Vite dev server (frontend only)
-- `pnpm build` — typecheck + production frontend build
-- `pnpm tauri dev` — full desktop app in development mode
-- `pnpm check` — Biome lint + format check (see Task 1.3)
+```bash
+pnpm install
+```
+
+- `pnpm dev` — Vite dev server (frontend only, no Rust build)
+- `pnpm build` — `tsc` typecheck + production frontend build
+- `pnpm tauri dev` — full desktop app in development mode (Vite + Tauri shell)
+- `pnpm check:ui` — fast frontend loop: Biome lint/format + `tsc --noEmit`
+- `pnpm check:rust` — fast Rust loop: workspace `cargo fmt --all --check` +
+  workspace Clippy with `-D warnings`
+- `pnpm test` — Vitest frontend unit tests
+- `pnpm verify` — full phase gate: `check:ui`, Vitest, `check:rust`, and
+  `cargo test --workspace`
+- `pnpm e2e` — Playwright end-to-end suite (Vite + mocked Tauri IPC)
+
+`check:ui` and `check:rust` are iteration loops. `pnpm verify` is the complete
+gate and is what must pass before a change is considered done.
+
+### Rust workspace
+
+Cargo uses a root workspace. Pure domain logic lives in `crates/rafiq-core` and
+does **not** depend on Tauri — it contains `city`, `daily`, `hijri`,
+`hijri_events`, `log`, `prayer`, `quran`, `recitation`, and `storage`. The
+`src-tauri` package keeps the Tauri commands, tray, scheduler, and OS-specific
+glue. For the fast domain loop, run:
+
+```bash
+cargo check -p rafiq-core
+cargo test -p rafiq-core
+```
+
+These only compile and test the core crate; they do not build Tauri. Use
+`cargo test --workspace` (or `pnpm verify`) when a change crosses the boundary.
+
+### Build artifacts
+
+`src-tauri/target` is the workspace target directory, pinned by
+`.cargo/config.toml`. Keep it at or below **20 GiB**. When it grows past the
+budget, run `cargo clean` from the repository root:
+
+```bash
+cargo clean
+```
+
+This deletes build artifacts only (never source, lockfiles, or installed
+dependencies), and the next build will be slower because everything is
+recompiled.
 
 ## Recommended IDE Setup
 

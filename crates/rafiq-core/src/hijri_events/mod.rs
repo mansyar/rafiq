@@ -50,8 +50,8 @@ pub struct UpcomingEvent {
 }
 
 // Bundled assets — validated by tests in this module.
-static EVENTS_JSON: &str = include_str!("../../assets/hijri-events/events.json");
-static CONTENT_JSON: &str = include_str!("../../assets/hijri-events/content.json");
+static EVENTS_JSON: &str = include_str!("../../../../src-tauri/assets/hijri-events/events.json");
+static CONTENT_JSON: &str = include_str!("../../../../src-tauri/assets/hijri-events/content.json");
 
 static EVENT_DEFS: OnceLock<Vec<HijriEventDef>> = OnceLock::new();
 static EVENT_CONTENT: OnceLock<Vec<EventContent>> = OnceLock::new();

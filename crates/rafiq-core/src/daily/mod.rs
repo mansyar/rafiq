@@ -71,8 +71,8 @@ pub struct DailyContent {
 }
 
 // Bundled assets — validated at generation time.
-static HADITHS_JSON: &str = include_str!("../../assets/daily/hadiths.json");
-static AYAHS_JSON: &str = include_str!("../../assets/daily/ayahs.json");
+static HADITHS_JSON: &str = include_str!("../../../../src-tauri/assets/daily/hadiths.json");
+static AYAHS_JSON: &str = include_str!("../../../../src-tauri/assets/daily/ayahs.json");
 
 static HADITHS: OnceLock<Vec<Hadith>> = OnceLock::new();
 static AYAHS: OnceLock<Vec<AyahRef>> = OnceLock::new();

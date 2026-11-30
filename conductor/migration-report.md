@@ -24,7 +24,7 @@
 
 | Track | Status | Missing metadata | Plan v2 | Spec v2 | Recommended action |
 | --- | --- | --- | --- | --- | --- |
-| `quran-bookmarks-notes_20260825` | `new` (reset) | branch, base_branch, base_sha, progress, review_verdict, doc_sync (all filled by this migration) | no | yes | Recreate with `conductor-new-track` using the existing `spec.md` as the import source, then archive this folder. |
+| `quran-bookmarks-notes_20260825` | `new` (reset) | branch, base_branch, base_sha, progress, review_verdict, doc_sync (all filled by this migration) | no | yes | Artifacts deleted on 2026-11-30 at the user's request; recover from Git history if the track is recreated. |
 
 ### Track notes
 
@@ -36,9 +36,9 @@
 - `plan.md` is legacy v1: phases have no stable task IDs, no `Touches`/contract
   blocks, and no verification evidence paths. `spec.md` is v2-quality and can be
   imported as-is.
-- `conductor/tracks/prayer-log-history_20260825/` is an empty leftover directory;
-  the registry already points at `conductor/archive/prayer-log-history_20260825/`.
-  It is untracked and safe to remove whenever convenient.
+- The empty leftover `conductor/tracks/prayer-log-history_20260825/` directory
+  was removed on 2026-11-30; the registry points at
+  `conductor/archive/prayer-log-history_20260825/`.
 - No `.conductor/worktrees/` directory exists.
 
 ## Open Questions & Assumptions

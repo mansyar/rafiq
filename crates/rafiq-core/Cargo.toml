@@ -1,0 +1,23 @@
+[package]
+name = "rafiq-core"
+version = "1.2.0"
+description = "Rafiq core domain logic (Tauri-free)"
+authors = ["Ansyar"]
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "rafiq_core"
+
+# Tauri-free by design (NFR-3): no tauri, no tauri-plugin-*, no OS glue.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.40", features = ["bundled"] }
+adhan = { package = "adhaan", version = "0.3.0" }
+chrono = { version = "0.4", features = ["serde"] }
+jiff = "0.2"
+icu_calendar = "2.3.0"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }

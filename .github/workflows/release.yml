@@ -34,9 +34,11 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Release intentionally caches the build target to speed up infrequent
+      # release builds; CI does not (see ci.yml).
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: ". -> src-tauri/target"
 
       - name: Install Linux system dependencies (Tauri)
         if: runner.os == 'Linux'

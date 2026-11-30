@@ -220,3 +220,24 @@ product docs, Conductor state files and `src-tauri/target` were not touched.
   incremental.
 - Pre-existing, unrelated: Biome reports one `noUnusedFunctionParameters`
   warning in `e2e/recitation.spec.ts:285` (warning only, exit 0); not touched.
+
+## Primary verification
+
+The primary independently re-ran the dependency proof and the phase gate on
+2026-12-01:
+
+| Check | Command | Exit | Result |
+| --- | --- | --- | --- |
+| Core graph | `cargo tree -p rafiq-core --depth 1` | 0 | Only `adhaan`, `chrono`, `icu_calendar`, `jiff`, `reqwest`, `rusqlite`, `serde`, `serde_json`; no Tauri/plugin/app crate. |
+| Core Tauri proof | `cargo tree -p rafiq-core --invert tauri` | 101 | `package ID specification 'tauri' did not match any packages` — expected absence proof. |
+| Core test | `Measure-Command { cargo test -p rafiq-core }` | 0 | `2.68 s` warm. `cargo test -p rafiq-core -- --list` reports **167 tests**. |
+| Core check | `Measure-Command { cargo check -p rafiq-core }` | 0 | `1.50 s` warm. |
+| Integration tests | `cargo test -p rafiq --test storage` | 0 | 6 passed, 0 failed. |
+| Full gate | `pnpm verify` | 0 | Biome 139 files (one pre-existing warning), tsc clean, Vitest 29 files / 259 tests, rustfmt, Clippy `-D warnings`, app 78 unit + 6 integration tests. |
+| Worktree | `git diff --check` / `git status --porcelain` | 0 | Clean before this evidence append. |
+
+The primary accepts the documented out-of-Touches deviations:
+`.cargo/config.toml` (preserves `src-tauri/target` and the size metric),
+`src-tauri/src/scheduler/mod.rs` (four import rewrites), and the lockfile move to
+the workspace root. No dependency versions, command names, schema, or product
+behavior changed. Phase 3 is verified.

@@ -1,0 +1,12 @@
+[workspace]
+members = ["crates/rafiq-core", "src-tauri"]
+resolver = "2"
+
+# Profiles must live in the workspace root; member-manifest profiles are ignored.
+# Line tables only: backtraces keep line numbers while debug artifacts stay small.
+# Incremental compilation stays at its default (on) for local dev/test loops.
+[profile.dev]
+debug = 1
+
+[profile.test]
+debug = 1

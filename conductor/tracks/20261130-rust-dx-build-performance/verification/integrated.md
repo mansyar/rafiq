@@ -2,7 +2,7 @@
 
 - **Track:** `20261130-rust-dx-build-performance`
 - **Branch:** `refactor/20261130-rust-dx-build-performance`
-- **Verified HEAD:** `a19c9f1` (all 7 phases accepted)
+- **Verified code HEAD:** `2b1fbfb` (all 8 phases accepted; review PASS recorded at `bab976f`)
 - **Date:** 2026-12-01
 - **Command:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config .conductor/evidence/tauri-unsigned.json`
 - **Exit code:** 0
@@ -22,6 +22,20 @@
 | Desktop package | `pnpm tauri build --config .conductor/evidence/tauri-unsigned.json` | exit 0; release exe, MSI, and NSIS produced |
 
 `pnpm verify` alone took 232.39 s in the immediately preceding final-gate run, below the AC-4 eight-minute bound. The integrated total above includes packaging, which is not part of AC-4.
+
+## Post-review verification
+
+After the mandatory review and Phase R1 fixes, the configured integration chain was rerun over the reviewed code:
+
+- **Command:** `pnpm verify` then `pnpm build` then `pnpm e2e`
+- **Code HEAD under test:** `2b1fbfb`
+- **Exit codes:** verify 0, build 0, e2e 0
+- **Elapsed:** 231.72 s from start to log close
+- **Results:** Biome 139 files with the same non-blocking warning, tsc clean, 259 Vitest tests, workspace fmt/Clippy clean, 251 Rust tests (78 app + 6 integration + 167 core), production build succeeded, and 45 Playwright tests passed in 2.6 min.
+- **Concurrency note:** the review-record commit `bab976f` was created while the gate was running. It changes only `review.md` and `metadata.json`; no code, build, test, workflow, or manifest file changed after `2b1fbfb`. The gate log records `SUMMARY verify=0 build=0 e2e=0`.
+- **Evidence log:** `.conductor/evidence/integrated-post-review.log`
+
+`git diff --check 83aa51d..HEAD` and `git diff --check` both exit 0 at the accepted state.
 
 ## Packaged artifacts
 

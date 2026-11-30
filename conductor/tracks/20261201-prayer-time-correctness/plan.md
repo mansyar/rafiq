@@ -89,7 +89,7 @@
 - **Covers:** FR-2, FR-5, FR-7, NFR-1, NFR-4, NFR-5, AC-1, AC-4
 - **Touches:** `src-tauri/src/tray/runtime.rs`, `src-tauri/src/tray/mod.rs`, `src/pages/log.tsx`, `src/pages/log.test.tsx`, `src-tauri/src/commands.rs`, `conductor/tracks/20261201-prayer-time-correctness/verification/phase-{1,4},phase-R1}.md`
 - **Verification:** `pnpm verify && pnpm e2e && pnpm exec vitest run --coverage`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **PR1.T1: Format the tray next-prayer row and tooltip in the resolved location zone** - covers: FR-2, AC-1
 - [ ] **PR1.T2: Re-derive the log page's initial month from the resolved location date** - covers: FR-5, AC-4

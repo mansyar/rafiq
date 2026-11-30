@@ -43,7 +43,9 @@ jobs:
       # Single instrumented compile: this step runs the Rust test suite under
       # llvm-cov. There is deliberately no separate `cargo test` step.
       - name: Test with coverage
-        run: cargo llvm-cov --workspace --all-features --cobertura --output-dir coverage
+        run: |
+          mkdir -p coverage
+          cargo llvm-cov --workspace --all-features --cobertura --output-path coverage/cobertura.xml
       - name: Upload coverage artifact
         uses: actions/upload-artifact@v7
         with:

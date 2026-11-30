@@ -32,12 +32,16 @@
 - **Covers:** FR-2, FR-3, NFR-1, NFR-5, AC-2, AC-5
 - **Touches:** `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`, `src-tauri/tauri.release.json`
 - **Verification:** `pnpm verify && pnpm tauri build`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Add reduced-debug dev and test profiles** — covers: FR-2
-- [ ] **P2.T2: Remove desktop-unneeded staticlib and cdylib crate types** — covers: FR-3
-- [ ] **P2.T3: Verify rlib-only with cargo build and pnpm tauri build** — covers: FR-3
-- [ ] **P2.T4: Document the crate-type fallback and measure the new target size** — covers: NFR-1
+- [x] **P2.T1: Add reduced-debug dev and test profiles** — covers: FR-2
+- [x] **P2.T2: Remove desktop-unneeded staticlib and cdylib crate types** — covers: FR-3
+- [x] **P2.T3: Verify rlib-only with cargo build and pnpm tauri build** — covers: FR-3
+- [x] **P2.T4: Document the crate-type fallback and measure the new target size** — covers: NFR-1
+
+**Result:** verified
+**Checkpoint:** 3777dea
+**Evidence:** conductor/tracks/20261130-rust-dx-build-performance/verification/phase-2.md
 
 ## Phase 3: Core Crate and Pure Domain Extraction
 

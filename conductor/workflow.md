@@ -133,6 +133,21 @@ pnpm verify
 app unit, 6 integration). It is the phase gate. `pnpm check:ui` and
 `pnpm check:rust` are developer loops, not substitutes for it.
 
+### Build Artifacts
+
+`src-tauri/target` is the workspace target directory (pinned by
+`.cargo/config.toml`). Keep it at or below **20 GiB**. Check the size and clean
+it from the repository root when it exceeds the budget:
+
+```bash
+cargo clean
+```
+
+`cargo clean` deletes build artifacts only — not source, lockfiles, or installed
+dependencies — and the next build is slower because it recompiles from scratch.
+Do not clean the target to make a timing measurement look better; record warm
+and cold results separately.
+
 ## Phase & Task Workflow
 
 Implementation is executed one phase at a time by a phase subagent. The primary

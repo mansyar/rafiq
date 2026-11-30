@@ -125,30 +125,55 @@ pub fn find_city_by_id(city_id: &str) -> Option<City> {
     all_cities().iter().find(|c| c.id == trimmed).cloned()
 }
 
+/// Where the resolved `timezone` came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TimezoneSource {
+    /// The city's own IANA identifier.
+    City,
+    /// The device IANA zone, used for manual coordinates.
+    ManualDevice,
+    /// Explicit UTC fallback when no valid zone is available.
+    UtcFallback,
+}
+
 /// Result of `resolve_location` — either a city-backed or manual coordinate.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResolvedLocation {
     pub city: Option<City>,
     pub latitude: f64,
     pub longitude: f64,
+    /// Resolved IANA timezone identifier.
     pub timezone: String,
+    /// Provenance of `timezone`, so callers can label a device zone honestly.
+    pub timezone_source: TimezoneSource,
 }
 
 /// Resolve a location: `city_id` → city coordinates, or manual `latitude`/`longitude` fallback.
+/// `manual_timezone` is the device IANA zone injected by the caller; core never reads the
+/// OS zone so results stay deterministic in tests. Invalid or absent zones fall back to UTC.
 /// Returns friendly errors for missing/invalid inputs.
 pub fn resolve_location(
     city_id: Option<&str>,
     latitude: Option<f64>,
     longitude: Option<f64>,
+    manual_timezone: Option<&str>,
 ) -> Result<ResolvedLocation, String> {
     if let Some(cid) = city_id {
         let trimmed = cid.trim();
         if !trimmed.is_empty() {
             if let Some(city) = find_city_by_id(trimmed) {
+                let (timezone, timezone_source) = if jiff::tz::TimeZone::get(&city.timezone).is_ok()
+                {
+                    (city.timezone.clone(), TimezoneSource::City)
+                } else {
+                    ("UTC".to_string(), TimezoneSource::UtcFallback)
+                };
                 return Ok(ResolvedLocation {
                     latitude: city.latitude,
                     longitude: city.longitude,
-                    timezone: city.timezone.clone(),
+                    timezone,
+                    timezone_source,
                     city: Some(city),
                 });
             } else {
@@ -159,11 +184,18 @@ pub fn resolve_location(
     match (latitude, longitude) {
         (Some(lat), Some(lon)) => {
             validate_coordinates(lat, lon)?;
+            let (timezone, timezone_source) = match manual_timezone {
+                Some(zone) if jiff::tz::TimeZone::get(zone).is_ok() => {
+                    (zone.to_string(), TimezoneSource::ManualDevice)
+                }
+                _ => ("UTC".to_string(), TimezoneSource::UtcFallback),
+            };
             Ok(ResolvedLocation {
                 city: None,
                 latitude: lat,
                 longitude: lon,
-                timezone: "UTC".to_string(),
+                timezone,
+                timezone_source,
             })
         }
         (None, None) => Err("no location provided: set city_id or manual coordinates".to_string()),
@@ -372,7 +404,7 @@ mod tests {
             .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
             .unwrap();
         let resolved =
-            resolve_location(Some(&jakarta.id), None, None).expect("should resolve Jakarta");
+            resolve_location(Some(&jakarta.id), None, None, None).expect("should resolve Jakarta");
         assert_eq!(resolved.latitude, jakarta.latitude);
         assert_eq!(resolved.longitude, jakarta.longitude);
         assert!(resolved.city.is_some());
@@ -380,8 +412,20 @@ mod tests {
     }
 
     #[test]
+    fn resolve_location_city_uses_city_timezone_and_source() {
+        let jakarta = all_cities()
+            .iter()
+            .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
+            .unwrap();
+        let resolved = resolve_location(Some(&jakarta.id), None, None, Some("Not/AZone"))
+            .expect("should resolve Jakarta");
+        assert_eq!(resolved.timezone, "Asia/Jakarta");
+        assert_eq!(resolved.timezone_source, TimezoneSource::City);
+    }
+
+    #[test]
     fn resolve_location_city_id_invalid_returns_error() {
-        let err = resolve_location(Some("does-not-exist-123"), None, None).unwrap_err();
+        let err = resolve_location(Some("does-not-exist-123"), None, None, None).unwrap_err();
         assert!(
             err.to_lowercase().contains("not found") || err.to_lowercase().contains("city"),
             "expected city not found error, got: {err}"
@@ -389,23 +433,41 @@ mod tests {
     }
 
     #[test]
-    fn resolve_location_manual_valid() {
-        let resolved =
-            resolve_location(None, Some(-6.2), Some(106.8)).expect("manual should resolve");
+    fn resolve_location_manual_valid_with_device_zone() {
+        let resolved = resolve_location(None, Some(-6.2), Some(106.8), Some("Asia/Jakarta"))
+            .expect("manual should resolve");
         assert_eq!(resolved.latitude, -6.2);
         assert_eq!(resolved.longitude, 106.8);
         assert!(resolved.city.is_none());
+        assert_eq!(resolved.timezone, "Asia/Jakarta");
+        assert_eq!(resolved.timezone_source, TimezoneSource::ManualDevice);
+    }
+
+    #[test]
+    fn resolve_location_manual_without_zone_falls_back_to_utc() {
+        let resolved =
+            resolve_location(None, Some(-6.2), Some(106.8), None).expect("manual should resolve");
+        assert_eq!(resolved.timezone, "UTC");
+        assert_eq!(resolved.timezone_source, TimezoneSource::UtcFallback);
+    }
+
+    #[test]
+    fn resolve_location_manual_with_invalid_zone_falls_back_to_utc() {
+        let resolved = resolve_location(None, Some(-6.2), Some(106.8), Some("Not/AZone"))
+            .expect("manual should resolve");
+        assert_eq!(resolved.timezone, "UTC");
+        assert_eq!(resolved.timezone_source, TimezoneSource::UtcFallback);
     }
 
     #[test]
     fn resolve_location_manual_invalid_rejected() {
-        assert!(resolve_location(None, Some(91.0), Some(0.0)).is_err());
-        assert!(resolve_location(None, Some(0.0), Some(200.0)).is_err());
+        assert!(resolve_location(None, Some(91.0), Some(0.0), None).is_err());
+        assert!(resolve_location(None, Some(0.0), Some(200.0), None).is_err());
     }
 
     #[test]
     fn resolve_location_no_input_returns_error() {
-        let err = resolve_location(None, None, None).unwrap_err();
+        let err = resolve_location(None, None, None, None).unwrap_err();
         assert!(!err.is_empty());
     }
 
@@ -415,9 +477,34 @@ mod tests {
             .iter()
             .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
             .unwrap();
-        let resolved = resolve_location(Some(&jakarta.id), Some(0.0), Some(0.0))
+        let resolved = resolve_location(Some(&jakarta.id), Some(0.0), Some(0.0), Some("UTC"))
             .expect("city should take precedence");
         assert_eq!(resolved.latitude, jakarta.latitude);
         assert_eq!(resolved.longitude, jakarta.longitude);
+        assert_eq!(resolved.timezone, "Asia/Jakarta");
+        assert_eq!(resolved.timezone_source, TimezoneSource::City);
+    }
+
+    #[test]
+    fn timezone_source_serializes_as_snake_case() {
+        let value = |source| serde_json::to_value(source).unwrap();
+        assert_eq!(value(TimezoneSource::City), serde_json::json!("city"));
+        assert_eq!(
+            value(TimezoneSource::ManualDevice),
+            serde_json::json!("manual_device")
+        );
+        assert_eq!(
+            value(TimezoneSource::UtcFallback),
+            serde_json::json!("utc_fallback")
+        );
+    }
+
+    #[test]
+    fn resolved_location_serializes_timezone_source() {
+        let resolved = resolve_location(None, Some(-6.2), Some(106.8), Some("Asia/Jakarta"))
+            .expect("manual should resolve");
+        let json = serde_json::to_value(&resolved).unwrap();
+        assert_eq!(json["timezone"], serde_json::json!("Asia/Jakarta"));
+        assert_eq!(json["timezone_source"], serde_json::json!("manual_device"));
     }
 }

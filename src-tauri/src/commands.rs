@@ -228,10 +228,14 @@ pub fn resolve_stored_location(
     match loc {
         None => Ok(None),
         Some(location) => {
+            // Manual coordinates use the device zone; core never reads it itself.
+            // `system` always yields a zone, but a non-IANA one has no name to inject.
+            let device_zone = jiff::tz::TimeZone::system();
             let resolved = rafiq_core::city::resolve_location(
                 location.city_id.as_deref(),
                 location.latitude,
                 location.longitude,
+                device_zone.iana_name(),
             )
             .map_err(|e| format!("invalid stored location: {e}"))?;
             Ok(Some(resolved))
@@ -1315,6 +1319,35 @@ mod tests {
         assert_eq!(resolved.latitude, jakarta.latitude);
         assert_eq!(resolved.longitude, jakarta.longitude);
         assert_eq!(resolved.city.unwrap().id, jakarta.id);
+        assert_eq!(resolved.timezone, "Asia/Jakarta");
+        assert_eq!(
+            resolved.timezone_source,
+            rafiq_core::city::TimezoneSource::City
+        );
+    }
+
+    #[test]
+    fn resolve_stored_manual_location_reports_timezone_source() {
+        let conn = conn("cmd-loc-resolve-manual");
+        super::set_location_impl(&conn, super::Location::from_manual(-6.2, 106.8)).unwrap();
+        let resolved = super::resolve_stored_location(&conn).unwrap().unwrap();
+        let device_zone = jiff::tz::TimeZone::system();
+        match device_zone.iana_name() {
+            Some(name) => {
+                assert_eq!(resolved.timezone, name);
+                assert_eq!(
+                    resolved.timezone_source,
+                    rafiq_core::city::TimezoneSource::ManualDevice
+                );
+            }
+            None => {
+                assert_eq!(resolved.timezone, "UTC");
+                assert_eq!(
+                    resolved.timezone_source,
+                    rafiq_core::city::TimezoneSource::UtcFallback
+                );
+            }
+        }
     }
 
     #[test]

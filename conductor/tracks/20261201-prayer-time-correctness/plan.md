@@ -77,7 +77,22 @@
 - **Verification:** `pnpm verify && pnpm e2e`
 - **Status:** verified
 
-- [x] **P5.T1: Add spring-forward and fall-back tests across frontend and backend** — covers: AC-5, NFR-2
-- [x] **P5.T2: Guard prayer instants against the pre-change MWL fixture** — covers: FR-6, AC-6
-- [x] **P5.T3: Update E2E mocks for the timezone contract and add a display regression** — covers: AC-7
-- [x] **P5.T4: Verify EN/ID parity and the complete gate** — covers: NFR-5, AC-7
+- [x] **P5.T1: Add spring-forward and fall-back tests across frontend and backend** - covers: AC-5, NFR-2
+- [x] **P5.T2: Guard prayer instants against the pre-change MWL fixture** - covers: FR-6, AC-6
+- [x] **P5.T3: Update E2E mocks for the timezone contract and add a display regression** - covers: AC-7
+- [x] **P5.T4: Verify EN/ID parity and the complete gate** - covers: NFR-5, AC-7
+
+## Phase R1: Review Fixes
+
+- **Goal:** Close the five findings from review round 1: tray host-zone formatting, stale log month selection, invalid-location error propagation, a non-failing manual-zone test, and inaccurate evidence labels; record the coverage gate.
+- **Depends on:** Phase 5
+- **Covers:** FR-2, FR-5, FR-7, NFR-1, NFR-4, NFR-5, AC-1, AC-4
+- **Touches:** `src-tauri/src/tray/runtime.rs`, `src-tauri/src/tray/mod.rs`, `src/pages/log.tsx`, `src/pages/log.test.tsx`, `src-tauri/src/commands.rs`, `conductor/tracks/20261201-prayer-time-correctness/verification/phase-{1,4},phase-R1}.md`
+- **Verification:** `pnpm verify && pnpm e2e && pnpm exec vitest run --coverage`
+- **Status:** pending
+
+- [ ] **PR1.T1: Format the tray next-prayer row and tooltip in the resolved location zone** - covers: FR-2, AC-1
+- [ ] **PR1.T2: Re-derive the log page's initial month from the resolved location date** - covers: FR-5, AC-4
+- [ ] **PR1.T3: Fall back to the device date when a stored location cannot resolve** - covers: FR-5, FR-7
+- [ ] **PR1.T4: Pin the injected manual device zone and test a mid-session zone change** - covers: NFR-1
+- [ ] **PR1.T5: Correct evidence labels, run the coverage command, and record Phase R1 evidence** - covers: NFR-4, NFR-5

@@ -31,7 +31,7 @@
 - **Covers:** FR-2, FR-3, FR-8, AC-1, AC-3, AC-7
 - **Touches:** `src/lib/prayer.ts`, `src/lib/prayer.test.ts`, `src/pages/today.tsx`, `src/pages/today.test.tsx`, `src/components/prayer-prompt.tsx`, `src/components/prayer-prompt.test.tsx`, `src/components/location-picker.tsx`, `src/components/location-picker.test.tsx`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, `e2e/**`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Require an explicit `timeZone` in `formatPrayerTime` and update every caller** — covers: FR-2
 - [ ] **P2.T2: Show the city zone or “Device timezone (IANA)” in Today and location-related UI** — covers: FR-3

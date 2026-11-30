@@ -47,13 +47,13 @@
 - **Depends on:** Phase 2
 - **Covers:** FR-5, AC-4
 - **Touches:** `src/lib/prayer.ts`, `src/lib/prayer.test.ts`, `src/lib/log.ts`, `src/lib/log.test.ts`, `src/components/prayer-prompt.tsx`, `src/components/prayer-prompt.test.tsx`, `src/pages/log.tsx`, `src/pages/log.test.tsx`, `src-tauri/src/commands.rs`, `e2e/**`
-- **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Verification:** `pnpm verify` — evidence `verification/phase-3.md`
+- **Status:** verified
 
-- [ ] **P3.T1: Add a timezone-aware `todayDateString` with fixed-instant tests** — covers: FR-5
-- [ ] **P3.T2: Use the location-local date in the prayer prompt and prayer-log page** — covers: FR-5
-- [ ] **P3.T3: Replace the backend `chrono::Local` lookback check with the resolved location zone** — covers: FR-5
-- [ ] **P3.T4: Test midnight and seven-day-boundary behaviour across differing zones** — covers: AC-4
+- [x] **P3.T1: Add a timezone-aware `todayDateString` with fixed-instant tests** — covers: FR-5
+- [x] **P3.T2: Use the location-local date in the prayer prompt and prayer-log page** — covers: FR-5
+- [x] **P3.T3: Replace the backend `chrono::Local` lookback check with the resolved location zone** — covers: FR-5
+- [x] **P3.T4: Test midnight and seven-day-boundary behaviour across differing zones** — covers: AC-4
 
 ## Phase 4: Format notifications with local time and zone
 

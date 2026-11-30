@@ -243,6 +243,25 @@ pub fn resolve_stored_location(
     }
 }
 
+/// Converts an instant to its civil calendar date in the given IANA zone.
+/// Host-independent: the device's local zone is never consulted.
+fn date_in_zone(instant: Timestamp, timezone: &str) -> Result<NaiveDate, String> {
+    let zone = jiff::tz::TimeZone::get(timezone)
+        .map_err(|error| format!("invalid timezone '{timezone}': {error}"))?;
+    let date = instant.to_zoned(zone).date();
+    NaiveDate::from_ymd_opt(date.year() as i32, date.month() as u32, date.day() as u32)
+        .ok_or_else(|| format!("could not convert '{date}' to a civil date"))
+}
+
+/// Current calendar date at the resolved location, falling back to the device
+/// date when no location is stored so legacy log callers keep working.
+fn current_location_today(conn: &Connection) -> Result<NaiveDate, String> {
+    match resolve_stored_location(conn)? {
+        Some(resolved) => date_in_zone(Timestamp::now(), &resolved.timezone),
+        None => Ok(chrono::Local::now().date_naive()),
+    }
+}
+
 /// Parses a date, resolves the configured calculation method, and calculates
 /// prayer times without requiring a Tauri runtime.
 pub fn get_prayer_times_impl(
@@ -289,7 +308,11 @@ pub fn log_prayer_impl(
     let logged_at = Timestamp::from_str(logged_at)
         .map_err(|error| format!("invalid logged_at '{logged_at}': {error}"))?;
 
-    let today = chrono::Local::now().date_naive();
+    // The window anchor is the tap instant's date at the location, matching
+    // production "now" while staying deterministic under test.
+    let resolved = resolve_stored_location(conn)?
+        .ok_or("no location set — choose a city or manual coordinates in Settings")?;
+    let today = date_in_zone(logged_at, &resolved.timezone)?;
     let age_days = (today - date).num_days();
     if !(0..=7).contains(&age_days) {
         return Err(format!(
@@ -299,8 +322,6 @@ pub fn log_prayer_impl(
         ));
     }
 
-    let resolved = resolve_stored_location(conn)?
-        .ok_or("no location set — choose a city or manual coordinates in Settings")?;
     let method = resolve_prayer_method(conn)?;
     let coords = Coordinates {
         latitude: resolved.latitude,
@@ -400,7 +421,7 @@ pub fn get_log_month_impl(
 
 /// Current/best streaks plus the current-month summary over the stored log.
 pub fn get_log_analytics_impl(conn: &Connection) -> Result<LogAnalytics, String> {
-    let today = chrono::Local::now().date_naive();
+    let today = current_location_today(conn)?;
     // Streaks span the whole stored history (the log is never pruned and is
     // bounded by ~5 entries/day); the monthly summary filters to its own
     // window internally.
@@ -891,7 +912,7 @@ pub fn get_log_month(
         .conn
         .lock()
         .map_err(|_| "app state lock poisoned".to_string())?;
-    get_log_month_impl(&conn, year, month, chrono::Local::now().date_naive())
+    get_log_month_impl(&conn, year, month, current_location_today(&conn)?)
 }
 
 #[tauri::command]
@@ -1542,6 +1563,25 @@ mod tests {
         chrono::Local::now().date_naive()
     }
 
+    /// Today's date at the stored Jakarta location — the anchor
+    /// `log_prayer_impl` validates retroactive entries against.
+    fn jakarta_today() -> chrono::NaiveDate {
+        super::date_in_zone(jiff::Timestamp::now(), "Asia/Jakarta").unwrap()
+    }
+
+    #[test]
+    fn date_in_zone_is_host_independent() {
+        let instant = "2026-08-20T17:30:00Z".parse::<jiff::Timestamp>().unwrap();
+        assert_eq!(
+            super::date_in_zone(instant, "Asia/Jakarta").unwrap(),
+            chrono::NaiveDate::from_ymd_opt(2026, 8, 21).unwrap()
+        );
+        assert_eq!(
+            super::date_in_zone(instant, "America/Los_Angeles").unwrap(),
+            chrono::NaiveDate::from_ymd_opt(2026, 8, 20).unwrap()
+        );
+    }
+
     /// Computes the real prayer windows for `date` at the stored location,
     /// so tests can pick logged_at instants relative to the actual windows.
     fn windows_for(conn: &Connection, date: chrono::NaiveDate) -> rafiq_core::log::DayWindows {
@@ -1589,20 +1629,32 @@ mod tests {
     fn log_prayer_rejects_outside_seven_day_lookback() {
         let conn = conn("log-lookback");
         set_jakarta(&conn);
-        let too_old = local_today() - chrono::TimeDelta::try_days(8).unwrap();
-        let err =
-            super::log_prayer_impl(&conn, "fajr", &too_old.to_string(), "2026-08-20T04:30:00Z")
-                .unwrap_err();
+        let today = jakarta_today();
+        let now = jiff::Timestamp::now().to_string();
+        let too_old = today - chrono::TimeDelta::try_days(8).unwrap();
+        let err = super::log_prayer_impl(&conn, "fajr", &too_old.to_string(), &now).unwrap_err();
         assert!(err.contains("7"), "unexpected: {err}");
 
-        let in_future = local_today() + chrono::TimeDelta::try_days(1).unwrap();
-        let err = super::log_prayer_impl(
-            &conn,
-            "fajr",
-            &in_future.to_string(),
-            "2026-08-20T04:30:00Z",
-        )
-        .unwrap_err();
+        let in_future = today + chrono::TimeDelta::try_days(1).unwrap();
+        let err = super::log_prayer_impl(&conn, "fajr", &in_future.to_string(), &now).unwrap_err();
+        assert!(err.contains("7"), "unexpected: {err}");
+    }
+
+    #[test]
+    fn log_prayer_window_anchor_uses_location_date_of_logged_at() {
+        let conn = conn("log-lookback-jakarta");
+        set_jakarta(&conn);
+        // 00:30 on 21 August in Jakarta — still 20 August in UTC.
+        let logged_at = "2026-08-20T17:30:00Z";
+
+        let today = super::log_prayer_impl(&conn, "fajr", "2026-08-21", logged_at).unwrap();
+        assert_eq!(today.log_date, "2026-08-21");
+
+        // The oldest day inside the inclusive 7-day window is accepted.
+        let oldest = super::log_prayer_impl(&conn, "dhuhr", "2026-08-14", logged_at).unwrap();
+        assert_eq!(oldest.log_date, "2026-08-14");
+
+        let err = super::log_prayer_impl(&conn, "asr", "2026-08-13", logged_at).unwrap_err();
         assert!(err.contains("7"), "unexpected: {err}");
     }
 
@@ -1610,7 +1662,7 @@ mod tests {
     fn log_prayer_classifies_at_logged_instant_and_persists() {
         let conn = conn("log-classify");
         set_jakarta(&conn);
-        let today = local_today();
+        let today = jakarta_today();
         let windows = windows_for(&conn, today);
         // Dhuhr exactly at its window start is on-time regardless of the real clock.
         let entry = super::log_prayer_impl(
@@ -1639,7 +1691,7 @@ mod tests {
     fn log_prayer_logs_qada_when_outside_window() {
         let conn = conn("log-qada");
         set_jakarta(&conn);
-        let today = local_today();
+        let today = jakarta_today();
         let windows = windows_for(&conn, today);
         // The Fajr window ends at sunrise; one minute after is qada.
         let after_sunrise = jiff::Timestamp::from_second(windows.sunrise.as_second() + 60).unwrap();
@@ -1657,7 +1709,7 @@ mod tests {
     fn delete_log_entry_removes_and_counts_rows() {
         let conn = conn("log-delete");
         set_jakarta(&conn);
-        let today = local_today();
+        let today = jakarta_today();
         let windows = windows_for(&conn, today);
         super::log_prayer_impl(&conn, "fajr", &today.to_string(), &windows.fajr.to_string())
             .unwrap();
@@ -1675,7 +1727,7 @@ mod tests {
     fn get_prayer_log_returns_ordered_range() {
         let conn = conn("log-range");
         set_jakarta(&conn);
-        let today = local_today();
+        let today = jakarta_today();
         let windows = windows_for(&conn, today);
         // Insert out of order; the query must return prayer order within the date.
         super::log_prayer_impl(
@@ -1760,7 +1812,7 @@ mod tests {
     fn get_log_analytics_reports_streaks_and_month() {
         let conn = conn("log-analytics");
         set_jakarta(&conn);
-        let today = local_today();
+        let today = jakarta_today();
         let windows = windows_for(&conn, today);
         // All five prayers at their own window starts -> complete, all on-time day.
         for (name, instant) in [

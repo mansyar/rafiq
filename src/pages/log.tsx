@@ -80,16 +80,20 @@ export function LogPage() {
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
-  const today = todayDateString();
-  const currentMonth = monthFromDateString(today);
-  const [selectedMonth, setSelectedMonth] = useState<LogMonth>(currentMonth);
-  const windowDates = logWindowDates(7);
-
   const locationQuery = useQuery({
     queryKey: ['resolved-location'],
     queryFn: getResolvedLocation,
     staleTime: 5 * 60 * 1000,
   });
+  // The log is keyed by the resolved location's calendar date, which may
+  // differ from the device date (FR-5/AC-4). Until the location loads, the
+  // device date keeps the page rendering; the queries re-key once it arrives.
+  const timezone = locationQuery.data?.timezone;
+  const today = todayDateString(new Date(), timezone);
+  const currentMonth = monthFromDateString(today);
+  const [selectedMonth, setSelectedMonth] = useState<LogMonth>(currentMonth);
+  const windowDates = logWindowDates(7, new Date(), timezone);
+
   const logQuery = useQuery({
     queryKey: logQueryKeys.range(windowDates[0], today),
     queryFn: () => getPrayerLog(windowDates[0], today),

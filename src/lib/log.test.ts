@@ -85,6 +85,30 @@ describe('logWindowDates', () => {
     ]);
   });
 
+  it('uses the resolved location zone for the window end', () => {
+    const instant = new Date('2026-08-20T17:30:00Z');
+
+    // 00:30 on 21 August in Jakarta, still 20 August in Los Angeles.
+    expect(logWindowDates(7, instant, 'Asia/Jakarta')).toEqual([
+      '2026-08-15',
+      '2026-08-16',
+      '2026-08-17',
+      '2026-08-18',
+      '2026-08-19',
+      '2026-08-20',
+      '2026-08-21',
+    ]);
+    expect(logWindowDates(7, instant, 'America/Los_Angeles')).toEqual([
+      '2026-08-14',
+      '2026-08-15',
+      '2026-08-16',
+      '2026-08-17',
+      '2026-08-18',
+      '2026-08-19',
+      '2026-08-20',
+    ]);
+  });
+
   it('respects a custom window size', () => {
     expect(logWindowDates(1, new Date(2026, 11, 31, 23, 59))).toEqual(['2026-12-31']);
   });

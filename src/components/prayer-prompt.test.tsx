@@ -29,7 +29,9 @@ vi.mock('@/lib/prayer', () => ({
     (time: string, _locale: string | undefined, timeZone: string) => `${time} ${timeZone}`,
   ),
   getResolvedLocation: vi.fn(),
-  todayDateString: vi.fn(() => '2026-08-25'),
+  todayDateString: vi.fn((_now?: Date, timeZone?: string) =>
+    timeZone === 'Asia/Jakarta' ? '2026-08-26' : '2026-08-25',
+  ),
 }));
 
 import { PrayerPrompt } from '@/components/prayer-prompt';
@@ -137,6 +139,33 @@ describe('PrayerPrompt double-submit guard', () => {
     expect(formatPrayerTime).toHaveBeenCalledWith('12:30', 'en', 'Asia/Jakarta');
   });
 
+  it('uses the resolved location date for the log check and logPrayer', async () => {
+    renderPrompt();
+    triggerPrayerEvent();
+
+    // The device date is one day behind the resolved Jakarta date.
+    await waitFor(() => expect(getPrayerLog).toHaveBeenCalledWith('2026-08-26', '2026-08-26'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Prayed' }));
+    await waitFor(() => expect(logPrayer).toHaveBeenCalledWith('dhuhr', '2026-08-26'));
+  });
+
+  it('keys dismissals by the location-local date', async () => {
+    renderPrompt();
+    triggerPrayerEvent();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument(),
+    );
+
+    // A second event for the same prayer on the same location date must be
+    // silenced by the stored dismiss key, not merely re-checked.
+    triggerPrayerEvent();
+    await waitFor(() => expect(getResolvedLocation).toHaveBeenCalledTimes(2));
+    expect(getPrayerLog).toHaveBeenCalledTimes(1);
+  });
+
   it('falls back to an explicit UTC zone when no location resolves', async () => {
     vi.mocked(getResolvedLocation).mockResolvedValue(null);
 
@@ -144,6 +173,9 @@ describe('PrayerPrompt double-submit guard', () => {
     triggerPrayerEvent();
 
     expect(await screen.findByText('12:30 UTC')).toBeInTheDocument();
+    expect(getPrayerLog).toHaveBeenCalledWith('2026-08-25', '2026-08-25');
+    expect(screen.queryByRole('button', { name: 'Prayed' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /settings/i })).toBeInTheDocument();
   });
 
   it('replaces the ask action with the error phase after a failed log attempt', async () => {

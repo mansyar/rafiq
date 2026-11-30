@@ -35,6 +35,7 @@ import {
   getCalculationMethod,
   getPrayerTimes,
   getResolvedLocation,
+  todayDateString,
 } from '@/lib/prayer';
 import { LogPage } from '@/pages/log';
 
@@ -68,10 +69,11 @@ const MONTH_RESPONSE: PrayerLogMonth = {
   },
 };
 
-function renderPage() {
-  const client = new QueryClient({
+function renderPage(
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
-  });
+  }),
+) {
   return render(
     <QueryClientProvider client={client}>
       <LogPage />
@@ -86,6 +88,7 @@ describe('LogPage delete confirmation', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(todayDateString).mockReturnValue('2026-08-25');
     vi.mocked(getPrayerLog).mockResolvedValue([ENTRY]);
     vi.mocked(getLogMonth).mockResolvedValue(MONTH_RESPONSE);
     vi.mocked(getLogAnalytics).mockResolvedValue({
@@ -195,6 +198,7 @@ describe('LogPage monthly history', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(todayDateString).mockReturnValue('2026-08-25');
     vi.mocked(getPrayerLog).mockResolvedValue([ENTRY]);
     vi.mocked(getLogMonth).mockResolvedValue(MONTH_RESPONSE);
     vi.mocked(getLogAnalytics).mockResolvedValue({
@@ -230,6 +234,24 @@ describe('LogPage monthly history', () => {
     expect(screen.getAllByText('Future — unavailable').length).toBeGreaterThan(0);
     expect(history.querySelectorAll('button')).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled();
+  });
+
+  it('uses the resolved location date for the range, analytics, and rolling window', async () => {
+    vi.mocked(todayDateString).mockImplementation((_now?: Date, timeZone?: string) =>
+      timeZone === 'Asia/Jakarta' ? '2026-08-26' : '2026-08-25',
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    renderPage(client);
+
+    await waitFor(() => expect(getPrayerLog).toHaveBeenCalledWith('2026-08-20', '2026-08-26'));
+    expect(
+      client.getQueryCache().find({ queryKey: ['log-analytics', '2026-08-26'] }),
+    ).toBeDefined();
+    // The rolling window ends on the city date, not the device date.
+    const rangeCalls = vi.mocked(getPrayerLog).mock.calls;
+    expect(rangeCalls[rangeCalls.length - 1]?.[1]).toBe('2026-08-26');
   });
 
   it('navigates to a previous month and returns to Today', async () => {

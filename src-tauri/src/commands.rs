@@ -1,14 +1,14 @@
 //! Typed Tauri command handlers and their testable logic.
 
-use crate::city::{find_city_by_id, validate_coordinates, City};
-use crate::log::{
+use chrono::NaiveDate;
+use jiff::Timestamp;
+use rafiq_core::city::{find_city_by_id, validate_coordinates, City};
+use rafiq_core::log::{
     classify, compute_streaks, monthly_summary, selected_month_summary, selected_month_window,
     DayWindows, LogAnalytics, LogEntry, Prayer, PrayerLogMonth, PrayerLogRepo,
 };
-use crate::prayer::{calculate_prayer_times, CalculationMethod, Coordinates, PrayerTimes};
-use crate::storage::{schema_version, CachedAudio, SettingsRepo};
-use chrono::NaiveDate;
-use jiff::Timestamp;
+use rafiq_core::prayer::{calculate_prayer_times, CalculationMethod, Coordinates, PrayerTimes};
+use rafiq_core::storage::{schema_version, CachedAudio, SettingsRepo};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -148,37 +148,37 @@ fn validate_location(location: &Location) -> Result<(), String> {
 /// Searches the bundled city dataset (case-insensitive, ranked).
 pub fn search_cities_impl(query: &str, limit: Option<usize>) -> Vec<City> {
     let capped = limit.unwrap_or(10).clamp(1, 20);
-    crate::city::search_cities(query, capped)
+    rafiq_core::city::search_cities(query, capped)
 }
 
 /// Settings key for the persisted Quran translation.
 pub const QURAN_TRANSLATION_SETTING_KEY: &str = "quran_translation";
 
 /// Returns all bundled surahs in Mushaf order.
-pub fn list_surahs_impl() -> Vec<crate::quran::Surah> {
-    crate::quran::list_surahs()
+pub fn list_surahs_impl() -> Vec<rafiq_core::quran::Surah> {
+    rafiq_core::quran::list_surahs()
 }
 
 /// Returns the surah with `id`, or an error when not found.
-pub fn get_surah_impl(id: u8) -> Result<crate::quran::Surah, String> {
-    crate::quran::get_surah(id).ok_or_else(|| format!("surah not found: {id}"))
+pub fn get_surah_impl(id: u8) -> Result<rafiq_core::quran::Surah, String> {
+    rafiq_core::quran::get_surah(id).ok_or_else(|| format!("surah not found: {id}"))
 }
 
 /// Searches bundled surahs (case-insensitive, ranked).
-pub fn search_surahs_impl(query: &str, limit: Option<usize>) -> Vec<crate::quran::Surah> {
+pub fn search_surahs_impl(query: &str, limit: Option<usize>) -> Vec<rafiq_core::quran::Surah> {
     let capped = limit.unwrap_or(10).clamp(1, 20);
-    crate::quran::search_surahs(query, capped)
+    rafiq_core::quran::search_surahs(query, capped)
 }
 
 /// Returns the persisted Quran translation, defaulting to `Sahih` when unset.
 pub fn get_quran_translation_impl(
     conn: &Connection,
-) -> Result<crate::quran::QuranTranslation, String> {
+) -> Result<rafiq_core::quran::QuranTranslation, String> {
     let value = SettingsRepo::new(conn)
         .get(QURAN_TRANSLATION_SETTING_KEY)
         .map_err(|e| e.to_string())?;
-    value.map_or(Ok(crate::quran::QuranTranslation::default()), |v| {
-        crate::quran::parse_quran_translation(&v)
+    value.map_or(Ok(rafiq_core::quran::QuranTranslation::default()), |v| {
+        rafiq_core::quran::parse_quran_translation(&v)
             .map_err(|e| format!("invalid quran translation setting: {e}"))
     })
 }
@@ -186,12 +186,12 @@ pub fn get_quran_translation_impl(
 /// Persists the Quran translation choice.
 pub fn set_quran_translation_impl(
     conn: &Connection,
-    translation: crate::quran::QuranTranslation,
+    translation: rafiq_core::quran::QuranTranslation,
 ) -> Result<(), String> {
     let raw = match translation {
-        crate::quran::QuranTranslation::Sahih => "sahih",
-        crate::quran::QuranTranslation::Clear => "clear",
-        crate::quran::QuranTranslation::Kemenag => "kemenag",
+        rafiq_core::quran::QuranTranslation::Sahih => "sahih",
+        rafiq_core::quran::QuranTranslation::Clear => "clear",
+        rafiq_core::quran::QuranTranslation::Kemenag => "kemenag",
     };
     SettingsRepo::new(conn)
         .set(QURAN_TRANSLATION_SETTING_KEY, raw)
@@ -202,31 +202,33 @@ pub fn set_quran_translation_impl(
 /// persisted `quran_translation` setting (invalid → fallback to default).
 /// On a bundled observance day the response carries a thematic `event`
 /// override (spec FR-5); ordinary days keep the plain rotation.
-pub fn get_daily_content_impl(conn: &Connection) -> Result<crate::daily::DailyContent, String> {
+pub fn get_daily_content_impl(
+    conn: &Connection,
+) -> Result<rafiq_core::daily::DailyContent, String> {
     let translation = get_quran_translation_impl(conn).unwrap_or_default();
     let date = chrono::Local::now().date_naive();
-    crate::hijri_events::daily_content_with_event(date, translation)
+    rafiq_core::hijri_events::daily_content_with_event(date, translation)
 }
 
 /// Pure test helper: daily content for an explicit date (bypasses Local::now).
 pub fn get_daily_content_for_date_impl(
     conn: &Connection,
     date: NaiveDate,
-) -> Result<crate::daily::DailyContent, String> {
+) -> Result<rafiq_core::daily::DailyContent, String> {
     let translation = get_quran_translation_impl(conn).unwrap_or_default();
-    crate::hijri_events::daily_content_with_event(date, translation)
+    rafiq_core::hijri_events::daily_content_with_event(date, translation)
 }
 
 /// Resolves a persisted `Location` to concrete coordinates + timezone.
 /// Used by callers that need validated lat/lon (e.g., prayer calculation).
 pub fn resolve_stored_location(
     conn: &Connection,
-) -> Result<Option<crate::city::ResolvedLocation>, String> {
+) -> Result<Option<rafiq_core::city::ResolvedLocation>, String> {
     let loc = get_location_impl(conn)?;
     match loc {
         None => Ok(None),
         Some(location) => {
-            let resolved = crate::city::resolve_location(
+            let resolved = rafiq_core::city::resolve_location(
                 location.city_id.as_deref(),
                 location.latitude,
                 location.longitude,
@@ -414,8 +416,8 @@ pub fn hijri_from_gregorian_impl(
     year: i32,
     month: u8,
     day: u8,
-) -> Result<crate::hijri::HijriDate, String> {
-    crate::hijri::gregorian_to_hijri(year, month, day)
+) -> Result<rafiq_core::hijri::HijriDate, String> {
+    rafiq_core::hijri::gregorian_to_hijri(year, month, day)
 }
 
 /// Converts an Umm al-Qura Hijri date to a Gregorian (ISO) date.
@@ -423,14 +425,14 @@ pub fn hijri_to_gregorian_impl(
     year: i32,
     month: u8,
     day: u8,
-) -> Result<crate::hijri::GregorianDate, String> {
-    crate::hijri::hijri_to_gregorian(year, month, day)
+) -> Result<rafiq_core::hijri::GregorianDate, String> {
+    rafiq_core::hijri::hijri_to_gregorian(year, month, day)
 }
 
 /// Grid of all days in the given Hijri month, with the local "today" day
 /// flagged and bundled observances attached (spec FR-2).
-pub fn hijri_month_grid_impl(year: i32, month: u8) -> Result<crate::hijri::MonthGrid, String> {
-    let mut grid = crate::hijri::month_grid(year, month, crate::hijri::today())?;
+pub fn hijri_month_grid_impl(year: i32, month: u8) -> Result<rafiq_core::hijri::MonthGrid, String> {
+    let mut grid = rafiq_core::hijri::month_grid(year, month, rafiq_core::hijri::today())?;
     for day in &mut grid.days {
         let date = NaiveDate::from_ymd_opt(
             day.gregorian_year,
@@ -438,7 +440,7 @@ pub fn hijri_month_grid_impl(year: i32, month: u8) -> Result<crate::hijri::Month
             day.gregorian_day as u32,
         )
         .ok_or("grid produced an invalid civil date")?;
-        if let Some(def) = crate::hijri_events::event_def_for_date(date) {
+        if let Some(def) = rafiq_core::hijri_events::event_def_for_date(date) {
             day.event_id = Some(def.id.to_string());
             day.event_estimated = def.estimated;
         }
@@ -447,24 +449,24 @@ pub fn hijri_month_grid_impl(year: i32, month: u8) -> Result<crate::hijri::Month
 }
 
 /// Today's local date expressed in the Umm al-Qura Hijri calendar.
-pub fn today_hijri_impl() -> Result<crate::hijri::HijriDate, String> {
-    crate::hijri::today_hijri()
+pub fn today_hijri_impl() -> Result<rafiq_core::hijri::HijriDate, String> {
+    rafiq_core::hijri::today_hijri()
 }
 
 /// Upcoming Hijri observances starting today, chronological. `limit` defaults
 /// to 3 when omitted (spec FR-2/FR-3).
 pub fn get_upcoming_hijri_events_impl(
     limit: Option<usize>,
-) -> Result<Vec<crate::hijri_events::UpcomingEvent>, String> {
-    get_upcoming_hijri_events_on(crate::hijri::today(), limit)
+) -> Result<Vec<rafiq_core::hijri_events::UpcomingEvent>, String> {
+    get_upcoming_hijri_events_on(rafiq_core::hijri::today(), limit)
 }
 
 /// Pure test helper: upcoming observances for an explicit date.
 pub fn get_upcoming_hijri_events_on(
     today: NaiveDate,
     limit: Option<usize>,
-) -> Result<Vec<crate::hijri_events::UpcomingEvent>, String> {
-    Ok(crate::hijri_events::upcoming_events(
+) -> Result<Vec<rafiq_core::hijri_events::UpcomingEvent>, String> {
+    Ok(rafiq_core::hijri_events::upcoming_events(
         today,
         limit.unwrap_or(3),
     ))
@@ -513,12 +515,12 @@ pub fn get_recitation_state_impl(
     conn: &Connection,
     surah_id: u8,
 ) -> Result<RecitationState, String> {
-    let surah =
-        crate::quran::get_surah(surah_id).ok_or_else(|| format!("unknown surah: {surah_id}"))?;
-    let first_global = crate::quran::global_ayah(surah_id, 1)
+    let surah = rafiq_core::quran::get_surah(surah_id)
+        .ok_or_else(|| format!("unknown surah: {surah_id}"))?;
+    let first_global = rafiq_core::quran::global_ayah(surah_id, 1)
         .ok_or_else(|| format!("unknown surah: {surah_id}"))?;
     let last_global = first_global + surah.ayah_count as u32 - 1;
-    let repo = crate::storage::RecitationRepo::new(conn);
+    let repo = rafiq_core::storage::RecitationRepo::new(conn);
     let cached_globals = repo
         .cached_in_range(first_global, last_global)
         .map_err(|e| e.to_string())?;
@@ -543,8 +545,8 @@ pub fn get_recitation_state_impl(
         cached,
         last_played_ayah: last_played,
         reciter: ReciterInfo {
-            name: crate::recitation::RECITER_NAME.to_string(),
-            edition: crate::recitation::EDITION.to_string(),
+            name: rafiq_core::recitation::RECITER_NAME.to_string(),
+            edition: rafiq_core::recitation::EDITION.to_string(),
         },
     })
 }
@@ -555,7 +557,7 @@ pub fn report_played_position_impl(
     surah_id: u8,
     ayah: u16,
 ) -> Result<(), String> {
-    let count = crate::quran::get_surah(surah_id)
+    let count = rafiq_core::quran::get_surah(surah_id)
         .map(|s| s.ayah_count as u16)
         .ok_or_else(|| format!("unknown surah: {surah_id}"))?;
     if ayah == 0 || ayah > count {
@@ -636,10 +638,10 @@ pub async fn fetch_ayah_audio(
             .conn
             .lock()
             .map_err(|_| "app state lock poisoned".to_string())?;
-        if crate::recitation::cache_state(&state.data_dir, &conn, global_ayah)
-            == crate::recitation::CacheState::Cached
+        if rafiq_core::recitation::cache_state(&state.data_dir, &conn, global_ayah)
+            == rafiq_core::recitation::CacheState::Cached
         {
-            return crate::storage::RecitationRepo::new(&conn)
+            return rafiq_core::storage::RecitationRepo::new(&conn)
                 .get(global_ayah)
                 .ok()
                 .flatten()
@@ -651,13 +653,13 @@ pub async fn fetch_ayah_audio(
         .timeout(std::time::Duration::from_secs(60))
         .build()
         .map_err(|e| format!("recitation client error: {e}"))?;
-    let bytes = crate::recitation::download(&client, global_ayah).await?;
+    let bytes = rafiq_core::recitation::download(&client, global_ayah).await?;
     // Stage 3: install atomically and record in the index.
     let conn = state
         .conn
         .lock()
         .map_err(|_| "app state lock poisoned".to_string())?;
-    crate::recitation::complete_fetch(&state.data_dir, &conn, global_ayah, &bytes)
+    rafiq_core::recitation::complete_fetch(&state.data_dir, &conn, global_ayah, &bytes)
 }
 
 #[tauri::command]
@@ -676,8 +678,8 @@ pub fn get_recitation_state(
 
 pub fn get_recitation_cache_summary_impl(
     conn: &Connection,
-) -> Result<crate::storage::RecitationCacheSummary, String> {
-    crate::storage::cache_summary(conn).map_err(|e| e.to_string())
+) -> Result<rafiq_core::storage::RecitationCacheSummary, String> {
+    rafiq_core::storage::cache_summary(conn).map_err(|e| e.to_string())
 }
 
 /// `surah_id: None` deletes the whole cache; `Some(id)` deletes one surah.
@@ -688,15 +690,15 @@ pub fn delete_recitation_cache_impl(
     surah_id: Option<u8>,
 ) -> Result<u64, String> {
     match surah_id {
-        Some(id) => crate::recitation::delete_surah_cache(data_dir, conn, id),
-        None => crate::recitation::delete_all_cache(data_dir, conn),
+        Some(id) => rafiq_core::recitation::delete_surah_cache(data_dir, conn, id),
+        None => rafiq_core::recitation::delete_all_cache(data_dir, conn),
     }
 }
 
 #[tauri::command]
 pub fn get_recitation_cache_summary(
     state: State<'_, AppState>,
-) -> Result<crate::storage::RecitationCacheSummary, String> {
+) -> Result<rafiq_core::storage::RecitationCacheSummary, String> {
     let conn = state
         .conn
         .lock()
@@ -775,7 +777,7 @@ pub fn get_city_by_id(city_id: String) -> Result<Option<City>, String> {
 #[tauri::command]
 pub fn get_resolved_location(
     state: State<'_, AppState>,
-) -> Result<Option<crate::city::ResolvedLocation>, String> {
+) -> Result<Option<rafiq_core::city::ResolvedLocation>, String> {
     let conn = state
         .conn
         .lock()
@@ -784,12 +786,12 @@ pub fn get_resolved_location(
 }
 
 #[tauri::command]
-pub fn list_surahs() -> Result<Vec<crate::quran::Surah>, String> {
+pub fn list_surahs() -> Result<Vec<rafiq_core::quran::Surah>, String> {
     Ok(list_surahs_impl())
 }
 
 #[tauri::command]
-pub fn get_surah(id: u8) -> Result<crate::quran::Surah, String> {
+pub fn get_surah(id: u8) -> Result<rafiq_core::quran::Surah, String> {
     get_surah_impl(id)
 }
 
@@ -797,14 +799,14 @@ pub fn get_surah(id: u8) -> Result<crate::quran::Surah, String> {
 pub fn search_surahs(
     query: String,
     limit: Option<usize>,
-) -> Result<Vec<crate::quran::Surah>, String> {
+) -> Result<Vec<rafiq_core::quran::Surah>, String> {
     Ok(search_surahs_impl(&query, limit))
 }
 
 #[tauri::command]
 pub fn get_quran_translation(
     state: State<'_, AppState>,
-) -> Result<crate::quran::QuranTranslation, String> {
+) -> Result<rafiq_core::quran::QuranTranslation, String> {
     let conn = state
         .conn
         .lock()
@@ -815,7 +817,7 @@ pub fn get_quran_translation(
 #[tauri::command]
 pub fn set_quran_translation(
     state: State<'_, AppState>,
-    translation: crate::quran::QuranTranslation,
+    translation: rafiq_core::quran::QuranTranslation,
 ) -> Result<(), String> {
     let conn = state
         .conn
@@ -825,7 +827,9 @@ pub fn set_quran_translation(
 }
 
 #[tauri::command]
-pub fn get_daily_content(state: State<'_, AppState>) -> Result<crate::daily::DailyContent, String> {
+pub fn get_daily_content(
+    state: State<'_, AppState>,
+) -> Result<rafiq_core::daily::DailyContent, String> {
     let conn = state
         .conn
         .lock()
@@ -990,7 +994,7 @@ pub fn hijri_from_gregorian(
     year: i32,
     month: u8,
     day: u8,
-) -> Result<crate::hijri::HijriDate, String> {
+) -> Result<rafiq_core::hijri::HijriDate, String> {
     hijri_from_gregorian_impl(year, month, day)
 }
 
@@ -999,32 +1003,32 @@ pub fn hijri_to_gregorian(
     year: i32,
     month: u8,
     day: u8,
-) -> Result<crate::hijri::GregorianDate, String> {
+) -> Result<rafiq_core::hijri::GregorianDate, String> {
     hijri_to_gregorian_impl(year, month, day)
 }
 
 #[tauri::command]
-pub fn hijri_month_grid(year: i32, month: u8) -> Result<crate::hijri::MonthGrid, String> {
+pub fn hijri_month_grid(year: i32, month: u8) -> Result<rafiq_core::hijri::MonthGrid, String> {
     hijri_month_grid_impl(year, month)
 }
 
 #[tauri::command]
-pub fn today_hijri() -> Result<crate::hijri::HijriDate, String> {
+pub fn today_hijri() -> Result<rafiq_core::hijri::HijriDate, String> {
     today_hijri_impl()
 }
 
 #[tauri::command]
 pub fn get_upcoming_hijri_events(
     limit: Option<usize>,
-) -> Result<Vec<crate::hijri_events::UpcomingEvent>, String> {
+) -> Result<Vec<rafiq_core::hijri_events::UpcomingEvent>, String> {
     get_upcoming_hijri_events_impl(limit)
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::log::PrayerLogRepo;
-    use crate::prayer::{calculate_prayer_times, CalculationMethod, Coordinates};
-    use crate::storage::{init_db, SettingsRepo, SCHEMA_VERSION};
+    use rafiq_core::log::PrayerLogRepo;
+    use rafiq_core::prayer::{calculate_prayer_times, CalculationMethod, Coordinates};
+    use rafiq_core::storage::{init_db, SettingsRepo, SCHEMA_VERSION};
     use rusqlite::Connection;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -1219,7 +1223,7 @@ mod tests {
     #[test]
     fn set_then_get_location_city_roundtrip() {
         let conn = conn("cmd-loc-city");
-        let jakarta_id = crate::city::all_cities()
+        let jakarta_id = rafiq_core::city::all_cities()
             .iter()
             .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
             .unwrap()
@@ -1301,7 +1305,7 @@ mod tests {
     #[test]
     fn resolve_stored_location_after_set() {
         let conn = conn("cmd-loc-resolve");
-        let jakarta = crate::city::all_cities()
+        let jakarta = rafiq_core::city::all_cities()
             .iter()
             .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
             .unwrap()
@@ -1326,26 +1330,29 @@ mod tests {
     fn get_quran_translation_returns_default_sahih_initially() {
         let conn = conn("cmd-quran-trans-default");
         let tr = super::get_quran_translation_impl(&conn).unwrap();
-        assert_eq!(tr, crate::quran::QuranTranslation::Sahih);
+        assert_eq!(tr, rafiq_core::quran::QuranTranslation::Sahih);
     }
 
     #[test]
     fn set_then_get_quran_translation_roundtrip() {
         let conn = conn("cmd-quran-trans-roundtrip");
-        super::set_quran_translation_impl(&conn, crate::quran::QuranTranslation::Clear).unwrap();
+        super::set_quran_translation_impl(&conn, rafiq_core::quran::QuranTranslation::Clear)
+            .unwrap();
         assert_eq!(
             super::get_quran_translation_impl(&conn).unwrap(),
-            crate::quran::QuranTranslation::Clear
+            rafiq_core::quran::QuranTranslation::Clear
         );
-        super::set_quran_translation_impl(&conn, crate::quran::QuranTranslation::Kemenag).unwrap();
+        super::set_quran_translation_impl(&conn, rafiq_core::quran::QuranTranslation::Kemenag)
+            .unwrap();
         assert_eq!(
             super::get_quran_translation_impl(&conn).unwrap(),
-            crate::quran::QuranTranslation::Kemenag
+            rafiq_core::quran::QuranTranslation::Kemenag
         );
-        super::set_quran_translation_impl(&conn, crate::quran::QuranTranslation::Sahih).unwrap();
+        super::set_quran_translation_impl(&conn, rafiq_core::quran::QuranTranslation::Sahih)
+            .unwrap();
         assert_eq!(
             super::get_quran_translation_impl(&conn).unwrap(),
-            crate::quran::QuranTranslation::Sahih
+            rafiq_core::quran::QuranTranslation::Sahih
         );
     }
 
@@ -1396,12 +1403,12 @@ mod tests {
 
     #[test]
     fn quran_translation_serializes_as_snake_case() {
-        let tr = crate::quran::QuranTranslation::Clear;
+        let tr = rafiq_core::quran::QuranTranslation::Clear;
         let raw = serde_json::to_value(tr).unwrap();
         assert_eq!(raw, "clear");
         assert_eq!(
-            crate::quran::parse_quran_translation("clear").unwrap(),
-            crate::quran::QuranTranslation::Clear
+            rafiq_core::quran::parse_quran_translation("clear").unwrap(),
+            rafiq_core::quran::QuranTranslation::Clear
         );
     }
 
@@ -1452,10 +1459,12 @@ mod tests {
         let sahih = super::get_daily_content_for_date_impl(&conn, date).unwrap();
         assert!(!sahih.ayah.translation.is_empty());
         // override to Clear
-        super::set_quran_translation_impl(&conn, crate::quran::QuranTranslation::Clear).unwrap();
+        super::set_quran_translation_impl(&conn, rafiq_core::quran::QuranTranslation::Clear)
+            .unwrap();
         let clear = super::get_daily_content_for_date_impl(&conn, date).unwrap();
         // override to Kemenag
-        super::set_quran_translation_impl(&conn, crate::quran::QuranTranslation::Kemenag).unwrap();
+        super::set_quran_translation_impl(&conn, rafiq_core::quran::QuranTranslation::Kemenag)
+            .unwrap();
         let kemenag = super::get_daily_content_for_date_impl(&conn, date).unwrap();
         // At least one translation differs across variants (most ayahs differ)
         let all_same = sahih.ayah.translation == clear.ayah.translation
@@ -1487,7 +1496,7 @@ mod tests {
     // ── Prayer log commands ─────────────────────────────────────────────────
 
     fn set_jakarta(conn: &Connection) {
-        let jakarta_id = crate::city::all_cities()
+        let jakarta_id = rafiq_core::city::all_cities()
             .iter()
             .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
             .unwrap()
@@ -1502,17 +1511,18 @@ mod tests {
 
     /// Computes the real prayer windows for `date` at the stored location,
     /// so tests can pick logged_at instants relative to the actual windows.
-    fn windows_for(conn: &Connection, date: chrono::NaiveDate) -> crate::log::DayWindows {
+    fn windows_for(conn: &Connection, date: chrono::NaiveDate) -> rafiq_core::log::DayWindows {
         let resolved = super::resolve_stored_location(conn).unwrap().unwrap();
-        let coords = crate::prayer::Coordinates {
+        let coords = rafiq_core::prayer::Coordinates {
             latitude: resolved.latitude,
             longitude: resolved.longitude,
         };
-        let method = crate::prayer::CalculationMethod::default();
-        let times = crate::prayer::calculate_prayer_times(date, coords, method).unwrap();
-        let next = crate::prayer::calculate_prayer_times(date.succ_opt().unwrap(), coords, method)
-            .unwrap();
-        crate::log::DayWindows::from_rfc3339(
+        let method = rafiq_core::prayer::CalculationMethod::default();
+        let times = rafiq_core::prayer::calculate_prayer_times(date, coords, method).unwrap();
+        let next =
+            rafiq_core::prayer::calculate_prayer_times(date.succ_opt().unwrap(), coords, method)
+                .unwrap();
+        rafiq_core::log::DayWindows::from_rfc3339(
             &times.fajr,
             &times.sunrise,
             &times.dhuhr,
@@ -1577,8 +1587,8 @@ mod tests {
             &windows.dhuhr.to_string(),
         )
         .unwrap();
-        assert_eq!(entry.prayer, crate::log::Prayer::Dhuhr);
-        assert_eq!(entry.status, crate::log::LogStatus::OnTime);
+        assert_eq!(entry.prayer, rafiq_core::log::Prayer::Dhuhr);
+        assert_eq!(entry.status, rafiq_core::log::LogStatus::OnTime);
         assert_eq!(entry.log_date, today.to_string());
         assert_eq!(entry.logged_at, windows.dhuhr.to_string());
 
@@ -1607,7 +1617,7 @@ mod tests {
             &after_sunrise.to_string(),
         )
         .unwrap();
-        assert_eq!(entry.status, crate::log::LogStatus::Qada);
+        assert_eq!(entry.status, rafiq_core::log::LogStatus::Qada);
     }
 
     #[test]
@@ -1647,8 +1657,8 @@ mod tests {
         let entries =
             super::get_prayer_log_impl(&conn, &today.to_string(), &today.to_string()).unwrap();
         assert_eq!(entries.len(), 2);
-        assert_eq!(entries[0].prayer, crate::log::Prayer::Fajr);
-        assert_eq!(entries[1].prayer, crate::log::Prayer::Dhuhr);
+        assert_eq!(entries[0].prayer, rafiq_core::log::Prayer::Fajr);
+        assert_eq!(entries[1].prayer, rafiq_core::log::Prayer::Dhuhr);
     }
 
     #[test]
@@ -1657,9 +1667,9 @@ mod tests {
         PrayerLogRepo::new(&conn)
             .insert(
                 "2026-07-31",
-                crate::log::Prayer::Fajr,
+                rafiq_core::log::Prayer::Fajr,
                 "2026-07-31T04:30:00Z",
-                crate::log::LogStatus::OnTime,
+                rafiq_core::log::LogStatus::OnTime,
             )
             .unwrap();
 
@@ -1694,9 +1704,9 @@ mod tests {
         PrayerLogRepo::new(&conn)
             .insert(
                 "2026-08-21",
-                crate::log::Prayer::Fajr,
+                rafiq_core::log::Prayer::Fajr,
                 "2026-08-21T04:30:00Z",
-                crate::log::LogStatus::OnTime,
+                rafiq_core::log::LogStatus::OnTime,
             )
             .unwrap();
 
@@ -1747,12 +1757,12 @@ mod tests {
         let repo = PrayerLogRepo::new(&conn);
         for i in 0..40i64 {
             let date = today - chrono::TimeDelta::try_days(i).unwrap();
-            for &prayer in &crate::log::Prayer::ALL {
+            for &prayer in &rafiq_core::log::Prayer::ALL {
                 repo.insert(
                     &date.to_string(),
                     prayer,
                     &format!("{date}T12:00:00Z"),
-                    crate::log::LogStatus::OnTime,
+                    rafiq_core::log::LogStatus::OnTime,
                 )
                 .unwrap();
             }
@@ -1765,7 +1775,7 @@ mod tests {
     // ── Recitation (audio recitation track) ──
 
     fn mark_audio(conn: &Connection, global_ayah: u32) {
-        crate::storage::RecitationRepo::new(conn)
+        rafiq_core::storage::RecitationRepo::new(conn)
             .mark_cached(
                 global_ayah,
                 &format!("recitation/{global_ayah}.mp3"),

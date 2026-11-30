@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use tauri::{Emitter, Manager};
 
-use crate::prayer::PrayerTimes;
+use rafiq_core::prayer::PrayerTimes;
 
 fn parse(s: &str) -> Option<DateTime<Utc>> {
     s.parse::<DateTime<Utc>>().ok()
@@ -108,7 +108,7 @@ pub fn compute_next_prayer(
         return Ok(None);
     };
     let method = crate::commands::resolve_prayer_method(conn)?;
-    let coords = crate::prayer::Coordinates {
+    let coords = rafiq_core::prayer::Coordinates {
         latitude: loc.latitude,
         longitude: loc.longitude,
     };
@@ -117,8 +117,9 @@ pub fn compute_next_prayer(
     let today_naive = now.date_naive();
     let tomorrow_naive = today_naive + chrono::Duration::days(1);
 
-    let today_times = crate::prayer::calculate_prayer_times(today_naive, coords, method)?;
-    let tomorrow_times = crate::prayer::calculate_prayer_times(tomorrow_naive, coords, method)?;
+    let today_times = rafiq_core::prayer::calculate_prayer_times(today_naive, coords, method)?;
+    let tomorrow_times =
+        rafiq_core::prayer::calculate_prayer_times(tomorrow_naive, coords, method)?;
 
     Ok(next_prayer_including_tomorrow(
         &today_times,

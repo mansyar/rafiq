@@ -43,12 +43,12 @@
 
 ## Phase 3: Use the location-local calendar date
 
-- **Goal:** Prayer prompts, log entries, and backend lookback validation all use the location-local date.
+- **Goal:** Prayer prompts, log entries, log-window helpers, analytics dates, and backend lookback validation all use the location-local date.
 - **Depends on:** Phase 2
 - **Covers:** FR-5, AC-4
-- **Touches:** `src/lib/prayer.ts`, `src/lib/prayer.test.ts`, `src/components/prayer-prompt.tsx`, `src/components/prayer-prompt.test.tsx`, `src/pages/log.tsx`, `src/pages/log.test.tsx`, `src-tauri/src/commands.rs`, `e2e/**`
+- **Touches:** `src/lib/prayer.ts`, `src/lib/prayer.test.ts`, `src/lib/log.ts`, `src/lib/log.test.ts`, `src/components/prayer-prompt.tsx`, `src/components/prayer-prompt.test.tsx`, `src/pages/log.tsx`, `src/pages/log.test.tsx`, `src-tauri/src/commands.rs`, `e2e/**`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Add a timezone-aware `todayDateString` with fixed-instant tests** — covers: FR-5
 - [ ] **P3.T2: Use the location-local date in the prayer prompt and prayer-log page** — covers: FR-5

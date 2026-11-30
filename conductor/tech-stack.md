@@ -8,8 +8,8 @@ Cargo uses a root workspace. The Tauri-free domain crate `crates/rafiq-core`
 owns `city`, `daily`, `hijri`, `hijri_events`, `log`, `prayer`, `quran`,
 `recitation`, and `storage`; `src-tauri` keeps Tauri commands, the tray,
 the scheduler, and OS glue. Build artifacts go to `src-tauri/target` (pinned by
-`.cargo/config.toml`), which keeps the existing local and CI cache paths and
-the 20 GiB target budget valid.
+`.cargo/config.toml`), which keeps local tooling, the 20 GiB target budget, and
+the coverage/target layout aligned.
 
 > **Note (2026-12-01):** Track
 > `20261130-rust-dx-build-performance` split the crate without changing

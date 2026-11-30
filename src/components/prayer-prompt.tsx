@@ -21,6 +21,8 @@ interface PromptState {
   prayer: LoggablePrayer;
   /** RFC3339 UTC instant the prayer time fired. */
   time: string;
+  /** IANA zone of the resolved location the prompt was opened for. */
+  timeZone: string;
   phase: PromptPhase;
   needLocation: boolean;
 }
@@ -40,7 +42,7 @@ const FEEDBACK_TIMEOUT_MS = 4000;
  * re-prompted for the rest of the session.
  */
 export function PrayerPrompt() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [prompt, setPrompt] = useState<PromptState | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,7 +71,13 @@ export function PrayerPrompt() {
         const entries = await getPrayerLog(today, today);
         if (entries.some((e) => e.prayer === prayer)) return; // already logged
         const resolved = await getResolvedLocation();
-        setPrompt({ prayer, time, phase: 'ask', needLocation: !resolved });
+        setPrompt({
+          prayer,
+          time,
+          timeZone: resolved?.timezone ?? 'UTC',
+          phase: 'ask',
+          needLocation: !resolved,
+        });
         scheduleDismiss(ASK_TIMEOUT_MS);
       } catch {
         // Storage unavailable (e.g. browser preview) — stay quiet.
@@ -124,7 +132,9 @@ export function PrayerPrompt() {
       <Card size="sm" className="shadow-lg">
         <CardHeader>
           <CardTitle>{t('log.prompt.title', { name: t(`prayer.${prompt.prayer}`) })}</CardTitle>
-          <CardDescription>{formatPrayerTime(prompt.time)}</CardDescription>
+          <CardDescription>
+            {formatPrayerTime(prompt.time, i18n.language, prompt.timeZone)}
+          </CardDescription>
         </CardHeader>
         {prompt.phase === 'ask' && !prompt.needLocation && (
           <CardContent>

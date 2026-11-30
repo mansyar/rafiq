@@ -42,7 +42,7 @@ function useTodayQuery() {
     staleTime: 1000 * 60 * 60,
   });
 
-  const date = todayDateString();
+  const date = todayDateString(new Date(), resolved.data?.timezone);
 
   const times = useQuery({
     queryKey: ['prayer-times', date, resolved.data, method.data],
@@ -63,7 +63,7 @@ function useTodayQuery() {
 
 export function Today() {
   const { t } = useTranslation();
-  const { resolved, method, times, locale } = useTodayQuery();
+  const { resolved, method, times, date, locale } = useTodayQuery();
 
   const isLoading = resolved.isLoading || method.isLoading || times.isLoading;
   const isError = resolved.isError || method.isError || times.isError;
@@ -90,6 +90,19 @@ export function Today() {
   }
 
   const methodLabel = method.data ? t(`settings.methods.${method.data}` as const) : null;
+
+  const timeZone = resolved.data?.timezone ?? 'UTC';
+
+  let timezoneLabel: string | null = null;
+  if (resolved.data) {
+    if (resolved.data.timezone_source === 'city') {
+      timezoneLabel = resolved.data.timezone;
+    } else if (resolved.data.timezone_source === 'manual_device') {
+      timezoneLabel = t('today.deviceTimezone', { zone: resolved.data.timezone });
+    } else {
+      timezoneLabel = t('today.utcFallback');
+    }
+  }
 
   return (
     <section aria-labelledby="page-today" className="mx-auto max-w-2xl space-y-6">
@@ -125,6 +138,14 @@ export function Today() {
                 <span>{methodLabel}</span>
               ) : null}
             </p>
+            {timezoneLabel && (
+              <p className="flex items-center gap-2">
+                <span className="font-medium text-ink-700 dark:text-ink-100">
+                  {t('today.timezone')}:
+                </span>
+                <span>{timezoneLabel}</span>
+              </p>
+            )}
           </div>
 
           <Separator />
@@ -171,7 +192,7 @@ export function Today() {
                   <span className="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-500/20 dark:bg-emerald-400/10 dark:text-emerald-300">
                     {t('today.nextPrayer', {
                       name: t(`prayer.${next.name}` as const),
-                      time: formatPrayerTime(next.time, locale),
+                      time: formatPrayerTime(next.time, locale, timeZone),
                     })}
                   </span>
                 ) : (
@@ -186,7 +207,7 @@ export function Today() {
                 {DISPLAY_ORDER.map((name) => {
                   const iso = (times.data as PrayerTimes)[name];
                   const isNext = next?.name === name;
-                  const timeLabel = formatPrayerTime(iso, locale);
+                  const timeLabel = formatPrayerTime(iso, locale, timeZone);
                   const prayerLabel = t(`prayer.${name}` as const);
                   return (
                     <li
@@ -224,10 +245,10 @@ export function Today() {
                 })}
               </ul>
 
-              {/* Footnote: timezone when city */}
-              {resolved.data?.city?.timezone && (
+              {/* Footnote: active timezone and location-local date */}
+              {resolved.data && (
                 <p className="text-xs text-muted-foreground">
-                  {resolved.data.city.timezone} • {todayDateString()}
+                  {resolved.data.timezone} • {date}
                 </p>
               )}
             </>

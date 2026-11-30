@@ -41,17 +41,45 @@ describe('todayDateString', () => {
   it('pads single-digit months and days', () => {
     expect(todayDateString(new Date(2025, 0, 5))).toBe('2025-01-05');
   });
+
+  it('derives the calendar date from an explicit IANA zone', () => {
+    // 23:30 UTC is already the next day in Jakarta and still today in Los Angeles.
+    const lateUtc = new Date('2025-08-20T23:30:00Z');
+    expect(todayDateString(lateUtc, 'Asia/Jakarta')).toBe('2025-08-21');
+    expect(todayDateString(lateUtc, 'America/Los_Angeles')).toBe('2025-08-20');
+    expect(todayDateString(lateUtc, 'UTC')).toBe('2025-08-20');
+
+    // 05:30 UTC is still 20 August in Jakarta/UTC but the previous day in Los Angeles.
+    const earlyUtc = new Date('2025-08-20T05:30:00Z');
+    expect(todayDateString(earlyUtc, 'Asia/Jakarta')).toBe('2025-08-20');
+    expect(todayDateString(earlyUtc, 'America/Los_Angeles')).toBe('2025-08-19');
+    expect(todayDateString(earlyUtc, 'UTC')).toBe('2025-08-20');
+  });
 });
 
 describe('formatPrayerTime', () => {
-  it('returns HH:mm for a valid UTC instant', () => {
-    // In UTC environment, 09:33Z should format as 09:33
-    const out = formatPrayerTime('2015-07-12T09:33:00Z', 'en-GB');
-    expect(out).toMatch(/\d{1,2}:\d{2}/);
+  it('formats a UTC instant in the given IANA zone', () => {
+    expect(formatPrayerTime('2015-07-12T09:33:00Z', 'en-GB', 'Asia/Jakarta')).toBe('16:33');
+  });
+
+  it('uses the requested zone rather than the host zone', () => {
+    expect(formatPrayerTime('2015-07-12T09:33:00Z', 'en-GB', 'UTC')).toBe('09:33');
+    expect(formatPrayerTime('2015-07-12T09:33:00Z', 'en-GB', 'America/New_York')).toBe('05:33');
+  });
+
+  it('renders midnight as 00:00 (h23 clock)', () => {
+    expect(formatPrayerTime('2025-08-20T17:00:00Z', 'en-GB', 'Asia/Jakarta')).toBe('00:00');
+  });
+
+  it('handles America/New_York DST transitions in both directions', () => {
+    // Spring forward: 02:00 EST → 03:00 EDT on 2025-03-09.
+    expect(formatPrayerTime('2025-03-09T07:30:00Z', 'en-GB', 'America/New_York')).toBe('03:30');
+    // Fall back: 02:00 EDT → 01:00 EST on 2025-11-02.
+    expect(formatPrayerTime('2025-11-02T06:30:00Z', 'en-GB', 'America/New_York')).toBe('01:30');
   });
 
   it('falls back to raw string for invalid input', () => {
-    expect(formatPrayerTime('not-a-date')).toBe('not-a-date');
+    expect(formatPrayerTime('not-a-date', 'en-GB', 'UTC')).toBe('not-a-date');
   });
 });
 

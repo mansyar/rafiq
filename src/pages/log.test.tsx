@@ -107,6 +107,7 @@ describe('LogPage delete confirmation', () => {
       latitude: -6.2088,
       longitude: 106.8456,
       timezone: 'Asia/Jakarta',
+      timezone_source: 'manual_device',
     });
     vi.mocked(getCalculationMethod).mockResolvedValue('MWL' as CalculationMethod);
     vi.mocked(getPrayerTimes).mockResolvedValue({
@@ -205,6 +206,7 @@ describe('LogPage monthly history', () => {
       latitude: -6.2088,
       longitude: 106.8456,
       timezone: 'Asia/Jakarta',
+      timezone_source: 'manual_device',
     });
     vi.mocked(getCalculationMethod).mockResolvedValue('MWL' as CalculationMethod);
     vi.mocked(getPrayerTimes).mockResolvedValue({

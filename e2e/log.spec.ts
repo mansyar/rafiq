@@ -9,6 +9,7 @@ test.describe('Prayer Log & Analytics', () => {
     await page.addInitScript((today) => {
       (window as unknown as Record<string, unknown>).__RAFIQ_MOCK_TODAY__ = today;
     }, MOCK_TODAY);
+    await page.clock.setFixedTime(new Date(`${MOCK_TODAY}T12:00:00`));
     await page.goto('/onboarding');
     await page.getByRole('button', { name: /skip/i }).click();
     await expect(page).toHaveURL('/');

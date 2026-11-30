@@ -89,11 +89,14 @@
 - **Covers:** FR-5, NFR-2, AC-4, AC-8
 - **Touches:** `package.json`, `scripts/**`, `conductor/workflow.md`
 - **Verification:** `pnpm check:ui && pnpm check:rust && pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 9463577
+- **Evidence:** conductor/tracks/20261130-rust-dx-build-performance/verification/phase-5.md
 
-- [ ] **P5.T1: Add check:ui and check:rust fast commands** - covers: FR-5
-- [ ] **P5.T2: Keep pnpm verify as the full phase gate and document command ownership** — covers: FR-5
-- [ ] **P5.T3: Measure the new fast loops and full verify duration** — covers: NFR-2
+- [x] **P5.T1: Add check:ui and check:rust fast commands** - covers: FR-5
+- [x] **P5.T2: Keep pnpm verify as the full phase gate and document command ownership** - covers: FR-5
+- [x] **P5.T3: Measure the new fast loops and full verify duration** - covers: NFR-2
 
 ## Phase 6: CI Compile Consolidation
 

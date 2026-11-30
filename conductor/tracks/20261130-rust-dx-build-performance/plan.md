@@ -70,14 +70,17 @@
 - **Covers:** FR-4, NFR-4, NFR-7, AC-7, AC-12
 - **Touches:** `crates/rafiq-core/**`, `src-tauri/src/**`, `src-tauri/tests/**`, `conductor/tracks/20261130-rust-dx-build-performance/verification/phase-4.md`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** a8c2a7e
+- **Evidence:** conductor/tracks/20261130-rust-dx-build-performance/verification/phase-4.md
 
-- [ ] **P4.T1: Move or adapt domain tests without reducing test count** - covers: NFR-4
-- [ ] **P4.T2: Verify SQLite schema and database path parity** — covers: NFR-7
-- [ ] **P4.T3: Verify all 34 Tauri command contracts remain unchanged** — covers: NFR-7
-- [ ] **P4.T4: Run the full Rust test suite and compare counts** — covers: AC-7
-- [ ] **P4.T5: Run frontend and E2E suites against the extracted backend** — covers: AC-12
-- [ ] **P4.T6: Record parity evidence and any intentional test-location moves** — covers: NFR-4
+- [x] **P4.T1: Move or adapt domain tests without reducing test count** - covers: NFR-4
+- [x] **P4.T2: Verify SQLite schema and database path parity** - covers: NFR-7
+- [x] **P4.T3: Verify all 34 Tauri command contracts remain unchanged** - covers: NFR-7
+- [x] **P4.T4: Run the full Rust test suite and compare counts** - covers: AC-7
+- [x] **P4.T5: Run frontend and E2E suites against the extracted backend** - covers: AC-12
+- [x] **P4.T6: Record parity evidence and any intentional test-location moves** - covers: NFR-4
 
 ## Phase 5: Fast and Full Verification Workflow
 

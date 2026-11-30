@@ -14,7 +14,7 @@
 - **Covers:** FR-1, NFR-6, NFR-8, AC-1
 - **Touches:** `conductor/tracks/20261130-rust-dx-build-performance/verification/phase-1.md`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Record environment and repository baseline** — covers: FR-1
 - [ ] **P1.T2: Measure target size and artifact breakdown** — covers: FR-1

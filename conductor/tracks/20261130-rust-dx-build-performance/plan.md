@@ -70,9 +70,9 @@
 - **Covers:** FR-4, NFR-4, NFR-7, AC-7, AC-12
 - **Touches:** `crates/rafiq-core/**`, `src-tauri/src/**`, `src-tauri/tests/**`, `conductor/tracks/20261130-rust-dx-build-performance/verification/phase-4.md`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
-- [ ] **P4.T1: Move or adapt domain tests without reducing test count** — covers: NFR-4
+- [ ] **P4.T1: Move or adapt domain tests without reducing test count** - covers: NFR-4
 - [ ] **P4.T2: Verify SQLite schema and database path parity** — covers: NFR-7
 - [ ] **P4.T3: Verify all 34 Tauri command contracts remain unchanged** — covers: NFR-7
 - [ ] **P4.T4: Run the full Rust test suite and compare counts** — covers: AC-7

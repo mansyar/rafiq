@@ -28,7 +28,7 @@ struct QuranFile {
     surahs: Vec<Surah>,
 }
 
-static QURAN_JSON: &str = include_str!("../../assets/quran/quran.json");
+static QURAN_JSON: &str = include_str!("../../../../src-tauri/assets/quran/quran.json");
 static QURAN: OnceLock<Vec<Surah>> = OnceLock::new();
 
 fn load_inner() -> Vec<Surah> {

@@ -88,3 +88,16 @@ None. The only file in Touches that changed is `src-tauri/src/scheduler/mod.rs`.
 
 - TDD: the four tests were added first and failed to compile with `E0425: cannot find function notification_body`, then the formatter was added and all 11 scheduler tests passed before the full gate.
 - `jiff::Timestamp::from_second` is infallible for prayer instants (chrono range is far inside jiff's), so the conversion uses `expect` rather than a dead fallback branch.
+
+## Primary verification
+
+The primary agent independently inspected the Phase 4 diff and reran the gate.
+
+- Starting tree: clean; phase commits `512a548` (implementation/tests) and `b69bfe5` (evidence); `git diff --check 1bafe4b..HEAD` exited 0.
+- Scope: only `src-tauri/src/scheduler/mod.rs` and the evidence file changed.
+- Read-back: `notification_body` uses `TimeZone::get` plus `Timestamp::to_zoned`; invalid zones fall back to UTC wall time labelled `UTC`; `fire_prayer` resolves the stored location zone under the existing lock; title, payloads, toggles, and scheduling logic are unchanged.
+- Command: `pnpm verify`
+- Exit code: **0**
+- Elapsed: **44.15 s**
+- Results: Biome 141 files with only the pre-existing warning; tsc clean; Vitest **30 files / 272 tests passed**; rustfmt/Clippy clean; Rust **263 passed** (85 lib + 0 bin + 6 integration + 172 core + 0 doctests), including all four new notification-body tests.
+- Evidence log: `.conductor/evidence/phase-4-verify.log`

@@ -31,12 +31,14 @@ commands:
   setup: "pnpm install"
   dev: "pnpm tauri dev"
   test: "pnpm test"
+  check_ui: "pnpm check:ui"
+  check_rust: "pnpm check:rust"
   coverage: "pnpm exec vitest run --coverage"
   lint: "pnpm check"
   format: "pnpm format"
   typecheck: "pnpm exec tsc --noEmit"
   build: "pnpm build"
-  verify_phase: "pnpm verify"
+  verify_phase: "pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace"
 coverage:
   gate: 80
   scope: "new-code"
@@ -81,6 +83,12 @@ Rust dependencies are fetched automatically by `cargo` on the first build.
 ### Daily Development
 
 ```bash
+# Fast UI static loop: Biome + tsc --noEmit (frontend only)
+pnpm check:ui
+
+# Fast Rust static loop: workspace rustfmt + Clippy -D warnings (Rust only)
+pnpm check:rust
+
 # Start the app (Vite + Tauri shell)
 pnpm tauri dev
 
@@ -102,11 +110,15 @@ pnpm exec tsc --noEmit
 # Frontend build
 pnpm build
 
-# Rust checks (always use --manifest-path so no `cd` is required)
-cargo fmt --manifest-path src-tauri/Cargo.toml --check
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
-cargo test --manifest-path src-tauri/Cargo.toml
+# Rust checks (workspace-wide, so crates/rafiq-core is covered too)
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace
 ```
+
+`check:ui` is the fast frontend-only static loop; it does not touch Rust.
+`check:rust` is the fast Rust static loop; it does not run frontend checks or
+tests. Use them while iterating, then run the full gate before committing.
 
 ### Before Committing
 
@@ -114,8 +126,12 @@ cargo test --manifest-path src-tauri/Cargo.toml
 pnpm verify
 ```
 
-`pnpm verify` chains Biome, `tsc --noEmit`, Vitest, `cargo fmt --check`,
-Clippy with `-D warnings`, and `cargo test`. It is the phase gate.
+`pnpm verify` chains the UI static loop (`pnpm check:ui`: Biome and
+`tsc --noEmit`), Vitest, the Rust static loop (`pnpm check:rust`: workspace
+`cargo fmt --all --check` and workspace Clippy with `-D warnings`), and
+`cargo test --workspace`, which runs all 251 Rust tests (167 `rafiq-core`, 78
+app unit, 6 integration). It is the phase gate. `pnpm check:ui` and
+`pnpm check:rust` are developer loops, not substitutes for it.
 
 ## Phase & Task Workflow
 
@@ -161,10 +177,11 @@ it accepts the phase.
 
 ### Layers
 
-- **Static:** Biome lint/format, `tsc --noEmit`, `cargo fmt --check`, Clippy
-  `-D warnings`. Runs on every phase.
-- **Unit:** Vitest (frontend) and `cargo test` (Rust, including integration
-  tests inside the crate). Runs on every phase.
+- **Static:** Biome lint/format, `tsc --noEmit`, workspace `cargo fmt --check`,
+  workspace Clippy `-D warnings`. Runs on every phase via `pnpm check:ui` and
+  `pnpm check:rust`.
+- **Unit:** Vitest (frontend) and `cargo test --workspace` (Rust: `rafiq-core`
+  unit, app unit, and integration tests). Runs on every phase via `pnpm verify`.
 - **Build:** `pnpm build`. Runs at track integration, not per phase.
 - **E2E:** Playwright with a mocked Tauri IPC layer. Runs at track integration;
   native-mode and real-CDN runs stay manual.
@@ -175,10 +192,13 @@ it accepts the phase.
 | --- | --- | --- |
 | static | `pnpm check` | yes |
 | static | `pnpm exec tsc --noEmit` | yes |
-| static | `cargo fmt --manifest-path src-tauri/Cargo.toml --check` | yes |
-| static | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings` | yes |
+| static | `pnpm check:ui` (= `pnpm check` + `tsc --noEmit`) | yes |
+| static | `cargo fmt --all --check` | yes |
+| static | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | yes |
+| static | `pnpm check:rust` (= workspace rustfmt + workspace Clippy) | yes |
 | unit | `pnpm test` | yes |
-| unit | `cargo test --manifest-path src-tauri/Cargo.toml` | yes |
+| unit | `cargo test --workspace` | yes |
+| gate | `pnpm verify` (= `check:ui` + `test` + `check:rust` + `cargo test --workspace`) | yes |
 | coverage | `pnpm exec vitest run --coverage` | yes |
 | build | `pnpm build` | track end |
 | e2e | `pnpm e2e` | track end |

@@ -73,9 +73,9 @@
 - **Goal:** Prove DST behaviour, MWL fixture stability, localization parity, and the full desktop flow.
 - **Depends on:** Phases 2, 3, 4
 - **Covers:** FR-6, NFR-2, NFR-5, AC-5, AC-6, AC-7
-- **Touches:** `crates/rafiq-core/src/prayer/mod.rs`, `src/lib/prayer.test.ts`, `src/pages/log.test.tsx`, `e2e/**`
+- **Touches:** `crates/rafiq-core/src/prayer/mod.rs`, `src-tauri/src/scheduler/mod.rs`, `src/lib/prayer.test.ts`, `src/pages/log.test.tsx`, `e2e/**`
 - **Verification:** `pnpm verify && pnpm e2e`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P5.T1: Add spring-forward and fall-back tests across frontend and backend** — covers: AC-5, NFR-2
 - [ ] **P5.T2: Guard prayer instants against the pre-change MWL fixture** — covers: FR-6, AC-6

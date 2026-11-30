@@ -14,7 +14,7 @@
 - **Covers:** FR-1, FR-7, NFR-1, NFR-3
 - **Touches:** `crates/rafiq-core/src/city/mod.rs`, `src-tauri/src/commands.rs`
 - **Verification:** `cargo test -p rafiq-core city:: && pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Add timezone source and label fields to `ResolvedLocation`** — covers: FR-1, NFR-3
 - [ ] **P1.T2: Resolve manual coordinates from an injected device zone with an explicit UTC fallback** — covers: FR-1, FR-7

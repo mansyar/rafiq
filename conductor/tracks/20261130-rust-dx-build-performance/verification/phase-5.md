@@ -192,3 +192,20 @@ throughout.
   runs and duplicate fmt/Clippy work inside `verify`.
 - No `cargo clean`, `git clean`, `git reset`, rebase, switch, checkout, push, merge,
   or amend was run. The worktree was clean at phase start.
+
+## Primary verification
+
+The primary inspected the diff, confirmed the scripts and workflow ownership, and
+reran the exact phase command independently:
+
+`pnpm check:ui && pnpm check:rust && pnpm verify` — exit **0** on the first primary
+attempt. Output included:
+
+- Biome 139 files with the same pre-existing warning; `tsc --noEmit` clean.
+- `cargo fmt --all --check` clean; workspace Clippy `-D warnings` clean.
+- Vitest **29 files / 259 tests passed**.
+- `cargo test --workspace`: **78 app + 6 integration + 167 core = 251 passed**,
+  0 failed, 0 ignored.
+
+The primary accepts Phase 5 as verified. `pnpm verify` is still the single gate and
+now covers the core crate; the fast loops are `check:ui` and `check:rust`.

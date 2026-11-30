@@ -1,6 +1,6 @@
 # Conductor Roadmap
 
-<!-- next-rm-id: 1 -->
+<!-- next-rm-id: 4 -->
 
 > Planned and future work. The roadmap stores **intent** — ordering, priority,
 > and dependencies — not live state. `conductor-status` joins every entry whose
@@ -16,6 +16,9 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
+| RM-1 | Fix prayer-time timezone correctness | bug | high | — | — | user |
+| RM-2 | Harden release configuration and attribution | chore | high | — | — | user |
+| RM-3 | Make the prayer scheduler resilient to sleep and clock changes | bug | high | RM-1 | — | user |
 
 ## Next
 

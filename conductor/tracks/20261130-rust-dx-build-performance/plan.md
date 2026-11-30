@@ -50,7 +50,7 @@
 - **Covers:** FR-4, NFR-3, AC-3, AC-6
 - **Touches:** `Cargo.toml`, `src-tauri/Cargo.toml`, `crates/rafiq-core/**`, `src-tauri/src/lib.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/{city,daily,hijri,hijri_events,log,prayer,quran,recitation,storage}/**`
 - **Verification:** `cargo test -p rafiq-core && pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Add workspace and rafiq-core package skeleton** — covers: FR-4
 - [ ] **P3.T2: Move city, prayer, and hijri modules** — covers: FR-4

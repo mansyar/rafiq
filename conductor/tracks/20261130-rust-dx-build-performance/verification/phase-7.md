@@ -153,3 +153,15 @@ reported as failures, or skipped suites.
   was modified in this phase.
 
 ## Primary verification
+
+Primary reran the exact final gate independently at tree head `c212668` (the tech-stack caching correction) and git diff --check passed.
+
+| Check | Result |
+| --- | --- |
+| pnpm verify | exit 0: Biome 139 files (1 pre-existing warning), tsc clean, Vitest 29 files / 259 tests, workspace fmt/Clippy clean, 251 Rust tests (78 app + 6 integration + 167 core) |
+| pnpm build | exit 0: tsc + Vite production build |
+| pnpm e2e | exit 0: 45 Playwright tests passed in 2.8 min |
+| git diff --check | exit 0 |
+| Full gate | exit 0 in **232.39 s** |
+
+The independently observed 232.39 s is below the 8-minute bound and differs from the subagent's 285.74 s only through warm-cache variance; test counts match exactly. The only working-tree change after the gate is this evidence update.

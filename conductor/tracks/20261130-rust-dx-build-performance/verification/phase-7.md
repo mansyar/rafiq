@@ -6,8 +6,9 @@
 - **Branch:** `refactor/20261130-rust-dx-build-performance`
 - **Phase base commit:** `b9cdd540d3d9eb034a7f0e0f369a835570342395`
 - **Docs commit:** `962900c` (`docs: document Rust workspace DX, fast loops, and target budget`)
-- **Head at measurement / gate:** `b9cdd54` with the four documentation edits in
-  the working tree (no product, test, manifest, or workflow change in this phase)
+- **Head at measurement / gate:** `997ee42` (plan state commit) with the four
+  documentation edits in the working tree (no product, test, manifest, or
+  workflow change in this phase)
 - **Result:** **verified** — developer documentation now covers the fast and full
   loops, the Tauri-free core boundary, and the target budget; the final gate
   passes with the expected test counts and the performance targets are met.
@@ -22,9 +23,10 @@
 | P7.T4: Run the final size and timing measurements against baseline | done | Measurements below; recorded in this report |
 | P7.T5: Run final frontend, Rust, build, and E2E verification | done | Gate output below; recorded in this report |
 
-The phase produced two commits: `962900c` for the four documentation files and a
-separate documentation-only commit for this evidence file. No implementation
-change follows `962900c`.
+The phase produced two documentation commits — `962900c` for the four
+documentation files and `758bfb2` for this evidence file — plus a one-line
+correction to the head commit recorded in this report. No implementation change
+follows `962900c`.
 
 ## Documentation changed
 
@@ -131,9 +133,9 @@ reported as failures, or skipped suites.
 - A fresh `cargo clean` rebuild was **not** run in this phase; doing so would
   invalidate the warm measurements. Clean-rebuild evidence remains the Phase 1
   baseline (5,108.1 MiB / 384.34 s cold test) and the Phase 2 rebuild record.
-- Two documentation commits were made (docs and evidence) instead of one, so the
-  evidence file can name the documentation commit. Both stay within the five
-  Touches files.
+- Two documentation commits plus a one-line correction were made (docs, evidence,
+  and the recorded head commit) instead of one, so the evidence file can name the
+  documentation commit. All stay within the five Touches files.
 
 ## Blockers
 

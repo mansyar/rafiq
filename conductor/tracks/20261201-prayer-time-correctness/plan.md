@@ -75,9 +75,9 @@
 - **Covers:** FR-6, NFR-2, NFR-5, AC-5, AC-6, AC-7
 - **Touches:** `crates/rafiq-core/src/prayer/mod.rs`, `src-tauri/src/scheduler/mod.rs`, `src/lib/prayer.test.ts`, `src/pages/log.test.tsx`, `e2e/**`
 - **Verification:** `pnpm verify && pnpm e2e`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P5.T1: Add spring-forward and fall-back tests across frontend and backend** — covers: AC-5, NFR-2
-- [ ] **P5.T2: Guard prayer instants against the pre-change MWL fixture** — covers: FR-6, AC-6
-- [ ] **P5.T3: Update E2E mocks for the timezone contract and add a display regression** — covers: AC-7
-- [ ] **P5.T4: Verify EN/ID parity and the complete gate** — covers: NFR-5, AC-7
+- [x] **P5.T1: Add spring-forward and fall-back tests across frontend and backend** — covers: AC-5, NFR-2
+- [x] **P5.T2: Guard prayer instants against the pre-change MWL fixture** — covers: FR-6, AC-6
+- [x] **P5.T3: Update E2E mocks for the timezone contract and add a display regression** — covers: AC-7
+- [x] **P5.T4: Verify EN/ID parity and the complete gate** — covers: NFR-5, AC-7

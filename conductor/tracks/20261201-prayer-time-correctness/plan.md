@@ -14,12 +14,15 @@
 - **Covers:** FR-1, FR-7, NFR-1, NFR-3
 - **Touches:** `crates/rafiq-core/src/city/mod.rs`, `src-tauri/src/commands.rs`
 - **Verification:** `cargo test -p rafiq-core city:: && pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** ab65307
+- **Evidence:** conductor/tracks/20261201-prayer-time-correctness/verification/phase-1.md
 
-- [ ] **P1.T1: Add timezone source and label fields to `ResolvedLocation`** — covers: FR-1, NFR-3
-- [ ] **P1.T2: Resolve manual coordinates from an injected device zone with an explicit UTC fallback** — covers: FR-1, FR-7
-- [ ] **P1.T3: Supply the device IANA zone through `resolve_stored_location`** — covers: FR-1
-- [ ] **P1.T4: Test city, manual, fallback, and serialization cases** — covers: FR-1, FR-7, NFR-1
+- [x] **P1.T1: Add timezone source and label fields to `ResolvedLocation`** — covers: FR-1, NFR-3
+- [x] **P1.T2: Resolve manual coordinates from an injected device zone with an explicit UTC fallback** — covers: FR-1, FR-7
+- [x] **P1.T3: Supply the device IANA zone through `resolve_stored_location`** — covers: FR-1
+- [x] **P1.T4: Test city, manual, fallback, and serialization cases** — covers: FR-1, FR-7, NFR-1
 
 ## Phase 2: Format all prayer UI in the location timezone
 

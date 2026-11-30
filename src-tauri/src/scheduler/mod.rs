@@ -205,7 +205,9 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
 
 fn fire_prayer(app: &tauri::AppHandle, prayer_name: &str, instant: DateTime<Utc>) {
     // Read toggles via a fresh DB lock (toggles are independent of prayer calc).
-    let (notification_enabled, adhan_enabled) = {
+    // The location timezone is resolved under the same lock; without a location
+    // (or when resolution fails) UTC is the explicit fallback.
+    let (notification_enabled, adhan_enabled, timezone) = {
         let state = app.state::<crate::commands::AppState>();
         let conn = match state.conn.lock() {
             Ok(g) => g,
@@ -214,18 +216,20 @@ fn fire_prayer(app: &tauri::AppHandle, prayer_name: &str, instant: DateTime<Utc>
                 return;
             }
         };
+        let timezone = crate::commands::resolve_stored_location(&conn)
+            .ok()
+            .flatten()
+            .map(|loc| loc.timezone)
+            .unwrap_or_else(|| "UTC".to_string());
         (
             read_toggle(&conn, "notification_enabled"),
             read_toggle(&conn, "adhan_enabled"),
+            timezone,
         )
     };
 
     let title = format!("Time for {}", capitalize(prayer_name));
-    let body = format!(
-        "{} prayer time — {}",
-        capitalize(prayer_name),
-        instant.format("%H:%M UTC")
-    );
+    let body = notification_body(prayer_name, instant, &timezone);
 
     if notification_enabled {
         use tauri_plugin_notification::NotificationExt;
@@ -258,6 +262,30 @@ fn fire_prayer(app: &tauri::AppHandle, prayer_name: &str, instant: DateTime<Utc>
             eprintln!("[scheduler] emit prayer-time failed: {e}");
         }
     }
+}
+
+/// Formats the notification body as the prayer's wall-clock time in `timezone`
+/// plus an explicit zone label. The host zone is never consulted: an invalid or
+/// unknown zone falls back to UTC (which is how `instant` is already expressed).
+fn notification_body(prayer_name: &str, instant: DateTime<Utc>, timezone: &str) -> String {
+    let (clock, label) = match jiff::tz::TimeZone::get(timezone) {
+        Ok(zone) => {
+            let timestamp = jiff::Timestamp::from_second(instant.timestamp())
+                .expect("chrono instants are representable as jiff timestamps");
+            let time = timestamp.to_zoned(zone).time();
+            (
+                format!("{:02}:{:02}", time.hour(), time.minute()),
+                timezone.to_string(),
+            )
+        }
+        Err(_) => (instant.format("%H:%M").to_string(), "UTC".to_string()),
+    };
+    format!(
+        "{} prayer time — {} ({})",
+        capitalize(prayer_name),
+        clock,
+        label
+    )
 }
 
 fn capitalize(s: &str) -> String {
@@ -358,5 +386,35 @@ mod tests {
         let now = dt("2025-08-20T02:00:00Z");
         let next = next_prayer(&times, now).expect("should advance");
         assert_eq!(next.0, "dhuhr");
+    }
+
+    // ── Notification body (FR-4 / AC-2 / NFR-4) ─────────────────────────────
+
+    #[test]
+    fn notification_body_uses_location_wall_time_for_jakarta() {
+        // Fixed instant: host zone must never influence the clock.
+        let body = notification_body("dhuhr", dt("2026-08-20T06:00:00Z"), "Asia/Jakarta");
+        assert_eq!(body, "Dhuhr prayer time — 13:00 (Asia/Jakarta)");
+        assert!(!body.contains("06:00 UTC"));
+    }
+
+    #[test]
+    fn notification_body_labels_actual_utc_location_as_utc() {
+        let body = notification_body("dhuhr", dt("2026-08-20T06:00:00Z"), "UTC");
+        assert_eq!(body, "Dhuhr prayer time — 06:00 (UTC)");
+    }
+
+    #[test]
+    fn notification_body_labels_manual_device_zone_exactly() {
+        // Manual coordinates carry the device IANA zone (Phase 1); the label
+        // is that exact zone, never the host zone read here.
+        let body = notification_body("dhuhr", dt("2026-08-20T06:00:00Z"), "America/New_York");
+        assert_eq!(body, "Dhuhr prayer time — 02:00 (America/New_York)");
+    }
+
+    #[test]
+    fn notification_body_falls_back_to_utc_for_invalid_zone() {
+        let body = notification_body("dhuhr", dt("2026-08-20T06:00:00Z"), "Mars/Olympus_Mons");
+        assert_eq!(body, "Dhuhr prayer time — 06:00 (UTC)");
     }
 }

@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, State, Wry};
 use tauri_plugin_notification::NotificationExt;
 
 use super::{should_show_tray_hint, TrayLabels, TRAY_HINT_SHOWN_KEY};
-use crate::commands::{get_setting_impl, set_setting_impl, AppState};
+use crate::commands::{get_setting_impl, resolve_stored_location, set_setting_impl, AppState};
 use crate::scheduler::compute_next_prayer;
 
 /// Handles kept for live updates (info-row text, tooltip, label swaps).
@@ -147,12 +147,25 @@ pub fn refresh_once(app: &AppHandle) {
         Some(h) => h,
         None => return,
     };
-    let next = {
+    let now = Utc::now();
+    // One lock covers both reads: the next prayer and the stored location's
+    // zone, so the row and tooltip agree with the prayer source (FR-2/FR-5).
+    let (next, location_zone) = {
         let state: State<AppState> = app.state();
         let conn = state.conn.lock().unwrap();
-        compute_next_prayer(&conn, Utc::now()).ok().flatten()
+        let next = compute_next_prayer(&conn, now).ok().flatten();
+        let zone = resolve_stored_location(&conn)
+            .ok()
+            .flatten()
+            .map(|location| location.timezone);
+        (next, zone)
     };
-    let offset = *Local::now().offset();
+    // The stored location's zone drives the display; the device offset is only
+    // a fallback when no location exists (FR-2 / AC-1).
+    let offset = match location_zone {
+        Some(zone) => super::zone_offset_at(&zone, now),
+        None => *Local::now().offset(),
+    };
     let l = labels().lock().unwrap();
     let (info_text, tooltip) = match &next {
         Some((prayer, instant)) => {

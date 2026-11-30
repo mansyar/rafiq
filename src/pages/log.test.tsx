@@ -229,7 +229,7 @@ describe('LogPage monthly history', () => {
     const history = await screen.findByRole('region', { name: 'Prayer history' });
     expect(screen.getByRole('heading', { name: 'August 2026' })).toBeInTheDocument();
     expect(getLogMonth).toHaveBeenCalledWith(2026, 8);
-    expect(screen.getByText('Complete days')).toBeInTheDocument();
+    expect(await screen.findByText('Complete days')).toBeInTheDocument();
     expect(screen.getByText('2 / 25')).toBeInTheDocument();
     expect(screen.getAllByText('Future — unavailable').length).toBeGreaterThan(0);
     expect(history.querySelectorAll('button')).toHaveLength(0);
@@ -252,6 +252,19 @@ describe('LogPage monthly history', () => {
     // The rolling window ends on the city date, not the device date.
     const rangeCalls = vi.mocked(getPrayerLog).mock.calls;
     expect(rangeCalls[rangeCalls.length - 1]?.[1]).toBe('2026-08-26');
+  });
+
+  it('shows the location month before the device month has rolled over', async () => {
+    // Device is already 1 September; the city (Jakarta) is still 31 August.
+    vi.mocked(todayDateString).mockImplementation((_now?: Date, timeZone?: string) =>
+      timeZone === 'Asia/Jakarta' ? '2026-08-31' : '2026-09-01',
+    );
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'August 2026' });
+    expect(getLogMonth).toHaveBeenCalledWith(2026, 8);
+    expect(getLogMonth).not.toHaveBeenCalledWith(2026, 9);
+    expect(screen.queryByRole('heading', { name: 'September 2026' })).not.toBeInTheDocument();
   });
 
   it('navigates to a previous month and returns to Today', async () => {

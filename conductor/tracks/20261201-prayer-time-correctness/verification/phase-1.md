@@ -57,7 +57,7 @@ None. No change outside the phase `Touches` and no new dependency.
 - `jiff::tz::TimeZone::system().iana_name()` returns `Option<&str>`; the app layer binds the `TimeZone` once and passes the name, so an unnamed (non-IANA) system zone becomes `None` and resolves to the explicit UTC fallback rather than guessing.
 - The city path validates the bundled IANA identifier before trusting it; an invalid city zone degrades to `UTC` + `UtcFallback` instead of surfacing a raw zone that would fail formatting later.
 - Biome reports one pre-existing warning in `e2e/recitation.spec.ts` (unused `page` parameter). It is outside this phase's `Touches`, does not fail `pnpm check:ui`, and is left untouched.
-- Rust test totals moved from 167 → 172 `rafiq-core` and 78 → 79 app unit tests, matching the six new core tests and one new app test.
+- Rust test totals moved from 167 → 172 `rafiq-core` and 78 → 79 app unit tests. Six core test functions were added this phase and one of them replaces a renamed existing test, so the core count nets +5 (167 → 172); the app side gained one new test.
 
 ## Primary verification
 

@@ -224,18 +224,26 @@ pub fn get_daily_content_for_date_impl(
 pub fn resolve_stored_location(
     conn: &Connection,
 ) -> Result<Option<rafiq_core::city::ResolvedLocation>, String> {
+    // `system` always yields a zone, but a non-IANA one has no name to inject.
+    resolve_stored_location_with_zone(conn, jiff::tz::TimeZone::system().iana_name())
+}
+
+/// [`resolve_stored_location`] with an injectable device zone so the manual
+/// coordinate path can be pinned to a fixed zone under test (NFR-1).
+pub fn resolve_stored_location_with_zone(
+    conn: &Connection,
+    device_zone: Option<&str>,
+) -> Result<Option<rafiq_core::city::ResolvedLocation>, String> {
     let loc = get_location_impl(conn)?;
     match loc {
         None => Ok(None),
         Some(location) => {
             // Manual coordinates use the device zone; core never reads it itself.
-            // `system` always yields a zone, but a non-IANA one has no name to inject.
-            let device_zone = jiff::tz::TimeZone::system();
             let resolved = rafiq_core::city::resolve_location(
                 location.city_id.as_deref(),
                 location.latitude,
                 location.longitude,
-                device_zone.iana_name(),
+                device_zone,
             )
             .map_err(|e| format!("invalid stored location: {e}"))?;
             Ok(Some(resolved))
@@ -254,11 +262,12 @@ fn date_in_zone(instant: Timestamp, timezone: &str) -> Result<NaiveDate, String>
 }
 
 /// Current calendar date at the resolved location, falling back to the device
-/// date when no location is stored so legacy log callers keep working.
+/// date when no location is stored or the stored one is unusable, so legacy
+/// log callers keep working instead of dead-ending (FR-5/FR-7).
 fn current_location_today(conn: &Connection) -> Result<NaiveDate, String> {
-    match resolve_stored_location(conn)? {
-        Some(resolved) => date_in_zone(Timestamp::now(), &resolved.timezone),
-        None => Ok(chrono::Local::now().date_naive()),
+    match resolve_stored_location(conn) {
+        Ok(Some(resolved)) => date_in_zone(Timestamp::now(), &resolved.timezone),
+        Ok(None) | Err(_) => Ok(chrono::Local::now().date_naive()),
     }
 }
 
@@ -1051,6 +1060,7 @@ pub fn get_upcoming_hijri_events(
 
 #[cfg(test)]
 mod tests {
+    use chrono::Datelike;
     use rafiq_core::log::PrayerLogRepo;
     use rafiq_core::prayer::{calculate_prayer_times, CalculationMethod, Coordinates};
     use rafiq_core::storage::{init_db, SettingsRepo, SCHEMA_VERSION};
@@ -1345,6 +1355,57 @@ mod tests {
             resolved.timezone_source,
             rafiq_core::city::TimezoneSource::City
         );
+    }
+
+    #[test]
+    fn log_reads_survive_unresolvable_stored_location() {
+        let conn = conn("cmd-log-bad-location");
+        let broken = serde_json::json!({
+            "city_id": "does-not-exist",
+            "latitude": null,
+            "longitude": null,
+        });
+        SettingsRepo::new(&conn)
+            .set(super::LOCATION_SETTING_KEY, &broken.to_string())
+            .unwrap();
+
+        // The command wrapper derives today from the stored location; a broken
+        // location must fall back to the device date, never fail the read.
+        let today = super::current_location_today(&conn).unwrap();
+        assert!(super::get_log_month_impl(&conn, today.year(), today.month(), today).is_ok());
+        assert!(super::get_log_analytics_impl(&conn).is_ok());
+    }
+
+    #[test]
+    fn manual_location_uses_injected_device_zone() {
+        let conn = conn("cmd-loc-manual-zone");
+        super::set_location_impl(&conn, super::Location::from_manual(-6.2, 106.8)).unwrap();
+
+        let resolved = super::resolve_stored_location_with_zone(&conn, Some("America/New_York"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(resolved.timezone, "America/New_York");
+        assert_eq!(
+            resolved.timezone_source,
+            rafiq_core::city::TimezoneSource::ManualDevice
+        );
+    }
+
+    #[test]
+    fn manual_location_follows_device_zone_change() {
+        let conn = conn("cmd-loc-manual-zone-change");
+        super::set_location_impl(&conn, super::Location::from_manual(-6.2, 106.8)).unwrap();
+
+        let first = super::resolve_stored_location_with_zone(&conn, Some("America/New_York"))
+            .unwrap()
+            .unwrap();
+        let second = super::resolve_stored_location_with_zone(&conn, Some("Europe/London"))
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(first.timezone, "America/New_York");
+        assert_eq!(second.timezone, "Europe/London");
+        assert_ne!(first.timezone, second.timezone);
     }
 
     #[test]

@@ -33,6 +33,24 @@ pub fn countdown_row(
     )
 }
 
+/// Fixed offset for an IANA zone at `instant` (FR-2 / AC-1).
+///
+/// The stored location's zone decides how the tray shows the next prayer, so a
+/// Jakarta city on a Los Angeles host still reads Jakarta time. Unknown or
+/// invalid zones fall back to UTC (offset 0) — the host zone is never used.
+pub fn zone_offset_at(zone: &str, instant: DateTime<Utc>) -> FixedOffset {
+    let utc = FixedOffset::east_opt(0).expect("zero offset is valid");
+    let Ok(timestamp) = jiff::Timestamp::from_second(instant.timestamp()) else {
+        return utc;
+    };
+    match jiff::tz::TimeZone::get(zone) {
+        Ok(timezone) => {
+            FixedOffset::east_opt(timezone.to_offset(timestamp).seconds()).unwrap_or(utc)
+        }
+        Err(_) => utc,
+    }
+}
+
 /// Localized strings handed over from the frontend i18n catalog (NFR-1).
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -158,6 +176,35 @@ mod tests {
             offset_hours(0),
         );
         assert_eq!(got, "Berikutnya: Maghrib \u{b7} 12:10");
+    }
+
+    // ── zone_offset_at ─────────────────────────────────────────────────────
+
+    #[test]
+    fn zone_offset_renders_location_time_not_host_time() {
+        let instant = utc("2025-08-20T09:30:00Z");
+        let jakarta = zone_offset_at("Asia/Jakarta", instant);
+        assert_eq!(
+            countdown_row("Next:", "asr", instant, jakarta),
+            "Next: Asr \u{b7} 16:30"
+        );
+
+        let los_angeles = zone_offset_at("America/Los_Angeles", instant);
+        assert_eq!(
+            countdown_row("Next:", "asr", instant, los_angeles),
+            "Next: Asr \u{b7} 02:30"
+        );
+    }
+
+    #[test]
+    fn zone_offset_invalid_zone_falls_back_to_utc() {
+        let instant = utc("2025-08-20T09:30:00Z");
+        let offset = zone_offset_at("Mars/Olympus_Mons", instant);
+        assert_eq!(offset, offset_hours(0));
+        assert_eq!(
+            countdown_row("Next:", "asr", instant, offset),
+            "Next: Asr \u{b7} 09:30"
+        );
     }
 
     // ── build_tray_menu ─────────────────────────────────────────────────────

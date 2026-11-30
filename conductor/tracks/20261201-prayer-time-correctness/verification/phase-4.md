@@ -70,7 +70,7 @@ Fixed instant `2026-08-20T06:00:00Z`; exact strings asserted by the new tests:
 | Manual device zone (Phase 1 device IANA zone) | `America/New_York` | `Dhuhr prayer time — 02:00 (America/New_York)` |
 | Invalid zone fallback | `Mars/Olympus_Mons` | `Dhuhr prayer time — 06:00 (UTC)` |
 
-The Jakarta test also asserts the body does **not** contain `06:00 UTC`. All four tests use a fixed instant, so the result is independent of the host zone (NFR-4); the device zone is only ever the string passed in, never read inside the formatter.
+The Jakarta test also asserts the body does **not** contain `06:00 UTC`. All four tests use a fixed instant, so the result is independent of the host zone (NFR-1); the device zone is only ever the string passed in, never read inside the formatter.
 
 ## Preserved behaviour
 

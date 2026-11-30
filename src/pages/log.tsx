@@ -91,7 +91,10 @@ export function LogPage() {
   const timezone = locationQuery.data?.timezone;
   const today = todayDateString(new Date(), timezone);
   const currentMonth = monthFromDateString(today);
-  const [selectedMonth, setSelectedMonth] = useState<LogMonth>(currentMonth);
+  // `null` means "follow the location's month"; explicit navigation pins a
+  // month until Today is pressed (FR-5/AC-4).
+  const [selectedMonth, setSelectedMonth] = useState<LogMonth | null>(null);
+  const shownMonth = selectedMonth ?? currentMonth;
   const windowDates = logWindowDates(7, new Date(), timezone);
 
   const logQuery = useQuery({
@@ -99,8 +102,11 @@ export function LogPage() {
     queryFn: () => getPrayerLog(windowDates[0], today),
   });
   const monthQuery = useQuery({
-    queryKey: logQueryKeys.month(selectedMonth.year, selectedMonth.month),
-    queryFn: () => getLogMonth(selectedMonth.year, selectedMonth.month),
+    queryKey: logQueryKeys.month(shownMonth.year, shownMonth.month),
+    // Wait for the location (or its failure) so a device month is never
+    // requested ahead of the location's own month.
+    enabled: !locationQuery.isPending,
+    queryFn: () => getLogMonth(shownMonth.year, shownMonth.month),
   });
   const analyticsQuery = useQuery({
     queryKey: logQueryKeys.analytics(today),
@@ -131,12 +137,12 @@ export function LogPage() {
   const entries = logQuery.data ?? [];
   const analytics = analyticsQuery.data;
   const locale = i18n.language;
-  const monthDates = getLogMonthCalendarDates(selectedMonth);
+  const monthDates = getLogMonthCalendarDates(shownMonth);
   const monthEntries = monthQuery.data?.entries ?? [];
   const monthSummary = monthQuery.data?.summary;
   const todayDate = new Date(`${today}T00:00:00`);
   const currentMonthSelected =
-    selectedMonth.year === currentMonth.year && selectedMonth.month === currentMonth.month;
+    shownMonth.year === currentMonth.year && shownMonth.month === currentMonth.month;
 
   function fail(message: string) {
     setError(message);
@@ -390,7 +396,9 @@ export function LogPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => setSelectedMonth((month) => shiftLogMonth(month, -1))}
+                      onClick={() =>
+                        setSelectedMonth((month) => shiftLogMonth(month ?? currentMonth, -1))
+                      }
                       aria-label={t('log.history.previous', { defaultValue: 'Previous month' })}
                     >
                       <span aria-hidden="true">←</span>
@@ -401,7 +409,7 @@ export function LogPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => setSelectedMonth(currentMonth)}
+                      onClick={() => setSelectedMonth(null)}
                       disabled={currentMonthSelected}
                     >
                       {t('log.history.today', { defaultValue: 'Today' })}
@@ -409,8 +417,10 @@ export function LogPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => setSelectedMonth((month) => shiftLogMonth(month, 1))}
-                      disabled={!canAdvanceLogMonth(selectedMonth, todayDate)}
+                      onClick={() =>
+                        setSelectedMonth((month) => shiftLogMonth(month ?? currentMonth, 1))
+                      }
+                      disabled={!canAdvanceLogMonth(shownMonth, todayDate)}
                       aria-label={t('log.history.next', { defaultValue: 'Next month' })}
                     >
                       <span aria-hidden="true">→</span>
@@ -430,7 +440,7 @@ export function LogPage() {
                       {t('log.history.title', { defaultValue: 'Prayer history' })}
                     </h2>
                     <h3 className="text-sm font-medium text-muted-foreground">
-                      {monthLabel(selectedMonth, locale)}
+                      {monthLabel(shownMonth, locale)}
                     </h3>
                   </div>
 
@@ -455,7 +465,7 @@ export function LogPage() {
                           <caption className="sr-only">
                             {t('log.history.tableCaption', {
                               defaultValue: 'Prayer history for {{month}}',
-                              month: monthLabel(selectedMonth, locale),
+                              month: monthLabel(shownMonth, locale),
                             })}
                           </caption>
                           <thead>

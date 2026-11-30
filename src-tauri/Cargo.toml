@@ -13,7 +13,7 @@ license = "MIT OR Apache-2.0"
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "rafiq_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -34,3 +34,11 @@ chrono = { version = "0.4", features = ["serde"] }
 jiff = "0.2"
 icu_calendar = "2.3.0"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+
+# Line tables only: backtraces keep line numbers while debug artifacts stay small.
+# Incremental compilation stays at its default (on) for local dev/test loops.
+[profile.dev]
+debug = 1
+
+[profile.test]
+debug = 1

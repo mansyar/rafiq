@@ -11,7 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # macos-latest is arm64 and has recurring hosted-runner capacity
+        # failures ("job was not acquired"). Pin the available Intel image.
+        os: [windows-latest, macos-15-intel, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     env:
       TAURI_E2E: "1"

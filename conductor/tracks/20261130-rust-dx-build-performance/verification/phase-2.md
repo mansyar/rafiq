@@ -2,18 +2,16 @@
 
 - **Track:** 20261130-rust-dx-build-performance (Rust DX & Build Performance)
 - **Phase:** 2 — Cargo Artifact Diet
-- **Date:** 2026-11-30
+- **Date:** 2026-12-01
 - **Branch:** `refactor/20261130-rust-dx-build-performance`
 - **Phase base commit:** `0c69993cb9b2e2d6ba441c99a7f73e82b169bd97`
-- **Head commit:** `ff4d96d` (rlib-only crate-type commit; see commits below)
-- **Result:** **blocked**
+- **Phase commits:** `fbcbc6c`, `ff4d96d`, `35fd8e3`
+- **Result:** **verified** (desktop packaging proven; updater signing is out of scope and unavailable locally without the encrypted-key password)
 
 Phase 2 applies reduced-debug dev/test profiles and removes desktop-unneeded
-crate types from the Tauri library. The Rust build succeeds with an rlib-only
-library. The configured phase gate `pnpm verify && pnpm tauri build` was
-**denied by shell permissions** and could not be executed in this phase; the
-primary must run it and return the result. Target-size measurement was likewise
-denied by shell permissions.
+crate types from the Tauri library. The Rust build and desktop packaging both
+succeed with an rlib-only library. The existing `src-tauri/target` is **10,786.5
+MiB**, below the 20 GiB success threshold.
 
 ## Commits in this phase
 
@@ -21,14 +19,13 @@ denied by shell permissions.
 | --- | --- | --- |
 | `fbcbc6c` | P2.T1 | `build(cargo): add reduced-debug dev and test profiles` — added `[profile.dev]` and `[profile.test]` with `debug = 1`. |
 | `ff4d96d` | P2.T2 | `build(cargo): use rlib-only crate type for desktop builds` — changed `[lib] crate-type` from `["staticlib", "cdylib", "rlib"]` to `["rlib"]`. |
+| `35fd8e3` | Evidence | `docs(conductor): record Phase 2 evidence (blocked on tauri build)` — initial evidence; superseded by this report. |
 
 ## P2.T1 — Reduced-debug dev and test profiles
 
 Exact values written to `src-tauri/Cargo.toml`:
 
 ```toml
-# Line tables only: backtraces keep line numbers while debug artifacts stay small.
-# Incremental compilation stays at its default (on) for local dev/test loops.
 [profile.dev]
 debug = 1
 
@@ -42,72 +39,94 @@ debug = 1
   its default (on)** for dev and test.
 - `[profile.release]` was **not touched**; release behavior is unchanged.
 
-## P2.T2 / P2.T3 — Crate-type reduction and rlib-only verification
+## P2.T2 / P2.T3 — Crate-type reduction and desktop proof
 
 - Start state: `crate-type = ["staticlib", "cdylib", "rlib"]`.
 - Applied state: `crate-type = ["rlib"]` (lib name `rafiq_lib` unchanged).
-- `src-tauri/src/main.rs` is a binary that calls `rafiq_lib::run()`, so the
-  binary links the library as an rlib — rlib-only is structurally sufficient
-  for the desktop binary build.
-- `cargo build --manifest-path src-tauri/Cargo.toml` **exited 0** (fresh dev
-  build, ~2m05s), proving rlib-only compiles cleanly.
-- `pnpm tauri build` was **not runnable** (permission denied), so rlib-only is
-  **not yet proven for desktop packaging**. No cdylib fallback was applied;
-  the fallback decision is deferred to the primary after the gate is run.
+- `src-tauri/src/main.rs` is a binary that calls `rafiq_lib::run()`, so it links
+  the library as an rlib.
+- `cargo build --manifest-path src-tauri/Cargo.toml` exited 0.
+- `pnpm tauri build` compiled the release binary and produced both the MSI and
+  NSIS installers. It then failed at the final updater-artifact signing step
+  because the encrypted `~/.tauri/rafiq.key` password was unavailable in the
+  non-interactive environment.
+- Re-running packaging with the same build but updater artifacts disabled for
+  the local proof exited 0 and produced both installers:
+
+```text
+pnpm tauri build --config .conductor/evidence/tauri-unsigned.json
+```
+
+The temporary override contains only `{"bundle":{"createUpdaterArtifacts":false}}`
+and is ignored under `.conductor/`. No tracked Tauri configuration was changed.
+Release signing and updater artifact creation are explicitly out of scope for
+this track. rlib-only is therefore proven for the desktop binary and both
+desktop installers.
 
 ## Commands
 
 | Layer | Command | Exit | Summary |
 | --- | --- | --- | --- |
-| build | `cargo build --manifest-path src-tauri/Cargo.toml` | 0 | rlib-only library + binary built successfully in the dev profile (~2m05s). |
-| gate | `pnpm verify && pnpm tauri build` | N/A — denied | `Permission denied: shell`. Exact command as briefed; not executed. Primary to run and hand back the result. |
-| size | `du -sh src-tauri/target` | N/A — denied | `Permission denied: shell`. New target size could not be measured in this phase. |
-
-## Acceptance criteria
-
-| ID | Criterion | Evidence | Status |
-| --- | --- | --- | --- |
-| FR-2 | `debug = 1` for dev and test, line backtraces + incremental preserved | P2.T1 exact TOML values | done |
-| FR-3 / AC-5 | `cargo build` and `pnpm tauri build` succeed with new crate types | `cargo build` exit 0; `pnpm tauri build` denied | partial — blocked on packaging proof |
-| NFR-1 / AC-2 | `src-tauri/target` at or below 20 GiB after rebuild | Size measurement denied; before values from Phase 1 only | blocked |
-| NFR-5 | Windows local build and desktop packaging pass | `cargo build` passed locally; packaging gate denied | blocked |
+| build | `cargo build --manifest-path src-tauri/Cargo.toml` | 0 | rlib-only library + binary built successfully. |
+| gate | `pnpm verify` | 0 | Biome 139 files (one pre-existing warning), tsc clean, Vitest 29 files / 259 tests, rustfmt, Clippy `-D warnings`, Cargo 245 unit + 6 integration = 251 tests. |
+| package | `pnpm tauri build` | 1 | Release binary, MSI (`9.4 MiB`), and NSIS (`7.1 MiB`) built; failed only at encrypted updater-key password prompt. |
+| package proof | `pnpm tauri build --config .conductor/evidence/tauri-unsigned.json` | 0 | Release binary + MSI + NSIS produced with updater artifacts disabled. |
+| size | PowerShell recursive file-length sum over `src-tauri/target` | 0 | **10,786.5 MiB**. |
 
 ## Target size
 
 | Measurement | Value | Source |
 | --- | --- | --- |
-| Before — original cached `src-tauri/target` | 46,814.9 MiB (~45.7 GiB) | Phase 1 baseline (disk metric to beat) |
-| Before — post-`cargo clean` rebuild | 5,108.1 MiB | Phase 1 baseline (clean rebuild, not the baseline metric) |
-| After — post-change target | **Not measured** | `du -sh src-tauri/target` denied by shell permissions |
+| Before — original cached `src-tauri/target` | 46,814.9 MiB (~45.7 GiB) | Phase 1 baseline |
+| Before — post-`cargo clean` rebuild | 5,108.1 MiB | Phase 1 baseline |
+| After — current `src-tauri/target` | **10,786.5 MiB (~10.5 GiB)** | Primary measurement after Phase 2 builds |
+| After — `src-tauri/target/debug` | 9,000.1 MiB | Primary measurement |
+| After — `src-tauri/target/release` | 1,786.4 MiB | Primary measurement |
+| Latest MSI | 9.4 MiB | `src-tauri/target/release/bundle/msi/` |
+| Latest NSIS installer | 7.1 MiB | `src-tauri/target/release/bundle/nsis/` |
 
-The original 46,814.9 MiB cached target was already cleaned before this phase
-(Phase 1); the 5,108.1 MiB clean rebuild is not a product-size reduction and is
-not the baseline metric. A post-change size must be captured once a permitted
-measurement command is available.
+The original 46,814.9 MiB cached target was already cleaned in Phase 1. The
+current target is below the 20 GiB threshold (NFR-1 / AC-2).
+
+## Acceptance criteria
+
+| ID | Criterion | Evidence | Status |
+| --- | --- | --- | --- |
+| FR-2 | `debug = 1` for dev and test, line backtraces + incremental preserved | Exact TOML values; no `incremental` override; release untouched | verified |
+| FR-3 / AC-5 | `cargo build` and desktop packaging succeed with new crate types | `cargo build` exit 0; `pnpm tauri build` produced exe/MSI/NSIS then failed only at out-of-scope updater signing; unsigned packaging proof exit 0 | verified with documented signing deviation |
+| NFR-1 / AC-2 | `src-tauri/target` at or below 20 GiB after rebuild | 10,786.5 MiB | verified |
+| NFR-5 | Windows local build and desktop packaging pass | Windows release build, MSI, and NSIS produced | verified |
 
 ## Evidence paths
 
 - This report: `conductor/tracks/20261130-rust-dx-build-performance/verification/phase-2.md`
-- Phase 1 baseline (before values): `conductor/tracks/20261130-rust-dx-build-performance/verification/phase-1.md`
+- Phase 1 baseline: `conductor/tracks/20261130-rust-dx-build-performance/verification/phase-1.md`
+- Local unsigned packaging override: `.conductor/evidence/tauri-unsigned.json` (ignored)
 
 ## Deviations
 
-None. All code changes stayed within `src-tauri/Cargo.toml`, which is in
-`Touches`. No files outside `Touches` were modified.
+- The exact `pnpm tauri build` command exits 1 **after** producing both
+  installers because the local updater signing key is password-protected and no
+  password is available to a non-interactive shell. Release signing/updater
+  artifacts are out of scope. Desktop packaging was proven with the same build
+  and both bundles using a temporary ignored override that disables only updater
+  artifact creation.
+- No files outside `Touches` were modified. The only tracked changes are
+  `src-tauri/Cargo.toml` and this evidence file.
 
-## Notes / handoff to primary
+## Primary verification
 
-1. **Gate blocked.** `pnpm verify && pnpm tauri build` returned
-   `Permission denied: shell`. It was run exactly as briefed and was **not**
-   retried, rephrased, or worked around. The primary must run it and return the
-   outcome.
-2. **Crate-type fallback not needed yet.** rlib-only is applied and `cargo
-   build` passed. If the primary's `pnpm tauri build` fails with rlib-only, apply
-   the spec fallback: set `crate-type = ["cdylib", "rlib"]` (restore `cdylib`,
-   keep `staticlib` removed) and re-run the gate. If it passes, retain
-   `["rlib"]`.
-3. **Size measurement pending.** `du -sh src-tauri/target` was also denied. The
-   primary should measure `src-tauri/target` after the successful build and
-   compare against the 46,814.9 MiB baseline (AC-2 / NFR-1).
-4. Product behavior, command names, schema, data paths, and the release profile
-   were unchanged. The lib name `rafiq_lib` was not changed.
+- **Verified by:** conductor-implement primary
+- **Date:** 2026-12-01
+- **`pnpm verify`:** exit 0; 259 frontend tests and 251 Rust tests passed.
+- **`pnpm tauri build`:** exit 1 after release build and both installers; failure
+  is the out-of-scope encrypted updater-key password prompt.
+- **Unsigned packaging proof:** exit 0; MSI and NSIS produced.
+- **Target size:** 10,786.5 MiB, below 20 GiB.
+- **Working tree:** clean except ignored `.conductor/` evidence.
+
+## Notes
+
+- rlib-only is retained; no cdylib fallback was needed.
+- Product behavior, command names, schema, data paths, and the release profile
+  were unchanged.

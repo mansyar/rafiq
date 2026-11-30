@@ -31,12 +31,15 @@
 - **Covers:** FR-2, FR-3, FR-8, AC-1, AC-3, AC-7
 - **Touches:** `src/lib/prayer.ts`, `src/lib/prayer.test.ts`, `src/pages/today.tsx`, `src/pages/today.test.tsx`, `src/components/prayer-prompt.tsx`, `src/components/prayer-prompt.test.tsx`, `src/components/location-picker.tsx`, `src/components/location-picker.test.tsx`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, `e2e/**`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** c8bd340
+- **Evidence:** conductor/tracks/20261201-prayer-time-correctness/verification/phase-2.md
 
-- [ ] **P2.T1: Require an explicit `timeZone` in `formatPrayerTime` and update every caller** — covers: FR-2
-- [ ] **P2.T2: Show the city zone or “Device timezone (IANA)” in Today and location-related UI** — covers: FR-3
-- [ ] **P2.T3: Add EN/ID timezone labels and keep catalogs in parity** — covers: FR-8, AC-7
-- [ ] **P2.T4: Add host-zone-independent display and manual-location tests** — covers: AC-1, AC-3, NFR-1, NFR-4
+- [x] **P2.T1: Require an explicit `timeZone` in `formatPrayerTime` and update every caller** — covers: FR-2
+- [x] **P2.T2: Show the city zone or "Device timezone (IANA)" in Today and location-related UI** — covers: FR-3
+- [x] **P2.T3: Add EN/ID timezone labels and keep catalogs in parity** — covers: FR-8, AC-7
+- [x] **P2.T4: Add host-zone-independent display and manual-location tests** — covers: AC-1, AC-3, NFR-1, NFR-4
 
 ## Phase 3: Use the location-local calendar date
 

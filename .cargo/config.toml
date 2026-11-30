@@ -1,7 +1,7 @@
 # Cargo target directory for the workspace.
 #
-# The desktop app keeps its artifacts in `src-tauri/target` so the existing
-# local cache, CI cache path, and the target-size budget (NFR-1) stay valid
-# after splitting the domain logic into `crates/rafiq-core`.
+# The desktop app keeps its artifacts in `src-tauri/target` so the local build
+# cache, the release-workflow target path, and the target-size budget (NFR-1)
+# stay valid after splitting the domain logic into `crates/rafiq-core`.
 [build]
 target-dir = "src-tauri/target"

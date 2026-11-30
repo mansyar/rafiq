@@ -218,4 +218,3 @@ Verified independently by the primary agent on 2026-12-01T06:59:41+11:00 at HEAD
 - `python -c "import yaml; [...]"` printed `yaml-ok`; both workflows parse with PyYAML 6.0.2.
 - `git diff --check` exited **0**.
 - Accepted. No deviation beyond the documented e2e no-op, trailing newline, and separate evidence commit. The CI job itself was not executed on GitHub from this local phase; its commands match the locally passing workspace gate.
-

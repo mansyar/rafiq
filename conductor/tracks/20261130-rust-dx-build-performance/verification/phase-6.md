@@ -209,3 +209,13 @@ assertion above confirms the workflow contains no `fail-under` occurrence.
 
 ## Primary verification
 
+Verified independently by the primary agent on 2026-12-01T07:00:00+11:00 at HEAD `d74a02d`:
+
+- Reviewed the full phase diff `9541738..d74a02d`: only `.github/workflows/ci.yml` and this evidence file changed.
+- Confirmed the Rust job runs from the repository root with `cargo fmt --all --check`, workspace Clippy, exactly one `cargo llvm-cov --workspace --all-features --cobertura --output-dir coverage` step, no `cargo test`, no tarpaulin, and uploads `coverage/cobertura.xml`.
+- Confirmed `CARGO_INCREMENTAL=0`, dev/test debug `1`, `cache-targets: "false"`, PR restore/main-only save, and unchanged Tauri Linux dependencies.
+- `pnpm verify` exited **0** in **81.9 s**: Biome checked 139 files (1 pre-existing warning at `e2e/recitation.spec.ts:285`), tsc clean, Vitest 29 files / 259 tests passed, workspace fmt/Clippy clean, and 78 app + 0 main + 6 integration + 167 core = **251 Rust tests passed**.
+- `python -c "import yaml; [...]"` printed `yaml-ok`; both workflows parse with PyYAML 6.0.2.
+- `git diff --check` exited **0**.
+- Accepted. No deviation beyond the documented e2e no-op, trailing newline, and separate evidence commit. The CI job itself was not executed on GitHub from this local phase; its commands match the locally passing workspace gate.
+

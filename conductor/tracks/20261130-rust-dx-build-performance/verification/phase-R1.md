@@ -96,3 +96,17 @@ phase gate requires.
 - No unrelated files were touched; the working tree is clean after both commits.
 - No deviation beyond placing the F1 whitespace fix in the first (code) commit
   and the delegation itself, both documented above.
+
+## Primary verification
+
+Verified independently by the primary on 2026-12-01T07:49:30+11:00 after inspecting the complete fix diff at `d5e17f3`.
+
+| Command | Result |
+| --- | --- |
+| `git status --porcelain` | empty before and after verification |
+| `git diff --check 83aa51d..HEAD` | exit 0 |
+| `cargo fmt --all --check` | exit 0 |
+| Workflow YAML parse (`release.yml` + `ci.yml`) | exit 0, `yaml-ok` |
+| `pnpm verify` | exit 0: Biome 139 files (one pre-existing warning), tsc clean, Vitest 29 files / 259 tests, workspace Clippy `-D warnings` clean, 251 Rust tests (78 app + 0 main + 6 integration + 167 core) |
+
+Read-back confirmed `phase-6.md` ends in exactly one `0x0A` byte, the Cargo comment no longer mentions a CI cache, the rustfmt hook is rooted at `.` with `cargo fmt --all --check`, and release rust-cache maps `". -> src-tauri/target"`. All four review findings are resolved. Accepted with checkpoint `d5e17f3`.

@@ -134,7 +134,7 @@
 - **Covers:** F1, F2, F3, F4
 - **Touches:** `conductor/tracks/20261130-rust-dx-build-performance/verification/phase-6.md`, `.cargo/config.toml`, `lefthook.yml`, `.github/workflows/release.yml`, `conductor/tracks/20261130-rust-dx-build-performance/verification/phase-R1.md`
 - **Verification:** `pnpm verify && git diff --check`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **R1.T1: Remove the Phase 6 evidence blank line at EOF** — covers: F1
 - [ ] **R1.T2: Correct the `.cargo/config.toml` target-dir comment** — covers: F2

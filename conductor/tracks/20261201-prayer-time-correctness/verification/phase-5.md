@@ -149,3 +149,14 @@ None. All changes fall within the Touches list.
 - The exact MWL values were captured with a temporary `tmp_print_exact_mwl_instants` test (`cargo test -p rafiq-core tmp_print_exact_mwl_instants -- --nocapture`), removed before commit; no values were guessed.
 - The E2E test asserts both the instant (`datetime` attribute) and the rendered Jakarta clock, so a future change to either the fetch date or the display zone fails it.
 - Evidence log: `%TEMP%\gate-phase5.log` (local run artifact, not committed).
+
+## Primary verification
+
+Conductor independently reran the exact phase gate on `fix/20261201-prayer-time-correctness` at code head `6788bee` (evidence head `fabbce7`):
+
+- `pnpm verify` — **exit 0**. Biome checked 141 files with only the pre-existing `e2e/recitation.spec.ts:285` warning; `tsc --noEmit` clean; Vitest **30 files / 273 tests passed**; workspace `cargo fmt --all --check` clean; Clippy `-D warnings` clean; Rust **266 passed, 0 failed** (87 `rafiq_lib` + 0 `rafiq` bin + 6 `storage` integration + 173 `rafiq_core`, plus 0 doctests).
+- `pnpm e2e` — **exit 0**, **46 Playwright tests passed** in 2.2 minutes, including `Today follows the selected city zone over the device zone › renders Jakarta prayer times and date while the device is in Los Angeles`.
+- `git diff --check 7530aae..HEAD` — **exit 0**; the phase diff is additive only (248 insertions) across the four test/E2E files and this evidence file.
+- Inspected diff: no production calculation, display, notification, or scheduling behaviour changed. Exact MWL assertions match the pre-existing one-minute fixture. The E2E pins the browser context to `America/Los_Angeles` and proves Jakarta `11:50` / `2026-08-21` from the mocked `04:50Z` instant.
+
+Primary verdict: **verified**.

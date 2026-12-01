@@ -248,7 +248,7 @@ Verified independently by the primary agent on 2026-12-02 after phase commit
 - Primary found one stale path in the new generator header: it said
   `../../../ATTRIBUTION.md` although the script lives under `scripts/`. The
   comment was corrected to `ATTRIBUTION.md` (repository root) in commit
-  `1d9a7d4` (`fix(scripts): correct attribution path comment`). This is
+  `a7f0873` (`fix(scripts): correct attribution path comment`). This is
   documentation-only; the generator logic was unchanged.
 
 **Result: accepted.**

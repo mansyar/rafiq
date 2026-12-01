@@ -1,5 +1,6 @@
+import { getVersion } from '@tauri-apps/api/app';
 import { BookOpenText, CalendarDays, NotebookPen, Settings, Sun } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router-dom';
 import rafiqMark from '@/assets/brand/rafiq-mark.svg';
@@ -15,12 +16,29 @@ const NAV_ITEMS = [
 
 export function Layout() {
   const { t } = useTranslation();
+  const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
     const title = t('appTitle');
     document.title = title;
     void setWindowTitle(title);
   }, [t]);
+
+  useEffect(() => {
+    let active = true;
+    getVersion()
+      .then((resolved) => {
+        if (active) {
+          setVersion(resolved);
+        }
+      })
+      .catch(() => {
+        // Leave the version null so the footer never shows a stale or invented version.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -53,7 +71,9 @@ export function Layout() {
           </ul>
         </nav>
 
-        <p className="px-5 py-4 text-xs text-muted-foreground">Rafiq v0.1.0</p>
+        <p data-testid="app-version" className="px-5 py-4 text-xs text-muted-foreground">
+          {version === null ? 'Rafiq' : `Rafiq v${version}`}
+        </p>
       </aside>
 
       <main className="flex-1 overflow-y-auto p-8">

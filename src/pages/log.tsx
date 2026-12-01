@@ -102,7 +102,9 @@ export function LogPage() {
     queryFn: () => getPrayerLog(windowDates[0], today),
   });
   const monthQuery = useQuery({
-    queryKey: logQueryKeys.month(shownMonth.year, shownMonth.month),
+    // `today` is part of the key: the current-month summary ends at the
+    // location-local date, so a same-month location change must refetch.
+    queryKey: logQueryKeys.month(shownMonth.year, shownMonth.month, today),
     // Wait for the location (or its failure) so a device month is never
     // requested ahead of the location's own month.
     enabled: !locationQuery.isPending,

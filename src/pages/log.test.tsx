@@ -267,6 +267,42 @@ describe('LogPage monthly history', () => {
     expect(screen.queryByRole('heading', { name: 'September 2026' })).not.toBeInTheDocument();
   });
 
+  it('refetches the month summary when the location date moves within the month', async () => {
+    // Both locations are in September, but their local dates differ by a day.
+    vi.mocked(todayDateString).mockImplementation((_now?: Date, timeZone?: string) =>
+      timeZone === 'Asia/Tokyo' ? '2026-09-02' : '2026-09-01',
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const view = renderPage(client);
+
+    await waitFor(() => expect(getLogMonth).toHaveBeenCalledWith(2026, 9));
+    expect(screen.getByRole('heading', { name: 'September 2026' })).toBeInTheDocument();
+    const callsBefore = vi.mocked(getLogMonth).mock.calls.length;
+
+    client.setQueryData(['resolved-location'], {
+      city: null,
+      latitude: 35.6762,
+      longitude: 139.6503,
+      timezone: 'Asia/Tokyo',
+      timezone_source: 'manual_device',
+    });
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <LogPage />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(vi.mocked(getLogMonth).mock.calls.length).toBeGreaterThan(callsBefore),
+    );
+    expect(getLogMonth).toHaveBeenLastCalledWith(2026, 9);
+    expect(
+      client.getQueryCache().find({ queryKey: ['prayer-log', 'month', 2026, 9, '2026-09-02'] }),
+    ).toBeDefined();
+  });
+
   it('navigates to a previous month and returns to Today', async () => {
     renderPage();
 

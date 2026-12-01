@@ -1374,6 +1374,16 @@ mod tests {
         let today = super::current_location_today(&conn).unwrap();
         assert!(super::get_log_month_impl(&conn, today.year(), today.month(), today).is_ok());
         assert!(super::get_log_analytics_impl(&conn).is_ok());
+
+        // Reads are lenient, but the write path stays strict: the same invalid
+        // stored location must still reject a new log entry.
+        let write_err =
+            super::log_prayer_impl(&conn, "fajr", &today.to_string(), "2026-09-02T00:00:00Z")
+                .expect_err("log_prayer must reject an invalid stored location");
+        assert!(
+            write_err.contains("invalid stored location"),
+            "unexpected write error: {write_err}"
+        );
     }
 
     #[test]

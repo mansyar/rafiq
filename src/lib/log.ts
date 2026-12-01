@@ -147,7 +147,8 @@ const LOG_ANALYTICS_QUERY_ROOT = ['log-analytics'] as const;
 export const logQueryKeys = {
   all: PRAYER_LOG_QUERY_ROOT,
   range: (from: string, to: string) => [...PRAYER_LOG_QUERY_ROOT, 'range', from, to] as const,
-  month: (year: number, month: number) => [...PRAYER_LOG_QUERY_ROOT, 'month', year, month] as const,
+  month: (year: number, month: number, today: string) =>
+    [...PRAYER_LOG_QUERY_ROOT, 'month', year, month, today] as const,
   analyticsAll: LOG_ANALYTICS_QUERY_ROOT,
   analytics: (today: string) => [...LOG_ANALYTICS_QUERY_ROOT, today] as const,
 };

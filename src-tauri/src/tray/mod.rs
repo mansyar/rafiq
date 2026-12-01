@@ -128,6 +128,36 @@ pub fn build_tray_menu(
     ]
 }
 
+/// Disabled info-row text and tooltip for the next prayer (FR-3 / FR-5).
+///
+/// The display offset is resolved at the **prayer instant**, not at "now":
+/// when a DST transition falls between them, applying the current offset to
+/// the prayer time renders it an hour wrong. `device_offset` is only used when
+/// no location is configured, and without a next prayer no time is rendered.
+pub fn tray_texts(
+    labels: &TrayLabels,
+    next: Option<(&str, DateTime<Utc>)>,
+    resolved: Result<Option<rafiq_core::city::ResolvedLocation>, String>,
+    device_offset: FixedOffset,
+) -> (String, String) {
+    match next {
+        Some((prayer, instant)) => {
+            let offset = tray_offset(resolved, device_offset, instant);
+            let row = countdown_row(&labels.next_prefix, prayer, instant, offset);
+            // Tooltip uses a plain space before the time (spec FR-5):
+            // "Rafiq — Next: Asr 16:12".
+            let short = format!(
+                "{} {} {}",
+                labels.next_prefix.trim_end(),
+                capitalize(prayer),
+                instant.with_timezone(&offset).format("%H:%M")
+            );
+            (row, format!("Rafiq — {short}"))
+        }
+        None => (labels.complete_setup.clone(), "Rafiq".to_string()),
+    }
+}
+
 /// Settings key persisting whether the one-time hide-to-tray explainer has
 /// been shown (FR-2 / AC-2). Value "1" once shown.
 pub const TRAY_HINT_SHOWN_KEY: &str = "tray_hint_shown";
@@ -257,6 +287,39 @@ mod tests {
         assert_eq!(
             countdown_row("Next:", "asr", instant, invalid),
             "Next: Asr \u{b7} 09:30"
+        );
+    }
+
+    // ── tray_texts ─────────────────────────────────────────────────────────
+
+    #[test]
+    fn tray_texts_takes_offset_at_prayer_instant_across_spring_forward() {
+        // New York springs forward on 2026-03-08 at 07:00Z (02:00 EST -> 03:00
+        // EDT), so the offset at "now" differs from the offset at the prayer.
+        let now = utc("2026-03-08T05:00:00Z");
+        let prayer = utc("2026-03-08T10:30:00Z");
+        assert_eq!(zone_offset_at("America/New_York", now), offset_hours(-5));
+        assert_eq!(zone_offset_at("America/New_York", prayer), offset_hours(-4));
+
+        let (row, tooltip) = tray_texts(
+            &labels(),
+            Some(("fajr", prayer)),
+            Ok(Some(resolved("America/New_York"))),
+            offset_hours(0),
+        );
+        assert_eq!(row, "Next: Fajr \u{b7} 06:30");
+        assert_eq!(tooltip, "Rafiq \u{2014} Next: Fajr 06:30");
+
+        // Guard: resolving the offset at "now" (the pre-fix behaviour) would
+        // render the same prayer an hour early.
+        assert_eq!(
+            countdown_row(
+                "Next:",
+                "fajr",
+                prayer,
+                zone_offset_at("America/New_York", now)
+            ),
+            "Next: Fajr \u{b7} 05:30"
         );
     }
 

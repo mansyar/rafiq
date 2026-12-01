@@ -51,6 +51,23 @@ pub fn zone_offset_at(zone: &str, instant: DateTime<Utc>) -> FixedOffset {
     }
 }
 
+/// Offset used for the tray row/tooltip given the stored-location lookup.
+///
+/// A resolved location uses its IANA zone, no location uses the device offset,
+/// and a lookup error (an unresolvable stored location) uses explicit UTC —
+/// never the host zone (FR-2 / FR-7).
+fn tray_offset(
+    resolved: Result<Option<rafiq_core::city::ResolvedLocation>, String>,
+    device_offset: FixedOffset,
+    instant: DateTime<Utc>,
+) -> FixedOffset {
+    match resolved {
+        Ok(Some(location)) => zone_offset_at(&location.timezone, instant),
+        Ok(None) => device_offset,
+        Err(_) => zone_offset_at("UTC", instant),
+    }
+}
+
 /// Localized strings handed over from the frontend i18n catalog (NFR-1).
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -203,6 +220,42 @@ mod tests {
         assert_eq!(offset, offset_hours(0));
         assert_eq!(
             countdown_row("Next:", "asr", instant, offset),
+            "Next: Asr \u{b7} 09:30"
+        );
+    }
+
+    fn resolved(zone: &str) -> rafiq_core::city::ResolvedLocation {
+        rafiq_core::city::ResolvedLocation {
+            city: None,
+            latitude: 0.0,
+            longitude: 0.0,
+            timezone: zone.into(),
+            timezone_source: rafiq_core::city::TimezoneSource::City,
+        }
+    }
+
+    #[test]
+    fn tray_offset_uses_location_zone_device_offset_or_utc_never_host() {
+        let instant = utc("2025-08-20T09:30:00Z");
+        let host = offset_hours(7);
+
+        let city = tray_offset(Ok(Some(resolved("Asia/Jakarta"))), host, instant);
+        assert_eq!(
+            countdown_row("Next:", "asr", instant, city),
+            "Next: Asr \u{b7} 16:30"
+        );
+
+        let no_location = tray_offset(Ok(None), host, instant);
+        assert_eq!(no_location, host);
+
+        let invalid = tray_offset(
+            Err("invalid stored location: city not found".into()),
+            host,
+            instant,
+        );
+        assert_eq!(invalid, offset_hours(0));
+        assert_eq!(
+            countdown_row("Next:", "asr", instant, invalid),
             "Next: Asr \u{b7} 09:30"
         );
     }

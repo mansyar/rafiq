@@ -150,22 +150,17 @@ pub fn refresh_once(app: &AppHandle) {
     let now = Utc::now();
     // One lock covers both reads: the next prayer and the stored location's
     // zone, so the row and tooltip agree with the prayer source (FR-2/FR-5).
-    let (next, location_zone) = {
+    let (next, resolved) = {
         let state: State<AppState> = app.state();
         let conn = state.conn.lock().unwrap();
         let next = compute_next_prayer(&conn, now).ok().flatten();
-        let zone = resolve_stored_location(&conn)
-            .ok()
-            .flatten()
-            .map(|location| location.timezone);
-        (next, zone)
+        let resolved = resolve_stored_location(&conn);
+        (next, resolved)
     };
-    // The stored location's zone drives the display; the device offset is only
-    // a fallback when no location exists (FR-2 / AC-1).
-    let offset = match location_zone {
-        Some(zone) => super::zone_offset_at(&zone, now),
-        None => *Local::now().offset(),
-    };
+    // A resolved location supplies the display zone; only a truly absent
+    // location uses the device offset. An unresolvable stored location is an
+    // error, and must not leak the host zone into the display (FR-2 / FR-7).
+    let offset = super::tray_offset(resolved, *Local::now().offset(), now);
     let l = labels().lock().unwrap();
     let (info_text, tooltip) = match &next {
         Some((prayer, instant)) => {

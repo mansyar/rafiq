@@ -14,7 +14,7 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-10, AC-1, AC-2, AC-3
 - **Touches:** `src-tauri/tauri.conf.json`, `src-tauri/tauri.dev.json`, `src-tauri/tauri.release.json`, `.github/workflows/release.yml`, `package.json`, `playwright.config.ts`, `src/lib/tauri-config.test.ts`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Move the strict production CSP into the base Tauri configuration** - covers: FR-1, FR-2
   - [ ] **P1.T1.1: Replace `"csp": null` with a policy that allows self, `ipc:`/`http://ipc.localhost`, and recitation `asset:`/`http://asset.localhost`**

@@ -60,7 +60,7 @@ Lines        : 83.63% ( 751/898 )
 
 ## Residual risk
 
-- F6 is covered at the pure-helper seam (`tray_texts`); `refresh_once` itself still needs a live Tauri `AppHandle` and is covered by the manual smoke checklist (NFR-4), unchanged from Phase R1.
+- F6 is covered at the pure-helper seam (`tray_texts`); `refresh_once` itself still needs a live Tauri `AppHandle` and is covered by the manual smoke checklist, unchanged from Phase R1.
 - The offset is resolved from the stored location's IANA zone at the prayer instant; a location change between the DB read and the tick is self-correcting on the next 30 s refresh.
 - The frontend `resolved-location` cache remains five minutes, so a mid-session device-zone change can lag briefly; the month key now follows whatever `today` that cache produces.
 - Diff-coverage is not isolated per change; the repository records global coverage plus the 80% new-code review policy. The new Rust helper is exercised by the spring-forward test.

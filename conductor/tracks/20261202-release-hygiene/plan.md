@@ -39,19 +39,19 @@
 - **Covers:** FR-5, NFR-3, AC-5, AC-6
 - **Touches:** `src/components/layout.tsx`, `src/components/layout.test.tsx`, `src-tauri/capabilities/default.json`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Load the runtime version without a hardcoded fallback** - covers: FR-5, NFR-3
-  - [ ] **P2.T1.1: Call `getVersion()` from `@tauri-apps/api/app` in an effect and store the resolved version**
-  - [ ] **P2.T1.2: Render `Rafiq` while loading or on rejection, never a stale semantic version**
-- [ ] **P2.T2: Add layout tests for resolved and rejected versions** - covers: AC-5, AC-6
-  - [ ] **P2.T2.1: Mock `getVersion()` to a non-1.2.0 value and assert the rendered text**
-  - [ ] **P2.T2.2: Reject the call and assert `v0.1.0` does not appear**
-- [ ] **P2.T3: Verify the Tauri capability permits `app.version`** - covers: FR-5
-  - [ ] **P2.T3.1: Confirm `core:default` covers the version command; add `core:app:allow-version` only if it does not**
-- [ ] **P2.T4: Run the configured phase gate and record evidence** - covers: AC-5, AC-6
-  - [ ] **P2.T4.1: Run `pnpm verify` and a repository search for `Rafiq v0.1.0`**
-  - [ ] **P2.T4.2: Write `verification/phase-2.md` with the rendered values and search result**
+- [x] **P2.T1: Load the runtime version without a hardcoded fallback** - covers: FR-5, NFR-3
+  - [x] **P2.T1.1: Call `getVersion()` from `@tauri-apps/api/app` in an effect and store the resolved version**
+  - [x] **P2.T1.2: Render `Rafiq` while loading or on rejection, never a stale semantic version**
+- [x] **P2.T2: Add layout tests for resolved and rejected versions** - covers: AC-5, AC-6
+  - [x] **P2.T2.1: Mock `getVersion()` to a non-1.2.0 value and assert the rendered text**
+  - [x] **P2.T2.2: Reject the call and assert `v0.1.0` does not appear**
+- [x] **P2.T3: Verify the Tauri capability permits `app.version`** - covers: FR-5
+  - [x] **P2.T3.1: Confirm `core:default` covers the version command; add `core:app:allow-version` only if it does not**
+- [x] **P2.T4: Run the configured phase gate and record evidence** - covers: AC-5, AC-6
+  - [x] **P2.T4.1: Run `pnpm verify` and a repository search for `Rafiq v0.1.0`**
+  - [x] **P2.T4.2: Write `verification/phase-2.md` with the rendered values and search result**
 
 ## Phase 3: Canonical Attribution and Licensing Reconciliation
 

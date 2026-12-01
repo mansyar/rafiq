@@ -1,0 +1,104 @@
+# Harden Release Configuration and Attribution - Implementation Plan
+
+> **Branch:** `chore/20261202-release-hygiene`
+> **Base:** `main` @ `df6c4e105fcaa542ae8f1816792104058e4f37de`
+>
+> Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
+> Only the primary agent writes this file. Phase subagents report results and the
+> primary records them.
+
+## Phase 1: Strict Production CSP and Isolated Development CSP
+
+- **Goal:** The base Tauri configuration carries one strict production CSP with Tauri IPC and asset sources; a separate development configuration adds only the localhost/HMR allowances; the redundant release overlay and the native E2E command are updated.
+- **Depends on:** none
+- **Covers:** FR-1, FR-2, FR-3, FR-10, AC-1, AC-2, AC-3
+- **Touches:** `src-tauri/tauri.conf.json`, `src-tauri/tauri.dev.json`, `src-tauri/tauri.release.json`, `.github/workflows/release.yml`, `package.json`, `playwright.config.ts`, `src/lib/tauri-config.test.ts`
+- **Verification:** `pnpm verify`
+- **Status:** pending
+
+- [ ] **P1.T1: Move the strict production CSP into the base Tauri configuration** - covers: FR-1, FR-2
+  - [ ] **P1.T1.1: Replace `"csp": null` with a policy that allows self, `ipc:`/`http://ipc.localhost`, and recitation `asset:`/`http://asset.localhost`**
+  - [ ] **P1.T1.2: Keep `script-src 'self'` with no `unsafe-eval`, and allow only `style-src 'unsafe-inline'` where the UI requires it**
+- [ ] **P1.T2: Add the development-only CSP configuration and command** - covers: FR-3
+  - [ ] **P1.T2.1: Create `src-tauri/tauri.dev.json` with the localhost HTTP/WS origins and required HMR/React-refresh allowances**
+  - [ ] **P1.T2.2: Add a package script that runs `tauri dev --config src-tauri/tauri.dev.json`**
+- [ ] **P1.T3: Remove the release-only CSP overlay and update its consumers** - covers: FR-10
+  - [ ] **P1.T3.1: Delete `src-tauri/tauri.release.json` once the base policy fully covers production, or keep it only as a non-weakening reinforcement**
+  - [ ] **P1.T3.2: Update `.github/workflows/release.yml` and the native Playwright `webServer` command to use the correct config**
+- [ ] **P1.T4: Add deterministic configuration tests** - covers: AC-1, AC-2, AC-3
+  - [ ] **P1.T4.1: Assert the production CSP is non-null and contains IPC and asset sources**
+  - [ ] **P1.T4.2: Assert production has no `unsafe-eval`, localhost, or remote HTTP/WS origin, and development does**
+- [ ] **P1.T5: Run the configured phase gate and record evidence** - covers: AC-1, AC-2, AC-3
+  - [ ] **P1.T5.1: Run `pnpm verify` and save the exact output**
+  - [ ] **P1.T5.2: Write `verification/phase-1.md` with the config values and command results**
+
+## Phase 2: Runtime Application Version
+
+- **Goal:** The sidebar renders `Rafiq v<runtime version>` from Tauri `getVersion()`, with a safe fallback, and no hardcoded semantic version remains.
+- **Depends on:** Phase 1
+- **Covers:** FR-5, NFR-3, AC-5, AC-6
+- **Touches:** `src/components/layout.tsx`, `src/components/layout.test.tsx`, `src-tauri/capabilities/default.json`
+- **Verification:** `pnpm verify`
+- **Status:** pending
+
+- [ ] **P2.T1: Load the runtime version without a hardcoded fallback** - covers: FR-5, NFR-3
+  - [ ] **P2.T1.1: Call `getVersion()` from `@tauri-apps/api/app` in an effect and store the resolved version**
+  - [ ] **P2.T1.2: Render `Rafiq` while loading or on rejection, never a stale semantic version**
+- [ ] **P2.T2: Add layout tests for resolved and rejected versions** - covers: AC-5, AC-6
+  - [ ] **P2.T2.1: Mock `getVersion()` to a non-1.2.0 value and assert the rendered text**
+  - [ ] **P2.T2.2: Reject the call and assert `v0.1.0` does not appear**
+- [ ] **P2.T3: Verify the Tauri capability permits `app.version`** - covers: FR-5
+  - [ ] **P2.T3.1: Confirm `core:default` covers the version command; add `core:app:allow-version` only if it does not**
+- [ ] **P2.T4: Run the configured phase gate and record evidence** - covers: AC-5, AC-6
+  - [ ] **P2.T4.1: Run `pnpm verify` and a repository search for `Rafiq v0.1.0`**
+  - [ ] **P2.T4.2: Write `verification/phase-2.md` with the rendered values and search result**
+
+## Phase 3: Canonical Attribution and Licensing Reconciliation
+
+- **Goal:** A single root `ATTRIBUTION.md` records every bundled content license, asset-specific files and the Quran generator point to it, conflicting Quran/recitation statements agree, and every bundled translation has a permissible redistribution basis.
+- **Depends on:** Phase 2
+- **Covers:** FR-6, FR-7, FR-8, FR-9, NFR-5, AC-7, AC-8, AC-9, AC-10
+- **Touches:** `ATTRIBUTION.md`, `src-tauri/assets/ATTRIBUTION.md`, `src-tauri/assets/quran/ATTRIBUTION.md`, `src/assets/audio/ATTRIBUTION.md`, `scripts/generate-quran.mjs`, `scripts/generate-cities.mjs`, `crates/rafiq-core/src/recitation/mod.rs`, `src-tauri/assets/quran/quran.json`, `conductor/product.md`, `conductor/tech-stack.md`, `conductor/migration-report.md`
+- **Verification:** `pnpm verify`
+- **Status:** pending
+
+- [ ] **P3.T1: Build the canonical root attribution record** - covers: FR-6, AC-7
+  - [ ] **P3.T1.1: Audit code, city data, Quran Arabic text, Quran translations, recitation, bundled audio, fonts, daily content, and Hijri content**
+  - [ ] **P3.T1.2: Record source, license or permission basis, and verification date for every category**
+- [ ] **P3.T2: Convert asset-specific attribution files and generators to pointers** - covers: FR-7, AC-8
+  - [ ] **P3.T2.1: Replace the three asset attribution files with short pointers to the root document**
+  - [ ] **P3.T2.2: Update `generate-quran.mjs`, `generate-cities.mjs`, and Rust doc comments to reference the root**
+  - [ ] **P3.T2.3: Run the Quran generator check without overwriting the root pointer with duplicate terms**
+- [ ] **P3.T3: Reconcile licensing statements across project documents** - covers: FR-8, AC-9
+  - [ ] **P3.T3.1: Correct or substantiate the Arabic Quran public-domain claim against Tanzil terms**
+  - [ ] **P3.T3.2: Align recitation wording in `product.md` and `tech-stack.md`, and resolve the migration-report open questions**
+- [ ] **P3.T4: Verify every bundled translation and replace or remove any unverified edition** - covers: FR-9, AC-10
+  - [ ] **P3.T4.1: Record the edition, source, license, and redistribution basis for each translation**
+  - [ ] **P3.T4.2: Replace or remove any edition without a free bundled-distribution basis while preserving the Quran schema and ayah numbering**
+  - [ ] **P3.T4.3: Run the Quran dataset tests and assert 114 surahs / 6,236 ayahs remain**
+- [ ] **P3.T5: Run the configured phase gate and record evidence** - covers: AC-7, AC-8, AC-9, AC-10
+  - [ ] **P3.T5.1: Run `pnpm verify` and a repository search for contradictory licensing statements**
+  - [ ] **P3.T5.2: Write `verification/phase-3.md` with the audit table, replacements, and command results**
+
+## Phase 4: Documentation, Packaged CSP Smoke, and Final Gate
+
+- **Goal:** Documentation names the development command and attribution source, the unsigned packaged build launches under the strict CSP, and the full workflow gate passes.
+- **Depends on:** Phase 3
+- **Covers:** FR-4, FR-10, FR-11, NFR-1, NFR-2, NFR-4, NFR-6, NFR-7, AC-4, AC-11, AC-12
+- **Touches:** `README.md`, `conductor/workflow.md`, `CHANGELOG.md`, `e2e/README.md`
+- **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config .conductor/evidence/tauri-unsigned.json`
+- **Status:** pending
+
+- [ ] **P4.T1: Document the development command and canonical attribution path** - covers: FR-4, AC-4
+  - [ ] **P4.T1.1: Add the `tauri:dev` command to README, workflow commands, and E2E native notes**
+  - [ ] **P4.T1.2: Update attribution references so no live document points at a deprecated path**
+- [ ] **P4.T2: Record the user-visible release-hygiene changes** - covers: FR-5, FR-8
+  - [ ] **P4.T2.1: Add an Unreleased `Fixed`/`Changed` entry for the version display, CSP, and attribution reconciliation without a version bump**
+- [ ] **P4.T3: Prove the packaged application under the strict CSP** - covers: NFR-1, AC-11
+  - [ ] **P4.T3.1: Build the unsigned Windows bundles with the tracked config; exact signed packaging remains an interactive-key exception**
+  - [ ] **P4.T3.2: Launch the packaged executable and verify it stays running, renders the shell, and reports no CSP-blocked resource errors**
+  - [ ] **P4.T3.3: Record the manual navigation, prayer-time, and recitation smoke checklist and any environment-limited step**
+- [ ] **P4.T4: Run the full gate and record integrated evidence** - covers: FR-11, NFR-2, NFR-4, NFR-6, NFR-7, AC-12
+  - [ ] **P4.T4.1: Run `pnpm verify && pnpm build && pnpm e2e`**
+  - [ ] **P4.T4.2: Run `git diff --check` and verify no secrets or version bump entered the change**
+  - [ ] **P4.T4.3: Write `verification/phase-4.md` with the final commands, bundle sizes, and smoke result**

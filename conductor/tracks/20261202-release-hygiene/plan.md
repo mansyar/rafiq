@@ -131,3 +131,29 @@
 - [x] **R1.T7: Run the configured phase gate and record evidence** - covers: AC-1, AC-4, AC-10
   - [x] **R1.T7.1: Run `pnpm verify` and verify 114 surahs / 6,236 ayahs with no dangling footnote markers**
   - [x] **R1.T7.2: Write `verification/phase-R1.md` with findings, fixes, commands, and results**
+
+## Phase R2: Final Review Fixes
+
+- **Goal:** Close the round-2 review findings: restore translations with an explicit republication grant, remove every visible dangling footnote reference without altering the stored source text, align translations by ayah number, reconcile the migration report, and prove build, E2E, and packaged behavior at the reviewed HEAD.
+- **Depends on:** Phase R1
+- **Covers:** FR-8, FR-9, NFR-1, NFR-5, NFR-6, AC-9, AC-10, AC-11, AC-12
+- **Touches:** `ATTRIBUTION.md`, `CHANGELOG.md`, `conductor/migration-report.md`, `conductor/product.md`, `conductor/tech-stack.md`, `scripts/generate-quran.mjs`, `src-tauri/assets/quran/quran.json`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, `src/lib/quran.ts`, `src/pages/quran-reader.tsx`, `src/components/daily-reflection-card.tsx`, `src/components/attribution-section.test.tsx`, `src/pages/settings.test.tsx`, `conductor/tracks/20261202-release-hygiene/verification/phase-R2.md`
+- **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config .conductor/evidence/tauri-unsigned.json`
+- **Status:** verified- [x] **R2.T1: Use translations with an explicit republication grant** - covers: FR-9, NFR-5, AC-10
+- [x] **R2.T1.1: Regenerate `sahih` from QuranEnc `en-rwwad` and `kemenag` from QuranEnc `id-affairs`, recording the granted seven-condition permission and versions**
+- [x] **R2.T1.2: Remove public-domain claims for translations and align `migration-report.md`, `product.md`, `tech-stack.md`, and `CHANGELOG.md` with the shipped editions**
+- [x] **R2.T1.3: Render footnote references as non-dangling display text while preserving the stored source text verbatim**
+- [x] **R2.T2: Align every translation by ayah number** - covers: FR-9, AC-10
+- [x] **R2.T2.1: Map translations by `numberInSurah` and throw on any missing or mismatched ayah**
+- [x] **R2.T3: Add automated invariants for translation display and numbering** - covers: AC-10, NFR-6
+- [x] **R2.T3.1: Test all 6,236 displayed translations contain no unresolved `[n]` or `n)` markers**
+- [x] **R2.T3.2: Test the generator numbering-alignment guard with a deliberately shifted fixture**
+- [x] **R2.T4: Strengthen attribution coverage** - covers: FR-9, AC-10
+- [x] **R2.T4.1: Assert the exact ClearQuran credit, Tanzil link, Rowwad, and Kemenag strings**
+- [x] **R2.T4.2: Add a Settings test proving the attribution section renders**
+- [x] **R2.T5: Prove build, E2E, and packaged behavior at HEAD** - covers: NFR-1, AC-11, AC-12
+- [x] **R2.T5.1: Run `pnpm build` and `pnpm e2e`**
+- [x] **R2.T5.2: Build unsigned bundles and rerun the packaged CSP/navigation/recitation smoke**
+- [x] **R2.T6: Run the full gate and record evidence** - covers: AC-9, AC-10, AC-11, AC-12
+- [x] **R2.T6.1: Run the full configured verification chain and `git diff --check`**
+- [x] **R2.T6.2: Write `verification/phase-R2.md` with finding-to-fix evidence and command results**

@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-01T23:49:04+11:00",
-  "updated_at": "2026-12-02T00:56:06+11:00",
+  "updated_at": "2026-12-02T01:10:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "fix/20261201-scheduler-resilience",
@@ -14,11 +14,11 @@
   "base_sha": "14501fe3f0531690e670eb0923752b477e561241",
   "progress": {
     "phases_total": 3,
-    "phases_verified": 2,
+    "phases_verified": 3,
     "tasks_total": 11,
-    "tasks_done": 8
+    "tasks_done": 11
   },
-  "last_checkpoint": "3ed00b0",
+  "last_checkpoint": "73fc33e",
   "review_verdict": "BLOCK",
   "review_rounds": 1,
   "doc_sync": "updated",

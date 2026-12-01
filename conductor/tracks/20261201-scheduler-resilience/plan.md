@@ -68,13 +68,15 @@
 - **Covers:** F1, F2, F3
 - **Touches:** `src-tauri/src/scheduler/mod.rs`, `conductor/tracks/20261201-scheduler-resilience/verification/phase-R1.md`
 - **Verification:** `pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace`
-- **Status:** in_progress
+- **Status:** verified
+- **Checkpoint:** 73fc33e
+- **Evidence:** conductor/tracks/20261201-scheduler-resilience/verification/phase-R1.md
 
-- [ ] **R1.T1: Cover the overdue in-grace reschedule path** — covers: F1
-  - [ ] **R1.T1.1: Retain a target that is overdue but inside grace, clear it as a reschedule does, and assert `NeedTarget` with no `Fire`.**
-  - [ ] **R1.T1.2: Re-offer the same instant and assert `Skip`; document the intentional drop at the reschedule arm.**
-- [ ] **R1.T2: Prove heartbeat progression fires at the target** — covers: F2
-  - [ ] **R1.T2.1: Advance the injected clock from below the cap through the target and assert `Wait(20s)`, `Wait(MAX_WAIT)`, `Fire`, then `NeedTarget`.**
-- [ ] **R1.T3: Derive the next-day target through the selection path** — covers: F3
-  - [ ] **R1.T3.1: Feed `next_prayer_including_tomorrow` output into `SchedulerCore::set_target` and assert `Wait(MAX_WAIT)`.**
-  - [ ] **R1.T3.2: Run the phase gate and record results in `verification/phase-R1.md`.**
+- [x] **R1.T1: Cover the overdue in-grace reschedule path** — covers: F1
+  - [x] **R1.T1.1: Retain a target that is overdue but inside grace, clear it as a reschedule does, and assert `NeedTarget` with no `Fire`.**
+  - [x] **R1.T1.2: Re-offer the same instant after grace and assert `Skip`; document the intentional drop at the reschedule arm.**
+- [x] **R1.T2: Prove heartbeat progression fires at the target** — covers: F2
+  - [x] **R1.T2.1: Advance the injected clock from below the cap through the target and assert `Wait(20s)`, `Wait(1s)`, `Fire`, then `NeedTarget`.**
+- [x] **R1.T3: Derive the next-day target through the selection path** — covers: F3
+  - [x] **R1.T3.1: Feed `next_prayer_including_tomorrow` output into `SchedulerCore::set_target` and assert `Wait(MAX_WAIT)`.**
+  - [x] **R1.T3.2: Run the phase gate and record results in `verification/phase-R1.md`.**

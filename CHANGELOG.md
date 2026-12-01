@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Prayer times, the next-prayer display, tray label, notifications, and prayer-log dates now follow the selected location's timezone, including across daylight-saving transitions and date boundaries. Manual coordinates use the device timezone.
+- Prayer reminders now reconcile with the wall clock every 30 seconds, so a prayer crossed during sleep, resume, or a clock change fires once inside a 10-minute grace window, never fires when stale, and cannot double-fire after a backward clock change.
 
 ## [1.2.0] - 2026-08-25
 

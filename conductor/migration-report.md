@@ -60,7 +60,7 @@
   The three asset files are short pointers, and `scripts/generate-quran.mjs`
   writes a pointer instead of duplicating licence terms.
 - **Resolved (2026-12-02) — Unverified bundled translations.** The `sahih` field
-  now holds QuranEnc `en-rwwad` (Rowwad Translation Center v1.0.21) and the
+  now holds QuranEnc `en-rwwad` (Rowwad Translation Center v1.0.19) and the
   `kemenag` field holds QuranEnc `id-affairs` (Ministry of Religious Affairs
   v1.0.1), both republished under QuranEnc's permission conditions. The Clear
   Quran (`clear`, Talal Itani) remains under CC BY-ND 4.0 plus ClearQuran's

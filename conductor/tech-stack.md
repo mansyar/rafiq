@@ -73,8 +73,8 @@ the coverage/target layout aligned.
 - **City DB:** bundled ~3,000 cities (embedded SQLite/JSON asset, shipped with
   installer) + manual lat/long fallback
 - **Quran text + translations:** bundled local assets (Tanzil Uthmani Quran text,
-  JSON translations: Abdullah Yusuf Ali, The Clear Quran, Indonesian Kemenag).
-  Terms are recorded in the root `ATTRIBUTION.md`.
+  JSON translations: Rowwad Translation Center, The Clear Quran, Indonesian
+  Kemenag). Terms are recorded in the root `ATTRIBUTION.md`.
 - **Recitation:** Mishary Alafasy, download-on-demand, cached forever locally
   > **Note (2026-08-20, amended 2026-12-02):** Recitation source confirmed for the
   > audio-recitation track: Islamic Network CDN, per-ayah MP3 at

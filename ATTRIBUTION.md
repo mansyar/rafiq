@@ -44,26 +44,44 @@ item bundled with its installers. Asset-specific attribution files and
 ## Quran translations
 
 `quran.json` keeps three translation fields. The JSON keys are stable for schema
-and IPC compatibility; the visible labels are Yusuf Ali, The Clear Quran, and
-Kemenag. None of the bundled translations contains dangling footnote markers.
+and IPC compatibility; the visible labels are Rowwad Translation Center, The
+Clear Quran, and Kemenag. Rowwad and Kemenag retain QuranEnc footnote reference
+markers verbatim in the dataset; the app removes those reference markers from
+the displayed sentence and points readers to QuranEnc for the full footnotes.
 
 | JSON field | Edition | Translator / publisher | Source | Version | Redistribution basis | Verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| `sahih` | English - Abdullah Yusuf Ali (`en.yusufali`) | Abdullah Yusuf Ali, *The Holy Qur'an* (1934) | <https://api.alquran.cloud/v1/quran/en.yusufali> | 1934 edition | Public domain. The translator died in 1953, so the work is out of copyright in life-plus-70 jurisdictions and in the United States. The API text is bundled verbatim. | 2026-12-02 |
+| `sahih` | English - Rowwad Translation Center (`en-rwwad`) | Rowwad Translation Center, via QuranEnc.com | <https://quranenc.com/en/browse/english_rwwad/> | 1.0.19 | QuranEnc.com permission: download and re-publication of translation contents granted on seven conditions (below) | 2026-12-02 |
 | `clear` | English - The Clear Quran (`en.itani`) | Talal Itani, ClearQuran.com, via alquran.cloud | <https://clearquran.com/download/> and <https://api.alquran.cloud/v1/quran/en.itani> | Current ClearQuran release (no numbered edition) | CC BY-ND 4.0 plus additional permissions: free to use, store, convert, and distribute including commercial projects; wording must stay unchanged and the credit must be included | 2026-12-02 |
-| `kemenag` | Indonesian - Ministry of Religious Affairs (`id.indonesian`) | Indonesian Ministry of Religious Affairs (Kemenag), via alquran.cloud | <https://api.alquran.cloud/v1/quran/id.indonesian> | Current Kemenag release served by alquran.cloud | Government of Indonesia publication distributed free of charge. Indonesian copyright Law 28/2014 Article 43(b) excludes publication and distribution carried out by or on behalf of the Government from copyright infringement unless the work is expressly protected. | 2026-12-02 |
+| `kemenag` | Indonesian - Ministry of Religious Affairs (`id-affairs`) | Indonesian Ministry of Religious Affairs (Kemenag), via QuranEnc.com | <https://quranenc.com/en/browse/indonesian_affairs/> | 1.0.1 | QuranEnc.com permission: download and re-publication of translation contents granted on seven conditions (below) | 2026-12-02 |
 
 The internal `sahih` key is retained for schema compatibility only. The bundled
-English text in that field is the Abdullah Yusuf Ali edition, not Saheeh
-International and not Rowwad.
+English text in that field is the Rowwad Translation Center edition, not Saheeh
+International and not Yusuf Ali.
 
-### English edition credit
+### QuranEnc permission conditions
 
-> English translation: Abdullah Yusuf Ali, *The Holy Qur'an* (1934), public
-> domain, via alquran.cloud.
+QuranEnc.com permits download and re-publication of these translations only on
+its seven conditions:
 
-The Yusuf Ali edition is public domain and carries no attribution condition. The
-credit is retained as good practice and to make the provenance auditable.
+1. No modification, addition, or deletion of the translation text.
+2. Credit the publisher and QuranEnc.com.
+3. State the version number.
+4. Keep the transcript information.
+5. Report notes back to QuranEnc.com.
+6. Keep up to date with the latest version.
+7. No inappropriate advertising.
+
+Source: <https://quranenc.com/en/home/api>.
+
+### Rowwad edition credit
+
+> English translation: Rowwad Translation Center, version 1.0.19, via
+> QuranEnc.com.
+
+The dataset stores the translation text verbatim, including its footnote
+reference markers. The reader hides those reference markers for readability;
+the full footnotes are available at QuranEnc.com.
 
 ### The Clear Quran credit
 
@@ -76,14 +94,11 @@ word of the translation.
 ### Indonesian edition credit
 
 > Indonesian translation: Ministry of Religious Affairs of the Republic of
-> Indonesia (Kemenag), via alquran.cloud.
+> Indonesia (Kemenag), version 1.0.1, via QuranEnc.com.
 
-The edition is a Government of Indonesia publication distributed without charge.
-The legal basis is Article 43(b) of Law 28/2014 on Copyright
-(<https://peraturan.bpk.go.id/Details/38690/uu-no-28-tahun-2014>), which excludes
-Government publishing and distribution from copyright infringement unless a
-work is expressly protected. The text is bundled verbatim without editorial
-changes.
+The dataset stores the translation text verbatim, including its footnote
+reference markers. The reader hides those reference markers for readability;
+the full footnotes are available at QuranEnc.com.
 
 ## Recitation audio (on demand, not bundled)
 
@@ -214,10 +229,10 @@ unmodified.
 Use this where space is limited (About screen, store listing, README):
 
 > Quran text: Tanzil Project (tanzil.net), CC BY 3.0, verbatim. English
-> translation: Abdullah Yusuf Ali, The Holy Qur'an (1934), public domain.
+> translation: Rowwad Translation Center, version 1.0.19, via QuranEnc.com.
 > Clear Quran translation by Talal Itani, ClearQuran.com (CC BY-ND 4.0).
 > Indonesian translation: Ministry of Religious Affairs of the Republic of
-> Indonesia (Kemenag), public domain government publication. Recitation:
+> Indonesia (Kemenag), version 1.0.1, via QuranEnc.com. Recitation:
 > Mishary Rashid Alafasy via Islamic Network (streamed on demand). Adhan: HashOil
 > (Freesound), CC0 1.0. City data: GeoNames (CC BY 4.0), Natural Earth, and
 > SimpleMaps. Fonts: Geist, Source Serif 4, Amiri, Noto Naskh Arabic (SIL OFL

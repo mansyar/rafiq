@@ -6,6 +6,7 @@ import { QueryError } from '@/components/query-error';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { formatAyahReference, getHadithTranslation, useDailyContent } from '@/lib/daily';
+import { displayTranslation } from '@/lib/quran';
 import { cn } from '@/lib/utils';
 
 export function DailyReflectionCard() {
@@ -169,7 +170,7 @@ export function DailyReflectionCard() {
 
             <div className="border-t bg-card px-5 py-4">
               <p className="text-[0.96rem] leading-relaxed text-ink-800 dark:text-ink-100">
-                {ayah.translation}
+                {displayTranslation(ayah.translation)}
               </p>
               <p className="mt-2 flex items-center gap-1 text-xs font-medium text-gold-700 dark:text-gold-300">
                 {t('daily.openInQuran')} <span aria-hidden="true">→</span>

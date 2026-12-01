@@ -265,6 +265,10 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
                 Tick::Wait(duration) => match rx.recv_timeout(duration) {
                     // Settings changed — drop the target and recompute with the
                     // current watermark so no unrelated overdue prayer fires.
+                    // This intentionally discards a retained target even when it
+                    // is already due but not yet fired: recomputation selects
+                    // strictly after the watermark-aware anchor, so the dropped
+                    // instant is never re-offered and cannot fire later.
                     Ok(_) => core.clear_target(),
                     // Heartbeat: the target is still pending, so reconcile again.
                     Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -404,6 +408,19 @@ mod tests {
             asr: "2025-08-21T09:00:00Z".to_string(),
             maghrib: "2025-08-21T12:00:00Z".to_string(),
             isha: "2025-08-21T13:00:00Z".to_string(),
+        }
+    }
+
+    /// A day with the same clock times on `date` (`YYYY-MM-DD`), for tests that
+    /// need selection to cross midnight into tomorrow.
+    fn day(date: &str) -> PrayerTimes {
+        PrayerTimes {
+            fajr: format!("{date}T02:00:00Z"),
+            sunrise: format!("{date}T03:00:00Z"),
+            dhuhr: format!("{date}T06:00:00Z"),
+            asr: format!("{date}T09:00:00Z"),
+            maghrib: format!("{date}T12:00:00Z"),
+            isha: format!("{date}T13:00:00Z"),
         }
     }
 
@@ -609,6 +626,43 @@ mod tests {
     }
 
     #[test]
+    fn reschedule_drops_an_overdue_in_grace_target_without_firing() {
+        let target = dt("2026-12-01T12:00:00Z");
+        let now = dt("2026-12-01T12:05:00Z");
+
+        // Control: five minutes overdue is inside grace, so a retained target
+        // would fire here — the reschedule is what prevents the reminder.
+        let mut retained = core_with_target("dhuhr", "2026-12-01T12:00:00Z");
+        assert_eq!(
+            retained.on_tick(now),
+            fired("dhuhr", "2026-12-01T12:00:00Z")
+        );
+
+        // A reschedule clears the target exactly as the loop's `Ok(_)` arm does.
+        let mut core = core_with_target("dhuhr", "2026-12-01T12:00:00Z");
+        core.clear_target();
+        assert_eq!(core.on_tick(now), Tick::NeedTarget);
+
+        // The recomputation is strictly after the watermark-aware anchor, so
+        // the dropped instant can never be selected again.
+        let next = next_prayer_including_tomorrow(
+            &day("2026-12-01"),
+            &day("2026-12-02"),
+            core.anchor(now),
+        )
+        .expect("a later prayer exists");
+        assert_eq!(next.0, "isha");
+        assert_eq!(next.1, dt("2026-12-01T13:00:00Z"));
+        core.set_target(next.0, next.1);
+        assert_eq!(core.on_tick(now), Tick::Wait(MAX_WAIT));
+
+        // Re-offering the dropped instant is not a duplicate reminder: once its
+        // grace window has passed it is skipped like any other stale target.
+        core.set_target("dhuhr".to_string(), target);
+        assert_eq!(core.on_tick(dt("2026-12-01T12:11:00Z")), Tick::Skip);
+    }
+
+    #[test]
     fn reschedule_after_a_fire_waits_for_the_new_target() {
         let mut core = core_with_target("dhuhr", "2026-12-01T12:00:00Z");
         let now = dt("2026-12-01T12:01:00Z");
@@ -630,10 +684,17 @@ mod tests {
         let now = dt("2026-12-01T20:30:00Z");
         assert_eq!(core.on_tick(now), Tick::Skip);
 
-        // Tomorrow's Fajr is the next target; the anchor is the current wall
-        // clock (not a fixed +24 h addition) and the wait stays capped.
-        assert_eq!(core.anchor(now), now);
-        core.set_target("fajr".to_string(), dt("2026-12-02T02:00:00Z"));
+        // Tomorrow's Fajr comes from the selection path, not a hand-set target.
+        // The anchor is the current wall clock (not a fixed +24 h addition).
+        let anchor = core.anchor(now);
+        assert_eq!(anchor, now);
+        let (prayer, instant) =
+            next_prayer_including_tomorrow(&day("2026-12-01"), &day("2026-12-02"), anchor)
+                .expect("tomorrow has a Fajr");
+        assert_eq!(prayer, "fajr");
+        assert_eq!(instant, dt("2026-12-02T02:00:00Z"));
+
+        core.set_target(prayer, instant);
         assert_eq!(core.on_tick(now), Tick::Wait(MAX_WAIT));
     }
 
@@ -644,5 +705,27 @@ mod tests {
         for _ in 0..120 {
             assert_eq!(core.on_tick(now), Tick::Wait(MAX_WAIT));
         }
+    }
+
+    #[test]
+    fn heartbeat_progression_fires_exactly_once_at_the_target() {
+        let mut core = core_with_target("dhuhr", "2026-12-01T12:00:00Z");
+
+        // Below the cap the wait is the exact remainder...
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T11:59:40Z")),
+            Tick::Wait(Duration::from_secs(20))
+        );
+        // ...and the final second is not stretched to the 30-second heartbeat.
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T11:59:59Z")),
+            Tick::Wait(Duration::from_secs(1))
+        );
+        // The heartbeat that lands on the target fires it exactly once.
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T12:00:00Z")),
+            fired("dhuhr", "2026-12-01T12:00:00Z")
+        );
+        assert_eq!(core.on_tick(dt("2026-12-01T12:00:00Z")), Tick::NeedTarget);
     }
 }

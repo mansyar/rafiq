@@ -61,3 +61,26 @@ Log: `.conductor/evidence/integrated.log`.
 ## Verdict
 
 Integrated verification **passed** at code head `c6d9f16`.
+## Post-review verification
+
+- **Verified code head:** `eb5e9a9` (Phase R2); documentation/review HEAD `ce1ae1a`
+- **Date:** 2026-12-01T11:49:00+11:00
+- **Trigger:** rerun after the final review fixes F6-F9 and the `CHANGELOG.md` doc sync.
+
+```text
+pnpm verify
+pnpm build
+pnpm e2e
+pnpm tauri build --config .conductor/evidence/tauri-unsigned.json
+git diff --check
+```
+
+| Step | Exit | Result |
+| --- | --- | --- |
+| `pnpm verify` | 0 | Biome 141 files (one pre-existing warning), `tsc` clean, Vitest **30 files / 276 tests**, rustfmt/Clippy clean, Rust **273 passed** (94 app + 6 integration + 173 core) |
+| `pnpm build` | 0 | Production Vite build completed |
+| `pnpm e2e` | 0 | Playwright **46 passed** |
+| `pnpm tauri build --config ...` | 0 | Release executable plus MSI **9.56 MiB** and NSIS **7.19 MiB** bundles |
+| `git diff --check` | 0 | No whitespace errors, also `59818a3..HEAD` |
+
+Total elapsed **357.5 s**. Final review verdict `PASS` (0 Critical / 0 High / 0 Medium / 0 Low). F6 adds the next-prayer-instant tray offset, F7 keys the monthly summary by the location date, F8 asserts invalid-location writes still fail, and F9 corrected an evidence label. No product behavior beyond the approved timezone fix was added.

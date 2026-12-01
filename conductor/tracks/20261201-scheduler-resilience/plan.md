@@ -40,19 +40,23 @@
 - **Covers:** FR-7, FR-8, FR-9, FR-10, NFR-1, NFR-2, NFR-3, NFR-4, NFR-5, NFR-6, AC-3, AC-6, AC-7, AC-8, AC-9
 - **Touches:** `src-tauri/src/scheduler/mod.rs`
 - **Verification:** `pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Replace the unbounded sleep with a 30-second heartbeat** - covers: FR-1, FR-10, NFR-2, NFR-3, AC-7
-  - [ ] **P2.T1.1: Retain the current target between ticks; heartbeat ticks must not acquire the DB or recalculate prayer times.**
-  - [ ] **P2.T1.2: Use the reconciliation `Wait` duration for `recv_timeout` and treat a heartbeat timeout as another reconciliation, not as fire.**
-- [ ] **P2.T2: Recompute after fire, skip, and reschedule** - covers: FR-7, FR-8, AC-3, AC-6
-  - [ ] **P2.T2.1: After `Fire` or `Skip`, recompute the next prayer using the watermark-aware anchor, including across midnight.**
-  - [ ] **P2.T2.2: On `request_reschedule`, wake immediately and recompute with the current watermark; do not fire an unrelated overdue target.**
-- [ ] **P2.T3: Add sequence tests for suspend, clock jump, and reschedule** - covers: FR-2, FR-3, FR-4, FR-5, FR-6, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6
-  - [ ] **P2.T3.1: Simulate a suspend that resumes at +5, +10, +30 min and +2 h and assert exactly one or zero fires as specified.**
-  - [ ] **P2.T3.2: Simulate forward and backward clock jumps across a retained target and assert no early, duplicate, or cascading fire.**
-  - [ ] **P2.T3.3: Simulate a reschedule during a wait and after a fire and assert immediate recomputation without a duplicate.**
-- [ ] **P2.T4: Prove behavior parity and the full gate** - covers: FR-9, NFR-1, NFR-4, NFR-5, NFR-6, AC-8, AC-9
-  - [ ] **P2.T4.1: Keep the existing notification body, timezone, toggle, payload, prayer-selection, and no-location tests passing unchanged.**
-  - [ ] **P2.T4.2: Add a day-boundary assertion for the next-target anchor and confirm no new dependency, schema, command, or frontend change.**
-  - [ ] **P2.T4.3: Run the exact phase gate and record results in phase evidence.**
+- [x] **P2.T1: Replace the unbounded sleep with a 30-second heartbeat** - covers: FR-1, FR-10, NFR-2, NFR-3, AC-7
+  - [x] **P2.T1.1: Retain the current target between ticks; heartbeat ticks must not acquire the DB or recalculate prayer times.**
+  - [x] **P2.T1.2: Use the reconciliation `Wait` duration for `recv_timeout` and treat a heartbeat timeout as another reconciliation, not as fire.**
+- [x] **P2.T2: Recompute after fire, skip, and reschedule** - covers: FR-7, FR-8, AC-3, AC-6
+  - [x] **P2.T2.1: After `Fire` or `Skip`, recompute the next prayer using the watermark-aware anchor, including across midnight.**
+  - [x] **P2.T2.2: On `request_reschedule`, wake immediately and recompute with the current watermark; do not fire an unrelated overdue target.**
+- [x] **P2.T3: Add sequence tests for suspend, clock jump, and reschedule** - covers: FR-2, FR-3, FR-4, FR-5, FR-6, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6
+  - [x] **P2.T3.1: Simulate a suspend that resumes at +5, +10, +30 min and +2 h and assert exactly one or zero fires as specified.**
+  - [x] **P2.T3.2: Simulate forward and backward clock jumps across a retained target and assert no early, duplicate, or cascading fire.**
+  - [x] **P2.T3.3: Simulate a reschedule during a wait and after a fire and assert immediate recomputation without a duplicate.**
+- [x] **P2.T4: Prove behavior parity and the full gate** - covers: FR-9, NFR-1, NFR-4, NFR-5, NFR-6, AC-8, AC-9
+  - [x] **P2.T4.1: Keep the existing notification body, timezone, toggle, payload, prayer-selection, and no-location tests passing unchanged.**
+  - [x] **P2.T4.2: Add a day-boundary assertion for the next-target anchor and confirm no new dependency, schema, command, or frontend change.**
+  - [x] **P2.T4.3: Run the exact phase gate and record results in phase evidence.**
+
+**Result:** verified
+**Checkpoint:** 60f7109
+**Evidence:** conductor/tracks/20261201-scheduler-resilience/verification/phase-2.md

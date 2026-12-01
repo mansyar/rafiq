@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generate ~3,000 city dataset for Rafiq.
 // Source: curated from GeoNames / Natural Earth / SimpleMaps public data (CC BY 4.0 / CC0) + manual curation for Indonesian coverage.
-// License: CC BY 4.0 — see src-tauri/assets/ATTRIBUTION.md
+// License: CC BY 4.0 — see ATTRIBUTION.md at the repository root
 
 import { writeFileSync, mkdirSync } from "fs";
 import { join, dirname } from "path";

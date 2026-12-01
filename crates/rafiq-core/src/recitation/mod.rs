@@ -1,7 +1,7 @@
 //! Recitation audio: on-demand per-ayah download + permanent local cache.
 //!
-//! Source: Islamic Network CDN (license verified 2026-08-20 — see
-//! `src-tauri/assets/ATTRIBUTION.md`). Audio is downloaded only on explicit
+//! Source: Islamic Network CDN (terms re-verified 2026-12-02 — see the root
+//! `ATTRIBUTION.md`). Audio is downloaded only on explicit
 //! user action and cached forever in `{app_data}/recitation/{global_ayah}.mp3`.
 
 use std::path::{Path, PathBuf};

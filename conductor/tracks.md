@@ -5,3 +5,4 @@
 - [x] **Track: Prayer Log History & Monthly Trends** *Link: [../archive/prayer-log-history_20260825/index.md](../archive/prayer-log-history_20260825/index.md)*
 - [x] **Track: Rust DX & Build Performance** - [20261130-rust-dx-build-performance](./archive/20261130-rust-dx-build-performance/index.md) - refactor - high
 - [x] **Track: Fix prayer-time timezone correctness** - [20261201-prayer-time-correctness](./archive/20261201-prayer-time-correctness/index.md) - bug - high
+- [x] **Track: Make the prayer scheduler resilient to sleep and clock changes** - [20261201-scheduler-resilience](./archive/20261201-scheduler-resilience/index.md) - bug - high

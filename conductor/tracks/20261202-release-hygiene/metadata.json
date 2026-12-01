@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-02T09:11:53+11:00",
-  "updated_at": "2026-12-02T09:14:57+11:00",
+  "updated_at": "2026-12-02T09:22:50+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261202-release-hygiene",
@@ -14,11 +14,11 @@
   "base_sha": "df6c4e105fcaa542ae8f1816792104058e4f37de",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 0,
+    "phases_verified": 1,
     "tasks_total": 18,
-    "tasks_done": 0
+    "tasks_done": 5
   },
-  "last_checkpoint": null,
+  "last_checkpoint": "7b704ad5a726e01b742326749ea0d6192e1c5d1d",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

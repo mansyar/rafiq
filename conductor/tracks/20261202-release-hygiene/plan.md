@@ -14,23 +14,23 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-10, AC-1, AC-2, AC-3
 - **Touches:** `src-tauri/tauri.conf.json`, `src-tauri/tauri.dev.json`, `src-tauri/tauri.release.json`, `.github/workflows/release.yml`, `package.json`, `playwright.config.ts`, `src/lib/tauri-config.test.ts`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Move the strict production CSP into the base Tauri configuration** - covers: FR-1, FR-2
-  - [ ] **P1.T1.1: Replace `"csp": null` with a policy that allows self, `ipc:`/`http://ipc.localhost`, and recitation `asset:`/`http://asset.localhost`**
-  - [ ] **P1.T1.2: Keep `script-src 'self'` with no `unsafe-eval`, and allow only `style-src 'unsafe-inline'` where the UI requires it**
-- [ ] **P1.T2: Add the development-only CSP configuration and command** - covers: FR-3
-  - [ ] **P1.T2.1: Create `src-tauri/tauri.dev.json` with the localhost HTTP/WS origins and required HMR/React-refresh allowances**
-  - [ ] **P1.T2.2: Add a package script that runs `tauri dev --config src-tauri/tauri.dev.json`**
-- [ ] **P1.T3: Remove the release-only CSP overlay and update its consumers** - covers: FR-10
-  - [ ] **P1.T3.1: Delete `src-tauri/tauri.release.json` once the base policy fully covers production, or keep it only as a non-weakening reinforcement**
-  - [ ] **P1.T3.2: Update `.github/workflows/release.yml` and the native Playwright `webServer` command to use the correct config**
-- [ ] **P1.T4: Add deterministic configuration tests** - covers: AC-1, AC-2, AC-3
-  - [ ] **P1.T4.1: Assert the production CSP is non-null and contains IPC and asset sources**
-  - [ ] **P1.T4.2: Assert production has no `unsafe-eval`, localhost, or remote HTTP/WS origin, and development does**
-- [ ] **P1.T5: Run the configured phase gate and record evidence** - covers: AC-1, AC-2, AC-3
-  - [ ] **P1.T5.1: Run `pnpm verify` and save the exact output**
-  - [ ] **P1.T5.2: Write `verification/phase-1.md` with the config values and command results**
+- [x] **P1.T1: Move the strict production CSP into the base Tauri configuration** - covers: FR-1, FR-2
+  - [x] **P1.T1.1: Replace `"csp": null` with a policy that allows self, `ipc:`/`http://ipc.localhost`, and recitation `asset:`/`http://asset.localhost`**
+  - [x] **P1.T1.2: Keep `script-src 'self'` with no `unsafe-eval`, and allow only `style-src 'unsafe-inline'` where the UI requires it**
+- [x] **P1.T2: Add the development-only CSP configuration and command** - covers: FR-3
+  - [x] **P1.T2.1: Create `src-tauri/tauri.dev.json` with the localhost HTTP/WS origins and required HMR/React-refresh allowances**
+  - [x] **P1.T2.2: Add a package script that runs `tauri dev --config src-tauri/tauri.dev.json`**
+- [x] **P1.T3: Remove the release-only CSP overlay and update its consumers** - covers: FR-10
+  - [x] **P1.T3.1: Delete `src-tauri/tauri.release.json` once the base policy fully covers production, or keep it only as a non-weakening reinforcement**
+  - [x] **P1.T3.2: Update `.github/workflows/release.yml` and the native Playwright `webServer` command to use the correct config**
+- [x] **P1.T4: Add deterministic configuration tests** - covers: AC-1, AC-2, AC-3
+  - [x] **P1.T4.1: Assert the production CSP is non-null and contains IPC and asset sources**
+  - [x] **P1.T4.2: Assert production has no `unsafe-eval`, localhost, or remote HTTP/WS origin, and development does**
+- [x] **P1.T5: Run the configured phase gate and record evidence** - covers: AC-1, AC-2, AC-3
+  - [x] **P1.T5.1: Run `pnpm verify` and save the exact output**
+  - [x] **P1.T5.2: Write `verification/phase-1.md` with the config values and command results**
 
 ## Phase 2: Runtime Application Version
 

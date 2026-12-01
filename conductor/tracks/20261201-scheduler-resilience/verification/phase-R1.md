@@ -54,7 +54,7 @@ All new assertions pass against current production code; no production behaviour
 
 ## Deviations
 
-1. **F1 step 5 tick instant.** The brief asked to re-offer the same `dhuhr` `12:00` instant at `now = 12:05` and assert `Skip`. That is impossible without a production change: `12:05 − 12:00 = 300 s ≤ GRACE (600 s)`, so `ReconcileState::decide` returns `Fire`, and `clear_target()` deliberately does not advance the watermark. Asserting `Skip` at `12:05` would require advancing the watermark on a reschedule drop, which this phase forbids. The test therefore proves the drop at `12:05` (control fires, rescheduled core is `NeedTarget`, selection moves to `isha`) and asserts the literal `Skip` for the same prayer/instant once its grace window has expired, at `12:11` (661 s past `12:00`). The re-offer still cannot fire, which is the property AC-6 needs.
+1. **F1 step 5 tick instant.** The brief asked to re-offer the same `dhuhr` `12:00` instant at `now = 12:05` and assert `Skip`. That is impossible without a production change: `12:05 − 12:00 = 300 s ≤ GRACE (600 s)`, so `ReconcileState::decide` returns `Fire`, and `clear_target()` deliberately does not advance the watermark. Asserting `Skip` at `12:05` would require advancing the watermark on a reschedule drop, which this phase forbids. The test therefore proves the drop at `12:05` (control fires, rescheduled core is `NeedTarget`, selection moves to `isha`) and asserts the literal `Skip` for the same prayer/instant once its grace window has expired, at `12:11` (661 s past `12:00`). Production selection starts strictly after the `12:05` anchor, so the dropped instant is never re-offered inside grace; the post-grace re-offer proves it is treated as stale if it ever is.
 2. **F2 final wait value.** The brief wrote `Wait(MAX_WAIT)` at `11:59:59` but also allowed "assert the exact 1-second wait if preferred". The test asserts `Wait(Duration::from_secs(1))`, which is the actual, correct remainder; `Wait(MAX_WAIT)` would be 30 s and false.
 3. **New fixture.** The F3 brief anticipated existing fixtures might not produce the stated result; `simple_day()`/`simple_tomorrow()` use 2025 instants and the scenario uses 2026, so `day(date)` was added. Existing fixtures and tests are unchanged.
 
@@ -65,3 +65,23 @@ No dependency, schema, command, frontend, or product change. Only `src-tauri/src
 - The reschedule comment now records that a settings change intentionally discards a retained target even when it is already due but not yet fired, and that recomputation selects strictly after the watermark-aware anchor, so the dropped instant is never re-offered.
 - `cargo test -p rafiq --lib "scheduler::tests::"` reports 24 passed after the edits.
 - Vitest and the Biome warning are unchanged from Phase 2; no frontend file was touched.
+
+## Primary verification
+
+Run independently by the primary agent at `ff4829f` on 2026-12-02 after inspecting the complete diff against `e61c65f`.
+
+```text
+pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace
+```
+
+| Layer | Exit | Result |
+| --- | --- | --- |
+| `pnpm check:ui` | 0 | 142 files checked; only the pre-existing `e2e/recitation.spec.ts:285` warning. tsc clean. |
+| `pnpm test` | 0 | 30 files / 276 tests. |
+| `pnpm check:rust` | 0 | fmt clean; workspace Clippy `-D warnings` clean. |
+| `cargo test --workspace` | 0 | 300 passed, 0 failed: 121 app + 0 main + 6 integration + 173 core. |
+
+`git diff --check e61c65f..HEAD` exited 0. The range contained only `src-tauri/src/scheduler/mod.rs` and this evidence file. The diff adds tests and one comment; no production logic changed. The F1 control proves a retained overdue-in-grace target would fire, the reschedule path yields `NeedTarget`, and selection moves to the next future prayer. The F2 sequence observes 20 s, 1 s, one `Fire`, then `NeedTarget`. F3 derives tomorrow's Fajr through `next_prayer_including_tomorrow`.
+
+Result: **accepted** with the three documented deviations.
+

@@ -104,8 +104,8 @@
 - **Covers:** FR-2, FR-5, NFR-2, AC-4, AC-5
 - **Touches:** `src-tauri/src/tray/runtime.rs`, `src-tauri/src/tray/mod.rs`, `src/lib/log.ts`, `src/lib/log.test.ts`, `src/pages/log.tsx`, `src/pages/log.test.tsx`, `src-tauri/src/commands.rs`, `conductor/tracks/20261201-prayer-time-correctness/verification/phase-R2.md`
 - **Verification:** `pnpm verify && pnpm e2e && pnpm exec vitest run --coverage`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **PR2.T1: Format the tray row and tooltip with the offset at the next prayer instant** - covers: FR-2, NFR-2, AC-5
-- [ ] **PR2.T2: Re-key the monthly summary when the location-local date changes** - covers: FR-5, AC-4
-- [ ] **PR2.T3: Assert invalid-location writes still fail and record Phase R2 evidence** - covers: FR-5
+- [x] **PR2.T1: Format the tray row and tooltip with the offset at the next prayer instant** - covers: FR-2, NFR-2, AC-5
+- [x] **PR2.T2: Re-key the monthly summary when the location-local date changes** - covers: FR-5, AC-4
+- [x] **PR2.T3: Assert invalid-location writes still fail and record Phase R2 evidence** - covers: FR-5

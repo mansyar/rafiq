@@ -85,11 +85,14 @@ export async function getCityById(cityId: string): Promise<City | null> {
   return invoke<City | null>('get_city_by_id', { cityId });
 }
 
+export type TimezoneSource = 'city' | 'manual_device' | 'utc_fallback';
+
 export interface ResolvedLocation {
   city: City | null;
   latitude: number;
   longitude: number;
   timezone: string;
+  timezone_source: TimezoneSource;
 }
 
 export async function getResolvedLocation(): Promise<ResolvedLocation | null> {
@@ -156,23 +159,44 @@ export async function setAdhanEnabled(enabled: boolean): Promise<void> {
 
 // ── Helpers (logic-bearing, unit-tested) ───────────────────────────────────
 
-/** Returns today's date as `YYYY-MM-DD` in local time. */
-export function todayDateString(now = new Date()): string {
+/**
+ * Returns today's date as `YYYY-MM-DD` in the given IANA zone, or in local time
+ * when no zone is supplied.
+ */
+export function todayDateString(now = new Date(), timeZone?: string): string {
+  if (timeZone) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(now);
+    const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+    return `${part('year')}-${part('month')}-${part('day')}`;
+  }
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
-/** Formats an RFC3339 UTC instant (`2025-08-20T10:07:00Z`) to localized `HH:mm`. */
-export function formatPrayerTime(isoString: string, locale?: string): string {
+/**
+ * Formats an RFC3339 UTC instant (`2025-08-20T10:07:00Z`) to localized `HH:mm`
+ * in the explicit IANA `timeZone` — never the host zone.
+ */
+export function formatPrayerTime(
+  isoString: string,
+  locale: string | undefined,
+  timeZone: string,
+): string {
   try {
     const date = new Date(isoString);
     if (Number.isNaN(date.getTime())) return isoString;
     return new Intl.DateTimeFormat(locale, {
+      timeZone,
       hour: '2-digit',
       minute: '2-digit',
-      hour12: false,
+      hourCycle: 'h23',
     }).format(date);
   } catch {
     return isoString;

@@ -227,6 +227,7 @@ export async function installMockTauri(page: Page): Promise<void> {
               latitude: city.latitude,
               longitude: city.longitude,
               timezone: city.timezone,
+              timezone_source: 'city',
             };
           }
         }
@@ -235,7 +236,8 @@ export async function installMockTauri(page: Page): Promise<void> {
             city: null,
             latitude: location.latitude,
             longitude: location.longitude,
-            timezone: 'UTC',
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+            timezone_source: 'manual_device',
           };
         }
         return null;

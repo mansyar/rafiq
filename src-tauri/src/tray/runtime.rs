@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, State, Wry};
 use tauri_plugin_notification::NotificationExt;
 
 use super::{should_show_tray_hint, TrayLabels, TRAY_HINT_SHOWN_KEY};
-use crate::commands::{get_setting_impl, set_setting_impl, AppState};
+use crate::commands::{get_setting_impl, resolve_stored_location, set_setting_impl, AppState};
 use crate::scheduler::compute_next_prayer;
 
 /// Handles kept for live updates (info-row text, tooltip, label swaps).
@@ -147,28 +147,29 @@ pub fn refresh_once(app: &AppHandle) {
         Some(h) => h,
         None => return,
     };
-    let next = {
+    let now = Utc::now();
+    // One lock covers both reads: the next prayer and the stored location's
+    // zone, so the row and tooltip agree with the prayer source (FR-2/FR-5).
+    let (next, resolved) = {
         let state: State<AppState> = app.state();
         let conn = state.conn.lock().unwrap();
-        compute_next_prayer(&conn, Utc::now()).ok().flatten()
+        let next = compute_next_prayer(&conn, now).ok().flatten();
+        let resolved = resolve_stored_location(&conn);
+        (next, resolved)
     };
-    let offset = *Local::now().offset();
+    // A resolved location supplies the display zone; only a truly absent
+    // location uses the device offset. An unresolvable stored location is an
+    // error and must not leak the host zone into the display (FR-2 / FR-7).
+    // The offset is taken at the next prayer instant inside `tray_texts`.
+    let device_offset = *Local::now().offset();
     let l = labels().lock().unwrap();
-    let (info_text, tooltip) = match &next {
-        Some((prayer, instant)) => {
-            let row = super::countdown_row(&l.next_prefix, prayer, *instant, offset);
-            // Tooltip uses a plain space before the time (spec FR-5):
-            // "Rafiq — Next: Asr 16:12".
-            let short = format!(
-                "{} {} {}",
-                l.next_prefix.trim_end(),
-                super::capitalize(prayer),
-                instant.with_timezone(&offset).format("%H:%M")
-            );
-            (row, format!("Rafiq — {short}"))
-        }
-        None => (l.complete_setup.clone(), "Rafiq".to_string()),
-    };
+    let (info_text, tooltip) = super::tray_texts(
+        &l,
+        next.as_ref()
+            .map(|(prayer, instant)| (prayer.as_str(), *instant)),
+        resolved,
+        device_offset,
+    );
     drop(l);
     let _ = handles.info.set_text(info_text);
     let _ = handles.tray.set_tooltip(Some(tooltip));

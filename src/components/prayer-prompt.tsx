@@ -21,6 +21,10 @@ interface PromptState {
   prayer: LoggablePrayer;
   /** RFC3339 UTC instant the prayer time fired. */
   time: string;
+  /** IANA zone of the resolved location the prompt was opened for. */
+  timeZone: string;
+  /** Calendar date (YYYY-MM-DD) in `timeZone` the prayer belongs to. */
+  logDate: string;
   phase: PromptPhase;
   needLocation: boolean;
 }
@@ -40,7 +44,7 @@ const FEEDBACK_TIMEOUT_MS = 4000;
  * re-prompted for the rest of the session.
  */
 export function PrayerPrompt() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [prompt, setPrompt] = useState<PromptState | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -51,12 +55,12 @@ export function PrayerPrompt() {
     timerRef.current = setTimeout(() => setPrompt(null), ms);
   }, []);
 
-  const dismiss = useCallback((prayer: LoggablePrayer) => {
+  const dismiss = useCallback((prayer: LoggablePrayer, logDate: string) => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
-    // Keyed by date so dismissing today's prayer doesn't silence tomorrow's
-    // in a session that runs across midnight.
-    dismissedRef.current.add(`${todayDateString()}:${prayer}`);
+    // Keyed by the prompt's location-local date so dismissing today's prayer
+    // doesn't silence tomorrow's in a session that runs across midnight.
+    dismissedRef.current.add(`${logDate}:${prayer}`);
     setPrompt(null);
   }, []);
 
@@ -64,12 +68,22 @@ export function PrayerPrompt() {
     let unlisten: (() => void) | undefined;
 
     async function showPrompt(prayer: LoggablePrayer, time: string) {
-      const today = todayDateString();
       try {
+        // Resolve the location first: its zone decides which calendar date
+        // the prayer belongs to, even when the device date differs.
+        const resolved = await getResolvedLocation();
+        const today = todayDateString(new Date(), resolved?.timezone);
+        if (dismissedRef.current.has(`${today}:${prayer}`)) return;
         const entries = await getPrayerLog(today, today);
         if (entries.some((e) => e.prayer === prayer)) return; // already logged
-        const resolved = await getResolvedLocation();
-        setPrompt({ prayer, time, phase: 'ask', needLocation: !resolved });
+        setPrompt({
+          prayer,
+          time,
+          timeZone: resolved?.timezone ?? 'UTC',
+          logDate: today,
+          phase: 'ask',
+          needLocation: !resolved,
+        });
         scheduleDismiss(ASK_TIMEOUT_MS);
       } catch {
         // Storage unavailable (e.g. browser preview) — stay quiet.
@@ -80,7 +94,6 @@ export function PrayerPrompt() {
       unlisten = await listen<{ prayer: string; time: string }>('prayer-fired', (event) => {
         const { prayer, time } = event.payload;
         if (!isLoggablePrayer(prayer)) return;
-        if (dismissedRef.current.has(`${todayDateString()}:${prayer}`)) return;
         void showPrompt(prayer, time);
       });
     }
@@ -95,7 +108,7 @@ export function PrayerPrompt() {
   useEffect(() => {
     if (!prompt) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') dismiss(prompt.prayer);
+      if (e.key === 'Escape') dismiss(prompt.prayer, prompt.logDate);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -106,7 +119,7 @@ export function PrayerPrompt() {
     setSubmitting(true);
     try {
       // Tap moment is the logged_at — classification happens on the Rust side.
-      await logPrayer(prompt.prayer, todayDateString());
+      await logPrayer(prompt.prayer, prompt.logDate);
       setPrompt({ ...prompt, phase: 'logged' });
       scheduleDismiss(FEEDBACK_TIMEOUT_MS);
     } catch {
@@ -124,7 +137,9 @@ export function PrayerPrompt() {
       <Card size="sm" className="shadow-lg">
         <CardHeader>
           <CardTitle>{t('log.prompt.title', { name: t(`prayer.${prompt.prayer}`) })}</CardTitle>
-          <CardDescription>{formatPrayerTime(prompt.time)}</CardDescription>
+          <CardDescription>
+            {formatPrayerTime(prompt.time, i18n.language, prompt.timeZone)}
+          </CardDescription>
         </CardHeader>
         {prompt.phase === 'ask' && !prompt.needLocation && (
           <CardContent>
@@ -154,7 +169,7 @@ export function PrayerPrompt() {
           </CardContent>
         )}
         <CardFooter>
-          <Button variant="ghost" size="xs" onClick={() => dismiss(prompt.prayer)}>
+          <Button variant="ghost" size="xs" onClick={() => dismiss(prompt.prayer, prompt.logDate)}>
             {t('log.prompt.dismiss')}
           </Button>
         </CardFooter>

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { initI18n } from '@/i18n';
@@ -24,19 +25,31 @@ vi.mock('@/lib/log', () => ({
 }));
 
 vi.mock('@/lib/prayer', () => ({
-  formatPrayerTime: vi.fn((time: string) => time),
+  formatPrayerTime: vi.fn(
+    (time: string, _locale: string | undefined, timeZone: string) => `${time} ${timeZone}`,
+  ),
   getResolvedLocation: vi.fn(),
-  todayDateString: vi.fn(() => '2026-08-25'),
+  todayDateString: vi.fn((_now?: Date, timeZone?: string) =>
+    timeZone === 'Asia/Jakarta' ? '2026-08-26' : '2026-08-25',
+  ),
 }));
 
 import { PrayerPrompt } from '@/components/prayer-prompt';
 import { getPrayerLog, isLoggablePrayer, type LogEntry, logPrayer } from '@/lib/log';
-import { getResolvedLocation } from '@/lib/prayer';
+import { formatPrayerTime, getResolvedLocation } from '@/lib/prayer';
 
 function triggerPrayerEvent() {
   act(() => {
     captured.cb({ payload: { prayer: 'dhuhr', time: '12:30' } });
   });
+}
+
+function renderPrompt() {
+  return render(
+    <MemoryRouter>
+      <PrayerPrompt />
+    </MemoryRouter>,
+  );
 }
 
 describe('PrayerPrompt double-submit guard', () => {
@@ -53,6 +66,7 @@ describe('PrayerPrompt double-submit guard', () => {
       latitude: -6.2088,
       longitude: 106.8456,
       timezone: 'Asia/Jakarta',
+      timezone_source: 'manual_device',
     });
   });
 
@@ -69,7 +83,7 @@ describe('PrayerPrompt double-submit guard', () => {
     });
     vi.mocked(logPrayer).mockReturnValue(gate);
 
-    render(<PrayerPrompt />);
+    renderPrompt();
     triggerPrayerEvent();
 
     const prayed = await screen.findByRole('button', { name: 'Prayed' });
@@ -97,7 +111,7 @@ describe('PrayerPrompt double-submit guard', () => {
     });
     vi.mocked(logPrayer).mockReturnValue(gate);
 
-    render(<PrayerPrompt />);
+    renderPrompt();
     triggerPrayerEvent();
 
     const prayed = await screen.findByRole('button', { name: 'Prayed' });
@@ -117,10 +131,57 @@ describe('PrayerPrompt double-submit guard', () => {
     });
   });
 
+  it('formats the prompt time with the resolved location timezone', async () => {
+    renderPrompt();
+    triggerPrayerEvent();
+
+    expect(await screen.findByText('12:30 Asia/Jakarta')).toBeInTheDocument();
+    expect(formatPrayerTime).toHaveBeenCalledWith('12:30', 'en', 'Asia/Jakarta');
+  });
+
+  it('uses the resolved location date for the log check and logPrayer', async () => {
+    renderPrompt();
+    triggerPrayerEvent();
+
+    // The device date is one day behind the resolved Jakarta date.
+    await waitFor(() => expect(getPrayerLog).toHaveBeenCalledWith('2026-08-26', '2026-08-26'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Prayed' }));
+    await waitFor(() => expect(logPrayer).toHaveBeenCalledWith('dhuhr', '2026-08-26'));
+  });
+
+  it('keys dismissals by the location-local date', async () => {
+    renderPrompt();
+    triggerPrayerEvent();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument(),
+    );
+
+    // A second event for the same prayer on the same location date must be
+    // silenced by the stored dismiss key, not merely re-checked.
+    triggerPrayerEvent();
+    await waitFor(() => expect(getResolvedLocation).toHaveBeenCalledTimes(2));
+    expect(getPrayerLog).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to an explicit UTC zone when no location resolves', async () => {
+    vi.mocked(getResolvedLocation).mockResolvedValue(null);
+
+    renderPrompt();
+    triggerPrayerEvent();
+
+    expect(await screen.findByText('12:30 UTC')).toBeInTheDocument();
+    expect(getPrayerLog).toHaveBeenCalledWith('2026-08-25', '2026-08-25');
+    expect(screen.queryByRole('button', { name: 'Prayed' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /settings/i })).toBeInTheDocument();
+  });
+
   it('replaces the ask action with the error phase after a failed log attempt', async () => {
     vi.mocked(logPrayer).mockRejectedValue(new Error('storage unavailable'));
 
-    render(<PrayerPrompt />);
+    renderPrompt();
     triggerPrayerEvent();
 
     const prayed = await screen.findByRole('button', { name: 'Prayed' });

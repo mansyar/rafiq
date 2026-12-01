@@ -130,7 +130,10 @@
     "loading": "Memuat waktu salat…",
     "error": "Gagal memuat waktu salat: {{message}}",
     "cityNotFound": "Kota tersimpan tidak ditemukan — silakan pilih ulang.",
-    "manualFallback": "Koordinat manual ({{lat}}, {{lon}})"
+    "manualFallback": "Koordinat manual ({{lat}}, {{lon}})",
+    "timezone": "Zona waktu",
+    "deviceTimezone": "Zona waktu perangkat ({{zone}})",
+    "utcFallback": "Zona waktu tidak tersedia — memakai UTC"
   },
   "daily": {
     "title": "Tadabbur Harian",

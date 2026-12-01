@@ -130,7 +130,10 @@
     "loading": "Loading prayer times…",
     "error": "Could not load prayer times: {{message}}",
     "cityNotFound": "Saved city not found — please reselect.",
-    "manualFallback": "Manual coordinates ({{lat}}, {{lon}})"
+    "manualFallback": "Manual coordinates ({{lat}}, {{lon}})",
+    "timezone": "Timezone",
+    "deviceTimezone": "Device timezone ({{zone}})",
+    "utcFallback": "Timezone unavailable — using UTC"
   },
   "daily": {
     "title": "Daily Reflection",

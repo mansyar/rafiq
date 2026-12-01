@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Internal Rust developer-experience refactor: a root Cargo workspace with a Tauri-free `rafiq-core`, fast core-only check/test loops, reduced debug build artifacts, and a single Rust test/coverage compile in CI. No user-facing behavior change.
 
+### Fixed
+
+- Prayer times, the next-prayer display, tray label, notifications, and prayer-log dates now follow the selected location's timezone, including across daylight-saving transitions and date boundaries. Manual coordinates use the device timezone.
+
 ## [1.2.0] - 2026-08-25
 
 Resilience polish — every screen can now recover from errors, silent failures surface feedback, and repeated clicks can no longer double-submit.

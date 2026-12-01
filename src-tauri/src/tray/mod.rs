@@ -33,6 +33,41 @@ pub fn countdown_row(
     )
 }
 
+/// Fixed offset for an IANA zone at `instant` (FR-2 / AC-1).
+///
+/// The stored location's zone decides how the tray shows the next prayer, so a
+/// Jakarta city on a Los Angeles host still reads Jakarta time. Unknown or
+/// invalid zones fall back to UTC (offset 0) — the host zone is never used.
+pub fn zone_offset_at(zone: &str, instant: DateTime<Utc>) -> FixedOffset {
+    let utc = FixedOffset::east_opt(0).expect("zero offset is valid");
+    let Ok(timestamp) = jiff::Timestamp::from_second(instant.timestamp()) else {
+        return utc;
+    };
+    match jiff::tz::TimeZone::get(zone) {
+        Ok(timezone) => {
+            FixedOffset::east_opt(timezone.to_offset(timestamp).seconds()).unwrap_or(utc)
+        }
+        Err(_) => utc,
+    }
+}
+
+/// Offset used for the tray row/tooltip given the stored-location lookup.
+///
+/// A resolved location uses its IANA zone, no location uses the device offset,
+/// and a lookup error (an unresolvable stored location) uses explicit UTC —
+/// never the host zone (FR-2 / FR-7).
+fn tray_offset(
+    resolved: Result<Option<rafiq_core::city::ResolvedLocation>, String>,
+    device_offset: FixedOffset,
+    instant: DateTime<Utc>,
+) -> FixedOffset {
+    match resolved {
+        Ok(Some(location)) => zone_offset_at(&location.timezone, instant),
+        Ok(None) => device_offset,
+        Err(_) => zone_offset_at("UTC", instant),
+    }
+}
+
 /// Localized strings handed over from the frontend i18n catalog (NFR-1).
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -91,6 +126,36 @@ pub fn build_tray_menu(
             text: labels.quit.clone(),
         },
     ]
+}
+
+/// Disabled info-row text and tooltip for the next prayer (FR-3 / FR-5).
+///
+/// The display offset is resolved at the **prayer instant**, not at "now":
+/// when a DST transition falls between them, applying the current offset to
+/// the prayer time renders it an hour wrong. `device_offset` is only used when
+/// no location is configured, and without a next prayer no time is rendered.
+pub fn tray_texts(
+    labels: &TrayLabels,
+    next: Option<(&str, DateTime<Utc>)>,
+    resolved: Result<Option<rafiq_core::city::ResolvedLocation>, String>,
+    device_offset: FixedOffset,
+) -> (String, String) {
+    match next {
+        Some((prayer, instant)) => {
+            let offset = tray_offset(resolved, device_offset, instant);
+            let row = countdown_row(&labels.next_prefix, prayer, instant, offset);
+            // Tooltip uses a plain space before the time (spec FR-5):
+            // "Rafiq — Next: Asr 16:12".
+            let short = format!(
+                "{} {} {}",
+                labels.next_prefix.trim_end(),
+                capitalize(prayer),
+                instant.with_timezone(&offset).format("%H:%M")
+            );
+            (row, format!("Rafiq — {short}"))
+        }
+        None => (labels.complete_setup.clone(), "Rafiq".to_string()),
+    }
 }
 
 /// Settings key persisting whether the one-time hide-to-tray explainer has
@@ -158,6 +223,104 @@ mod tests {
             offset_hours(0),
         );
         assert_eq!(got, "Berikutnya: Maghrib \u{b7} 12:10");
+    }
+
+    // ── zone_offset_at ─────────────────────────────────────────────────────
+
+    #[test]
+    fn zone_offset_renders_location_time_not_host_time() {
+        let instant = utc("2025-08-20T09:30:00Z");
+        let jakarta = zone_offset_at("Asia/Jakarta", instant);
+        assert_eq!(
+            countdown_row("Next:", "asr", instant, jakarta),
+            "Next: Asr \u{b7} 16:30"
+        );
+
+        let los_angeles = zone_offset_at("America/Los_Angeles", instant);
+        assert_eq!(
+            countdown_row("Next:", "asr", instant, los_angeles),
+            "Next: Asr \u{b7} 02:30"
+        );
+    }
+
+    #[test]
+    fn zone_offset_invalid_zone_falls_back_to_utc() {
+        let instant = utc("2025-08-20T09:30:00Z");
+        let offset = zone_offset_at("Mars/Olympus_Mons", instant);
+        assert_eq!(offset, offset_hours(0));
+        assert_eq!(
+            countdown_row("Next:", "asr", instant, offset),
+            "Next: Asr \u{b7} 09:30"
+        );
+    }
+
+    fn resolved(zone: &str) -> rafiq_core::city::ResolvedLocation {
+        rafiq_core::city::ResolvedLocation {
+            city: None,
+            latitude: 0.0,
+            longitude: 0.0,
+            timezone: zone.into(),
+            timezone_source: rafiq_core::city::TimezoneSource::City,
+        }
+    }
+
+    #[test]
+    fn tray_offset_uses_location_zone_device_offset_or_utc_never_host() {
+        let instant = utc("2025-08-20T09:30:00Z");
+        let host = offset_hours(7);
+
+        let city = tray_offset(Ok(Some(resolved("Asia/Jakarta"))), host, instant);
+        assert_eq!(
+            countdown_row("Next:", "asr", instant, city),
+            "Next: Asr \u{b7} 16:30"
+        );
+
+        let no_location = tray_offset(Ok(None), host, instant);
+        assert_eq!(no_location, host);
+
+        let invalid = tray_offset(
+            Err("invalid stored location: city not found".into()),
+            host,
+            instant,
+        );
+        assert_eq!(invalid, offset_hours(0));
+        assert_eq!(
+            countdown_row("Next:", "asr", instant, invalid),
+            "Next: Asr \u{b7} 09:30"
+        );
+    }
+
+    // ── tray_texts ─────────────────────────────────────────────────────────
+
+    #[test]
+    fn tray_texts_takes_offset_at_prayer_instant_across_spring_forward() {
+        // New York springs forward on 2026-03-08 at 07:00Z (02:00 EST -> 03:00
+        // EDT), so the offset at "now" differs from the offset at the prayer.
+        let now = utc("2026-03-08T05:00:00Z");
+        let prayer = utc("2026-03-08T10:30:00Z");
+        assert_eq!(zone_offset_at("America/New_York", now), offset_hours(-5));
+        assert_eq!(zone_offset_at("America/New_York", prayer), offset_hours(-4));
+
+        let (row, tooltip) = tray_texts(
+            &labels(),
+            Some(("fajr", prayer)),
+            Ok(Some(resolved("America/New_York"))),
+            offset_hours(0),
+        );
+        assert_eq!(row, "Next: Fajr \u{b7} 06:30");
+        assert_eq!(tooltip, "Rafiq \u{2014} Next: Fajr 06:30");
+
+        // Guard: resolving the offset at "now" (the pre-fix behaviour) would
+        // render the same prayer an hour early.
+        assert_eq!(
+            countdown_row(
+                "Next:",
+                "fajr",
+                prayer,
+                zone_offset_at("America/New_York", now)
+            ),
+            "Next: Fajr \u{b7} 05:30"
+        );
     }
 
     // ── build_tray_menu ─────────────────────────────────────────────────────

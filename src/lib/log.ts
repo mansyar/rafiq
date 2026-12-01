@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
+import { todayDateString } from './prayer';
+
 // ── Types mirrored from Rust ──────────────────────────────────────────────
 
 /** The five obligatory prayers — the only loggable ones (sunrise excluded). */
@@ -68,13 +70,19 @@ function pad2(value: number): string {
 
 /**
  * Local YYYY-MM-DD strings for the retroactive logging window:
- * `count` days ending today, oldest first (last element = today).
+ * `count` days ending today, oldest first (last element = today). When
+ * `timeZone` is given, "today" and the preceding days are the resolved
+ * location's calendar dates rather than the device's.
  */
-export function logWindowDates(count = 7, now = new Date()): string[] {
+export function logWindowDates(count = 7, now = new Date(), timeZone?: string): string[] {
+  const today = todayDateString(now, timeZone);
+  const [year, month, day] = today.split('-').map(Number);
+  // Calendar-label arithmetic in UTC: subtracting durations from a zoned
+  // instant breaks across DST changes.
+  const todayUtc = Date.UTC(year, month - 1, day);
   const dates: string[] = [];
   for (let i = count - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-    dates.push(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`);
+    dates.push(new Date(todayUtc - i * 86_400_000).toISOString().slice(0, 10));
   }
   return dates;
 }
@@ -139,7 +147,8 @@ const LOG_ANALYTICS_QUERY_ROOT = ['log-analytics'] as const;
 export const logQueryKeys = {
   all: PRAYER_LOG_QUERY_ROOT,
   range: (from: string, to: string) => [...PRAYER_LOG_QUERY_ROOT, 'range', from, to] as const,
-  month: (year: number, month: number) => [...PRAYER_LOG_QUERY_ROOT, 'month', year, month] as const,
+  month: (year: number, month: number, today: string) =>
+    [...PRAYER_LOG_QUERY_ROOT, 'month', year, month, today] as const,
   analyticsAll: LOG_ANALYTICS_QUERY_ROOT,
   analytics: (today: string) => [...LOG_ANALYTICS_QUERY_ROOT, today] as const,
 };

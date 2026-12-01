@@ -76,3 +76,25 @@ Test totals:
 - No real OS suspend was simulated; the coordinator tests model resume by advancing the injected wall clock while retaining the same target. The production loop uses the same `on_tick` seam.
 - The pre-existing Biome warning in `e2e/recitation.spec.ts:285` remains non-blocking and was not modified.
 - Product behavior outside reminder timing is unchanged.
+
+## Post-review verification
+
+Rerun after Phase R1 (tests plus one comment) and the round-2 `PASS`. Final code HEAD is `3785798`; review/docs HEAD is `9726724`.
+
+| Layer | Command | Exit | Summary |
+| --- | --- | --- | --- |
+| full gate | `pnpm verify` | 0 | Biome 142 files (same pre-existing warning), tsc clean, Vitest 30 files / 276 tests, rustfmt and workspace Clippy `-D warnings` clean, 300 Rust tests |
+| production build | `pnpm build` | 0 | Vite production build completed |
+| E2E | `pnpm e2e` | 0 | Playwright 46 passed in 2.6 minutes |
+| desktop package | `pnpm tauri build --config .conductor/evidence/tauri-unsigned.json` | 0 | Release binary, MSI, and NSIS produced |
+| whitespace | `git diff --check` | 0 | Clean |
+
+```text
+SUMMARY verify=0 build=0 e2e=0 tauri=0 diff=0 seconds=507.5 HEAD=9726724
+```
+
+- Frontend: 30 files / 276 tests.
+- Rust: 300 passed, 0 failed — 121 app unit + 0 main + 6 integration + 173 `rafiq-core`.
+- E2E: 46 passed.
+- Review: round 2 `PASS`, 0 findings, all three round-1 findings closed.
+- Log: `.conductor/evidence/integrated-post-review.log`.

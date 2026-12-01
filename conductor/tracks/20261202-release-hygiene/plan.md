@@ -60,25 +60,25 @@
 - **Covers:** FR-6, FR-7, FR-8, FR-9, NFR-5, AC-7, AC-8, AC-9, AC-10
 - **Touches:** `ATTRIBUTION.md`, `src-tauri/assets/ATTRIBUTION.md`, `src-tauri/assets/quran/ATTRIBUTION.md`, `src/assets/audio/ATTRIBUTION.md`, `scripts/generate-quran.mjs`, `scripts/generate-cities.mjs`, `crates/rafiq-core/src/recitation/mod.rs`, `src-tauri/assets/quran/quran.json`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, `conductor/product.md`, `conductor/tech-stack.md`, `conductor/migration-report.md`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Build the canonical root attribution record** - covers: FR-6, AC-7
-  - [ ] **P3.T1.1: Audit code, city data, Quran Arabic text, Quran translations, recitation, bundled audio, fonts, daily content, and Hijri content**
-  - [ ] **P3.T1.2: Record source, license or permission basis, and verification date for every category**
-- [ ] **P3.T2: Convert asset-specific attribution files and generators to pointers** - covers: FR-7, AC-8
-  - [ ] **P3.T2.1: Replace the three asset attribution files with short pointers to the root document**
-  - [ ] **P3.T2.2: Update `generate-quran.mjs`, `generate-cities.mjs`, and Rust doc comments to reference the root**
-  - [ ] **P3.T2.3: Run the Quran generator check without overwriting the root pointer with duplicate terms**
-- [ ] **P3.T3: Reconcile licensing statements across project documents** - covers: FR-8, AC-9
-  - [ ] **P3.T3.1: Correct or substantiate the Arabic Quran public-domain claim against Tanzil terms**
-  - [ ] **P3.T3.2: Align recitation wording in `product.md` and `tech-stack.md`, and resolve the migration-report open questions**
-- [ ] **P3.T4: Verify every bundled translation and replace or remove any unverified edition** - covers: FR-9, AC-10
-  - [ ] **P3.T4.1: Record the edition, source, license, and redistribution basis for each translation**
-  - [ ] **P3.T4.2: Replace or remove any edition without a free bundled-distribution basis while preserving the Quran schema and ayah numbering**
-  - [ ] **P3.T4.3: Run the Quran dataset tests and assert 114 surahs / 6,236 ayahs remain**
-- [ ] **P3.T5: Run the configured phase gate and record evidence** - covers: AC-7, AC-8, AC-9, AC-10
-  - [ ] **P3.T5.1: Run `pnpm verify` and a repository search for contradictory licensing statements**
-  - [ ] **P3.T5.2: Write `verification/phase-3.md` with the audit table, replacements, and command results**
+- [x] **P3.T1: Build the canonical root attribution record** - covers: FR-6, AC-7
+  - [x] **P3.T1.1: Audit code, city data, Quran Arabic text, Quran translations, recitation, bundled audio, fonts, daily content, and Hijri content**
+  - [x] **P3.T1.2: Record source, license or permission basis, and verification date for every category**
+- [x] **P3.T2: Convert asset-specific attribution files and generators to pointers** - covers: FR-7, AC-8
+  - [x] **P3.T2.1: Replace the three asset attribution files with short pointers to the root document**
+  - [x] **P3.T2.2: Update `generate-quran.mjs`, `generate-cities.mjs`, and Rust doc comments to reference the root**
+  - [x] **P3.T2.3: Run the Quran generator check without overwriting the root pointer with duplicate terms**
+- [x] **P3.T3: Reconcile licensing statements across project documents** - covers: FR-8, AC-9
+  - [x] **P3.T3.1: Correct or substantiate the Arabic Quran public-domain claim against Tanzil terms**
+  - [x] **P3.T3.2: Align recitation wording in `product.md` and `tech-stack.md`, and resolve the migration-report open questions**
+- [x] **P3.T4: Verify every bundled translation and replace or remove any unverified edition** - covers: FR-9, AC-10
+  - [x] **P3.T4.1: Record the edition, source, license, and redistribution basis for each translation**
+  - [x] **P3.T4.2: Replace or remove any edition without a free bundled-distribution basis while preserving the Quran schema and ayah numbering**
+  - [x] **P3.T4.3: Run the Quran dataset tests and assert 114 surahs / 6,236 ayahs remain**
+- [x] **P3.T5: Run the configured phase gate and record evidence** - covers: AC-7, AC-8, AC-9, AC-10
+  - [x] **P3.T5.1: Run `pnpm verify` and a repository search for contradictory licensing statements**
+  - [x] **P3.T5.2: Write `verification/phase-3.md` with the audit table, replacements, and command results**
 
 ## Phase 4: Documentation, Packaged CSP Smoke, and Final Gate
 

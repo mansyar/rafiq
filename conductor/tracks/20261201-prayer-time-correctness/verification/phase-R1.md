@@ -73,3 +73,26 @@ Note: the coverage run prints `Loaded vitest@4.1.10 and @vitest/coverage-v8@4.1.
 - `verification/phase-1.md`
 - `verification/phase-4.md`
 - `verification/phase-R1.md`
+
+## Primary verification
+
+Independently rerun by the Conductor after reviewing the final diff at `2c8ac47`.
+
+Command:
+
+```powershell
+pnpm verify
+pnpm e2e
+pnpm exec vitest run --coverage
+```
+
+Result: **exit 0 for all three**, 209 s total. Log: `.conductor/evidence/phase-R1-primary.log`.
+
+- `pnpm verify`: Biome checked 141 files with only the pre-existing `e2e/recitation.spec.ts:285` unused-parameter warning; `tsc --noEmit` clean; Vitest **30 files / 274 tests**; rustfmt clean; Clippy `-D warnings` clean; Rust **272 tests** (93 `rafiq_lib` + 0 `rafiq` main + 6 storage integration + 173 `rafiq_core`).
+- `pnpm e2e`: **46 Playwright tests passed**.
+- Coverage: exit 0; statements 82.21%, branches 77.99%, functions 75.57%, lines 83.63%, with the same pre-existing vitest/coverage-v8 mixed-version warning.
+- `git diff 96890c2..HEAD --check`: clean.
+- Diff scope: only the eight files reported by the phase agent; no Conductor state edited by the subagent.
+- Edge-case follow-up confirmed in code: `tray_offset` maps `Ok(Some)` to the location zone, `Ok(None)` to the device offset, and `Err(_)` to explicit UTC, so an invalid stored location cannot leak the host zone.
+
+**Accepted.** Phase R1 is verified at checkpoint `2c8ac47`.

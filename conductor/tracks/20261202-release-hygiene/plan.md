@@ -39,7 +39,7 @@
 - **Covers:** FR-5, NFR-3, AC-5, AC-6
 - **Touches:** `src/components/layout.tsx`, `src/components/layout.test.tsx`, `src-tauri/capabilities/default.json`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Load the runtime version without a hardcoded fallback** - covers: FR-5, NFR-3
   - [ ] **P2.T1.1: Call `getVersion()` from `@tauri-apps/api/app` in an effect and store the resolved version**

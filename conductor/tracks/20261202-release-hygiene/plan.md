@@ -58,9 +58,9 @@
 - **Goal:** A single root `ATTRIBUTION.md` records every bundled content license, asset-specific files and the Quran generator point to it, conflicting Quran/recitation statements agree, and every bundled translation has a permissible redistribution basis.
 - **Depends on:** Phase 2
 - **Covers:** FR-6, FR-7, FR-8, FR-9, NFR-5, AC-7, AC-8, AC-9, AC-10
-- **Touches:** `ATTRIBUTION.md`, `src-tauri/assets/ATTRIBUTION.md`, `src-tauri/assets/quran/ATTRIBUTION.md`, `src/assets/audio/ATTRIBUTION.md`, `scripts/generate-quran.mjs`, `scripts/generate-cities.mjs`, `crates/rafiq-core/src/recitation/mod.rs`, `src-tauri/assets/quran/quran.json`, `conductor/product.md`, `conductor/tech-stack.md`, `conductor/migration-report.md`
+- **Touches:** `ATTRIBUTION.md`, `src-tauri/assets/ATTRIBUTION.md`, `src-tauri/assets/quran/ATTRIBUTION.md`, `src/assets/audio/ATTRIBUTION.md`, `scripts/generate-quran.mjs`, `scripts/generate-cities.mjs`, `crates/rafiq-core/src/recitation/mod.rs`, `src-tauri/assets/quran/quran.json`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, `conductor/product.md`, `conductor/tech-stack.md`, `conductor/migration-report.md`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Build the canonical root attribution record** - covers: FR-6, AC-7
   - [ ] **P3.T1.1: Audit code, city data, Quran Arabic text, Quran translations, recitation, bundled audio, fonts, daily content, and Hijri content**

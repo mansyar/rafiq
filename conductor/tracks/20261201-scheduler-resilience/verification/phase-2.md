@@ -108,4 +108,3 @@ cargo test --workspace
 - Existing notification, timezone, toggle, payload, and prayer-selection tests are unchanged.
 
 Result: **accepted**.
-

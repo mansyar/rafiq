@@ -222,3 +222,33 @@ licensing claim (Phase 4 owns `CHANGELOG.md`).
 - Test totals after this phase: 284 Vitest tests in 32 files and 300 Rust tests.
 - The pre-existing Biome warning at `e2e/recitation.spec.ts:285` is outside this
   phase's `Touches` and does not fail `pnpm check:ui`.
+
+## Primary verification
+
+Verified independently by the primary agent on 2026-12-02 after phase commit
+`82b571b`.
+
+- `git status --porcelain` was clean before this appended section.
+- `git diff --name-only 9a2aa7d..HEAD` returned exactly the 14 Phase 3 files in
+  `Touches` plus this evidence file; `git diff --check` passed.
+- `node -e "...quran.json..."` printed **`114 6236 114`**.
+- The exact gate `pnpm verify` was rerun and exited **0**
+  (`.conductor/evidence/phase-3-primary.log`): Biome 145 files with only the
+  pre-existing `e2e/recitation.spec.ts:285` warning, tsc clean, Vitest
+  **32 files / 284 tests**, rustfmt and Clippy `-D warnings` clean, Rust
+  **300 passed** (121 app + 6 integration + 173 core).
+- The contradiction search returned only legitimate matches: six explicit
+  negations or genuinely public-domain items (Natural Earth, Nawawi Arabic,
+  classical hadith Arabic). There were no remaining "Saheeh International",
+  "free for non-commercial", "unknown translator", or "requires explicit
+  permission" matches in the searched live files.
+- Root `ATTRIBUTION.md` records Tanzil CC BY 3.0, Rowwad 1.0.21, Clear Quran,
+  Kemenag 1.0.1, the seven QuranEnc conditions, and the 2026-12-02 audit.
+  Locale entries now display `Rowwad Translation Center`.
+- Primary found one stale path in the new generator header: it said
+  `../../../ATTRIBUTION.md` although the script lives under `scripts/`. The
+  comment was corrected to `ATTRIBUTION.md` (repository root) in commit
+  `1d9a7d4` (`fix(scripts): correct attribution path comment`). This is
+  documentation-only; the generator logic was unchanged.
+
+**Result: accepted.**

@@ -1,0 +1,31 @@
+{
+  "id": "20261201-scheduler-resilience",
+  "title": "Make the prayer scheduler resilient to sleep and clock changes",
+  "type": "bug",
+  "status": "new",
+  "priority": "high",
+  "depends_on": [],
+  "created_at": "2026-12-01T23:49:04+11:00",
+  "updated_at": "2026-12-01T23:49:04+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "fix/20261201-scheduler-resilience",
+  "base_branch": "main",
+  "base_sha": "14501fe3f0531690e670eb0923752b477e561241",
+  "progress": {
+    "phases_total": 2,
+    "phases_verified": 0,
+    "tasks_total": 8,
+    "tasks_done": 0
+  },
+  "last_checkpoint": null,
+  "review_verdict": null,
+  "review_rounds": 0,
+  "doc_sync": "pending",
+  "pr_url": null,
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null
+}

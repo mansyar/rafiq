@@ -102,3 +102,32 @@
   - [x] **P4.T4.1: Run `pnpm verify && pnpm build && pnpm e2e`**
   - [x] **P4.T4.2: Run `git diff --check` and verify no secrets or version bump entered the change**
   - [x] **P4.T4.3: Write `verification/phase-4.md` with the final commands, bundle sizes, and smoke result**
+
+## Phase R1: Review Fixes
+
+- **Goal:** Close every round-1 review finding: remove unresolved translation footnote markers, ship and expose the required Quran credits, reconcile stale release-CSP documentation, test the development command and media CSP directives, and annotate historical translation entries.
+- **Depends on:** Phase 4
+- **Covers:** FR-2, FR-4, FR-8, FR-9, NFR-5, AC-1, AC-4, AC-10
+- **Touches:** `ATTRIBUTION.md`, `scripts/generate-quran.mjs`, `src-tauri/assets/quran/quran.json`, `src-tauri/assets/quran/ATTRIBUTION.md`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, `src/components/attribution-section.tsx`, `src/components/attribution-section.test.tsx`, `src/pages/settings.tsx`, `src/lib/tauri-config.test.ts`, `conductor/tech-stack.md`, `conductor/product.md`, `CHANGELOG.md`
+- **Verification:** `pnpm verify`
+- **Status:** verified
+
+- [x] **R1.T1: Replace footnote-marked translations with clean public-domain editions** - covers: FR-9, AC-10
+  - [x] **R1.T1.1: Regenerate `sahih` from Abdullah Yusuf Ali and `kemenag` from the Indonesian Kemenag text through alquran.cloud**
+  - [x] **R1.T1.2: Reject any future translation containing dangling `[n]` or `n)` footnote markers in the generator**
+  - [x] **R1.T1.3: Update visible labels and the canonical attribution table for the new editions and bases**
+- [x] **R1.T2: Ship and expose required attribution in the application** - covers: FR-9, NFR-5, AC-10
+  - [x] **R1.T2.1: Add an in-app Licensing and attribution section rendering the canonical root document**
+  - [x] **R1.T2.2: Add a component test asserting the shipped credits include Tanzil, Yusuf Ali, ClearQuran, and Kemenag**
+- [x] **R1.T3: Reconcile live documentation that still names the deleted release overlay** - covers: FR-8, FR-10
+  - [x] **R1.T3.1: Update `conductor/tech-stack.md` and `conductor/product.md` to state that release builds use the tracked base config**
+- [x] **R1.T4: Prove the development command resolves the development config** - covers: FR-4, AC-4
+  - [x] **R1.T4.1: Add a test asserting `package.json` maps `tauri:dev` to `tauri.dev.json`**
+  - [x] **R1.T4.2: Record one successful `pnpm tauri:dev` launch**
+- [x] **R1.T5: Assert media and image CSP directives** - covers: FR-2, AC-1
+  - [x] **R1.T5.1: Extend the production CSP test to require `media-src` and `img-src` self/asset sources**
+- [x] **R1.T6: Annotate historical changelog edition names** - covers: FR-8, NFR-5
+  - [x] **R1.T6.1: Add a note that the historical `sahih` slot now carries the Yusuf Ali edition**
+- [x] **R1.T7: Run the configured phase gate and record evidence** - covers: AC-1, AC-4, AC-10
+  - [x] **R1.T7.1: Run `pnpm verify` and verify 114 surahs / 6,236 ayahs with no dangling footnote markers**
+  - [x] **R1.T7.2: Write `verification/phase-R1.md` with findings, fixes, commands, and results**

@@ -131,3 +131,26 @@ does. `rg -n "0\.1\.0" src/components/layout.tsx` returns no match (exit 1).
 - Test totals after this phase: 284 Vitest tests in 32 files and 300 Rust tests.
 - The pre-existing Biome warning at `e2e/recitation.spec.ts:285` is outside this phase's
   `Touches` and does not fail `pnpm check:ui`.
+
+## Primary verification
+
+Verified independently by the primary agent on 2026-12-02 after the phase commit
+`d7f306d`.
+
+- `git status --porcelain` was clean before this appended section.
+- `git diff --name-only 21f7a58..d7f306d` returned exactly
+  `src/components/layout.tsx`, `src/components/layout.test.tsx`, and this evidence file.
+- `git diff --check 21f7a58..d7f306d` passed.
+- The exact gate `pnpm verify` was rerun and exited **0** (log:
+  `.conductor/evidence/phase-2-primary.log`).
+- Results matched the phase report: Biome checked 145 files with only the pre-existing
+  `e2e/recitation.spec.ts:285` warning, tsc clean, Vitest **32 files / 284 tests**,
+  rustfmt and Clippy `-D warnings` clean, and Rust **300 passed** (121 app + 6 integration
+  + 173 core, 0 failed).
+- Code inspection confirmed `getVersion()` has a rejection handler, an unmount guard, and
+  no fallback semantic version. The footer renders `Rafiq` while null and
+  `Rafiq v{version}` after resolution. `layout.test.tsx` covers pending, resolved
+  (`9.9.9`), and rejected states.
+- Total increased from 281 to 284 Vitest tests, consistent with the three new tests.
+
+**Result: accepted.**

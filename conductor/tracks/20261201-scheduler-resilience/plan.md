@@ -40,7 +40,7 @@
 - **Covers:** FR-7, FR-8, FR-9, FR-10, NFR-1, NFR-2, NFR-3, NFR-4, NFR-5, NFR-6, AC-3, AC-6, AC-7, AC-8, AC-9
 - **Touches:** `src-tauri/src/scheduler/mod.rs`
 - **Verification:** `pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Replace the unbounded sleep with a 30-second heartbeat** - covers: FR-1, FR-10, NFR-2, NFR-3, AC-7
   - [ ] **P2.T1.1: Retain the current target between ticks; heartbeat ticks must not acquire the DB or recalculate prayer times.**

@@ -87,7 +87,7 @@
 - **Covers:** FR-4, FR-10, FR-11, NFR-1, NFR-2, NFR-4, NFR-6, NFR-7, AC-4, AC-11, AC-12
 - **Touches:** `README.md`, `conductor/workflow.md`, `CHANGELOG.md`, `e2e/README.md`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config .conductor/evidence/tauri-unsigned.json`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Document the development command and canonical attribution path** - covers: FR-4, AC-4
   - [ ] **P4.T1.1: Add the `tauri:dev` command to README, workflow commands, and E2E native notes**

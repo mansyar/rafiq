@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-01T09:16:34+11:00",
-  "updated_at": "2026-12-01T10:40:00+11:00",
+  "updated_at": "2026-12-01T11:04:49+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "fix/20261201-prayer-time-correctness",
@@ -14,11 +14,11 @@
   "base_sha": "59818a373337bc102032fe374a208b32d07e825d",
   "progress": {
     "phases_total": 6,
-    "phases_verified": 5,
+    "phases_verified": 6,
     "tasks_total": 24,
-    "tasks_done": 19
+    "tasks_done": 24
   },
-  "last_checkpoint": "1a90363",
+  "last_checkpoint": "a16f191",
   "review_verdict": "PASS WITH FINDINGS",
   "review_rounds": 1,
   "doc_sync": "none",

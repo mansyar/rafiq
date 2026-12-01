@@ -14,21 +14,24 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-10, AC-1, AC-2, AC-4, AC-5, AC-7
 - **Touches:** `src-tauri/src/scheduler/reconcile.rs`, `src-tauri/src/scheduler/mod.rs`
 - **Verification:** `pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** e773740
+- **Evidence:** conductor/tracks/20261201-scheduler-resilience/verification/phase-1.md
 
-- [ ] **P1.T1: Add the reconciliation module and state contract** - covers: FR-1, FR-2, FR-5
-  - [ ] **P1.T1.1: Define `Reconcile::{Wait(Duration), Fire, Skip}`, `GRACE` (600 s), and `MAX_WAIT` (30 s).**
-  - [ ] **P1.T1.2: Add `ReconcileState` with a last-fired watermark and a `decide(now, scheduled)` method that updates the watermark on `Fire`.**
-  - [ ] **P1.T1.3: Expose the next calculation anchor as `max(now, last_fired)` so a backward clock cannot re-enter an already handled prayer.**
-- [ ] **P1.T2: Test grace and wait boundaries** - covers: FR-3, FR-4, AC-1, AC-2
-  - [ ] **P1.T2.1: Cover before-target, exact target, +5 min, +10 min, +10 min 1 s, +30 min, and +2 h.**
-  - [ ] **P1.T2.2: Assert every `Wait` duration is at most 30 s and never negative.**
-- [ ] **P1.T3: Test the last-fired watermark** - covers: FR-5, FR-6, AC-1, AC-5
-  - [ ] **P1.T3.1: Assert a second decision for the same target after `Fire` returns `Skip` and does not move the watermark.**
-  - [ ] **P1.T3.2: Assert a backward clock that reaches the fired target again cannot fire it a second time.**
-- [ ] **P1.T4: Test forward jumps and multiple stale prayers** - covers: FR-6, FR-10, AC-4
-  - [ ] **P1.T4.1: Simulate a jump across several prayer targets and assert each stale target is skipped without a cascade.**
-  - [ ] **P1.T4.2: Assert advancing to the next target after a skip uses the watermark-aware anchor and yields `Wait`, not a tight loop.**
+- [x] **P1.T1: Add the reconciliation module and state contract** - covers: FR-1, FR-2, FR-5
+  - [x] **P1.T1.1: Define `Reconcile::{Wait(Duration), Fire, Skip}`, `GRACE` (600 s), and `MAX_WAIT` (30 s).**
+  - [x] **P1.T1.2: Add `ReconcileState` with a last-fired watermark and a `decide(now, scheduled)` method that updates the watermark on `Fire`.**
+  - [x] **P1.T1.3: Expose the next calculation anchor as `max(now, last_fired)` so a backward clock cannot re-enter an already handled prayer.**
+- [x] **P1.T2: Test grace and wait boundaries** - covers: FR-3, FR-4, AC-1, AC-2
+  - [x] **P1.T2.1: Cover before-target, exact target, +5 min, +10 min, +10 min 1 s, +30 min, and +2 h.**
+  - [x] **P1.T2.2: Assert every `Wait` duration is at most 30 s and never negative.**
+- [x] **P1.T3: Test the last-fired watermark** - covers: FR-5, FR-6, AC-1, AC-5
+  - [x] **P1.T3.1: Assert a second decision for the same target after `Fire` returns `Skip` and does not move the watermark.**
+  - [x] **P1.T3.2: Assert a backward clock that reaches the fired target again cannot fire it a second time.**
+- [x] **P1.T4: Test forward jumps and multiple stale prayers** - covers: FR-6, FR-10, AC-4
+  - [x] **P1.T4.1: Simulate a jump across several prayer targets and assert each stale target is skipped without a cascade.**
+  - [x] **P1.T4.2: Assert advancing to the next target after a skip uses the watermark-aware anchor and yields `Wait`, not a tight loop.**
 
 ## Phase 2: Resilient runtime loop and parity
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generate the bundled Quran dataset for Rafiq from verified-licence editions.
 // Arabic + Clear Quran: alquran.cloud. Rowwad + Kemenag: QuranEnc JSON mirror.
-// Canonical licensing record: ../../../ATTRIBUTION.md (repository root).
+// Canonical licensing record: ATTRIBUTION.md (repository root).
 import { writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 

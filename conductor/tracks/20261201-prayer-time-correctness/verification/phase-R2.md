@@ -64,3 +64,28 @@ Lines        : 83.63% ( 751/898 )
 - The offset is resolved from the stored location's IANA zone at the prayer instant; a location change between the DB read and the tick is self-correcting on the next 30 s refresh.
 - The frontend `resolved-location` cache remains five minutes, so a mid-session device-zone change can lag briefly; the month key now follows whatever `today` that cache produces.
 - Diff-coverage is not isolated per change; the repository records global coverage plus the 80% new-code review policy. The new Rust helper is exercised by the spring-forward test.
+## Primary verification
+
+- Date: 2026-12-01T11:33:00+11:00
+- Code HEAD verified: `eb5e9a9`
+- Working tree was clean before this section was appended.
+- Phase diff `2f89a8f..eb5e9a9` contains exactly the eight reported files; no Conductor state, dependency, schema, or command-signature changes.
+- F6: `tray_texts` resolves the display offset from the next prayer instant; the New York spring-forward test asserts `06:30` and guards that a now-based offset would render `05:30`.
+- F7: `logQueryKeys.month` includes the location-local `today`; same-month Jakarta/Tokyo tests prove a refetch and distinct cache key.
+- F8: the invalid-stored-location test asserts reads remain lenient while `log_prayer_impl` still returns `invalid stored location`.
+
+Exact gate rerun by the primary:
+
+```
+pnpm verify && pnpm e2e && pnpm exec vitest run --coverage
+```
+
+Exit: `0`
+
+- Biome 141 files, only the pre-existing `e2e/recitation.spec.ts:285` warning.
+- `tsc --noEmit` clean; Vitest 30 files / 276 tests passed.
+- rustfmt and Clippy `-D warnings` clean.
+- Rust 273 passed: 94 app lib + 0 bin + 6 integration + 173 `rafiq-core`.
+- Playwright 46 passed.
+- Coverage: 82.21% statements, 77.99% branches, 75.57% functions, 83.63% lines; exit 0.
+- `git diff --check` passed.

@@ -87,18 +87,18 @@
 - **Covers:** FR-4, FR-10, FR-11, NFR-1, NFR-2, NFR-4, NFR-6, NFR-7, AC-4, AC-11, AC-12
 - **Touches:** `README.md`, `conductor/workflow.md`, `CHANGELOG.md`, `e2e/README.md`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config .conductor/evidence/tauri-unsigned.json`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P4.T1: Document the development command and canonical attribution path** - covers: FR-4, AC-4
-  - [ ] **P4.T1.1: Add the `tauri:dev` command to README, workflow commands, and E2E native notes**
-  - [ ] **P4.T1.2: Update attribution references so no live document points at a deprecated path**
-- [ ] **P4.T2: Record the user-visible release-hygiene changes** - covers: FR-5, FR-8
-  - [ ] **P4.T2.1: Add an Unreleased `Fixed`/`Changed` entry for the version display, CSP, and attribution reconciliation without a version bump**
-- [ ] **P4.T3: Prove the packaged application under the strict CSP** - covers: NFR-1, AC-11
-  - [ ] **P4.T3.1: Build the unsigned Windows bundles with the tracked config; exact signed packaging remains an interactive-key exception**
-  - [ ] **P4.T3.2: Launch the packaged executable and verify it stays running, renders the shell, and reports no CSP-blocked resource errors**
-  - [ ] **P4.T3.3: Record the manual navigation, prayer-time, and recitation smoke checklist and any environment-limited step**
-- [ ] **P4.T4: Run the full gate and record integrated evidence** - covers: FR-11, NFR-2, NFR-4, NFR-6, NFR-7, AC-12
-  - [ ] **P4.T4.1: Run `pnpm verify && pnpm build && pnpm e2e`**
-  - [ ] **P4.T4.2: Run `git diff --check` and verify no secrets or version bump entered the change**
-  - [ ] **P4.T4.3: Write `verification/phase-4.md` with the final commands, bundle sizes, and smoke result**
+- [x] **P4.T1: Document the development command and canonical attribution path** - covers: FR-4, AC-4
+  - [x] **P4.T1.1: Add the `tauri:dev` command to README, workflow commands, and E2E native notes**
+  - [x] **P4.T1.2: Update attribution references so no live document points at a deprecated path**
+- [x] **P4.T2: Record the user-visible release-hygiene changes** - covers: FR-5, FR-8
+  - [x] **P4.T2.1: Add an Unreleased `Fixed`/`Changed` entry for the version display, CSP, and attribution reconciliation without a version bump**
+- [x] **P4.T3: Prove the packaged application under the strict CSP** - covers: NFR-1, AC-11
+  - [x] **P4.T3.1: Build the unsigned Windows bundles with the tracked config; exact signed packaging remains an interactive-key exception**
+  - [x] **P4.T3.2: Launch the packaged executable and verify it stays running, renders the shell, and reports no CSP-blocked resource errors**
+  - [x] **P4.T3.3: Record the manual navigation, prayer-time, and recitation smoke checklist and any environment-limited step**
+- [x] **P4.T4: Run the full gate and record integrated evidence** - covers: FR-11, NFR-2, NFR-4, NFR-6, NFR-7, AC-12
+  - [x] **P4.T4.1: Run `pnpm verify && pnpm build && pnpm e2e`**
+  - [x] **P4.T4.2: Run `git diff --check` and verify no secrets or version bump entered the change**
+  - [x] **P4.T4.3: Write `verification/phase-4.md` with the final commands, bundle sizes, and smoke result**

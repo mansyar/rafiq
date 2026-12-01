@@ -73,8 +73,8 @@ the coverage/target layout aligned.
 - **City DB:** bundled ~3,000 cities (embedded SQLite/JSON asset, shipped with
   installer) + manual lat/long fallback
 - **Quran text + translations:** bundled local assets (Tanzil Uthmani Quran text,
-  JSON translations: Rowwad Translation Center, The Clear Quran, Kemenag). Terms
-  are recorded in the root `ATTRIBUTION.md`.
+  JSON translations: Abdullah Yusuf Ali, The Clear Quran, Indonesian Kemenag).
+  Terms are recorded in the root `ATTRIBUTION.md`.
 - **Recitation:** Mishary Alafasy, download-on-demand, cached forever locally
   > **Note (2026-08-20, amended 2026-12-02):** Recitation source confirmed for the
   > audio-recitation track: Islamic Network CDN, per-ayah MP3 at
@@ -145,8 +145,9 @@ the coverage/target layout aligned.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +
-  > `latest.json`; release builds merge the strict CSP via
-  > `tauri.release.json` and bundle NSIS on Windows (WiX/MSI rejects semver
+  > `latest.json`; release builds use the strict CSP in the tracked base
+  > `tauri.conf.json` (no release overlay), while development uses
+  > `tauri.dev.json` through `pnpm tauri:dev`, and bundle NSIS on Windows (WiX/MSI rejects semver
   > pre-release identifiers). The webview side requires ACL grants in
   > `src-tauri/capabilities/default.json`: `updater:default` +
   > `process:allow-restart` (missing grants surface as "not allowed" errors

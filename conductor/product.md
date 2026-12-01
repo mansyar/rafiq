@@ -35,8 +35,8 @@ never monetized or surveilled.
    Jafari — user-selectable); bundled city database (~3,000 cities) with search
    and manual lat/long fallback; full adhan audio + desktop notification at each
    prayer time.
-2. **Quran Reader** — Arabic text with English translations (Rowwad Translation
-   Center, The Clear Quran) and Indonesian translation (Kemenag); parallel view;
+2. **Quran Reader** - Arabic text with English translations (Abdullah Yusuf Ali,
+   The Clear Quran) and Indonesian translation (Kemenag); parallel view;
    per-surah navigation; while recitation plays the reader follows along,
    keeping the recited ayah in view (manual scrolling suspends the chase, with
    a floating jump-back control).
@@ -86,11 +86,11 @@ release — not by telemetry.
 - Quran text: Tanzil Uthmani — CC BY 3.0 / Tanzil terms, verbatim only, with the
   Tanzil Project credited and a link to tanzil.net (verified 2026-12-02). It is
   not public domain.
-- Translations: Rowwad Translation Center (English, QuranEnc `en-rwwad` v1.0.21)
-  and Kemenag / Indonesian Ministry of Religious Affairs (QuranEnc `id-affairs`
-  v1.0.1), both republished under QuranEnc's permission conditions; The Clear
-  Quran by Talal Itani (CC BY-ND 4.0 plus reformatting permission, wording
-  unchanged).
+- Translations: Abdullah Yusuf Ali, *The Holy Qur'an* (1934, public domain,
+  `en.yusufali`) and the Indonesian Ministry of Religious Affairs Kemenag edition
+  (`id.indonesian`, government publication under Law 28/2014 Article 43(b)); The
+  Clear Quran by Talal Itani (CC BY-ND 4.0 plus reformatting permission, wording
+  unchanged). The credits ship in-app under Settings → Licensing and attribution.
 - Recitation: Mishary Rashid Alafasy (Islamic Network CDN, edition
   `ar.alafasy`) — downloaded on demand and cached locally, never bundled.
   Copyright stays with the reciter; the terms allow personal and educational
@@ -129,11 +129,12 @@ notifications print UTC. One formatting contract (city timezone, explicit
 *Done when:* no path formats a prayer instant without an explicit zone and the
 MWL fixture still holds within one minute.
 
-**2. Release hygiene.** Strict CSP moves from `tauri.release.json` into the base
-`tauri.conf.json`; the sidebar version comes from `getVersion()` instead of a
-hardcoded `v0.1.0`; a single root `ATTRIBUTION.md` consolidates Tanzil,
-translation, recitation, and audio terms; licensing wording in this document and
-`tech-stack.md` is reconciled.
+**2. Release hygiene.** Strict CSP is defined in the base `tauri.conf.json`
+(release builds no longer merge a separate overlay); development uses
+`tauri.dev.json` through `pnpm tauri:dev`. The sidebar version comes from
+`getVersion()` instead of a hardcoded `v0.1.0`; a single root `ATTRIBUTION.md`
+consolidates Tanzil, translation, recitation, and audio terms; licensing wording
+in this document and `tech-stack.md` is reconciled.
 *Done when:* a local packaged build is CSP-constrained, the UI shows the real
 version, and no document contradicts another on licensing.
 

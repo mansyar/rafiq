@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generate the bundled Quran dataset for Rafiq from verified-licence editions.
-// Arabic + Clear Quran: alquran.cloud. Rowwad + Kemenag: QuranEnc JSON mirror.
+// Arabic, Yusuf Ali, Clear Quran, and Kemenag: alquran.cloud.
 // Canonical licensing record: ATTRIBUTION.md (repository root).
 import { writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -11,10 +11,13 @@ const OUT_ATTRIB = path.join(QURAN_DIR, 'ATTRIBUTION.md');
 
 const ENDPOINTS = {
   uthmani: 'https://api.alquran.cloud/v1/quran/quran-uthmani',
+  yusufali: 'https://api.alquran.cloud/v1/quran/en.yusufali',
   clear: 'https://api.alquran.cloud/v1/quran/en.itani',
-  rowwad: 'https://quran-json.risanb.com/translations/en-rwwad/quran.json',
-  kemenag: 'https://quran-json.risanb.com/translations/id-affairs/quran.json',
+  kemenag: 'https://api.alquran.cloud/v1/quran/id.indonesian',
 };
+
+/** Matches the dangling footnote reference styles used by QuranEnc editions. */
+const DANGLING_FOOTNOTE = /\[\d+\]|(?<!\d)\d+\)/;
 
 async function fetchJson(url) {
   console.log(`Fetching ${url} ...`);
@@ -30,69 +33,67 @@ async function fetchAlQuran(url) {
   return j.data.surahs;
 }
 
-// QuranEnc mirror payloads are an array of 114 chapters: { id, verses: [{ id, translation }] }.
-async function fetchTranslation(url) {
-  const chapters = await fetchJson(url);
-  if (!Array.isArray(chapters) || chapters.length !== 114) {
-    throw new Error(`Expected 114 chapters from ${url}, got ${chapters?.length}`);
+function assertCleanTranslation(text, label, surah, ayah) {
+  if (DANGLING_FOOTNOTE.test(text)) {
+    throw new Error(`${label} ${surah}:${ayah} contains a dangling footnote marker`);
   }
-  const byGlobalId = new Map();
-  let globalId = 0;
-  for (const chapter of chapters) {
-    if (!Array.isArray(chapter.verses)) {
-      throw new Error(`Chapter ${chapter.id} from ${url} has no verses`);
-    }
-    for (const [index, verse] of chapter.verses.entries()) {
-      globalId += 1;
-      if (verse.id !== index + 1) {
-        throw new Error(`Chapter ${chapter.id} verse id ${verse.id} is not chapter-local 1..n`);
-      }
-      if (typeof verse.translation !== 'string' || verse.translation.length === 0) {
-        throw new Error(`Empty translation for chapter ${chapter.id} verse ${verse.id}`);
-      }
-      byGlobalId.set(`${chapter.id}:${verse.id}`, verse.translation);
-    }
+  if (!text.trim()) {
+    throw new Error(`${label} ${surah}:${ayah} is empty`);
   }
-  if (globalId !== 6236) {
-    throw new Error(`Expected 6236 translated ayahs from ${url}, got ${globalId}`);
-  }
-  return byGlobalId;
 }
 
 async function main() {
-  const [sU, sC, rowwad, kemenag] = await Promise.all([
+  const [sU, sY, sC, sK] = await Promise.all([
     fetchAlQuran(ENDPOINTS.uthmani),
+    fetchAlQuran(ENDPOINTS.yusufali),
     fetchAlQuran(ENDPOINTS.clear),
-    fetchTranslation(ENDPOINTS.rowwad),
-    fetchTranslation(ENDPOINTS.kemenag),
+    fetchAlQuran(ENDPOINTS.kemenag),
   ]);
 
-  if (sU.length !== 114 || sC.length !== 114) {
-    throw new Error(`Expected 114 surahs each, got ${sU.length}/${sC.length}`);
+  for (const [label, set] of [
+    ['Arabic', sU],
+    ['Yusuf Ali', sY],
+    ['Clear Quran', sC],
+    ['Kemenag', sK],
+  ]) {
+    if (set.length !== 114) {
+      throw new Error(`Expected 114 ${label} surahs, got ${set.length}`);
+    }
   }
 
   const surahs = [];
   let totalAyahs = 0;
   for (let i = 0; i < 114; i++) {
     const u = sU[i];
+    const y = sY[i];
     const c = sC[i];
-    if (u.number !== i + 1 || c.number !== i + 1) {
-      throw new Error(`surah number mismatch at index ${i}: ${u.number}/${c.number}`);
-    }
-    if (u.ayahs.length !== c.ayahs.length) {
-      throw new Error(`ayah count mismatch surah ${u.number}: ${u.ayahs.length}/${c.ayahs.length}`);
-    }
-    const ayahs = u.ayahs.map((ua, idx) => {
-      const key = `${u.number}:${ua.numberInSurah}`;
-      if (!rowwad.has(key) || !kemenag.has(key)) {
-        throw new Error(`missing translation for global key ${key}`);
+    const k = sK[i];
+    for (const [label, set] of [
+      ['Yusuf Ali', y],
+      ['Clear Quran', c],
+      ['Kemenag', k],
+    ]) {
+      if (set.number !== u.number || set.ayahs.length !== u.ayahs.length) {
+        throw new Error(`Surah ${u.number} ${label} shape mismatch`);
       }
+    }
+    if (u.number !== i + 1) {
+      throw new Error(`surah number mismatch at index ${i}: ${u.number}`);
+    }
+
+    const ayahs = u.ayahs.map((ua, idx) => {
+      const sahih = y.ayahs[idx].text;
+      const clear = c.ayahs[idx].text;
+      const kemenag = k.ayahs[idx].text;
+      assertCleanTranslation(sahih, 'Yusuf Ali', u.number, ua.numberInSurah);
+      assertCleanTranslation(clear, 'Clear Quran', u.number, ua.numberInSurah);
+      assertCleanTranslation(kemenag, 'Kemenag', u.number, ua.numberInSurah);
       return {
         number: ua.numberInSurah,
         arabic: ua.text.replace(/^\uFEFF/, ''),
-        sahih: rowwad.get(key),
-        clear: c.ayahs[idx].text,
-        kemenag: kemenag.get(key),
+        sahih,
+        clear,
+        kemenag,
       };
     });
     totalAyahs += ayahs.length;
@@ -115,19 +116,21 @@ async function main() {
   const out = { surahs };
   await mkdir(QURAN_DIR, { recursive: true });
   await writeFile(OUT_JSON, JSON.stringify(out, null, 2), 'utf8');
-  console.log(`Wrote ${OUT_JSON}: ${surahs.length} surahs, ${totalAyahs} ayahs, ${Buffer.byteLength(JSON.stringify(out))} bytes`);
+  console.log(
+    `Wrote ${OUT_JSON}: ${surahs.length} surahs, ${totalAyahs} ayahs, ${Buffer.byteLength(JSON.stringify(out))} bytes`,
+  );
 
   // Pointer only: the root document is the single source of licence terms.
-  const attrib = `# Quran Assets — Attribution
+  const attrib = `# Quran Assets - Attribution
 
 The canonical licensing record for this dataset is
 [\`ATTRIBUTION.md\`](../../../ATTRIBUTION.md) at the repository root.
 
-\`quran.json\` contains the Tanzil Uthmani Arabic text, the Rowwad Translation
-Center English edition (\`en-rwwad\`), The Clear Quran by Talal Itani, and the
-Indonesian Ministry of Religious Affairs edition (\`id-affairs\`), 114 surahs and
-6,236 ayahs. See the root document for editions, versions, redistribution bases,
-required credits, and verification dates.
+\`quran.json\` contains the Tanzil Uthmani Arabic text, the Abdullah Yusuf Ali
+English edition, The Clear Quran by Talal Itani, and the Indonesian Ministry of
+Religious Affairs (Kemenag) edition, 114 surahs and 6,236 ayahs. See the root
+document for editions, sources, redistribution bases, required credits, and
+verification dates.
 `;
   await writeFile(OUT_ATTRIB, attrib, 'utf8');
   console.log(`Wrote ${OUT_ATTRIB}`);

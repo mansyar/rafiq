@@ -20,6 +20,10 @@ function readConfig(name: string): TauriConfig {
 const production = readConfig('tauri.conf.json');
 const development = readConfig('tauri.dev.json');
 
+const packageJson = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8'),
+) as { scripts: Record<string, string> };
+
 const productionCsp = production.app.security.csp ?? '';
 const developmentCsp = development.app.security.csp ?? '';
 
@@ -39,6 +43,8 @@ describe('production Tauri CSP (AC-1)', () => {
     expect(productionCsp).toContain('http://ipc.localhost');
     expect(productionCsp).toContain('asset:');
     expect(productionCsp).toContain('http://asset.localhost');
+    expect(productionCsp).toMatch(/media-src [^;]*'self'[^;]*asset:[^;]*http:\/\/asset\.localhost/);
+    expect(productionCsp).toMatch(/img-src [^;]*'self'[^;]*asset:[^;]*http:\/\/asset\.localhost/);
   });
 
   it('allows no eval, localhost, websocket, or remote origin (AC-2)', () => {
@@ -46,6 +52,12 @@ describe('production Tauri CSP (AC-1)', () => {
     expect(productionCsp).not.toContain('localhost:1420');
     expect(productionCsp).not.toMatch(/\bwss?:/);
     expect(remoteOrigins(productionCsp)).toEqual([]);
+  });
+});
+
+describe('development command (AC-4)', () => {
+  it('launches Tauri with the development-only CSP config', () => {
+    expect(packageJson.scripts['tauri:dev']).toBe('tauri dev --config src-tauri/tauri.dev.json');
   });
 });
 

@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { AttributionSection } from '@/components/attribution-section';
 import { LocationPicker } from '@/components/location-picker';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -385,6 +386,8 @@ export function Settings() {
               </>
             )}
           </fieldset>
+          <Separator />
+          <AttributionSection />
         </CardContent>
       </Card>
     </section>

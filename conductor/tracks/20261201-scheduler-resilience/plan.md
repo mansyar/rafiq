@@ -14,7 +14,7 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-10, AC-1, AC-2, AC-4, AC-5, AC-7
 - **Touches:** `src-tauri/src/scheduler/reconcile.rs`, `src-tauri/src/scheduler/mod.rs`
 - **Verification:** `pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Add the reconciliation module and state contract** - covers: FR-1, FR-2, FR-5
   - [ ] **P1.T1.1: Define `Reconcile::{Wait(Duration), Fire, Skip}`, `GRACE` (600 s), and `MAX_WAIT` (30 s).**

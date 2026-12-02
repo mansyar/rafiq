@@ -62,7 +62,7 @@
 - **Covers:** FR-7, FR-8, FR-10, NFR-3, NFR-4, NFR-5, NFR-6, AC-7, AC-8, AC-10
 - **Touches:** `conductor/tech-stack.md`, `CHANGELOG.md`, `conductor/tracks/20261203-dependency-baseline/verification/**`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm audit:ci && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke && git diff --check`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Run the full verification chain** - covers: FR-10, NFR-5, NFR-6, AC-10
   - [ ] **P3.T1.1:** Run `pnpm verify`, `pnpm build`, `pnpm e2e`, and `pnpm audit:ci`.

@@ -36,7 +36,7 @@
 - **Covers:** FR-5, FR-10, AC-4, AC-8
 - **Touches:** `conductor/tracks/20261202-release-130/verification/phase-2.md`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config .conductor/evidence/tauri-unsigned.json`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Run the full release gate** — covers: FR-5
   - [ ] **P2.T1.1: Run `pnpm verify` and capture the test totals**

@@ -74,7 +74,7 @@ Seven Dependabot PRs are open. Six report green checks, but green CI does not pr
 | AC-3 | `pnpm list i18next` reports 27.x; `pnpm test` passes all catalog and UI tests; a targeted EN/ID smoke shows no missing keys. | FR-3 |
 | AC-4 | `pnpm list wait-on jsdom` reports 9.5.x and 31.x; `pnpm test`, `pnpm e2e`, and native startup pass. | FR-4 |
 | AC-5 | `.github/dependabot.yml` contains documented ignore entries for `jiff` major and `tauri-apps/tauri-action` major. | FR-5, FR-6 |
-| AC-6 | No `jiff 1.x` appears in `Cargo.lock`; `.github/workflows/release.yml` still uses `tauri-action@v0`. | FR-5, FR-6 |
+| AC-6 | No workspace crate resolves `jiff 1.x`; `Cargo.lock` may retain an inactive optional entry, which `cargo tree -i jiff@1.1.0` must show as unselected. `.github/workflows/release.yml` still uses `tauri-action@v0`. | FR-5, FR-6 |
 | AC-7 | PRs #8-#14 are closed with a recorded baseline or deferral reason. | FR-7 |
 | AC-8 | `conductor/tech-stack.md` and `CHANGELOG.md` describe the new baseline and deferrals. | FR-8 |
 | AC-9 | `pnpm check:versions` reports 1.4.0 for all six sources; the command-contract test still reports exactly 34 commands; schema version remains 3. | FR-9 |

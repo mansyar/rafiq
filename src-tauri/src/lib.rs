@@ -12,7 +12,7 @@ use tauri_plugin_autostart::MacosLauncher;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
@@ -51,43 +51,10 @@ pub fn run() {
                     tray::runtime::on_close_requested(window.app_handle());
                 }
             }
-        })
-        .invoke_handler(tauri::generate_handler![
-            commands::get_setting,
-            commands::set_setting,
-            commands::db_status,
-            commands::get_prayer_times,
-            commands::get_location,
-            commands::set_location,
-            commands::search_cities,
-            commands::get_city_by_id,
-            commands::get_resolved_location,
-            commands::get_next_prayer,
-            commands::reschedule_prayer_notifications,
-            commands::trigger_test_prayer,
-            commands::list_surahs,
-            commands::get_surah,
-            commands::search_surahs,
-            commands::get_quran_translation,
-            commands::set_quran_translation,
-            commands::get_daily_content,
-            commands::log_prayer,
-            commands::delete_log_entry,
-            commands::get_prayer_log,
-            commands::get_log_month,
-            commands::get_log_analytics,
-            commands::hijri_from_gregorian,
-            commands::hijri_to_gregorian,
-            commands::hijri_month_grid,
-            commands::today_hijri,
-            commands::get_upcoming_hijri_events,
-            commands::fetch_ayah_audio,
-            commands::get_recitation_state,
-            commands::report_played_position,
-            commands::get_recitation_cache_summary,
-            commands::delete_recitation_cache,
-            commands::set_tray_labels
-        ])
+        });
+
+    // Single command registration point; `lib.rs` holds no command list (FR-3).
+    commands::register(builder)
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

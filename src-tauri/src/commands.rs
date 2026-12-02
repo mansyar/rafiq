@@ -16,6 +16,52 @@ use std::str::FromStr;
 use std::sync::Mutex;
 use tauri::{Manager, State};
 
+/// The single Tauri handler registration point (FR-3). Every registered
+/// command appears here exactly once, in the order fixed by the IPC contract.
+/// Family modules are slotted in here as the command root shrinks.
+///
+/// Concrete `Wry` because `trigger_test_prayer` and `set_tray_labels` take the
+/// desktop `tauri::AppHandle` (`AppHandle<Wry>`), which is not generic over the
+/// runtime; the app has no other desktop runtime.
+pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder.invoke_handler(tauri::generate_handler![
+        get_setting,
+        set_setting,
+        db_status,
+        get_prayer_times,
+        get_location,
+        set_location,
+        search_cities,
+        get_city_by_id,
+        get_resolved_location,
+        get_next_prayer,
+        reschedule_prayer_notifications,
+        trigger_test_prayer,
+        list_surahs,
+        get_surah,
+        search_surahs,
+        get_quran_translation,
+        set_quran_translation,
+        get_daily_content,
+        log_prayer,
+        delete_log_entry,
+        get_prayer_log,
+        get_log_month,
+        get_log_analytics,
+        hijri_from_gregorian,
+        hijri_to_gregorian,
+        hijri_month_grid,
+        today_hijri,
+        get_upcoming_hijri_events,
+        fetch_ayah_audio,
+        get_recitation_state,
+        report_played_position,
+        get_recitation_cache_summary,
+        delete_recitation_cache,
+        set_tray_labels
+    ])
+}
+
 /// Shared application state managed by Tauri.
 pub struct AppState {
     pub conn: Mutex<Connection>,
@@ -2152,5 +2198,97 @@ mod tests {
         let adjacent = chrono::NaiveDate::from_ymd_opt(2026, 6, 17).unwrap();
         let adj = super::get_daily_content_for_date_impl(&conn, adjacent).unwrap();
         assert!(adj.event.is_none(), "ordinary days stay override-free");
+    }
+}
+
+/// Command contract: the handler list is the IPC surface, so its exact names
+/// and order are frozen here. Any add, remove, rename, reorder, or duplicate
+/// fails these tests (FR-4, FR-6, AC-1).
+#[cfg(test)]
+mod contract_tests {
+    const EXPECTED_COMMANDS: [&str; 34] = [
+        "get_setting",
+        "set_setting",
+        "db_status",
+        "get_prayer_times",
+        "get_location",
+        "set_location",
+        "search_cities",
+        "get_city_by_id",
+        "get_resolved_location",
+        "get_next_prayer",
+        "reschedule_prayer_notifications",
+        "trigger_test_prayer",
+        "list_surahs",
+        "get_surah",
+        "search_surahs",
+        "get_quran_translation",
+        "set_quran_translation",
+        "get_daily_content",
+        "log_prayer",
+        "delete_log_entry",
+        "get_prayer_log",
+        "get_log_month",
+        "get_log_analytics",
+        "hijri_from_gregorian",
+        "hijri_to_gregorian",
+        "hijri_month_grid",
+        "today_hijri",
+        "get_upcoming_hijri_events",
+        "fetch_ayah_audio",
+        "get_recitation_state",
+        "report_played_position",
+        "get_recitation_cache_summary",
+        "delete_recitation_cache",
+        "set_tray_labels",
+    ];
+
+    /// Extracts the command names from the production `generate_handler!` list.
+    /// Test code is stripped first so the expected list below cannot self-match.
+    fn registered_command_names(source: &str) -> Vec<String> {
+        let production = source
+            .split("#[cfg(test)]")
+            .next()
+            .expect("split always yields at least one part");
+        let macro_start = production
+            .find("tauri::generate_handler![")
+            .expect("register() must contain a tauri::generate_handler! list");
+        let body_start = macro_start + "tauri::generate_handler![".len();
+        let body_end = production[body_start..]
+            .find(']')
+            .map(|offset| body_start + offset)
+            .expect("the generate_handler! list must be closed with ']'");
+        production[body_start..body_end]
+            .split(',')
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+            .map(|entry| {
+                entry
+                    .rsplit("::")
+                    .next()
+                    .expect("split always yields at least one part")
+                    .to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn registration_list_matches_the_command_contract() {
+        let names = registered_command_names(include_str!("commands.rs"));
+        assert_eq!(
+            names.len(),
+            EXPECTED_COMMANDS.len(),
+            "registered command count changed: {names:?}"
+        );
+        assert_eq!(names, EXPECTED_COMMANDS, "registered command list changed");
+    }
+
+    #[test]
+    fn registration_list_has_no_duplicate_commands() {
+        let names = registered_command_names(include_str!("commands.rs"));
+        let mut seen = std::collections::HashSet::new();
+        for name in &names {
+            assert!(seen.insert(name.as_str()), "duplicate command: {name}");
+        }
     }
 }

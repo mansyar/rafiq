@@ -147,9 +147,11 @@ notification.
 
 ### 1.4.0 — Foundation
 
-**4. Split Tauri commands.** `commands.rs` is 2,279 lines and ~80 commands; every
-feature collides there. Split by family with one `register()` per module and no
-behaviour change.
+**4. Split Tauri commands.** The 34 commands now live in an 81-line
+`commands.rs` root plus eight family modules (`settings`, `location`, `prayer`,
+`quran`, `hijri`, `log`, `recitation`, `tray`), 1,174 production lines in total,
+with one `commands::register()` list. No command module exceeds 400 production
+lines.
 *Done when:* the same command set is registered, all tests pass, and no command
 module exceeds 400 lines.
 

@@ -11,3 +11,4 @@
 - [x] **Track: Split Tauri Commands by Domain** - [20261202-split-tauri-commands](./archive/20261202-split-tauri-commands/index.md) - refactor - high
 - [x] **Track: Harden CI, Security Gates, and Native Smoke** - [20261202-ci-hardening](./archive/20261202-ci-hardening/index.md) - chore - high
 - [x] **Track: Release 1.4.0 - Foundation** - [20261202-release-140](./archive/20261202-release-140/index.md) - chore - high
+- [ ] **Track: Triage the Dependabot Queue and Pin the Dependency Baseline** - [20261203-dependency-baseline](./tracks/20261203-dependency-baseline/index.md) - chore - high

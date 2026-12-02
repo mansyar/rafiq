@@ -65,6 +65,8 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Version consistency
+        run: pnpm check:versions
       - name: Biome check
         run: pnpm check
       - name: Typecheck

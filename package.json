@@ -1,7 +1,7 @@
 {
   "name": "rafiq",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "module",
   "packageManager": "pnpm@11.21.0",
   "scripts": {
@@ -11,10 +11,11 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev --config src-tauri/tauri.dev.json",
     "check": "biome check .",
+    "check:versions": "node scripts/version-check.mjs",
     "check:ui": "pnpm check && pnpm exec tsc --noEmit",
     "check:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features -- -D warnings",
     "format": "biome format --write .",
-    "verify": "pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace",
+    "verify": "pnpm check:versions && pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",

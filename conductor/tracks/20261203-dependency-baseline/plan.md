@@ -43,7 +43,7 @@
 - **Covers:** FR-5, FR-6, AC-5, AC-6
 - **Touches:** `.github/dependabot.yml`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Ignore the jiff major** - covers: FR-5, AC-5
   - [ ] **P2.T1.1:** Add a Cargo `ignore` rule for `jiff` major updates.

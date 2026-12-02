@@ -29,7 +29,7 @@ tauri-plugin-process = "2"
 rafiq-core = { path = "../crates/rafiq-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 chrono = { version = "0.4", features = ["serde"] }
 jiff = "0.2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }

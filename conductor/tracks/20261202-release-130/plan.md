@@ -35,7 +35,7 @@
 - **Depends on:** Phase 1
 - **Covers:** FR-5, FR-10, AC-4, AC-8
 - **Touches:** `conductor/tracks/20261202-release-130/verification/phase-2.md`
-- **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config .conductor/evidence/tauri-unsigned.json`
+- **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri-unsigned.json`
 - **Status:** verified
 
 - [x] **P2.T1: Run the full release gate** - covers: FR-5
@@ -82,4 +82,24 @@
 - [ ] **P4.T2: Record release completion metadata** — covers: FR-11, AC-9
   - [ ] **P4.T2.1: Set `status: complete`, `pr_url`, release URL, and asset evidence**
   - [ ] **P4.T2.2: Commit and merge the archive PR**
-- [ ] **P4.T3: Record Phase 4 evidence** — covers: AC-9
+- [ ] **P4.T3: Record Phase 4 evidence** - covers: AC-9
+
+## Phase R1: Review Fixes
+
+- **Goal:** Close the round-1 review findings with tracked, reproducible release tooling and corrected evidence.
+- **Depends on:** Phase 2
+- **Covers:** NFR-2, FR-2, AC-2
+- **Touches:** `scripts/version-check.mjs`, `scripts/tauri-unsigned.json`, `package.json`, `.github/workflows/ci.yml`, `CHANGELOG.md`, `conductor/tracks/20261202-release-130/verification/phase-1.md`, `conductor/tracks/20261202-release-130/verification/phase-2.md`, `conductor/tracks/20261202-release-130/verification/integrated.md`, `conductor/tracks/20261202-release-130/metadata.json`
+- **Verification:** `pnpm verify`
+- **Status:** verified
+
+- [x] **R1.T1: Make version checking reproducible** - covers: NFR-2
+  - [x] **R1.T1.1: Add `scripts/version-check.mjs` and a `check:versions` script**
+  - [x] **R1.T1.2: Run the check in CI and reference it in evidence**
+- [x] **R1.T2: Make unsigned packaging reproducible** - covers: NFR-2
+  - [x] **R1.T2.1: Add tracked `scripts/tauri-unsigned.json` and update references**
+- [x] **R1.T3: Correct evidence and metadata** - covers: FR-2, AC-2
+  - [x] **R1.T3.1: Fix the Phase 1 AC-2 evidence cell**
+  - [x] **R1.T3.2: Set `tasks_done` to the top-level count**
+  - [x] **R1.T3.3: Move the documentation clarification from Fixed to Changed**
+- [x] **R1.T4: Run the gate and record Phase R1 evidence** - covers: NFR-2, AC-2

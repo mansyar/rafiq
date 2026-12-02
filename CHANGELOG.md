@@ -16,12 +16,12 @@ Trust release - prayer times and reminders now follow the selected location's ti
 - The packaged application now enforces a strict Content Security Policy from the base Tauri configuration, allowing only local assets, Tauri IPC, and cached recitation audio. Development uses a separate configuration through `pnpm tauri:dev`, which adds only the localhost Vite HMR origins and allowances.
 - Attribution now lives in one canonical `ATTRIBUTION.md`, exposed in **Settings → Licensing and attribution**, with the bundled Quran translations reconciled to Rowwad Translation Center (version 1.0.19), The Clear Quran, and Indonesian Kemenag (version 1.0.1), all under explicit re-publication permissions. Footnote reference markers remain in the stored source and are preserved verbatim in the reader; full footnotes are available at QuranEnc.com.
 - Internal Rust developer-experience refactor: a root Cargo workspace with a Tauri-free `rafiq-core`, fast core-only check/test loops, reduced debug build artifacts, and a single Rust test/coverage compile in CI. No user-facing behavior change.
+- Trailing historical note: the 1.0.0 and 1.0.0-rc.1 entries below describe the editions shipped at that time. The current `sahih` JSON slot carries the Rowwad Translation Center edition; the field name is retained for schema compatibility.
 
 ### Fixed
 
 - The sidebar version now shows the installed application version from Tauri `getVersion()` instead of a hardcoded version literal.
 - Prayer times, the next-prayer display, tray label, notifications, and prayer-log dates now follow the selected location's timezone, including across daylight-saving transitions and date boundaries. Manual coordinates use the device timezone.
-- The historical 1.0.0 and 1.0.0-rc.1 entries below describe the editions shipped at that time. The current `sahih` JSON slot carries the Rowwad Translation Center edition; the field name is retained for schema compatibility.
 - Prayer reminders now reconcile with the wall clock every 30 seconds, so a prayer crossed during sleep, resume, or a clock change fires once inside a 10-minute grace window, never fires when stale, and cannot double-fire after a backward clock change.
 
 ## [1.2.0] - 2026-08-25

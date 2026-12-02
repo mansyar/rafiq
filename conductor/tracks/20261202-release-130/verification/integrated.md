@@ -10,7 +10,7 @@
 ## Command
 
 ```text
-pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config .conductor/evidence/tauri-unsigned.json
+pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri-unsigned.json
 ```
 
 Exit 0 with `VERIFY=0 BUILD=0 E2E=0 TAURI=0`. Log: `.conductor/evidence/release-130-phase2-gate.log`.
@@ -32,7 +32,7 @@ After the gate, only Conductor evidence and metadata commits followed (`2ecd527`
 
 | ID | Result | Evidence |
 | --- | --- | --- |
-| FR-1 / AC-1 | met | `version-check.cjs` printed `ok: true` with six `1.3.0` values. |
+| FR-1 / AC-1 | met | `pnpm check:versions` printed `ok: true` with six `1.3.0` values. |
 | FR-2 / FR-3 / AC-2 | met | Dated `[1.3.0]` section, Trust summary, corrected marker wording, empty `Unreleased`. |
 | FR-4 / AC-3 | pending release | The workflow extracts the matching `[1.3.0]` section; proven when the tag runs. |
 | FR-5 / AC-4 | met | Full gate and packaged smoke exited 0 at the verified HEAD. |
@@ -44,4 +44,4 @@ After the gate, only Conductor evidence and metadata commits followed (`2ecd527`
 
 ## Deviations
 
-- Desktop packaging used `.conductor/evidence/tauri-unsigned.json` to disable updater-artifact creation; the signing password is not available to the local non-interactive run. Updater signing is exercised by the tag-driven release workflow with repository secrets.
+- Desktop packaging used `scripts/tauri-unsigned.json` to disable updater-artifact creation; the signing password is not available to the local non-interactive run. Updater signing is exercised by the tag-driven release workflow with repository secrets.

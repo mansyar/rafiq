@@ -31,6 +31,7 @@ commands:
   setup: "pnpm install"
   dev: "pnpm tauri:dev"
   test: "pnpm test"
+  check_versions: "pnpm check:versions"
   check_ui: "pnpm check:ui"
   check_rust: "pnpm check:rust"
   coverage: "pnpm exec vitest run --coverage"
@@ -38,7 +39,7 @@ commands:
   format: "pnpm format"
   typecheck: "pnpm exec tsc --noEmit"
   build: "pnpm build"
-  verify_phase: "pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace"
+  verify_phase: "pnpm check:versions && pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace"
 coverage:
   gate: 80
   scope: "new-code"
@@ -126,8 +127,9 @@ tests. Use them while iterating, then run the full gate before committing.
 pnpm verify
 ```
 
-`pnpm verify` chains the UI static loop (`pnpm check:ui`: Biome and
-`tsc --noEmit`), Vitest, the Rust static loop (`pnpm check:rust`: workspace
+`pnpm verify` first checks that all six version values agree
+(`pnpm check:versions`), then chains the UI static loop (`pnpm check:ui`: Biome
+and `tsc --noEmit`), Vitest, the Rust static loop (`pnpm check:rust`: workspace
 `cargo fmt --all --check` and workspace Clippy with `-D warnings`), and
 `cargo test --workspace`, which runs all 300 Rust tests (173 `rafiq-core`, 121
 app unit, 6 integration). It is the phase gate. `pnpm check:ui` and
@@ -205,6 +207,7 @@ it accepts the phase.
 
 | Layer | Command | Required |
 | --- | --- | --- |
+| static | `pnpm check:versions` | yes |
 | static | `pnpm check` | yes |
 | static | `pnpm exec tsc --noEmit` | yes |
 | static | `pnpm check:ui` (= `pnpm check` + `tsc --noEmit`) | yes |
@@ -213,7 +216,7 @@ it accepts the phase.
 | static | `pnpm check:rust` (= workspace rustfmt + workspace Clippy) | yes |
 | unit | `pnpm test` | yes |
 | unit | `cargo test --workspace` | yes |
-| gate | `pnpm verify` (= `check:ui` + `test` + `check:rust` + `cargo test --workspace`) | yes |
+| gate | `pnpm verify` (= `check:versions` + `check:ui` + `test` + `check:rust` + `cargo test --workspace`) | yes |
 | coverage | `pnpm exec vitest run --coverage` | yes |
 | build | `pnpm build` | track end |
 | e2e | `pnpm e2e` | track end |

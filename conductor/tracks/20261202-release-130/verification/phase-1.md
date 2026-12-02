@@ -9,7 +9,7 @@
 
 ### Version consistency
 
-Command: `node .conductor/evidence/version-check.cjs`
+Command: `pnpm check:versions` (tracked `scripts/version-check.mjs`)
 
 ```json
 {"package":"1.3.0","tauri":"1.3.0","app":"1.3.0","core":"1.3.0","lock":["1.3.0","1.3.0"],"ok":true}
@@ -40,7 +40,7 @@ Result: exit 0. Biome checked 151 files with only the pre-existing `e2e/recitati
 | FR-2 | met | `[1.3.0] - 2026-12-02` section exists with a Trust summary. |
 | FR-3 | met | Footnote-marker text now says markers are preserved. |
 | AC-1 | met | Version check printed `ok: true` with every value `1.3.0`. |
-| AC-2 | met | `pnpm check:ui` exited 0. |
+| AC-2 | met | `node` extraction of the `## [1.3.0]` section confirmed the dated heading, Trust summary, and corrected footnote sentence; `pnpm check:ui` exited 0. |
 
 ## Files changed
 

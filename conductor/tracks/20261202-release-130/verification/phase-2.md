@@ -7,7 +7,7 @@
 
 ## Full release gate
 
-Command: `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config .conductor/evidence/tauri-unsigned.json`
+Command: `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri-unsigned.json`
 
 Result: `VERIFY=0 BUILD=0 E2E=0 TAURI=0`
 

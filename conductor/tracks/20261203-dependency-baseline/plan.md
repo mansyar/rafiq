@@ -14,7 +14,7 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-9, NFR-1, NFR-2, AC-1, AC-2, AC-3, AC-4, AC-9
 - **Touches:** `.github/workflows/ci.yml`, `package.json`, `pnpm-lock.yaml`, `src-tauri/Cargo.toml`, `Cargo.lock`, `src/i18n/**`, `src/lib/locale.test.ts`, `src/**/*.test.tsx`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Capture the current dependency and action baseline** - covers: FR-1, FR-2, FR-3, FR-4
   - [ ] **P1.T1.1:** Record current `download-artifact`, `i18next`, `wait-on`, `jsdom`, `rusqlite`, `jiff`, and `tauri-action` versions.

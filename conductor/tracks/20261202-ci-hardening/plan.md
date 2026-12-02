@@ -199,7 +199,7 @@ FR-8, FR-11, NFR-4, NFR-8, AC-6, AC-7.
 ### Verification
 
 - `pnpm verify`
-- `pnpm test:ci`
+- `pnpm test:native-smoke`
 - `pnpm native:smoke`
 - The smoke proves schema 3, real IPC, Today/prayer rows, a written log entry,
   restart, and read-back; it cleans up its process tree and temp app data.
@@ -207,23 +207,23 @@ FR-8, FR-11, NFR-4, NFR-8, AC-6, AC-7.
 
 ### Status
 
-`pending`
+`verified`
 
 ### Tasks
 
-- [ ] **P4.T1: Build the schema-v2 fixture and seeding helper** — covers: FR-8, NFR-1
+- [x] **P4.T1: Build the schema-v2 fixture and seeding helper** — covers: FR-8, NFR-1
   Derive the v2 schema from tag `v1.2.0`, seed onboarding, location, and a
   known baseline row set.
-- [ ] **P4.T2: Implement the native smoke harness** — covers: FR-8, NFR-4, AC-6
+- [x] **P4.T2: Implement the native smoke harness** — covers: FR-8, NFR-4, AC-6
   Build with `scripts/tauri-unsigned.json --no-bundle`, launch with a temp
   `TAURI_E2E_APP_DATA_DIR` and CDP, assert migration and real IPC/UI.
-- [ ] **P4.T3: Prove prayer-log persistence across restart** — covers: FR-8, AC-6
+- [x] **P4.T3: Prove prayer-log persistence across restart** — covers: FR-8, AC-6
   Write through the real command/UI, stop the app, relaunch against the same
   data dir, read the entry back, and assert schema remains 3.
-- [ ] **P4.T4: Add the Windows native CI job** — covers: FR-8, NFR-8, AC-8
+- [x] **P4.T4: Add the Windows native CI job** — covers: FR-8, NFR-8, AC-8
   Run on `windows-latest` with a 30-minute timeout, upload logs/screenshots,
   and keep the tray boundary manual.
-- [ ] **P4.T5: Prove the seeded persistence regression fails** — covers: FR-11, AC-7
+- [x] **P4.T5: Prove the seeded persistence regression fails** — covers: FR-11, AC-7
   Temporarily suppress the persisted write, confirm failure, restore, and
   record both runs without committing the regression.
 

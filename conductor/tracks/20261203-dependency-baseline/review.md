@@ -3,18 +3,19 @@
 - **Track:** `20261203-dependency-baseline`
 - **Type:** `chore`
 - **Branch:** `chore/20261203-dependency-baseline`
-- **Range:** `a1f19a69c682b67d414ca6fa8d1db9bd219754d3..0a1aeec307bd6e8317f56b4934e5c570ba01f7d1`
-- **Date:** `2026-12-03T03:07:22+11:00`
+- **Range:** `a1f19a69c682b67d414ca6fa8d1db9bd219754d3..267d34ab4dd524756878768fb96832a5562a8357`
+- **Date:** `2026-12-03T03:20:00+11:00`
 - **Verdict:** `PASS WITH FINDINGS`
 
 ## Summary
 
-The consolidated dependency baseline is complete and matches the spec: five safe upgrades,
-two documented deferrals, seven closed Dependabot PRs, and no product, schema, command, or
-version change. The reviewer found no Critical, High, or Medium defect. Two Low findings
-remain: the durable tech-stack note still implies the medium `libsqlite3-sys` advisory is
-current, and the new Phase 3 evidence file has an extra blank line at EOF that the ranged
-whitespace check exposes. Both are mechanical and are fixed in Phase R1.
+Round 2 confirms the consolidated dependency baseline and closes both round-1 Low findings:
+the durable tech-stack note now records the medium `libsqlite3-sys` advisory as historical
+and cleared, and the Phase 3 evidence/plan endings no longer fail the full-range whitespace
+check. The fix delta is documentation-only. One new Low bookkeeping finding remains: the
+track metadata still records `BLOCK` while this review records `PASS WITH FINDINGS` with
+zero blocking findings; it is corrected with this record. No Critical, High, or Medium
+defect was found at any round.
 
 ## Verification
 
@@ -29,7 +30,7 @@ whitespace check exposes. Both are mechanical and are fixed in Phase R1.
 | audit | `pnpm audit:ci` | pass | 0 Cargo and 0 npm findings |
 | packaging | `pnpm tauri build --config scripts/tauri-unsigned.json` | pass | MSI 10,543,104 B; NSIS 7,875,500 B; no signatures/updater artifacts |
 | native | `pnpm native:smoke` | pass | schema 2->3, IPC, prayer log, restart read-back, clean teardown |
-| whitespace | `git diff --check a1f19a6..0a1aeec` | fail | `verification/phase-3.md:123: new blank line at EOF` |
+| whitespace | `git diff --check a1f19a6..267d34a` | pass | clean after Phase R1 normalization; round-1 `phase-3.md:123` finding closed |
 
 Reviewer-requested checks:
 
@@ -86,26 +87,35 @@ Reviewer-requested checks:
 
 ### Low
 
-- **F1 — Tech-stack note still implies the medium advisory remains**
+- **F1 - Tech-stack note still implies the medium advisory remains** — **closed**
   - **File:** `conductor/tech-stack.md:151-155`
-  - **What:** The 2026-12-02 note says the medium `libsqlite3-sys`
-    RUSTSEC-2026-0459 advisory is the remaining Rust advisory, but this track bumps
+  - **What:** The 2026-12-02 note said the medium `libsqlite3-sys`
+    RUSTSEC-2026-0459 advisory was the remaining Rust advisory, but this track bumped
     `libsqlite3-sys` 0.38.2 -> 0.40.0 and `audit:ci` now reports zero Cargo advisories.
-  - **Why:** The durable stack record misstates the current security posture.
-  - **Fix:** Mark the old statement as historical and record that the bump cleared the
-    advisory.
+  - **Fix applied:** The old statement is marked historical and the 2026-12-03 note records
+    that the bump cleared the advisory (`f220cb1`; verified at `267d34a`).
   - **Requirement:** AC-8
   - **Test gap:** none.
 
-- **F2 — Phase 3 evidence has an extra blank line at EOF**
+- **F2 - Phase 3 evidence has an extra blank line at EOF** — **closed**
   - **File:** `conductor/tracks/20261203-dependency-baseline/verification/phase-3.md:123`
-  - **What:** The committed file ends with an extra blank line; the un-ranged
+  - **What:** The committed file ended with an extra blank line; the un-ranged
     `git diff --check` could not see it on a clean tree.
-  - **Why:** The track's whitespace proof was overstated.
-  - **Fix:** Normalize the file to one trailing newline and record the ranged
-    `git diff --check a1f19a6..HEAD` in the evidence.
+  - **Fix applied:** The evidence and `plan.md` were normalized to one trailing newline, and
+    the evidence records `git diff --check a1f19a6..HEAD` (`f220cb1`, `385de7a`). The ranged
+    check exits 0 at `267d34a`.
   - **Requirement:** none
-  - **Test gap:** add the ranged whitespace command to the evidence.
+  - **Test gap:** none; the ranged command is now recorded.
+
+- **F3 - Metadata verdict contradicted this review** — **fixed with this record**
+  - **File:** `conductor/tracks/20261203-dependency-baseline/metadata.json:22`
+  - **What:** `review_verdict` was `BLOCK` and `review_rounds` was 1 while this file recorded
+    `PASS WITH FINDINGS` with zero blocking findings.
+  - **Why:** Status readers would misreport a completed review as blocked.
+  - **Fix applied:** `review_verdict` is set to the recorded verdict and `review_rounds` to
+    the round count, together with this updated review artifact.
+  - **Requirement:** none
+  - **Test gap:** none.
 
 ## Overrides
 
@@ -113,9 +123,10 @@ Reviewer-requested checks:
 
 ## Plan compliance
 
-All three planned phases are `verified`; 13/13 top-level tasks are checked. The final diff
-stays within the planned Touches plus the reported `crates/rafiq-core/Cargo.toml` deviation
-and Conductor evidence. No task was silently dropped.
+All four phases (three planned plus Phase R1) are `verified`; 16/16 top-level tasks are
+checked. The final diff stays within the planned Touches plus the reported
+`crates/rafiq-core/Cargo.toml` deviation and Conductor evidence. No task was silently
+dropped.
 
 ## Out of scope
 
@@ -124,15 +135,19 @@ and Conductor evidence. No task was silently dropped.
 
 ## Debt
 
-- none; both Low findings are fixed in Phase R1 under strict mode.
+- none; all three Low findings are closed by document/metadata corrections.
 
 ## Doc sync
 
-`pending` — Phase R1 updates the tech-stack note and Phase 3 evidence; post-review sync
-then records the final state.
+`updated` - the tech-stack note, Phase 3 evidence, Phase R1 evidence, plan, and this review
+record are synchronized; no product or guideline document required a change.
 
 ## History
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 | 0 | 0 | 2 | 0 |
+| 2 | PASS WITH FINDINGS | 0 | 0 | 0 | 1 | 2 |
+
+Round 2 closes F1 and F2 and records F3 (metadata bookkeeping); F3 is corrected with this
+record. Requirements remain covered and no code changed in either fix delta.

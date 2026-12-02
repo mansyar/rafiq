@@ -39,20 +39,20 @@ FR-1, FR-2, NFR-1, NFR-3, AC-1 (audit result), AC-2, AC-9, AC-12.
 
 ### Status
 
-`in_progress`
+`verified`
 
 ### Tasks
 
-- [ ] **P1.T1: Capture the dependency baseline and upgrade the Rust workspace lockfile** — covers: FR-1
+- [x] **P1.T1: Capture the dependency baseline and upgrade the Rust workspace lockfile** — covers: FR-1
   Run `cargo update`, confirm Tauri/updater/zip/quinn/rustls versions, and
   record the before/after `cargo audit` high/critical counts.
-- [ ] **P1.T2: Refresh frontend dependencies and overrides** — covers: FR-2
+- [x] **P1.T2: Refresh frontend dependencies and overrides** — covers: FR-2
   Update patch/minor versions and resolve `react-router` and dev-only critical
   advisories without changing rendered behavior.
-- [ ] **P1.T3: Resolve compile, test, and API fallout from the upgrades** — covers: FR-1, FR-2, NFR-1
+- [x] **P1.T3: Resolve compile, test, and API fallout from the upgrades** — covers: FR-1, FR-2, NFR-1
   Keep changes minimal, preserve the command contract and schema, and record
   any adapter change with its reason.
-- [ ] **P1.T4: Prove the refreshed graph with the full gate and packaged smoke** — covers: NFR-3, AC-9, AC-12
+- [x] **P1.T4: Prove the refreshed graph with the full gate and packaged smoke** — covers: NFR-3, AC-9, AC-12
   Run the full gate, packaging, and WebView2 smoke; verify 1.3.0 did not change
   and high/critical counts are zero.
 

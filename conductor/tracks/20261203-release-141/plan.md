@@ -14,7 +14,7 @@
 - **Covers:** FR-1, FR-2, FR-3, AC-1, AC-2
 - **Touches:** `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Bump the application and Tauri metadata to 1.4.1** - covers: FR-1
   - [ ] **P1.T1.1: Update `package.json` and `src-tauri/tauri.conf.json`**

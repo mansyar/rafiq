@@ -6,4 +6,4 @@
 - [x] **Track: Rust DX & Build Performance** - [20261130-rust-dx-build-performance](./archive/20261130-rust-dx-build-performance/index.md) - refactor - high
 - [x] **Track: Fix prayer-time timezone correctness** - [20261201-prayer-time-correctness](./archive/20261201-prayer-time-correctness/index.md) - bug - high
 - [x] **Track: Make the prayer scheduler resilient to sleep and clock changes** - [20261201-scheduler-resilience](./archive/20261201-scheduler-resilience/index.md) - bug - high
-- [~] **Track: Harden release configuration and attribution** — [20261202-release-hygiene](./tracks/20261202-release-hygiene/index.md) — chore — high
+- [x] **Track: Harden release configuration and attribution** - [20261202-release-hygiene](./archive/20261202-release-hygiene/index.md) - chore - high

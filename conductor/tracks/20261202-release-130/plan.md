@@ -14,20 +14,20 @@
 - **Covers:** FR-1, FR-2, FR-3, AC-1, AC-2
 - **Touches:** `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`
 - **Verification:** version-check command plus `pnpm check:ui`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Bump the application crates and Tauri configuration to 1.3.0** — covers: FR-1
-  - [ ] **P1.T1.1: Update `package.json` and `src-tauri/tauri.conf.json`**
-  - [ ] **P1.T1.2: Update `src-tauri/Cargo.toml` and `crates/rafiq-core/Cargo.toml`**
-  - [ ] **P1.T1.3: Refresh only the `rafiq` and `rafiq-core` entries in `Cargo.lock`**
-- [ ] **P1.T2: Finalize the 1.3.0 changelog** — covers: FR-2, FR-3
-  - [ ] **P1.T2.1: Replace `Unreleased` with `[1.3.0] - 2026-12-02` and a Trust summary**
-  - [ ] **P1.T2.2: Correct the footnote-marker sentence to say markers are preserved**
-  - [ ] **P1.T2.3: Confirm timezone, scheduler, CSP/version, and attribution entries are present**
-- [ ] **P1.T3: Prove version and changelog consistency** — covers: AC-1, AC-2
-  - [ ] **P1.T3.1: Print all manifest/lockfile versions and the changelog heading**
-  - [ ] **P1.T3.2: Run `pnpm check:ui`**
-- [ ] **P1.T4: Record Phase 1 evidence** — covers: AC-1, AC-2
+- [x] **P1.T1: Bump the application crates and Tauri configuration to 1.3.0** - covers: FR-1
+  - [x] **P1.T1.1: Update `package.json` and `src-tauri/tauri.conf.json`**
+  - [x] **P1.T1.2: Update `src-tauri/Cargo.toml` and `crates/rafiq-core/Cargo.toml`**
+  - [x] **P1.T1.3: Refresh only the `rafiq` and `rafiq-core` entries in `Cargo.lock`**
+- [x] **P1.T2: Finalize the 1.3.0 changelog** - covers: FR-2, FR-3
+  - [x] **P1.T2.1: Replace `Unreleased` with `[1.3.0] - 2026-12-02` and a Trust summary**
+  - [x] **P1.T2.2: Correct the footnote-marker sentence to say markers are preserved**
+  - [x] **P1.T2.3: Confirm timezone, scheduler, CSP/version, and attribution entries are present**
+- [x] **P1.T3: Prove version and changelog consistency** - covers: AC-1, AC-2
+  - [x] **P1.T3.1: Print all manifest/lockfile versions and the changelog heading**
+  - [x] **P1.T3.2: Run `pnpm check:ui`**
+- [x] **P1.T4: Record Phase 1 evidence** - covers: AC-1, AC-2
 
 ## Phase 2: Pre-release Verification
 

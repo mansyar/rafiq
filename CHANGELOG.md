@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+
+Trust release - prayer times and reminders now follow the selected location's timezone, reminders survive sleep and clock changes, and packaged builds ship with a strict Content Security Policy and reconciled attribution.
+
 ### Changed
 
 - The packaged application now enforces a strict Content Security Policy from the base Tauri configuration, allowing only local assets, Tauri IPC, and cached recitation audio. Development uses a separate configuration through `pnpm tauri:dev`, which adds only the localhost Vite HMR origins and allowances.
-- Attribution now lives in one canonical `ATTRIBUTION.md`, exposed in **Settings → Licensing and attribution**, with the bundled Quran translations reconciled to Rowwad Translation Center (version 1.0.19), The Clear Quran, and Indonesian Kemenag (version 1.0.1), all under explicit re-publication permissions. Footnote reference markers remain in the stored source and are hidden from the reader.
+- Attribution now lives in one canonical `ATTRIBUTION.md`, exposed in **Settings → Licensing and attribution**, with the bundled Quran translations reconciled to Rowwad Translation Center (version 1.0.19), The Clear Quran, and Indonesian Kemenag (version 1.0.1), all under explicit re-publication permissions. Footnote reference markers remain in the stored source and are preserved verbatim in the reader; full footnotes are available at QuranEnc.com.
 - Internal Rust developer-experience refactor: a root Cargo workspace with a Tauri-free `rafiq-core`, fast core-only check/test loops, reduced debug build artifacts, and a single Rust test/coverage compile in CI. No user-facing behavior change.
 
 ### Fixed

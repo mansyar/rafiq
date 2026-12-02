@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-03T10:03:11+11:00",
-  "updated_at": "2026-12-03T10:06:32+11:00",
+  "updated_at": "2026-12-03T10:12:14+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261203-release-141",
@@ -14,11 +14,11 @@
   "base_sha": "2b596597f9379ab9e3dec0c7f922c8c894273925",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 0,
+    "phases_verified": 1,
     "tasks_total": 18,
-    "tasks_done": 0
+    "tasks_done": 5
   },
-  "last_checkpoint": null,
+  "last_checkpoint": "480e552",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

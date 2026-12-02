@@ -150,23 +150,23 @@ FR-6, FR-7, FR-10, NFR-5, AC-4, AC-5, AC-10.
 
 ### Status
 
-`in_progress`
+`verified`
 
 ### Tasks
 
-- [ ] **P3.T1: Implement the diff and coverage parsers with tests** — covers: FR-6, FR-7, NFR-5, AC-10
+- [x] **P3.T1: Implement the diff and coverage parsers with tests** — covers: FR-6, FR-7, NFR-5, AC-10
   Parse lcov and Cobertura, map changed added lines from Git hunks, ignore
   deletions/tests/non-code, and compute per-language changed-line coverage.
-- [ ] **P3.T2: Add the local `coverage:diff` command** — covers: FR-10, AC-10
+- [x] **P3.T2: Add the local `coverage:diff` command** — covers: FR-10, AC-10
   Accept an explicit base ref and fail with a concise file/line report below
   80%.
-- [ ] **P3.T3: Emit lcov and Cobertura artifacts in CI** — covers: FR-6, FR-7
+- [x] **P3.T3: Emit lcov and Cobertura artifacts in CI** — covers: FR-6, FR-7
   Run Vitest coverage once and keep the existing Rust llvm-cov Cobertura; upload
   both with the correct retention.
-- [ ] **P3.T4: Add the changed-line coverage job** — covers: FR-6, FR-7, AC-4, AC-5, AC-8
+- [x] **P3.T4: Add the changed-line coverage job** — covers: FR-6, FR-7, AC-4, AC-5, AC-8
   Checkout with history, download both reports, compare against the PR base,
   and fail the job below threshold or on missing reports.
-- [ ] **P3.T5: Prove both negative controls** — covers: FR-6, FR-7, AC-4, AC-5
+- [x] **P3.T5: Prove both negative controls** — covers: FR-6, FR-7, AC-4, AC-5
   Record an uncovered TypeScript change and an uncovered Rust change each
   failing, then remove them.
 

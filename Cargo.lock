@@ -1953,12 +1953,12 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "1.1.0"
+version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "379ed44bd4e16d3926160e2b3a78b79ca0952ef5c037f124f554842ba272ef92"
+checksum = "107f2e89536b6818514025f6787b0d94d819e54fe3b40365275fc753de485b3f"
 dependencies = [
  "jiff-core 1.1.0",
- "jiff-static 1.1.0",
+ "jiff-static 1.0.3",
  "jiff-tzdb-platform 1.0.0",
  "log",
  "portable-atomic",
@@ -1999,9 +1999,9 @@ dependencies = [
 
 [[package]]
 name = "jiff-static"
-version = "1.1.0"
+version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27b729c549d3efb5855b3c80b0ee8ee1850d56330a127382fe2760965741c1f3"
+checksum = "4996f71e569e3a3e32b925c28ef8f0027dc30bb1d594b33eeda409eea185f5c8"
 dependencies = [
  "jiff-core 1.1.0",
  "proc-macro2",
@@ -3103,7 +3103,7 @@ name = "rafiq"
 version = "1.4.0"
 dependencies = [
  "chrono",
- "jiff 0.2.46",
+ "jiff 1.0.3",
  "rafiq-core",
  "reqwest 0.12.28",
  "rusqlite",
@@ -3126,7 +3126,7 @@ dependencies = [
  "adhaan",
  "chrono",
  "icu_calendar",
- "jiff 0.2.46",
+ "jiff 1.0.3",
  "reqwest 0.12.28",
  "rusqlite",
  "serde",
@@ -3699,7 +3699,7 @@ dependencies = [
  "indexmap 1.9.3",
  "indexmap 2.14.2",
  "jiff 0.2.46",
- "jiff 1.1.0",
+ "jiff 1.0.3",
  "schemars 0.9.0",
  "schemars 1.2.3",
  "serde_core",

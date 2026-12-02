@@ -41,7 +41,7 @@
 - **Covers:** FR-5, FR-11, AC-4, AC-9
 - **Touches:** `conductor/tracks/20261203-release-141/verification/phase-2.md`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm audit:ci && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Run the static, unit, audit, and coverage layers** - covers: FR-5
   - [ ] **P2.T1.1: Run `pnpm verify` and capture test, audit, and coverage-parser totals**

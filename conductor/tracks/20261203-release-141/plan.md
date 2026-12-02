@@ -131,4 +131,3 @@
 - [ ] **R2.T2: Normalize `plan.md` and prove the ranged whitespace gate** - covers: F4
 - [ ] **R2.T3: Run the full R2 gate and the no-startup negative control** - covers: F3, F4
 - [ ] **R2.T4: Record Phase R2 evidence** - covers: F3, F4
-

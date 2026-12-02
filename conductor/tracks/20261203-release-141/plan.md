@@ -41,18 +41,21 @@
 - **Covers:** FR-5, FR-11, AC-4, AC-9
 - **Touches:** `conductor/tracks/20261203-release-141/verification/phase-2.md`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm audit:ci && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 9981e8b
+- **Evidence:** conductor/tracks/20261203-release-141/verification/phase-2.md
 
-- [ ] **P2.T1: Run the static, unit, audit, and coverage layers** - covers: FR-5
-  - [ ] **P2.T1.1: Run `pnpm verify` and capture test, audit, and coverage-parser totals**
-  - [ ] **P2.T1.2: Run `pnpm build` and `pnpm e2e`**
-- [ ] **P2.T2: Prove the packaged app and IPC boundary** - covers: FR-5
-  - [ ] **P2.T2.1: Build unsigned MSI/NSIS with the tracked config**
-  - [ ] **P2.T2.2: Run `pnpm native:smoke` and confirm schema 2 to 3, real IPC, and restart persistence**
-- [ ] **P2.T3: Prove 1.4.0 data compatibility** - covers: FR-11, AC-9
-  - [ ] **P2.T3.1: Confirm `SCHEMA_VERSION` is 3 and the storage schema matches tag `v1.4.0`**
-  - [ ] **P2.T3.2: Open an existing 1.4.0 data directory with the 1.4.1 binary**
-- [ ] **P2.T4: Record Phase 2 evidence** - covers: AC-4, AC-9
+- [x] **P2.T1: Run the static, unit, audit, and coverage layers** - covers: FR-5
+  - [x] **P2.T1.1: Run `pnpm verify` and capture test, audit, and coverage-parser totals**
+  - [x] **P2.T1.2: Run `pnpm build` and `pnpm e2e`**
+- [x] **P2.T2: Prove the packaged app and IPC boundary** - covers: FR-5
+  - [x] **P2.T2.1: Build unsigned MSI/NSIS with the tracked config**
+  - [x] **P2.T2.2: Run `pnpm native:smoke` and confirm schema 2 to 3, real IPC, and restart persistence**
+- [x] **P2.T3: Prove 1.4.0 data compatibility** - covers: FR-11, AC-9
+  - [x] **P2.T3.1: Confirm `SCHEMA_VERSION` is 3 and the storage schema matches tag `v1.4.0`**
+  - [x] **P2.T3.2: Open an existing 1.4.0 data directory with the 1.4.1 binary**
+- [x] **P2.T4: Record Phase 2 evidence** - covers: AC-4, AC-9
 
 ## Phase 3: Archive and Open the Release PR
 

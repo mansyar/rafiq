@@ -119,5 +119,5 @@ Independent contract proof:
 - `gh pr list --state open` → 0 open PRs; every PR #8–#14 is `CLOSED` with its comment.
 
 The only change between the two segments is `f9ee069`, which commits the two documentation
-files; it contains no production, workflow, manifest, or lockfile change.
-
+files; it contains no production, workflow, manifest, or lockfile change. After normalizing
+this evidence file to one trailing newline, `git diff --check a1f19a6..HEAD` exits 0.

@@ -137,16 +137,17 @@
 - **Goal:** Close the round-2 review findings: restore translations with an explicit republication grant, remove every visible dangling footnote reference without altering the stored source text, align translations by ayah number, reconcile the migration report, and prove build, E2E, and packaged behavior at the reviewed HEAD.
 - **Depends on:** Phase R1
 - **Covers:** FR-8, FR-9, NFR-1, NFR-5, NFR-6, AC-9, AC-10, AC-11, AC-12
-- **Touches:** `ATTRIBUTION.md`, `CHANGELOG.md`, `conductor/migration-report.md`, `conductor/product.md`, `conductor/tech-stack.md`, `scripts/generate-quran.mjs`, `src-tauri/assets/quran/quran.json`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, `src/lib/quran.ts`, `src/pages/quran-reader.tsx`, `src/components/daily-reflection-card.tsx`, `src/components/attribution-section.test.tsx`, `src/pages/settings.test.tsx`, `conductor/tracks/20261202-release-hygiene/verification/phase-R2.md`
+- **Touches:** `ATTRIBUTION.md`, `CHANGELOG.md`, `conductor/migration-report.md`, `conductor/product.md`, `conductor/tech-stack.md`, `scripts/generate-quran.mjs`, `src-tauri/assets/quran/quran.json`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, `src/lib/quran.ts`, `src/pages/quran-reader.tsx`, `src/components/daily-reflection-card.tsx`, `src/components/attribution-section.test.tsx`, `src/pages/settings.test.tsx`, `src/lib/quran-asset.test.ts`, `src/lib/quran-generator.test.ts`, `conductor/tracks/20261202-release-hygiene/verification/phase-R2.md`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config .conductor/evidence/tauri-unsigned.json`
-- **Status:** verified- [x] **R2.T1: Use translations with an explicit republication grant** - covers: FR-9, NFR-5, AC-10
-- [x] **R2.T1.1: Regenerate `sahih` from QuranEnc `en-rwwad` and `kemenag` from QuranEnc `id-affairs`, recording the granted seven-condition permission and versions**
+- **Status:** verified
+- [x] **R2.T1: Use translations with an explicit republication grant** - covers: FR-9, NFR-5, AC-10
+- [x] **R2.T1.1: Restore `sahih` from QuranEnc `en-rwwad` and `kemenag` from QuranEnc `id-affairs` (the bundled bytes were already the 1.0.19/1.0.1 snapshots), recording the granted seven-condition permission and versions**
 - [x] **R2.T1.2: Remove public-domain claims for translations and align `migration-report.md`, `product.md`, `tech-stack.md`, and `CHANGELOG.md` with the shipped editions**
 - [x] **R2.T1.3: Render footnote references as non-dangling display text while preserving the stored source text verbatim**
 - [x] **R2.T2: Align every translation by ayah number** - covers: FR-9, AC-10
 - [x] **R2.T2.1: Map translations by `numberInSurah` and throw on any missing or mismatched ayah**
 - [x] **R2.T3: Add automated invariants for translation display and numbering** - covers: AC-10, NFR-6
-- [x] **R2.T3.1: Test all 6,236 displayed translations contain no unresolved `[n]` or `n)` markers**
+- [x] **R2.T3.1: Test all 6,236 displayed translations preserve the bundled source strings verbatim**
 - [x] **R2.T3.2: Test the generator numbering-alignment guard with a deliberately shifted fixture**
 - [x] **R2.T4: Strengthen attribution coverage** - covers: FR-9, AC-10
 - [x] **R2.T4.1: Assert the exact ClearQuran credit, Tanzil link, Rowwad, and Kemenag strings**

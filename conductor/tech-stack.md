@@ -72,18 +72,21 @@ the coverage/target layout aligned.
 ## Data & Content
 - **City DB:** bundled ~3,000 cities (embedded SQLite/JSON asset, shipped with
   installer) + manual lat/long fallback
-- **Quran text + translations:** bundled local assets (Tanzil-format Quran text,
-  JSON translations: Sahih International, The Clear Quran, Kemenag)
+- **Quran text + translations:** bundled local assets (Tanzil Uthmani Quran text,
+  JSON translations: Rowwad Translation Center, The Clear Quran, Indonesian
+  Kemenag). Terms are recorded in the root `ATTRIBUTION.md`.
 - **Recitation:** Mishary Alafasy, download-on-demand, cached forever locally
-  > **Note (2026-08-20):** Recitation source confirmed for the
+  > **Note (2026-08-20, amended 2026-12-02):** Recitation source confirmed for the
   > audio-recitation track: Islamic Network CDN, per-ayah MP3 at
   > `https://cdn.islamic.network/quran/audio/128/ar.alafasy/{global_ayah}.mp3`
   > (edition `ar.alafasy` — Mishary Rashid Alafasy Murattal, 128 kbps, global
-  > ayah 1–6236 mapped from bundled Quran metadata). License verified against
-  > the alquran.cloud Terms & Conditions (last updated 2026-06-14, Section IV):
-  > free non-commercial redistribution; commercial bundling permitted with
-  > reciter copyright retained and takedown possible. Reciter name is shown in
-  > the player. Cache: `recitation/` subdirectory of the Tauri app-data
+  > ayah 1–6236 mapped from bundled Quran metadata). Terms re-verified
+  > 2026-12-02 against the alquran.cloud Terms & Conditions (last updated
+  > 2026-11-13, Section "Translations and recitations"): copyright stays with the
+  > reciter; personal and educational streaming/download are permitted; in a
+  > commercial product the reciter may ask for removal. Files are downloaded on
+  > demand and never bundled. Reciter name is shown in the
+  > player. Cache: `recitation/` subdirectory of the Tauri app-data
   > directory, files named by global ayah number, tracked in the SQLite audio
   > index.
   > **Note (2026-08-21):** `<audio src>` for cached files goes through the
@@ -142,8 +145,9 @@ the coverage/target layout aligned.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +
-  > `latest.json`; release builds merge the strict CSP via
-  > `tauri.release.json` and bundle NSIS on Windows (WiX/MSI rejects semver
+  > `latest.json`; release builds use the strict CSP in the tracked base
+  > `tauri.conf.json` (no release overlay), while development uses
+  > `tauri.dev.json` through `pnpm tauri:dev`, and bundle NSIS on Windows (WiX/MSI rejects semver
   > pre-release identifiers). The webview side requires ACL grants in
   > `src-tauri/capabilities/default.json`: `updater:default` +
   > `process:allow-restart` (missing grants surface as "not allowed" errors

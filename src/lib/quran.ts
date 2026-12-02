@@ -12,6 +12,15 @@ export const QURAN_TRANSLATIONS: readonly QuranTranslation[] = [
 
 export const DEFAULT_QURAN_TRANSLATION: QuranTranslation = 'sahih';
 
+/**
+ * QuranEnc editions keep footnote reference markers inline (for example `[1]`
+ * or `1)`). The dataset and the UI preserve the translation text verbatim so
+ * the redistribution conditions are met; QuranEnc.com is credited in Settings.
+ */
+export function displayTranslation(text: string): string {
+  return text;
+}
+
 export interface Ayah {
   number: number;
   arabic: string;

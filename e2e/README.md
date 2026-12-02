@@ -1,9 +1,9 @@
 # E2E Harness (Tauri + Playwright)
 
-Runs the 8 critical-path specs against the real app shell without building Tauri.
+Runs the 9 critical-path specs (46 tests) against the real app shell without building Tauri.
 
 - **Default (Vite):** `pnpm e2e` — boots `pnpm dev` (Vite at 1420) with `TAURI_E2E=1` and installs `e2e/helpers/mock-tauri.ts` via `page.addInitScript`. No Rust, no `tauri-driver`, fully offline (mocked recitation uses `fixtures/silence.mp3`, a decodable 0.5 s silent MP3).
-- **Native (opt-in):** `TAURI_E2E_NATIVE=1 pnpm e2e` — boots `pnpm tauri dev -- --port 1420`. Requires `tauri-driver` (auto-probed at `~/.cargo/bin/tauri-driver[.exe]` or `TAURI_DRIVER_PATH`).
+- **Native (opt-in):** `TAURI_E2E_NATIVE=1 pnpm e2e` — boots `pnpm tauri:dev -- --port 1420` (the isolated development CSP). Requires `tauri-driver` (auto-probed at `~/.cargo/bin/tauri-driver[.exe]` or `TAURI_DRIVER_PATH`).
 
 ## Commands
 

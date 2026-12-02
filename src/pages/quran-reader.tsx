@@ -13,6 +13,7 @@ import { Separator } from '@/components/ui/separator';
 import { followReducer, initialFollowState, scrollBehaviorFor } from '@/lib/follow-scroll';
 import { useRecitationPlayer } from '@/lib/player-store';
 import {
+  displayTranslation,
   getQuranTranslation,
   getSurah,
   type QuranTranslation,
@@ -312,7 +313,7 @@ export function QuranReader() {
                       {/* Translation */}
                       <div className="p-5">
                         <p className="text-[0.95rem] leading-relaxed text-ink-800 dark:text-ink-100">
-                          {translationText}
+                          {displayTranslation(translationText)}
                         </p>
                         <p className="mt-2 text-xs tabular-nums text-muted-foreground">
                           {t('quran.ayah')} {ayah.number}

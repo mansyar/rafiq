@@ -16,7 +16,6 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-2 | Harden release configuration and attribution | chore | high | - | - | user |
 
 ## Next
 

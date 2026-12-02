@@ -1,14 +1,11 @@
-# Quran Assets — Attribution
+# Quran Assets - Attribution
 
-Bundled Quran text and translations for Rafiq — offline-first, verified licenses.
+The canonical licensing record for this dataset is
+[`ATTRIBUTION.md`](../../../ATTRIBUTION.md) at the repository root.
 
-- **Arabic (Uthmani):** Tanzil Project — Quran Uthmani text via alquran.cloud (derived from Tanzil.net, CC BY 3.0 / Tanzil terms). Edition `quran-uthmani`.
-- **English — Sahih International:** Saheeh International translation (`en.sahih`) — free for non-commercial distribution, via alquran.cloud.
-- **English — The Clear Quran:** Talal Itani — Clear Quran (`en.itani`) — courtesy of TheClearQuran.org, free distribution.
-- **Indonesian — Bahasa Indonesia:** Indonesian Ministry of Religious Affairs / Unknown translator via alquran.cloud (`id.indonesian`) — free distribution.
-
-Sources fetched 2026-08-20 from https://api.alquran.cloud/v1/quran/{quran-uthmani,en.sahih,en.itani,id.indonesian}.
-Tanzil original: http://tanzil.net/trans/ — Uthmani text.
-If any translation license requires explicit permission for bundled distribution, replace with a clearly free alternative before release.
-
-Data shape: `quran.json` — `{ surahs: Surah[] }` where Surah ayahs include arabic + sahih/clear/kemenag.
+`quran.json` contains the Tanzil Uthmani Arabic text, the Rowwad Translation
+Center English edition, The Clear Quran by Talal Itani, and the Indonesian
+Ministry of Religious Affairs (Kemenag) edition, 114 surahs and 6,236 ayahs.
+The Rowwad and Kemenag fields retain QuranEnc footnote references verbatim;
+the app presents them as footnote markers. See the root document for editions,
+sources, redistribution bases, required credits, and verification dates.

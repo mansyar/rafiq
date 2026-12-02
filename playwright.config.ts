@@ -3,7 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * Playwright config for Rafiq E2E harness.
  * - Web E2E (default): `pnpm dev` Vite server at http://localhost:1420 + mocked Tauri invokes. Zero native deps.
- * - Native E2E (opt-in): set TAURI_E2E_NATIVE=1 to boot via `pnpm tauri dev` with tauri-driver.
+ * - Native E2E (opt-in): set TAURI_E2E_NATIVE=1 to boot via `pnpm tauri:dev` (development CSP)
+ *   with tauri-driver.
  * See e2e/README.md and spec FR-1.
  */
 const isCI = !!process.env.CI;
@@ -26,7 +27,7 @@ export default defineConfig({
     video: 'off',
   },
   webServer: {
-    command: isNative ? 'pnpm tauri dev -- --port 1420' : 'pnpm dev',
+    command: isNative ? 'pnpm tauri:dev -- --port 1420' : 'pnpm dev',
     url: 'http://localhost:1420',
     reuseExistingServer: !isCI,
     timeout: 120 * 1000,

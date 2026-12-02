@@ -41,19 +41,36 @@
   `conductor/archive/prayer-log-history_20260825/`.
 - No `.conductor/worktrees/` directory exists.
 
-## Open Questions & Assumptions
+## Resolved Questions & Assumptions
 
-- **Quran text licensing contradiction.** `product.md` states the Arabic Quran
-  text is public domain, while `src-tauri/assets/quran/ATTRIBUTION.md` credits
-  Tanzil (CC BY 3.0 / Tanzil terms of use, attribution required). The attribution
-  file is the safer source of truth; `product.md` should be corrected.
-- **Recitation redistribution terms.** `product.md` records "commercial bundling
-  allowed", while `tech-stack.md` records "free non-commercial redistribution,
-  commercial with attribution" from alquran.cloud. Verify before any paid or
-  bundled distribution.
-- **Root `ATTRIBUTION.md` is missing** even though `product.md` references it;
-  attribution currently lives only under `src-tauri/assets/` and
-  `src/assets/audio/`.
+- **Resolved (2026-12-02) — Quran text licensing contradiction.** The Arabic
+  Quran text is Tanzil Uthmani under CC BY 3.0 / Tanzil terms: verbatim only,
+  with the Tanzil Project credited and a link to tanzil.net. It is **not public
+  domain**. `conductor/product.md`, `conductor/tech-stack.md`, and the new root
+  `ATTRIBUTION.md` now state this consistently.
+- **Resolved (2026-12-02) — Recitation redistribution terms.** Recitation files
+  are never bundled; Rafiq downloads them on demand from the Islamic Network CDN
+  and caches them locally. Copyright stays with the reciter. The alquran.cloud
+  terms (last updated 2026-11-13) permit personal and educational
+  streaming/download, and note that a commercial product may be asked to remove
+  the audio. `product.md` and `tech-stack.md` now carry the same wording.
+- **Resolved (2026-12-02) — Root `ATTRIBUTION.md` was missing.** The root
+  document now exists and is canonical for code, Quran text and translations,
+  recitation, adhan audio, fonts, city data, daily content, and Hijri content.
+  The three asset files are short pointers, and `scripts/generate-quran.mjs`
+  writes a pointer instead of duplicating licence terms.
+- **Resolved (2026-12-02) — Unverified bundled translations.** The `sahih` field
+  now holds QuranEnc `en-rwwad` (Rowwad Translation Center v1.0.19) and the
+  `kemenag` field holds QuranEnc `id-affairs` (Ministry of Religious Affairs
+  v1.0.1), both republished under QuranEnc's permission conditions. The Clear
+  Quran (`clear`, Talal Itani) remains under CC BY-ND 4.0 plus ClearQuran's
+  additional permissions. JSON schema and ayah numbering are unchanged
+  (114 surahs / 6,236 ayahs).
+
+## Assumptions
+
+- Rafiq distributions are free and non-commercial. If a paid build is planned,
+  recitation and translation terms must be re-reviewed before distribution.
 
 ## Limits
 

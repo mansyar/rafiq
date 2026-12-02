@@ -35,7 +35,7 @@ Prerequisites: [Node.js](https://nodejs.org) + [pnpm](https://pnpm.io) + [Rust](
 
 ```bash
 pnpm install
-pnpm tauri dev
+pnpm tauri:dev
 ```
 
 ## Development
@@ -46,7 +46,8 @@ pnpm install
 
 - `pnpm dev` — Vite dev server (frontend only, no Rust build)
 - `pnpm build` — `tsc` typecheck + production frontend build
-- `pnpm tauri dev` — full desktop app in development mode (Vite + Tauri shell)
+- `pnpm tauri:dev` — full desktop app in development mode (Vite + Tauri shell);
+  applies the isolated development CSP that allows the localhost Vite HMR origins
 - `pnpm check:ui` — fast frontend loop: Biome lint/format + `tsc --noEmit`
 - `pnpm check:rust` — fast Rust loop: workspace `cargo fmt --all --check` +
   workspace Clippy with `-D warnings`
@@ -91,6 +92,15 @@ recompiled.
 ## Recommended IDE Setup
 
 - [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+
+## Licensing and attribution
+
+[ATTRIBUTION.md](ATTRIBUTION.md) is the canonical record of the licences and
+permission bases for everything shipped with Rafiq: the application code, Quran
+Arabic text and translation editions, recitation audio, bundled adhan audio,
+fonts, city data, and daily/Hijri content. Each entry names its source, its
+licence or permission basis, and the date it was verified. Add a new entry
+there before bundling any new content.
 
 ## License
 

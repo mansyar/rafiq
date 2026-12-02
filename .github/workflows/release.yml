@@ -112,7 +112,6 @@ jobs:
           prerelease: false
           # Windows: NSIS only — the WiX MSI bundler rejects semver
           # pre-release identifiers like "1.0.0-rc.1" (numeric-only rule).
-          # All OSes: merge the strict release CSP (tauri.release.json).
-          args: >-
-            ${{ runner.os == 'Windows' && '--bundles nsis' || '' }}
-            --config src-tauri/tauri.release.json
+          # All OSes: build with the tracked tauri.conf.json; its strict
+          # production CSP is the only policy applied to release bundles.
+          args: ${{ runner.os == 'Windows' && '--bundles nsis' || '' }}

@@ -29,7 +29,7 @@ project:
   languages: ["rust", "typescript"]
 commands:
   setup: "pnpm install"
-  dev: "pnpm tauri dev"
+  dev: "pnpm tauri:dev"
   test: "pnpm test"
   check_ui: "pnpm check:ui"
   check_rust: "pnpm check:rust"
@@ -89,8 +89,8 @@ pnpm check:ui
 # Fast Rust static loop: workspace rustfmt + Clippy -D warnings (Rust only)
 pnpm check:rust
 
-# Start the app (Vite + Tauri shell)
-pnpm tauri dev
+# Start the app (Vite + Tauri shell, isolated development CSP)
+pnpm tauri:dev
 
 # Frontend unit tests
 pnpm test
@@ -129,7 +129,7 @@ pnpm verify
 `pnpm verify` chains the UI static loop (`pnpm check:ui`: Biome and
 `tsc --noEmit`), Vitest, the Rust static loop (`pnpm check:rust`: workspace
 `cargo fmt --all --check` and workspace Clippy with `-D warnings`), and
-`cargo test --workspace`, which runs all 251 Rust tests (167 `rafiq-core`, 78
+`cargo test --workspace`, which runs all 300 Rust tests (173 `rafiq-core`, 121
 app unit, 6 integration). It is the phase gate. `pnpm check:ui` and
 `pnpm check:rust` are developer loops, not substitutes for it.
 
@@ -232,7 +232,7 @@ it accepts the phase.
   `E2E_REAL_CDN=1` (opt-in live-CDN test), `TAURI_SIGNING_PRIVATE_KEY` (release
   only).
 - **Start/stop commands:** `pnpm dev` is started and stopped by Playwright's
-  `webServer`; `pnpm tauri dev` is manual.
+  `webServer`; `pnpm tauri:dev` is manual.
 
 ### Pass Criteria
 
@@ -403,7 +403,7 @@ Releases are tag-driven through `.github/workflows/release.yml`.
       `src-tauri/tauri.conf.json`
 - [ ] `CHANGELOG.md` has a section for the version
 - [ ] `TAURI_SIGNING_PRIVATE_KEY` and its password are configured
-- [ ] Any new bundled content has an attribution entry
+- [ ] Any new bundled content has an entry in the root `ATTRIBUTION.md`
 - [ ] SQLite migration upgrades cleanly from the previous release
 
 ### Deployment Steps
@@ -411,7 +411,8 @@ Releases are tag-driven through `.github/workflows/release.yml`.
 1. Merge the track PR into `main`.
 2. Tag `v<version>` and push the tag.
 3. `tauri-action` builds NSIS (Windows), DMG (macOS), and AppImage/deb/rpm
-   (Linux) with `tauri.release.json` and updater artifacts.
+   (Linux) from the tracked base configuration `src-tauri/tauri.conf.json`, plus
+   updater artifacts.
 4. The workflow creates or updates the GitHub Release with the changelog
    section and `latest.json`.
 5. Smoke-test the published installers on each OS.

@@ -96,7 +96,7 @@ FR-3, FR-4, FR-5, FR-9, NFR-2, NFR-6, NFR-7, AC-1, AC-2, AC-3, AC-8.
 
 ### Status
 
-`pending`
+`in_progress`
 
 ### Tasks
 

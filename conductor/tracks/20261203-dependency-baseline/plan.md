@@ -86,12 +86,12 @@
 - **Covers:** F1, F2
 - **Touches:** `conductor/tech-stack.md`, `conductor/tracks/20261203-dependency-baseline/verification/phase-3.md`, `conductor/tracks/20261203-dependency-baseline/verification/phase-R1.md`
 - **Verification:** `pnpm verify && git diff --check a1f19a6..HEAD`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **R1.T1: Correct the tech-stack advisory record** — covers: F1
-  - [ ] **R1.T1.1:** Mark the 2026-12-02 advisory as historical and record that the 2026-12-03 bump cleared RUSTSEC-2026-0459.
-- [ ] **R1.T2: Normalize Phase 3 evidence and record the ranged check** — covers: F2
-  - [ ] **R1.T2.1:** Ensure `verification/phase-3.md` ends with one newline and record `git diff --check a1f19a6..HEAD` as passing.
-- [ ] **R1.T3: Run the review verification and record Phase R1 evidence** — covers: F1, F2
-  - [ ] **R1.T3.1:** Run `pnpm verify` and the ranged whitespace check.
-  - [ ] **R1.T3.2:** Write `verification/phase-R1.md` with the finding-to-fix mapping and command results.
+- [x] **R1.T1: Correct the tech-stack advisory record** — covers: F1
+  - [x] **R1.T1.1:** Mark the 2026-12-02 advisory as historical and record that the 2026-12-03 bump cleared RUSTSEC-2026-0459.
+- [x] **R1.T2: Normalize Phase 3 evidence and record the ranged check** — covers: F2
+  - [x] **R1.T2.1:** Ensure `verification/phase-3.md` ends with one newline and record `git diff --check a1f19a6..HEAD` as passing.
+- [x] **R1.T3: Run the review verification and record Phase R1 evidence** — covers: F1, F2
+  - [x] **R1.T3.1:** Run `pnpm verify` and the ranged whitespace check.
+  - [x] **R1.T3.2:** Write `verification/phase-R1.md` with the finding-to-fix mapping and command results.

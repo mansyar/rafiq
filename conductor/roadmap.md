@@ -16,7 +16,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-18 | Ship 1.4.1 with the refreshed dependency security baseline | chore | high | - | - | user |
+| RM-18 | Ship 1.4.1 with the refreshed dependency security baseline | chore | high | - | 20261203-release-141 | user |
 | RM-6 | Add Quran bookmarks, ayah and surah notes, reading progress, and Continue | feature | high | - | - | user |
 | RM-7 | Add prayer preferences: per-prayer toggles, adhan sound and volume, timezone override, high-latitude rule | feature | high | RM-6 | — | user |
 | RM-8 | Ship 1.5.0 with Quran bookmarks and prayer preferences | chore | high | RM-6, RM-7 | — | user |

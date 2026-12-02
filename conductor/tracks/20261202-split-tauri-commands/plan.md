@@ -16,21 +16,22 @@
 - **Touches:** `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`,
   `conductor/tracks/20261202-split-tauri-commands/verification/phase-1.md`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
+- **Checkpoint:** `601a623`
 
-- [ ] **P1.T1: Inventory all 34 commands and assign each to one of the eight families** — covers: FR-1
-  - [ ] **P1.T1.1: Record the current `generate_handler!` order, wrapper names, argument shapes, and return types**
-  - [ ] **P1.T1.2: Assign each wrapper and `_impl` to settings, location, prayer, quran, log, hijri, recitation, or tray**
-  - [ ] **P1.T1.3: Record the owner of each shared helper/type (`AppState`, `Location`, `DbStatus`, `resolve_stored_location`, `resolve_prayer_method`, `date_in_zone`, `current_location_today`)**
-- [ ] **P1.T2: Add the permanent command-contract test** — covers: FR-4, FR-6, AC-1
-  - [ ] **P1.T2.1: Parse the registration list from `commands.rs` and assert exactly 34 command names in current order**
-  - [ ] **P1.T2.2: Assert no duplicate names and fail on add/remove/rename/reorder**
-- [ ] **P1.T3: Introduce central handler registration** — covers: FR-3, FR-9, AC-2
-  - [ ] **P1.T3.1: Add `commands::register(builder)` containing the single `generate_handler!` list**
-  - [ ] **P1.T3.2: Replace the inline list in `lib.rs` with `commands::register(...)` and keep plugin/setup/tray ordering unchanged**
-- [ ] **P1.T4: Record the baseline test count and prove no behavior drift** — covers: FR-5, NFR-5
-  - [ ] **P1.T4.1: Record 300 Rust tests and 293 Vitest tests before extraction**
-  - [ ] **P1.T4.2: Run `pnpm verify` and record the contract-test result**
+- [x] **P1.T1: Inventory all 34 commands and assign each to one of the eight families** - covers: FR-1
+  - [x] **P1.T1.1: Record the current `generate_handler!` order, wrapper names, argument shapes, and return types**
+  - [x] **P1.T1.2: Assign each wrapper and `_impl` to settings, location, prayer, quran, log, hijri, recitation, or tray**
+  - [x] **P1.T1.3: Record the owner of each shared helper/type (`AppState`, `Location`, `DbStatus`, `resolve_stored_location`, `resolve_prayer_method`, `date_in_zone`, `current_location_today`)**
+- [x] **P1.T2: Add the permanent command-contract test** - covers: FR-4, FR-6, AC-1
+  - [x] **P1.T2.1: Parse the registration list from `commands.rs` and assert exactly 34 command names in current order**
+  - [x] **P1.T2.2: Assert no duplicate names and fail on add/remove/rename/reorder**
+- [x] **P1.T3: Introduce central handler registration** - covers: FR-3, FR-9, AC-2
+  - [x] **P1.T3.1: Add `commands::register(builder)` containing the single `generate_handler!` list**
+  - [x] **P1.T3.2: Replace the inline list in `lib.rs` with `commands::register(...)` and keep plugin/setup/tray ordering unchanged**
+- [x] **P1.T4: Record the baseline test count and prove no behavior drift** - covers: FR-5, NFR-5
+  - [x] **P1.T4.1: Record 300 Rust tests and 293 Vitest tests before extraction**
+  - [x] **P1.T4.2: Run `pnpm verify` and record the contract-test result**
 
 ## Phase 2: Extract Read and Content Families
 

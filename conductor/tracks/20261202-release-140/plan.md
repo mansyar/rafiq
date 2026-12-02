@@ -91,3 +91,18 @@
   - [ ] **P4.T4.1: Record the release URL, merge SHA, tag, assets, and installer proof**
   - [ ] **P4.T4.2: Update archived metadata and commit the evidence to `main`**
 - [ ] **P4.T5: Verify registry and archive consistency** — covers: AC-10
+
+## Phase R1: Review Fixes
+
+- **Goal:** Close the four Low documentation-accuracy findings from review round 1 without changing release behavior.
+- **Depends on:** Phase 4 plan definition; documentation only
+- **Covers:** F1-F4
+- **Touches:** `conductor/tech-stack.md`, `CHANGELOG.md`, `conductor/tracks/20261202-release-140/verification/phase-1.md`, `conductor/tracks/20261202-release-140/verification/phase-2.md`, `conductor/tracks/20261202-release-140/plan.md`, `conductor/tracks/20261202-release-140/verification/phase-R1.md`
+- **Verification:** `pnpm check:versions && git diff --check`
+- **Status:** in_progress
+
+- [ ] **R1.T1: Restore the historical 1.3.0 tech-stack note** - covers: F1
+- [ ] **R1.T2: Complete the 1.4.0 CI changelog bullet** - covers: F2
+- [ ] **R1.T3: Replace pre-squash evidence SHAs with branch-visible checkpoints** - covers: F3
+- [ ] **R1.T4: Add the smoke-script exception to Phase 2 Touches** - covers: F4
+- [ ] **R1.T5: Run verification and record Phase R1 evidence** - covers: F1-F4

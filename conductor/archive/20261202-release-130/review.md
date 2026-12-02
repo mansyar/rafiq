@@ -35,10 +35,10 @@ pre-merge preparation scope; the tag is intentionally not created before merge.
 ## Requirements
 
 - FR-1..FR-5, FR-10, FR-11 (runbook): covered.
-- FR-6..FR-9: post-merge publication work, proven in Phase 3; runbook recorded.
+- FR-6..FR-9: covered by the published v1.3.0 release, green three-OS workflow, signed assets, and installer smoke.
 - NFR-1..NFR-6: covered; NFR-4 reconciled by the changelog clause.
-- AC-1, AC-2, AC-4, AC-8, AC-9 (runbook): covered.
-- AC-3, AC-5..AC-7: tag-time proofs, by plan.
+- AC-1, AC-2, AC-4, AC-8, AC-9: covered.
+- AC-3, AC-5..AC-7: covered by the published release and asset evidence.
 
 ## Findings
 
@@ -78,9 +78,9 @@ None.
 
 ## Plan compliance
 
-6 phases total: Phases 1, 2, R1, R2 verified (23/23 top-level tasks); Phases 3
-and 4 are post-merge and remain pending by approved plan. No out-of-scope
-source, schema, command, calculation, or signing change.
+6/6 phases and 23/23 top-level tasks verified, including post-merge tag,
+three-OS publish, asset verification, and the published installer smoke. No
+out-of-scope source, schema, command, calculation, or signing change.
 
 ## Out of scope
 

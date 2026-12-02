@@ -54,18 +54,18 @@
 - **Covers:** FR-4, FR-6, FR-7, FR-8, FR-9, AC-3, AC-5, AC-6, AC-7
 - **Touches:** `conductor/tracks/20261202-release-130/verification/phase-3.md`
 - **Verification:** `gh release view v1.3.0` plus the published Windows installer smoke
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P3.T1: Merge the release-preparation PR** — covers: FR-6
-  - [ ] **P3.T1.1: Record the PR URL and merge commit**
-- [ ] **P3.T2: Tag and publish** — covers: FR-6, FR-7, FR-8
-  - [ ] **P3.T2.1: Tag `v1.3.0` on `main` and push the tag**
-  - [ ] **P3.T2.2: Watch the release workflow to success on all three OSes**
-  - [ ] **P3.T2.3: Verify installers, `latest.json`, and `.sig` assets**
-- [ ] **P3.T3: Smoke the published Windows installer** — covers: FR-9, AC-7
-  - [ ] **P3.T3.1: Install from the published NSIS asset**
-  - [ ] **P3.T3.2: Confirm the sidebar reports `Rafiq v1.3.0`**
-- [ ] **P3.T4: Record Phase 3 evidence** — covers: AC-3, AC-5, AC-6, AC-7
+- [x] **P3.T1: Merge the release-preparation PR** — covers: FR-6
+  - [x] **P3.T1.1: Record the PR URL and merge commit**
+- [x] **P3.T2: Tag and publish** — covers: FR-6, FR-7, FR-8
+  - [x] **P3.T2.1: Tag `v1.3.0` on `main` and push the tag**
+  - [x] **P3.T2.2: Watch the release workflow to success on all three OSes**
+  - [x] **P3.T2.3: Verify installers, `latest.json`, and `.sig` assets**
+- [x] **P3.T3: Smoke the published Windows installer** — covers: FR-9, AC-7
+  - [x] **P3.T3.1: Install from the published NSIS asset**
+  - [x] **P3.T3.2: Confirm the sidebar reports `Rafiq v1.3.0`**
+- [x] **P3.T4: Record Phase 3 evidence** — covers: AC-3, AC-5, AC-6, AC-7
 
 ## Phase 4: Archive with Release Evidence
 
@@ -74,15 +74,15 @@
 - **Covers:** FR-11, AC-9
 - **Touches:** `conductor/archive/20261202-release-130/`, `conductor/tracks.md`, `conductor/archive/20261202-release-130/metadata.json`
 - **Verification:** `git diff --check` plus metadata/registry read-back
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P4.T1: Archive the track** — covers: FR-11
-  - [ ] **P4.T1.1: Move the track directory to `conductor/archive/20261202-release-130`**
-  - [ ] **P4.T1.2: Set registry `[x]` and archive link**
-- [ ] **P4.T2: Record release completion metadata** — covers: FR-11, AC-9
-  - [ ] **P4.T2.1: Set `status: complete`, `pr_url`, release URL, and asset evidence**
-  - [ ] **P4.T2.2: Commit and merge the archive PR**
-- [ ] **P4.T3: Record Phase 4 evidence** - covers: AC-9
+- [x] **P4.T1: Archive the track** — covers: FR-11
+  - [x] **P4.T1.1: Move the track directory to `conductor/archive/20261202-release-130`**
+  - [x] **P4.T1.2: Set registry `[x]` and archive link**
+- [x] **P4.T2: Record release completion metadata** — covers: FR-11, AC-9
+  - [x] **P4.T2.1: Set `status: complete`, `pr_url`, release URL, and asset evidence**
+  - [x] **P4.T2.2: Commit and merge the archive PR**
+- [x] **P4.T3: Record Phase 4 evidence** - covers: AC-9
 
 ## Phase R1: Review Fixes
 

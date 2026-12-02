@@ -64,3 +64,14 @@ The only changes after the reviewed code HEAD are documentation, review, PR
 body, plan, metadata, and changelog text. No application source, CSP, schema,
 command, or version value changed. The unsigned packaging run at `19c2b18`
 remains valid; the tracked overlay is `scripts/tauri-unsigned.json`.
+
+## Published release
+
+- **PR:** `https://github.com/mansyar/rafiq/pull/5` (merge commit `72c4940`)
+- **Tag:** `v1.3.0`
+- **Release:** `https://github.com/mansyar/rafiq/releases/tag/v1.3.0`
+- **Workflow:** run `46800093094`, all three OS jobs passed (Ubuntu 6m17s, macOS 7m42s, Windows 9m18s)
+- **Assets:** `latest.json`, Windows NSIS + `.sig`, AppImage/deb/rpm + `.sig`, macOS DMG and `.app.tar.gz` + `.sig`
+- **Published installer smoke:** NSIS 7,513,812 bytes, SHA-256 `1741F61F...A57022BC`, install exit 0, installed `rafiq.exe` 1.3.0, sidebar `Rafiq v1.3.0`, five prayer rows, credits, Quran, zero console/page errors.
+
+Full evidence: `verification/phase-3.md`.

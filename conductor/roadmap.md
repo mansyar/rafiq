@@ -16,8 +16,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-4 | Ship 1.4.0 as a security and maintenance release | chore | high | — | 20261202-release-140 | user |
-| RM-5 | Triage the Dependabot upgrade queue and pin the next dependency baseline | chore | high | - | — | user |
+| RM-5 | Triage the Dependabot upgrade queue and pin the next dependency baseline | chore | high | - | - | user |
 | RM-6 | Add Quran bookmarks, ayah and surah notes, reading progress, and Continue | feature | high | - | — | user |
 | RM-7 | Add prayer preferences: per-prayer toggles, adhan sound and volume, timezone override, high-latitude rule | feature | high | RM-6 | — | user |
 | RM-8 | Ship 1.5.0 with Quran bookmarks and prayer preferences | chore | high | RM-6, RM-7 | — | user |

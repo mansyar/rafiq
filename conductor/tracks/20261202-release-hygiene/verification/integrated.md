@@ -55,7 +55,7 @@ is covered by new tests. No coverage threshold was lowered.
 | FR-6 | Root `ATTRIBUTION.md` records code, city, Quran Arabic, translations, recitation, audio, fonts, daily, and Hijri content with source/basis/date | covered |
 | FR-7 | Three asset attribution files are root pointers; `scripts/generate-quran.mjs` writes a pointer | covered |
 | FR-8 | `product.md`, `tech-stack.md`, and `migration-report.md` align with root terms; Arabic public-domain claim corrected | covered |
-| FR-9 | Translation table records Rowwad 1.0.21 and Kemenag 1.0.1 via QuranEnc; Clear Quran CC BY-ND 4.0; schema and ayah references unchanged | covered |
+| FR-9 | Translation table records the bundled Rowwad 1.0.19 mirror snapshot and Kemenag 1.0.1 via QuranEnc (current API 1.0.21 is not bundled); Clear Quran CC BY-ND 4.0; schema and ayah references unchanged | covered |
 | FR-10 | Release-only overlay removed; base config is the sole production CSP; release workflow no longer merges an overlay | covered |
 | FR-11 | No command/schema/calculation/scheduler/content identifier changes; only licensed translation text changed | covered |
 | NFR-1 | Packaged unsigned Windows build launched and passed navigation, prayer-time, and recitation smoke | covered |
@@ -103,12 +103,35 @@ is covered by new tests. No coverage threshold was lowered.
    integrated desktop build and smoke use the tracked unsigned overlay that
    disables only `bundle.createUpdaterArtifacts`. This is unchanged from prior
    tracks and explicitly allowed by AC-11.
-2. The rowwad translation is `1.0.21` (QuranEnc updated 2026-11-09), not the
-   `1.0.19` noted when research began; the bundled text and root attribution
-   agree on `1.0.21`.
-3. QuranEnc footnote markers are retained verbatim inside translation text; the
-   root document directs readers to QuranEnc for full footnotes.
+2. The bundled Rowwad translation is the `quran-json.risanb.com` 1.0.19 mirror
+   snapshot; QuranEnc's API currently reports 1.0.21, which is explicitly not
+   bundled. The root attribution records both and the snapshot date.
+3. QuranEnc footnote markers are retained verbatim in the dataset and in the
+   reader; the root document is rendered inside Settings and directs readers to
+   QuranEnc for the full footnotes and transcript.
 4. macOS/Linux packaged smoke was not run locally; their CI E2E/build jobs run
    in the PR workflow.
 5. The pre-existing Biome warning at `e2e/recitation.spec.ts:285` is untouched
    and non-blocking.
+
+## Post-review verification
+
+- **Verified code HEAD:** `a1bd1c6` (`fix(release): close final licensing review findings`)
+- **Review/docs HEAD:** `70de55c`
+- **Command:** `pnpm verify`, `pnpm build`, `pnpm e2e`, unsigned `pnpm tauri build --config .conductor/evidence/tauri-unsigned.json`
+- **Result:** every step exited `0`; gate log `.conductor/evidence/phase-R3-gate.log`
+
+| Layer | Result |
+| --- | --- |
+| Biome | 150 files checked; only the pre-existing `e2e/recitation.spec.ts:285` warning |
+| TypeScript | `tsc --noEmit` clean |
+| Vitest | 36 files / **293 tests passed** |
+| Rust | **300 passed** (121 app + 6 integration + 173 core); rustfmt/Clippy clean |
+| Playwright | **46 passed** |
+| Desktop bundle | unsigned MSI and NSIS produced |
+| Packaged smoke | `creditsOk: true`, markers preserved, recitation `currentTime=5.952`, 0 console messages, 0 page errors |
+| Live generator | 114 surahs / 6,236 ayahs written; no dataset diff |
+| `git diff --check` | exit 0 |
+
+The packaged smoke output is `.conductor/evidence/phase-R3-smoke.log` and the
+screenshot is `.conductor/evidence/phase-R2-packaged.png`.

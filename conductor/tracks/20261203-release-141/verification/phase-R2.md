@@ -82,3 +82,14 @@ The control exits 1 as required; its exit code is the passing outcome for that s
 - `test:schema-compat` uses `node --experimental-sqlite --test` (the brief's example showed bare `node --test`); the flag is required by the driver's `node:sqlite` import and matches the existing native test script.
 - `--wait-ms=0` short-circuits before launching the app so the negative control is deterministic and does not start a GUI process; the evaluators and the live path still enforce the same missing-evidence failures.
 - No product, schema, command, UI, dependency, or runtime behaviour changed.
+
+## Primary verification
+
+Independently rerun at `02ff95a`:
+
+- `pnpm verify` exit 0. The new `test:schema-compat` suite ran 10 tests, 10 passed, 0 failed inside the gate. Vitest 293, audit 25/25, diff-coverage 21/21, native-smoke 18/18, Rust 303 (173 core + 124 app + 6 integration), Biome/tsc/rustfmt/Clippy clean. Log: `.conductor/evidence/phase-R2-primary-verify.log`.
+- `pnpm native:compat` exit 0. Live startup evidence `childAlive: true`, `webview2Seen: true`, `waitedMs: 1770`; binary 1.4.1; schema 3 before/after; tables `meta`, `prayer_log`, `recitation`, `settings`; 4 prayer and 11 settings rows unchanged; `ok: true`; `failures: []`. Log: `.conductor/evidence/phase-R2-primary-compat.log`.
+- `node --experimental-sqlite scripts/schema-compat.mjs --wait-ms=0` exited 1 as expected, with failures: zero wait budget, app process not observed alive, WebView2 profile not created; `ok: false`. Log: `.conductor/evidence/phase-R2-primary-negative.log`.
+- `git diff --check 2b596597f9379ab9e3dec0c7f922c8c894273925..HEAD` exit 0.
+- `plan.md` ends with exactly one LF (`secondLast` is `4`, `endsLF` true).
+- Diff `ef6134b..HEAD` was limited to the five allowed files; no product, schema, command, UI, dependency, or runtime behavior changed.

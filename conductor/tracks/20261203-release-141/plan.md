@@ -123,7 +123,9 @@
 - **Covers:** F3, F4
 - **Touches:** `scripts/schema-compat.mjs`, `scripts/schema-compat.test.mjs`, `package.json`, `conductor/tracks/20261203-release-141/plan.md`, `conductor/tracks/20261203-release-141/verification/phase-R2.md`
 - **Verification:** `pnpm verify && pnpm native:compat && git diff --check 2b59659..HEAD`, plus a no-startup negative control that must exit non-zero
-- **Status:** in_progress
+- **Status:** verified
+- **Checkpoint:** 1ea3ea2
+- **Evidence:** conductor/tracks/20261203-release-141/verification/phase-R2.md
 
 - [x] **R2.T1: Require startup evidence before a compatibility pass** - covers: F3
   - [x] **R2.T1.1: Poll for the isolated WebView2 profile and a live child; fail when neither is observed**

@@ -14,22 +14,21 @@
 - **Covers:** FR-1, FR-2, FR-3, AC-1, AC-2
 - **Touches:** `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
-
-- [ ] **P1.T1: Bump the application and Tauri metadata to 1.4.0** — covers: FR-1
-  - [ ] **P1.T1.1: Update `package.json` and `src-tauri/tauri.conf.json`**
-  - [ ] **P1.T1.2: Update `src-tauri/Cargo.toml` and `crates/rafiq-core/Cargo.toml`**
-- [ ] **P1.T2: Refresh only the application lockfile entries** — covers: FR-1
-  - [ ] **P1.T2.1: Set `rafiq` and `rafiq-core` to 1.4.0 in `Cargo.lock`**
-  - [ ] **P1.T2.2: Confirm unrelated dependency versions are unchanged**
-- [ ] **P1.T3: Finalize the 1.4.0 changelog** — covers: FR-2, FR-3
-  - [ ] **P1.T3.1: Replace `Unreleased` with `[1.4.0] - 2026-12-02` and a Foundation summary**
-  - [ ] **P1.T3.2: Record the dependency security refresh, command split, and CI hardening**
-  - [ ] **P1.T3.3: State that no new user-facing features ship and remove the "no version bump" wording**
-- [ ] **P1.T4: Prove version and changelog consistency** — covers: AC-1, AC-2
-  - [ ] **P1.T4.1: Print all six versions and the extracted `[1.4.0]` release notes**
-  - [ ] **P1.T4.2: Run `pnpm verify`**
-- [ ] **P1.T5: Record Phase 1 evidence** — covers: AC-1, AC-2
+- **Status:** verified
+- [x] **P1.T1: Bump the application and Tauri metadata to 1.4.0** — covers: FR-1
+- [x] **P1.T1.1: Update `package.json` and `src-tauri/tauri.conf.json`**
+- [x] **P1.T1.2: Update `src-tauri/Cargo.toml` and `crates/rafiq-core/Cargo.toml`**
+- [x] **P1.T2: Refresh only the application lockfile entries** — covers: FR-1
+- [x] **P1.T2.1: Set `rafiq` and `rafiq-core` to 1.4.0 in `Cargo.lock`**
+- [x] **P1.T2.2: Confirm unrelated dependency versions are unchanged**
+- [x] **P1.T3: Finalize the 1.4.0 changelog** — covers: FR-2, FR-3
+- [x] **P1.T3.1: Replace `Unreleased` with `[1.4.0] - 2026-12-02` and a Foundation summary**
+- [x] **P1.T3.2: Record the dependency security refresh, command split, and CI hardening**
+- [x] **P1.T3.3: State that no new user-facing features ship and remove the "no version bump" wording**
+- [x] **P1.T4: Prove version and changelog consistency** — covers: AC-1, AC-2
+- [x] **P1.T4.1: Print all six versions and the extracted `[1.4.0]` release notes**
+- [x] **P1.T4.2: Run `pnpm verify`**
+- [x] **P1.T5: Record Phase 1 evidence** — covers: AC-1, AC-2
 
 ## Phase 2: Pre-release Verification
 

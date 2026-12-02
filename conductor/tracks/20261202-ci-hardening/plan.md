@@ -264,17 +264,17 @@ FR-12, NFR-3, NFR-8, AC-9, AC-11, AC-12.
 
 ### Status
 
-`in_progress`
+`verified`
 
 ### Tasks
 
-- [ ] **P5.T1: Document commands, CI layers, and the audit policy** — covers: FR-12, AC-11
+- [x] **P5.T1: Document commands, CI layers, and the audit policy** — covers: FR-12, AC-11
   Add `test:ci`, `audit:ci`, `coverage:diff`, and `native:smoke`; explain the
   manual tray exception and the dev-only advisory policy.
-- [ ] **P5.T2: Update tech stack, workflow, E2E notes, and changelog** — covers: FR-12, AC-11
+- [x] **P5.T2: Update tech stack, workflow, E2E notes, and changelog** — covers: FR-12, AC-11
   Remove mock-only claims, record the native Windows coverage, and add an
   Unreleased entry with no version bump.
-- [ ] **P5.T3: Record final negative-control and gate evidence** — covers: FR-11, NFR-3, AC-9, AC-12
+- [x] **P5.T3: Record final negative-control and gate evidence** — covers: FR-11, NFR-3, AC-9, AC-12
   Attach diff-gate and persistence failure evidence, then run the full final
   gate and confirm 1.3.0 remains the shipped version.
 

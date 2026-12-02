@@ -107,9 +107,12 @@
 - **Covers:** F1, F2
 - **Touches:** `conductor/tracks/20261203-release-141/verification/phase-1.md`, `conductor/tracks/20261203-release-141/verification/phase-2.md`, `scripts/schema-compat.mjs`, `package.json`
 - **Verification:** `pnpm verify && pnpm native:compat && git diff --check`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 9c140a7
+- **Evidence:** conductor/tracks/20261203-release-141/verification/phase-R1.md
 
-- [ ] **R1.T1: Correct Phase 1 commit provenance** — covers: F1
-- [ ] **R1.T2: Track and run the 1.4.0 compatibility driver** — covers: F2
-- [ ] **R1.T3: Run the Phase R1 gate and record evidence** — covers: F1, F2
+- [x] **R1.T1: Correct Phase 1 commit provenance** — covers: F1
+- [x] **R1.T2: Track and run the 1.4.0 compatibility driver** — covers: F2
+- [x] **R1.T3: Run the Phase R1 gate and record evidence** — covers: F1, F2
 

@@ -1,0 +1,47 @@
+# Integrated Verification: Release 1.3.0 - Trust
+
+- **Date:** 2026-12-02
+- **Branch:** `chore/20261202-release-130`
+- **Base:** `fe60988`
+- **Code HEAD verified:** `be79409`
+- **Evidence HEAD:** `64a8255`
+- **Result:** passed for all pre-tag requirements
+
+## Command
+
+```text
+pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config .conductor/evidence/tauri-unsigned.json
+```
+
+Exit 0 with `VERIFY=0 BUILD=0 E2E=0 TAURI=0`. Log: `.conductor/evidence/release-130-phase2-gate.log`.
+
+After the gate, only Conductor evidence and metadata commits followed (`2ecd527`, `64a8255`); the code and changelog are unchanged from the verified HEAD.
+
+## Results
+
+- Biome: 151 files, only the pre-existing `e2e/recitation.spec.ts:285` warning.
+- `tsc --noEmit`: clean.
+- Vitest: 36 files, 293 tests passed.
+- Rust: 300 tests passed (121 app + 6 integration + 173 core).
+- Playwright: 46 tests passed.
+- Unsigned desktop packages: MSI 10,010,624 bytes; NSIS 7,533,420 bytes.
+- Version check: package, Tauri config, app Cargo, core Cargo, and both lockfile entries all `1.3.0`.
+- `git diff --check`: clean.
+
+## Pre-tag acceptance matrix
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| FR-1 / AC-1 | met | `version-check.cjs` printed `ok: true` with six `1.3.0` values. |
+| FR-2 / FR-3 / AC-2 | met | Dated `[1.3.0]` section, Trust summary, corrected marker wording, empty `Unreleased`. |
+| FR-4 / AC-3 | pending release | The workflow extracts the matching `[1.3.0]` section; proven when the tag runs. |
+| FR-5 / AC-4 | met | Full gate and packaged smoke exited 0 at the verified HEAD. |
+| FR-6 / AC-5 | pending release | `v1.3.0` tag, workflow, and three-OS matrix are performed in Phase 3. |
+| FR-7 / FR-8 / AC-6 | pending release | Assets and signatures are inspected in Phase 3. |
+| FR-9 / AC-7 | pending release | The published NSIS installer is smoke-tested in Phase 3. |
+| FR-10 / AC-8 | met | Storage source is byte-identical to `v1.2.0`; schema 3; existing data opened with 4 prayer logs, 52 recitation rows, 11 settings rows. |
+| FR-11 / AC-9 | pending archive | Phase 4 records PR and release URLs with asset evidence. |
+
+## Deviations
+
+- Desktop packaging used `.conductor/evidence/tauri-unsigned.json` to disable updater-artifact creation; the signing password is not available to the local non-interactive run. Updater signing is exercised by the tag-driven release workflow with repository secrets.

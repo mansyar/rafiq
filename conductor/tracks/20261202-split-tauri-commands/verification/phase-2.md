@@ -5,7 +5,7 @@
 - **Date:** 2026-12-02
 - **Branch:** `refactor/20261202-split-tauri-commands`
 - **Base commit:** `50d152f31a5d02dde21cc42f1e89825543574359`
-- **Head commit (code):** `d128ca2` (`refactor(commands): extract read and content command families`)
+- **Head commit (code):** `2038c41` (`refactor(commands): extract read and content command families`; pre-rebase twin `d128ca2` had an identical tree except this evidence file)
 - **Evidence commit:** the `docs(conductor)` commit containing this report, on top of the code head
 - **Result:** verified
 
@@ -158,7 +158,7 @@ files.
 ## Primary verification
 
 Verified independently by the Conductor primary on 2026-12-02 at code head
-`d128ca2`:
+`2038c41` (pre-rebase twin `d128ca2`):
 
 - `git status --porcelain --branch` was clean; the phase range `50d152f..HEAD`
   changed only `commands.rs`, the five new family modules, and this evidence

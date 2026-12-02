@@ -21,9 +21,6 @@ use std::sync::Mutex;
 // `dead_code` does not fail the lib build.
 pub use location::{resolve_stored_location, Location};
 pub use prayer::resolve_prayer_method;
-// Used only by the colocated Quran tests; keeping it reachable stops Clippy's
-// dead-code lint from failing the app lib under `-D warnings`.
-pub use quran::get_daily_content_for_date_impl;
 pub use settings::{get_setting_impl, set_setting_impl};
 
 /// The single Tauri handler registration point (FR-3). Every registered
@@ -216,13 +213,31 @@ mod size_tests {
         ("commands/tray.rs", include_str!("commands/tray.rs")),
     ];
 
-    /// Counts the lines before the first `#[cfg(test)]` marker, excluding the
-    /// blank separator between production code and tests.
+    /// Returns the production lines before the first `#[cfg(test)]` attribute
+    /// that introduces a module. A test-only item earlier in the file must not
+    /// truncate the count.
+    fn production_lines(source: &str) -> Vec<&str> {
+        let lines: Vec<&str> = source.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            if line.trim() != "#[cfg(test)]" {
+                continue;
+            }
+            let next = lines[index + 1..]
+                .iter()
+                .find(|candidate| !candidate.trim().is_empty());
+            if next.is_some_and(|candidate| {
+                candidate.trim_start().starts_with("mod ")
+                    || candidate.trim_start().starts_with("pub mod ")
+            }) {
+                return lines[..index].to_vec();
+            }
+        }
+        lines
+    }
+
+    /// Counts production lines, excluding the blank separator before tests.
     fn production_line_count(source: &str) -> usize {
-        let production: Vec<&str> = source
-            .lines()
-            .take_while(|line| line.trim() != "#[cfg(test)]")
-            .collect();
+        let production = production_lines(source);
         production
             .iter()
             .rposition(|line| !line.trim().is_empty())
@@ -231,6 +246,32 @@ mod size_tests {
 
     #[test]
     fn command_modules_stay_within_the_production_line_budget() {
+        use std::collections::BTreeSet;
+
+        let root = include_str!("commands.rs");
+        let declared: BTreeSet<&str> = production_lines(root)
+            .iter()
+            .filter_map(|line| line.trim().strip_prefix("mod "))
+            .filter_map(|line| line.strip_suffix(';'))
+            .collect();
+        let budgeted: BTreeSet<&str> = SOURCES
+            .iter()
+            .filter_map(|(path, _)| path.strip_prefix("commands/"))
+            .filter_map(|path| path.strip_suffix(".rs"))
+            .collect();
+        assert_eq!(
+            declared, budgeted,
+            "every declared command module must have one budget source, and vice versa"
+        );
+        assert_eq!(
+            SOURCES
+                .iter()
+                .filter(|(path, _)| *path == "commands.rs")
+                .count(),
+            1,
+            "the command root must appear exactly once in the budget sources"
+        );
+
         let counts: Vec<(&str, usize)> = SOURCES
             .iter()
             .map(|(path, source)| (*path, production_line_count(source)))

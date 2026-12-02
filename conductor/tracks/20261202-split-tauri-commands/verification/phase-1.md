@@ -5,7 +5,7 @@
 - **Date:** 2026-12-02
 - **Branch:** `refactor/20261202-split-tauri-commands`
 - **Base commit:** `2d01971c412b840072a79b00393d4a8c5405fcaf`
-- **Head commit (code):** `1024055` (`refactor(commands): centralize tauri handler registration`)
+- **Head commit (code):** `601a623` (`refactor(commands): centralize tauri handler registration`; pre-rebase twin `1024055` had an identical tree except this evidence file)
 - **Evidence commit:** the `docs(conductor)` commit containing this report, on top of the code head
 - **Result:** verified
 
@@ -141,7 +141,7 @@ test), FR-9 (plugin order, setup, scheduler spawn, tray init, `on_window_event`,
 
 ## Primary verification
 
-Verified independently by the Conductor primary on 2026-12-02 at code head `1024055`:
+Verified independently by the Conductor primary on 2026-12-02 at branch code head `601a623` (pre-rebase twin `1024055`):
 
 - `git status --porcelain --branch` was clean; the phase range `2d01971..HEAD`
   changed only `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`, and this

@@ -1,6 +1,7 @@
 //! Quran text, translation, and daily-content commands.
 
 use crate::commands::AppState;
+#[cfg(test)]
 use chrono::NaiveDate;
 use rafiq_core::storage::SettingsRepo;
 use rusqlite::Connection;
@@ -66,6 +67,7 @@ pub fn get_daily_content_impl(
 }
 
 /// Pure test helper: daily content for an explicit date (bypasses Local::now).
+#[cfg(test)]
 pub fn get_daily_content_for_date_impl(
     conn: &Connection,
     date: NaiveDate,

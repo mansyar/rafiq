@@ -99,6 +99,20 @@ function vulnerabilityFindings(vulnerabilities) {
   return findings;
 }
 
+/**
+ * `metadata.vulnerabilities` also carries non-severity counters (npm v7 adds
+ * `total`). Only known severity keys are cross-checked; other keys still fail
+ * closed through `normalizeSeverity`.
+ */
+const METADATA_NON_SEVERITY_KEYS = new Set([
+  'total',
+  'dependencies',
+  'devdependencies',
+  'optionaldependencies',
+  'peerdependencies',
+  'proddependencies',
+]);
+
 function metadataGapCount(report, findings) {
   const metadata = report.metadata?.vulnerabilities;
   if (!isRecord(metadata)) return null;
@@ -110,6 +124,7 @@ function metadataGapCount(report, findings) {
 
   for (const [key, rawCount] of Object.entries(metadata)) {
     if (typeof rawCount !== 'number' || rawCount <= 0) continue;
+    if (METADATA_NON_SEVERITY_KEYS.has(key.trim().toLowerCase())) continue;
     const severity = normalizeSeverity(key);
     if (severity === 'unknown') return { key, declared: rawCount, parsed: 0 };
     if (severity !== 'high' && severity !== 'critical') continue;
@@ -148,6 +163,13 @@ export function evaluatePnpmAudit(report) {
     }
     findings = vulnerabilityFindings(report.vulnerabilities);
   }
+
+  const metadataCounts = report.metadata?.vulnerabilities;
+  const recognised =
+    report.advisories !== undefined ||
+    report.vulnerabilities !== undefined ||
+    (isRecord(metadataCounts) && Object.keys(metadataCounts).length > 0);
+  if (!recognised) throw new Error('unrecognised pnpm audit report');
 
   const gap = metadataGapCount(report, findings);
   if (gap) {

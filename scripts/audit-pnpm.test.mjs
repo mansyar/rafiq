@@ -122,6 +122,32 @@ test('fails closed when pnpm audit returns an error envelope', () => {
   );
 });
 
+test('fails closed on an unrecognised audit report', () => {
+  assert.throws(() => evaluatePnpmAudit({}), /unrecognised pnpm audit report/);
+});
+
+test('accepts recognised empty report shapes', () => {
+  assert.equal(evaluatePnpmAudit({ advisories: {} }).ok, true);
+  assert.equal(evaluatePnpmAudit({ vulnerabilities: {} }).ok, true);
+  assert.equal(evaluatePnpmAudit({ metadata: { vulnerabilities: { total: 0 } } }).ok, true);
+});
+
+test('ignores the npm v7 total count on a medium-only report', () => {
+  const result = evaluatePnpmAudit({
+    vulnerabilities: {
+      'example-package': {
+        name: 'example-package',
+        severity: 'moderate',
+        via: [{ title: 'An example advisory', severity: 'moderate' }],
+      },
+    },
+    metadata: { vulnerabilities: { info: 0, low: 0, moderate: 1, high: 0, critical: 0, total: 1 } },
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.counts.medium, 1);
+});
+
 test('fails closed when the report is not an object', () => {
   assert.throws(() => evaluatePnpmAudit([]), /not an object/);
 });

@@ -101,8 +101,11 @@ function vulnerabilityFindings(vulnerabilities) {
 
 /**
  * `metadata.vulnerabilities` also carries non-severity counters (npm v7 adds
- * `total`). Only known severity keys are cross-checked; other keys still fail
- * closed through `normalizeSeverity`.
+ * `total`). Those are ignored only when an advisory map is present: there they
+ * are redundant with the parsed findings, and `metadataGapCount` still fails
+ * closed on any declared high/critical count. When no advisory map is present
+ * at all, `evaluatePnpmAudit` rejects every positive counter before this set is
+ * consulted, so a truncated metadata-only report cannot pass.
  */
 const METADATA_NON_SEVERITY_KEYS = new Set([
   'total',
@@ -112,6 +115,18 @@ const METADATA_NON_SEVERITY_KEYS = new Set([
   'peerdependencies',
   'proddependencies',
 ]);
+
+function positiveMetadataGapCount(report) {
+  const metadata = report.metadata?.vulnerabilities;
+  if (!isRecord(metadata)) return null;
+
+  for (const [key, rawCount] of Object.entries(metadata)) {
+    if (typeof rawCount !== 'number' || rawCount <= 0) continue;
+    return { key, declared: rawCount };
+  }
+
+  return null;
+}
 
 function metadataGapCount(report, findings) {
   const metadata = report.metadata?.vulnerabilities;
@@ -170,6 +185,18 @@ export function evaluatePnpmAudit(report) {
     report.vulnerabilities !== undefined ||
     (isRecord(metadataCounts) && Object.keys(metadataCounts).length > 0);
   if (!recognised) throw new Error('unrecognised pnpm audit report');
+
+  const hasAdvisoryMap =
+    report.advisories !== undefined || report.vulnerabilities !== undefined;
+  if (!hasAdvisoryMap) {
+    const metadataOnlyGap = positiveMetadataGapCount(report);
+    if (metadataOnlyGap) {
+      throw new Error(
+        `pnpm audit metadata-only report declares ${metadataOnlyGap.declared} ` +
+          `${metadataOnlyGap.key} vulnerabilities with no advisory details; refusing to pass`,
+      );
+    }
+  }
 
   const gap = metadataGapCount(report, findings);
   if (gap) {

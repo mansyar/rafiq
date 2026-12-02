@@ -16,7 +16,15 @@
  */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -42,6 +50,7 @@ const STARTUP_TIMEOUT_MS = 120_000;
 const UI_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 500;
 const DEFAULT_ARTIFACTS_DIR = '.conductor/evidence';
+const SEED_BACKUP_FILENAME = 'seed-v2-backup.db';
 
 /**
  * Parses CLI flags. Unknown flags are rejected so a typo cannot silently skip
@@ -308,12 +317,39 @@ async function stopApp(child, log) {
   if (!exited) throw new Error(`app process ${child.pid} did not exit`);
 }
 
-async function connectToApp({ port, log }) {
+/**
+ * Records console errors and uncaught page errors from a page into `errors`.
+ * Exported so the attachment path can be proven without the packaged app: the
+ * fake page only needs Playwright's `on` surface.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {{console: string[], pageErrors: string[]}} errors
+ */
+export function attachErrorCollectors(page, errors) {
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.console.push(message.text());
+  });
+  page.on('pageerror', (error) => errors.pageErrors.push(String(error)));
+}
+
+async function connectToApp({ port, log, errors }) {
   await waitForCdp(port, log);
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   try {
     const page = await findAppPage(browser, log);
+    // Attach before the load is observed: `findAppPage` returns as soon as the
+    // app URL exists, and the reload below replays the initial document load
+    // with these listeners active. Entries collected before the reload starts
+    // are discarded afterwards so a replayed error is counted once.
+    const consoleBaseline = errors.console.length;
+    const pageErrorBaseline = errors.pageErrors.length;
+    attachErrorCollectors(page, errors);
     await page.waitForLoadState('domcontentloaded').catch(() => {});
+    const consoleBeforeReload = errors.console.length;
+    const pageErrorsBeforeReload = errors.pageErrors.length;
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: UI_TIMEOUT_MS });
+    errors.console.splice(consoleBaseline, consoleBeforeReload - consoleBaseline);
+    errors.pageErrors.splice(pageErrorBaseline, pageErrorsBeforeReload - pageErrorBaseline);
     return { browser, page };
   } catch (error) {
     await browser.close().catch(() => {});
@@ -326,12 +362,12 @@ async function connectToApp({ port, log }) {
  * connection, and the app page. On failure the spawned tree and any browser
  * are cleaned up before the error propagates so the retry starts fresh.
  */
-async function launchAndConnect({ dataDir, logPath, log, label }) {
+async function launchAndConnect({ dataDir, logPath, log, label, errors }) {
   const port = await getFreePort();
   const child = launchApp({ dataDir, port, logPath });
   log(`Launched ${label} pid ${child.pid} on CDP port ${port}`);
   try {
-    const connection = await connectToApp({ port, log });
+    const connection = await connectToApp({ port, log, errors });
     return { child, browser: connection.browser, page: connection.page, port };
   } catch (error) {
     try {
@@ -378,20 +414,60 @@ const STARTUP_LOGS = {
   restart: ['app-restart.log', 'app-restart-retry.log'],
 };
 
+/**
+ * Prepares the data directory for a retry. A failed first launch may already
+ * have migrated the v2 seed to v3, so the first phase restores the post-seed
+ * backup (and drops stale `-wal`/`-shm` files) and asserts schema 2 before the
+ * relaunch. The restart phase keeps the migrated database: the entry written
+ * by the first run is exactly what the restart read-back verifies.
+ *
+ * @param {{phase: 'first'|'restart', dataDir: string, seedBackupPath: string}} options
+ * @returns {{restored: boolean, schemaVersion: number}}
+ */
+export function prepareRetryDatabase({ phase, dataDir, seedBackupPath }) {
+  const dbPath = path.join(dataDir, DATABASE_FILENAME);
+  if (phase === 'restart') {
+    return { restored: false, schemaVersion: readDatabaseSnapshot(dbPath).schemaVersion };
+  }
+
+  copyFileSync(seedBackupPath, dbPath);
+  for (const suffix of ['-wal', '-shm']) rmSync(`${dbPath}${suffix}`, { force: true });
+  const snapshot = readDatabaseSnapshot(dbPath);
+  assert.equal(
+    snapshot.schemaVersion,
+    SEED_SCHEMA_VERSION,
+    'restored retry seed must be schema version 2',
+  );
+  return { restored: true, schemaVersion: snapshot.schemaVersion };
+}
+
 /** Starts the app, retrying once on a fresh port and a separate log file. */
-async function startApp({ dataDir, artifactsDir, log, phase }) {
+async function startApp({ dataDir, artifactsDir, log, phase, errors }) {
   const logPaths = STARTUP_LOGS[phase].map((name) => path.join(artifactsDir, name));
+  const seedBackupPath = path.join(artifactsDir, SEED_BACKUP_FILENAME);
   const attempts = [];
 
   for (let attempt = 1; attempt <= logPaths.length; attempt += 1) {
+    let seedSchema = readDatabaseSnapshot(path.join(dataDir, DATABASE_FILENAME)).schemaVersion;
+    if (attempt > 1) {
+      const retry = prepareRetryDatabase({ phase, dataDir, seedBackupPath });
+      seedSchema = retry.schemaVersion;
+      log(
+        retry.restored
+          ? `Restored the v2 seed for ${phase} attempt ${attempt} (schema ${retry.schemaVersion})`
+          : `Kept the migrated database for ${phase} attempt ${attempt} (schema ${retry.schemaVersion})`,
+      );
+    }
+
     try {
       const session = await launchAndConnect({
         dataDir,
         logPath: logPaths[attempt - 1],
         log,
         label: `${phase} app attempt ${attempt}`,
+        errors,
       });
-      attempts.push({ phase, attempt, ok: true, port: session.port });
+      attempts.push({ phase, attempt, ok: true, port: session.port, seedSchema });
       return { ...session, attempts };
     } catch (error) {
       attempts.push({
@@ -399,6 +475,7 @@ async function startApp({ dataDir, artifactsDir, log, phase }) {
         attempt,
         ok: false,
         message: String(error?.message ?? error),
+        seedSchema,
       });
       const outcome = startupAttemptOutcome(attempts, logPaths);
       if (outcome.message) log(outcome.message);
@@ -535,18 +612,24 @@ async function main() {
     assert.equal(seedSnapshot.rows[0].log_date, SEED_BASELINE.logDate);
     assert.equal(seedSnapshot.rows[0].prayer, SEED_BASELINE.prayer);
     assert.equal(seed.dbPath, path.join(dataDir, DATABASE_FILENAME));
+    const seedBackupPath = path.join(artifactsDir, SEED_BACKUP_FILENAME);
+    copyFileSync(seed.dbPath, seedBackupPath);
+    result.seed.backupPath = seedBackupPath;
     log(`Seeded v2 database: ${seedSnapshot.tables.join(', ')}`);
+    log(`Backed up the v2 seed to ${seedBackupPath}`);
 
     // ---- First run: migrate, render, IPC, write ----
-    const firstApp = await startApp({ dataDir, artifactsDir, log, phase: 'first' });
+    const firstApp = await startApp({
+      dataDir,
+      artifactsDir,
+      log,
+      phase: 'first',
+      errors: result.errors,
+    });
     result.startupAttempts.push(...firstApp.attempts);
     child = firstApp.child;
     browser = firstApp.browser;
     const page = firstApp.page;
-    page.on('console', (message) => {
-      if (message.type() === 'error') result.errors.console.push(message.text());
-    });
-    page.on('pageerror', (error) => result.errors.pageErrors.push(String(error)));
 
     const ui = await readTodayUi(page, log);
     await page.screenshot({ path: path.join(artifactsDir, 'today.png'), fullPage: true });
@@ -618,15 +701,17 @@ async function main() {
     log(`Direct DB read: v${migrated.schemaVersion}, ${migrated.rows.length} prayer_log rows`);
 
     // ---- Restart: read the entry back through real IPC ----
-    const restartApp = await startApp({ dataDir, artifactsDir, log, phase: 'restart' });
+    const restartApp = await startApp({
+      dataDir,
+      artifactsDir,
+      log,
+      phase: 'restart',
+      errors: result.errors,
+    });
     result.startupAttempts.push(...restartApp.attempts);
     child = restartApp.child;
     browser = restartApp.browser;
     const restartPage = restartApp.page;
-    restartPage.on('console', (message) => {
-      if (message.type() === 'error') result.errors.console.push(message.text());
-    });
-    restartPage.on('pageerror', (error) => result.errors.pageErrors.push(String(error)));
 
     await readTodayUi(restartPage, log);
     await restartPage.screenshot({

@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { startupAttemptOutcome, validateSmokeResult } from './native-smoke.mjs';
+import {
+  attachErrorCollectors,
+  prepareRetryDatabase,
+  startupAttemptOutcome,
+  validateSmokeResult,
+} from './native-smoke.mjs';
 import {
   DATABASE_FILENAME,
   localDateInZone,
@@ -77,6 +83,16 @@ function validResult() {
     },
     errors: { console: [], pageErrors: [] },
   };
+}
+
+/** Simulates the app's v2 -> v3 migration so a retry has a live database to fix. */
+function migrateToV3(dataDir) {
+  const db = new DatabaseSync(path.join(dataDir, DATABASE_FILENAME));
+  try {
+    db.exec('CREATE TABLE recitation (id INTEGER PRIMARY KEY); UPDATE meta SET schema_version = 3;');
+  } finally {
+    db.close();
+  }
 }
 
 test('seed writes the v2 shape with the baseline row and no recitation table', () => {
@@ -216,6 +232,74 @@ test('validation fails when the app logs console errors', () => {
   const problems = validateSmokeResult(result);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /console errors/);
+});
+
+test('error collectors record console and page errors emitted after attach', () => {
+  const handlers = new Map();
+  const page = {
+    on(event, handler) {
+      handlers.set(event, handler);
+    },
+  };
+  const errors = { console: [], pageErrors: [] };
+
+  attachErrorCollectors(page, errors);
+  assert.ok(handlers.has('console'), 'console listener must be attached');
+  assert.ok(handlers.has('pageerror'), 'pageerror listener must be attached');
+
+  handlers.get('console')({ type: () => 'error', text: () => 'Failed to load resource' });
+  handlers.get('console')({ type: () => 'warning', text: () => 'not an error' });
+  handlers.get('pageerror')(new Error('TypeError: boom'));
+
+  assert.deepEqual(errors.console, ['Failed to load resource']);
+  assert.deepEqual(errors.pageErrors, ['Error: TypeError: boom']);
+});
+
+test('retry preparation restores the v2 seed only for the first phase', () => {
+  withTempDir((root) => {
+    const dataDir = path.join(root, 'first');
+    seedV2Database(dataDir);
+    const backupPath = path.join(root, 'seed-v2-backup.db');
+    const dbPath = path.join(dataDir, DATABASE_FILENAME);
+    copyFileSync(dbPath, backupPath);
+    migrateToV3(dataDir);
+    writeFileSync(`${dbPath}-wal`, 'stale');
+    writeFileSync(`${dbPath}-shm`, 'stale');
+
+    const firstRetry = prepareRetryDatabase({ phase: 'first', dataDir, seedBackupPath: backupPath });
+
+    assert.deepEqual(firstRetry, { restored: true, schemaVersion: 2 });
+    const restored = readDatabaseSnapshot(dbPath);
+    assert.equal(restored.schemaVersion, 2);
+    assert.ok(!restored.tables.includes('recitation'), 'restored seed must not keep v3 tables');
+    assert.ok(
+      restored.rows.some((row) => row.log_date === SEED_BASELINE.logDate),
+      'restored seed must keep the baseline row',
+    );
+    assert.equal(existsSync(`${dbPath}-wal`), false);
+    assert.equal(existsSync(`${dbPath}-shm`), false);
+  });
+
+  withTempDir((root) => {
+    const dataDir = path.join(root, 'restart');
+    seedV2Database(dataDir);
+    const backupPath = path.join(root, 'seed-v2-backup.db');
+    copyFileSync(path.join(dataDir, DATABASE_FILENAME), backupPath);
+    migrateToV3(dataDir);
+
+    const restartRetry = prepareRetryDatabase({
+      phase: 'restart',
+      dataDir,
+      seedBackupPath: backupPath,
+    });
+
+    assert.deepEqual(restartRetry, { restored: false, schemaVersion: 3 });
+    assert.equal(
+      readDatabaseSnapshot(path.join(dataDir, DATABASE_FILENAME)).schemaVersion,
+      3,
+      'restart retry must keep the migrated database',
+    );
+  });
 });
 
 test('startup retries once when the first attempt fails', () => {

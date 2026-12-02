@@ -132,6 +132,32 @@ test('accepts recognised empty report shapes', () => {
   assert.equal(evaluatePnpmAudit({ metadata: { vulnerabilities: { total: 0 } } }).ok, true);
 });
 
+test('accepts a metadata-only report whose counters are all zero', () => {
+  const result = evaluatePnpmAudit({
+    metadata: {
+      vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: 0, total: 0 },
+    },
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.findings.length, 0);
+});
+
+test('fails closed on a positive metadata-only total with no advisory details', () => {
+  assert.throws(
+    () => evaluatePnpmAudit({ metadata: { vulnerabilities: { total: 1 } } }),
+    /metadata-only report declares 1 total vulnerabilities/,
+  );
+  assert.throws(
+    () => evaluatePnpmAudit({ metadata: { vulnerabilities: { total: 5 } } }),
+    /metadata-only report declares 5 total vulnerabilities/,
+  );
+  assert.throws(
+    () => evaluatePnpmAudit({ metadata: { vulnerabilities: { high: 1 } } }),
+    /metadata-only report declares 1 high vulnerabilities/,
+  );
+});
+
 test('ignores the npm v7 total count on a medium-only report', () => {
   const result = evaluatePnpmAudit({
     vulnerabilities: {

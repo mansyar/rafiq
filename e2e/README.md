@@ -62,15 +62,28 @@ temporary app-data directory, launches the packaged exe with
   than the browser mock;
 - Today renders the six prayer rows for the seeded location;
 - a new prayer-log entry is written and read back after an app restart;
-- no console errors and no uncaught page errors (both fail the run).
+- no console errors and no uncaught page errors (both fail the run, including
+  errors emitted during the initial document load).
 
-The launch is retried once on a fresh CDP port before the run fails.
-Screenshots are captured once the UI attaches over CDP; a pre-CDP failure
-(startup, migration, IPC) cannot screenshot and keeps the WebView2/app logs
-(`app.log`, plus `app-retry.log` when the retry ran) instead. Each run writes
+The launch is retried once on a fresh CDP port before the run fails. A first-run
+retry first restores the post-seed v2 database (removing stale `-wal`/`-shm`
+files) and asserts schema 2 before relaunching, so the second attempt still
+proves the v2→v3 migration. The restart retry keeps the migrated database: the
+entry written by the first run is what the restart read-back verifies.
+
+Console and page errors are collected from the moment the app page is found, and
+the page is reloaded with those listeners active so the initial document load is
+replayed and counted once, covering errors that fired before CDP attached.
+Screenshots (`today.png`, `restart-today.png`) are captured only once the UI
+attaches over CDP. A failure before attach (startup or migration) keeps the
+WebView2/app logs — `app.log`/`app-retry.log` for the first launch,
+`app-restart.log`/`app-restart-retry.log` for the restart — and has no
+screenshot. A failure after attach (IPC or validation) keeps those logs plus
+the console errors in `result.json` and any screenshots already taken; the
+harness does not write a failure screenshot after attach. Each run writes
 `.conductor/evidence/native-smoke-<timestamp>/` (`result.json`, screenshots,
 logs), kills only the process tree it launched, and deletes its temporary data
-directory.
+directory (unless `--keep-data`).
 
 CI: the `native-smoke` job in `.github/workflows/ci.yml` (`windows-latest`,
 30 min) runs both commands and uploads the evidence directory with

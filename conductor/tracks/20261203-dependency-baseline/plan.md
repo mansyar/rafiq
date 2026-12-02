@@ -43,17 +43,17 @@
 - **Covers:** FR-5, FR-6, AC-5, AC-6
 - **Touches:** `.github/dependabot.yml`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Ignore the jiff major** - covers: FR-5, AC-5
-  - [ ] **P2.T1.1:** Add a Cargo `ignore` rule for `jiff` major updates.
-  - [ ] **P2.T1.2:** Comment that `adhaan 0.3.0` still requires jiff 0.2 and the app uses `jiff::Zoned`.
-- [ ] **P2.T2: Ignore the tauri-action major** - covers: FR-6, AC-5
-  - [ ] **P2.T2.1:** Add a GitHub Actions `ignore` rule for `tauri-apps/tauri-action` major updates.
-  - [ ] **P2.T2.2:** Comment that v1 is deferred to the 1.5.0 release track because its breaking changes are release-only.
-- [ ] **P2.T3: Validate the Dependabot configuration** - covers: FR-5, FR-6
-  - [ ] **P2.T3.1:** Confirm the YAML parses and the ignore rules are scoped to the intended packages and majors.
-  - [ ] **P2.T3.2:** Confirm the existing npm, Cargo, and Actions groups and weekly schedule are unchanged.
+- [x] **P2.T1: Ignore the jiff major** - covers: FR-5, AC-5
+  - [x] **P2.T1.1:** Add a Cargo `ignore` rule for `jiff` major updates.
+  - [x] **P2.T1.2:** Comment that `adhaan 0.3.0` still requires jiff 0.2 and the app uses `jiff::Zoned`.
+- [x] **P2.T2: Ignore the tauri-action major** - covers: FR-6, AC-5
+  - [x] **P2.T2.1:** Add a GitHub Actions `ignore` rule for `tauri-apps/tauri-action` major updates.
+  - [x] **P2.T2.2:** Comment that v1 is deferred to the 1.5.0 release track because its breaking changes are release-only.
+- [x] **P2.T3: Validate the Dependabot configuration** - covers: FR-5, FR-6
+  - [x] **P2.T3.1:** Confirm the YAML parses and the ignore rules are scoped to the intended packages and majors.
+  - [x] **P2.T3.2:** Confirm the existing npm, Cargo, and Actions groups and weekly schedule are unchanged.
 
 ## Phase 3: Prove the Baseline, Document It, and Close the Queue
 

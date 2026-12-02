@@ -87,7 +87,7 @@ FR-3, FR-4, FR-5, FR-9, NFR-2, NFR-6, NFR-7, AC-1, AC-2, AC-3, AC-8.
 ### Verification
 
 - `pnpm verify`
-- `pnpm test:ci`
+- `pnpm test:audit`
 - `pnpm audit:ci`
 - Parse both workflows with PyYAML and assert permissions, concurrency, and
   timeouts are present.
@@ -96,22 +96,22 @@ FR-3, FR-4, FR-5, FR-9, NFR-2, NFR-6, NFR-7, AC-1, AC-2, AC-3, AC-8.
 
 ### Status
 
-`in_progress`
+`verified`
 
 ### Tasks
 
-- [ ] **P2.T1: Implement and test the Cargo audit severity gate** — covers: FR-3, AC-1
+- [x] **P2.T1: Implement and test the Cargo audit severity gate** — covers: FR-3, AC-1
   Parse `cargo audit --json`, fail high/critical and unknown severity, report
   medium/low, and keep output actionable.
-- [ ] **P2.T2: Implement and test the npm audit severity gate** — covers: FR-4, AC-2
+- [x] **P2.T2: Implement and test the npm audit severity gate** — covers: FR-4, AC-2
   Wrap `pnpm audit --json`, fail high/critical across the installed graph, and
   report lower severities.
-- [ ] **P2.T3: Add Dependabot for npm, Cargo, and Actions** — covers: FR-5, AC-3
+- [x] **P2.T3: Add Dependabot for npm, Cargo, and Actions** — covers: FR-5, AC-3
   Weekly grouped minor/patch updates with separate security updates.
-- [ ] **P2.T4: Harden CI and E2E workflow permissions, concurrency, and timeouts** — covers: FR-9, NFR-7, AC-8
+- [x] **P2.T4: Harden CI and E2E workflow permissions, concurrency, and timeouts** — covers: FR-9, NFR-7, AC-8
   Read-only defaults, cancel superseded PR runs, explicit job timeouts, and a
   blocking audit job. Leave release `contents: write` unchanged.
-- [ ] **P2.T5: Verify the clean path and seeded high-severity failures** — covers: FR-3, FR-4, NFR-2, NFR-6, AC-1, AC-2
+- [x] **P2.T5: Verify the clean path and seeded high-severity failures** — covers: FR-3, FR-4, NFR-2, NFR-6, AC-1, AC-2
   Run `pnpm audit:ci`, the Node tests, and document both pass and failure
   evidence.
 

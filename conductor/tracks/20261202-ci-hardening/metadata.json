@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-02T17:40:23+11:00",
-  "updated_at": "2026-12-02T18:11:30+11:00",
+  "updated_at": "2026-12-02T18:24:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261202-ci-hardening",
@@ -14,11 +14,11 @@
   "base_sha": "a3eb47d634f905edbe0a5e5ea519f96844142677",
   "progress": {
     "phases_total": 5,
-    "phases_verified": 1,
+    "phases_verified": 2,
     "tasks_total": 22,
-    "tasks_done": 4
+    "tasks_done": 9
   },
-  "last_checkpoint": "f72b81798277591d6d28ebd3bf8cbe93489461a2",
+  "last_checkpoint": "8f7df4013dc3d23edf86af130dbb27a5ad503257",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

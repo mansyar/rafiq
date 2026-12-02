@@ -62,19 +62,19 @@
 - **Covers:** FR-7, FR-8, FR-10, NFR-3, NFR-4, NFR-5, NFR-6, AC-7, AC-8, AC-10
 - **Touches:** `conductor/tech-stack.md`, `CHANGELOG.md`, `conductor/tracks/20261203-dependency-baseline/verification/**`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm audit:ci && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke && git diff --check`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Run the full verification chain** - covers: FR-10, NFR-5, NFR-6, AC-10
-  - [ ] **P3.T1.1:** Run `pnpm verify`, `pnpm build`, `pnpm e2e`, and `pnpm audit:ci`.
-  - [ ] **P3.T1.2:** Build unsigned MSI/NSIS and confirm no updater artifacts or `.sig` files are produced locally.
-  - [ ] **P3.T1.3:** Run `pnpm native:smoke` and confirm schema 2 -> 3, real IPC, prayer-log write, restart read-back, and clean teardown.
-- [ ] **P3.T2: Update the baseline documentation** - covers: FR-8, AC-8
-  - [ ] **P3.T2.1:** Record the adopted versions and the two deferrals in `conductor/tech-stack.md`.
-  - [ ] **P3.T2.2:** Add an Unreleased Changed entry to `CHANGELOG.md`; do not bump the version.
-- [ ] **P3.T3: Close the superseded Dependabot PRs** - covers: FR-7, AC-7
-  - [ ] **P3.T3.1:** Close #9, #11, #12, #13, and #14 with a comment linking the consolidated baseline.
-  - [ ] **P3.T3.2:** Close #8 and #10 with their recorded deferral reasons and the condition for revisiting.
-- [ ] **P3.T4: Record final contract and version proof** - covers: FR-9, NFR-3, NFR-4, AC-9
-  - [ ] **P3.T4.1:** Confirm `pnpm check:versions` reports 1.4.0 for all six sources.
-  - [ ] **P3.T4.2:** Confirm the command-contract test still reports 34 commands and `SCHEMA_VERSION` remains 3.
-  - [ ] **P3.T4.3:** Confirm no secrets, installers, or local data are tracked; `git diff --check` passes.
+- [x] **P3.T1: Run the full verification chain** - covers: FR-10, NFR-5, NFR-6, AC-10
+  - [x] **P3.T1.1:** Run `pnpm verify`, `pnpm build`, `pnpm e2e`, and `pnpm audit:ci`.
+  - [x] **P3.T1.2:** Build unsigned MSI/NSIS and confirm no updater artifacts or `.sig` files are produced locally.
+  - [x] **P3.T1.3:** Run `pnpm native:smoke` and confirm schema 2 -> 3, real IPC, prayer-log write, restart read-back, and clean teardown.
+- [x] **P3.T2: Update the baseline documentation** - covers: FR-8, AC-8
+  - [x] **P3.T2.1:** Record the adopted versions and the two deferrals in `conductor/tech-stack.md`.
+  - [x] **P3.T2.2:** Add an Unreleased Changed entry to `CHANGELOG.md`; do not bump the version.
+- [x] **P3.T3: Close the superseded Dependabot PRs** - covers: FR-7, AC-7
+  - [x] **P3.T3.1:** Close #9, #11, #12, #13, and #14 with a comment linking the consolidated baseline.
+  - [x] **P3.T3.2:** Close #8 and #10 with their recorded deferral reasons and the condition for revisiting.
+- [x] **P3.T4: Record final contract and version proof** - covers: FR-9, NFR-3, NFR-4, AC-9
+  - [x] **P3.T4.1:** Confirm `pnpm check:versions` reports 1.4.0 for all six sources.
+  - [x] **P3.T4.2:** Confirm the command-contract test still reports 34 commands and `SCHEMA_VERSION` remains 3.
+  - [x] **P3.T4.3:** Confirm no secrets, installers, or local data are tracked; `git diff --check` passes.

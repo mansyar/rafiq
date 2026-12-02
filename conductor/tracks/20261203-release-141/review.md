@@ -3,13 +3,13 @@
 - **Track:** `20261203-release-141`
 - **Type:** chore
 - **Branch:** `chore/20261203-release-141`
-- **Range:** `2b596597f9379ab9e3dec0c7f922c8c894273925..09bc34f`
-- **Date:** 2026-12-03T10:38:00+11:00
+- **Range:** `2b596597f9379ab9e3dec0c7f922c8c894273925..2933562`
+- **Date:** 2026-12-03T11:00:00+11:00
 - **Verdict:** PASS WITH FINDINGS
 
 ## Summary
 
-The pre-release implementation is correct and in scope: all six shipped version values are 1.4.1, the changelog is a clean dated Security Baseline section, the lockfile changes are limited to the two application packages, and no product, schema, command, UI, or behaviour source changed. Round 1's two Low evidence/reproducibility findings (F1, F2) are closed. Round 2 found a Medium false-pass gap in the new tracked compatibility driver (F3) and a Low branch-wide whitespace failure in `plan.md` (F4); strict mode requires both fixed before the PR.
+The pre-release implementation is correct and in scope: all six shipped version values are 1.4.1, the changelog is a clean dated Security Baseline section, the lockfile changes are limited to the two application packages, and no product, schema, command, UI, or behaviour source changed. Round 1's two Low evidence/reproducibility findings (F1, F2) and round 2's fail-open driver/whitespace findings (F3, F4) are closed. Round 3 found one Medium bookkeeping defect: metadata reported 6/6 phases and 25/25 tasks while Phases 3-4 remain pending (F5); it is corrected to 4/6 phases and 16/25 tasks.
 
 Phases 3-4 are intentionally post-review/post-merge release operations (archive, PR, merge, tag, workflow, assets, installer smoke, archived evidence). Their pending state is by design and is not a defect at this stage.
 
@@ -94,6 +94,14 @@ Phases 3-4 are intentionally post-review/post-merge release operations (archive,
 - **What:** The plan ends with a blank line at EOF, so `git diff --check 2b59659..HEAD` exits 1. Phase R1 recorded `git diff --check` without a range, which only sees the worktree and cannot detect the committed defect.
 - **Why:** The branch-level whitespace gate is red and Phase R1 evidence overstates the gate.
 - **Fix:** Normalize `plan.md` to one trailing newline and record the ranged whitespace check in the R2 gate.
+- **Status:** closed in `1ea3ea2`; ranged check exits 0.
+
+### F5 - Medium - metadata reported false 100% completion
+
+- **File:** `conductor/tracks/20261203-release-141/metadata.json`
+- **What:** Progress was set to 6/6 phases and 25/25 tasks while Phase 3 (4 tasks) and Phase 4 (5 tasks) remain pending. Only Phases 1, 2, R1, and R2 are verified, totaling 16 of 25 top-level tasks.
+- **Why:** Status, archive, and PR tooling read this field; claiming 100% while release operations are pending misrepresents the track.
+- **Fix:** Set `phases_verified: 4` and `tasks_done: 16`, keeping totals 6/25 and status `in_progress` through Phase 4.
 
 ## Overrides
 
@@ -101,7 +109,7 @@ None.
 
 ## Plan Compliance
 
-Phases 1-2 and Phase R1 are verified with evidence and checkpoints. Phases 3-4 remain pending by the approved release plan; they execute after review and merge. Counts are 5 total phases / 3 verified and 21 tasks / 12 done before Phase R2.
+Phases 1-2, Phase R1, and Phase R2 are verified with evidence and checkpoints. Phases 3-4 remain pending by the approved release plan; they execute after review and merge. Counts are 6 total phases / 4 verified and 25 tasks / 16 done before the F5 bookkeeping correction.
 
 ## Out of Scope
 
@@ -121,3 +129,4 @@ Pending; set after fixes.
 | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 Critical / 0 High / 0 Medium / 2 Low | 0 |
 | 2 | PASS WITH FINDINGS | 0 Critical / 0 High / 1 Medium / 1 Low | 2 (F1, F2 closed; F3, F4 open) |
+| 3 | PASS WITH FINDINGS | 0 Critical / 0 High / 1 Medium / 0 Low | 2 (F3, F4 closed; F5 open) |

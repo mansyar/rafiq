@@ -125,9 +125,9 @@
 - **Verification:** `pnpm verify && pnpm native:compat && git diff --check 2b59659..HEAD`, plus a no-startup negative control that must exit non-zero
 - **Status:** in_progress
 
-- [ ] **R2.T1: Require startup evidence before a compatibility pass** - covers: F3
-  - [ ] **R2.T1.1: Poll for the isolated WebView2 profile and a live child; fail when neither is observed**
-  - [ ] **R2.T1.2: Extract pure startup/compatibility evaluators, add unit tests including the no-startup case, and wire the test into `pnpm verify`**
-- [ ] **R2.T2: Normalize `plan.md` and prove the ranged whitespace gate** - covers: F4
-- [ ] **R2.T3: Run the full R2 gate and the no-startup negative control** - covers: F3, F4
-- [ ] **R2.T4: Record Phase R2 evidence** - covers: F3, F4
+- [x] **R2.T1: Require startup evidence before a compatibility pass** - covers: F3
+  - [x] **R2.T1.1: Poll for the isolated WebView2 profile and a live child; fail when neither is observed**
+  - [x] **R2.T1.2: Extract pure startup/compatibility evaluators, add unit tests including the no-startup case, and wire the test into `pnpm verify`**
+- [x] **R2.T2: Normalize `plan.md` and prove the ranged whitespace gate** - covers: F4
+- [x] **R2.T3: Run the full R2 gate and the no-startup negative control** - covers: F3, F4
+- [x] **R2.T4: Record Phase R2 evidence** - covers: F3, F4

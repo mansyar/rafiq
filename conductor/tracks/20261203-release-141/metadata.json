@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-03T10:03:11+11:00",
-  "updated_at": "2026-12-03T11:06:00+11:00",
+  "updated_at": "2026-12-03T11:08:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261203-release-141",
@@ -18,7 +18,7 @@
     "tasks_total": 25,
     "tasks_done": 16
   },
-  "last_checkpoint": "f1697b2",
+  "last_checkpoint": "4f56ae3",
   "review_verdict": "PASS",
   "review_rounds": 4,
   "doc_sync": "updated",

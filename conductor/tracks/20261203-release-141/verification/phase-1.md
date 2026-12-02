@@ -5,7 +5,7 @@
 - **Date:** 2026-12-03
 - **Branch:** `chore/20261203-release-141`
 - **Base commit:** `56f4af78bb8425b352683d724c212a896be13e3d`
-- **Head commit:** `5e95a552f1f5be0eaec0167a5013d81cc5ca9b52`
+- **Head commit:** `480e552` (the work commits below were folded into this checkpoint)
 - **Result:** verified
 
 ## Commands
@@ -64,7 +64,7 @@ The SQLite schema stays 3 and the Tauri command contract stays 34 commands. This
 - `Cargo.lock` (only the `rafiq` and `rafiq-core` package versions)
 - `CHANGELOG.md`
 
-Commits:
+Commits (folded into checkpoint `480e552`):
 
 - `f6c4802` `chore(release): bump app and Tauri metadata to 1.4.1`
 - `bb63a47` `chore(release): update rafiq lockfile entries to 1.4.1`
@@ -85,10 +85,10 @@ None.
 
 - **Command:** `pnpm verify`
 - **Exit:** 0
-- **Head at verification:** `8cc8428` with the evidence-wording correction staged
+- **Head at verification:** `8cc8428` before folding; shipped checkpoint `480e552`
 - **Result:** independent gate passed.
 - **Totals:** Biome checked 161 files; tsc clean; Vitest 36 files / 293 tests; audit parser 25/25; diff-coverage parser 21/21; native-smoke parser 18/18; rustfmt and Clippy `-D warnings` clean; Rust 303 tests (173 `rafiq-core` + 124 app + 6 integration).
 - **Version proof:** `node scripts/version-check.mjs` printed `{"package":"1.4.1","tauri":"1.4.1","app":"1.4.1","core":"1.4.1","lock":["1.4.1","1.4.1"],"ok":true}`.
 - **Changelog proof:** `[1.4.1] - 2026-12-03` extracts through the 34-command/schema-3 sentence, with no populated `Unreleased`, no `version stays 1.4.0`, and no new-feature claim.
-- **Diff scope:** seven files, all within Touches; `Cargo.lock` changed only the `rafiq` and `rafiq-core` package versions.
+- **Diff scope:** seven files: the six release files plus this evidence file; `Cargo.lock` changed only the `rafiq` and `rafiq-core` package versions.
 - **Log:** `.conductor/evidence/phase-1-primary-gate.log`.

@@ -43,7 +43,8 @@ Full gate log: `.conductor/evidence/phase-2-gate.log`.
 - Before and after: schema version **3**, tables `meta`, `prayer_log`, `recitation`, `settings`, **4** prayer rows, **11** settings rows — unchanged.
 - UI: sidebar `Rafiq v1.4.1`; all six prayer rows rendered; zero console/page errors.
 - Storage source is byte-identical to tag `v1.4.0`: current `crates/rafiq-core/src/storage/db.rs` and `git show v1.4.0:.../db.rs` both hash to `263474dcd8843b7a2100c3d6dd2aac3cf84191ea`; `git diff --stat v1.4.0 -- crates/rafiq-core/src/storage` is empty.
-- Compatibility log: `.conductor/evidence/schema-compat-141.log`; script: `.conductor/evidence/schema-compat-141.mjs`.
+- Compatibility command: `pnpm native:compat`; tracked driver: `scripts/schema-compat.mjs`. It copies the source data, reads schema/tables/row counts before and after launching the 1.4.1 binary, verifies the binary version, and exits 0 only when schema 3, tables, prayer count, settings count, and version are unchanged.
+- The original UI observation above came from the same local run; the tracked command re-verifies the data and binary-version portion from a fresh clone (the source directory is machine-local by nature).
 
 ## Files Changed
 
@@ -52,7 +53,7 @@ No source changes. Evidence and artifacts only:
 - `conductor/tracks/20261203-release-141/verification/phase-2.md`
 - `.conductor/evidence/phase-2-gate.log`
 - `.conductor/evidence/native-smoke-2026-12-02T23-17-08-554Z/`
-- `.conductor/evidence/schema-compat-141.{mjs,log}`
+- `scripts/schema-compat.mjs` and `pnpm native:compat` (tracked reproducibility follow-up, Phase R1)
 
 ## Deviations
 

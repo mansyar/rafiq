@@ -19,10 +19,11 @@ Artifacts: `playwright-report/`, `test-results/` (ignored).
 
 `installMockTauri(page)` (call at `test.beforeEach`) bails if real `window.__TAURI__` exists. It in-lines `src-tauri/assets/quran/quran.json` (114 surahs, 6 236 ayahs), `cities.json` (3 000), `daily/ayahs.json` (365) + `hadiths.json` (40) and persists `settings`/`location`/`prayerLog`/`quranTranslation` in `localStorage` key `rafiq:e2e:mock` so `onboarding_complete` survives `reload()`/`goto()`. Deterministic prayer times (04:50/06:10/…), hijri anchors (2026-06-16 → 1448-01-01, 2026-05-27 → 1447-12-10). Tauri events are real: `plugin:event|listen`/`unlisten` register handlers and `trigger_test_prayer` emits `prayer-fired` (prompt) + `prayer-time` (adhan) to them. Recitation is fully playable: `get_recitation_state` returns a complete state (reciter, per-surah global offsets, cache), `fetch_ayah_audio` serves Al-Fatiha globals 1–7 from `/tmp/mock/recitation/N.mp3` paths with a cache-hit short-circuit, `report_played_position` tracks the last ayah.
 
-## Specs (26 tests, 8 files)
+## Specs (9 files)
 
 - `onboarding.spec.ts` — guard → onboarding, wizard Welcome→Language→Location→Method→/, Skip, persisted complete.
 - `today.spec.ts` — notSet → Jakarta prayer times (Asia/Jakarta), daily card `Open * Quran` → `/quran/<id>`, `trigger_test_prayer` → `#mock-prayer-prompt`.
+- `hijri-events.spec.ts` — event-day Today pill and reflection override, chronological year-boundary walk, calendar gold markers/tooltips, estimated Laylat al-Qadr, EN/ID localization, `get_upcoming_hijri_events` limit/today flag.
 - `quran.spec.ts` — list 114 via `a[href^="/quran/"]`, search `Al-Faatiha`, reader Arabic/toggle/nav, persisted `kemenag`.
 - `log.spec.ts` — Today rows + Prayed, `log_prayer` → status/grid, streak analytics.
 - `calendar.spec.ts` — 7-col grid, prev/next/Today, hijri anchors via invoke + UI, ±1 footnote, converter.
@@ -42,9 +43,48 @@ E2E_REAL_CDN=1 pnpm exec playwright test e2e/recitation.spec.ts
 
 `recitation.spec.ts` normally fulfills the mocked `/tmp/mock/recitation/N.mp3` routes with local fixture bytes (offline). With `E2E_REAL_CDN=1` those same routes proxy the production CDN (`https://cdn.islamic.network/quran/audio/128/ar.alafasy/<global>.mp3`), proving the download→cache→playback pipeline against genuine network audio. Slower (real surah runtime ≈45 s), so the cache assertion relaxes to ≥5 ayahs within 90 s. Requires internet; run once before a release as a manual gate.
 
+## Windows native smoke
+
+Separate from the Playwright matrix: `scripts/native-smoke.mjs` builds and drives
+the real packaged Windows exe over CDP.
+
+```bash
+pnpm test:native-smoke   # harness self-tests (Node test runner)
+pnpm native:smoke        # build + launch + assert
+```
+
+The run seeds a schema-v2 SQLite database (derived from tag `v1.2.0`) in a fresh
+temporary app-data directory, launches the packaged exe with
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=…`, and asserts:
+
+- migration to schema v3 with the pre-existing row preserved;
+- real Tauri IPC (location, prayer times, `log_prayer`, `get_prayer_log`) rather
+  than the browser mock;
+- Today renders the six prayer rows for the seeded location;
+- a new prayer-log entry is written and read back after an app restart;
+- no console or page errors.
+
+Failures surface the captured app log, screenshot, and console/page-error
+JSON. Each run writes
+`.conductor/evidence/native-smoke-<timestamp>/` (`result.json`, screenshots,
+`app.log`), kills only the process tree it launched, and deletes its temporary
+data directory.
+
+CI: the `native-smoke` job in `.github/workflows/ci.yml` (`windows-latest`,
+30 min) runs both commands and uploads the evidence directory with
+`if: always()`.
+
+Tray close-to-tray, menu, and icon behaviour is not covered here; it stays a
+manual per-OS check.
+
 ## CI
 
-`.github/workflows/e2e.yml` — blocking matrix `e2e` on `[windows-latest, macos-latest, ubuntu-latest]` (Chromium, mocked Tauri) on `main`/PR; per-OS artifacts on failure. Tauri-native runs stay opt-in locally (`TAURI_E2E_NATIVE=1`).
+`.github/workflows/e2e.yml` — blocking matrix `e2e` on
+`[windows-latest, macos-15-intel, ubuntu-latest]` (Chromium, mocked Tauri) on
+`main`/PR; per-OS artifacts on failure. `macos-15-intel` is pinned because the
+arm64 `macos-latest` image has recurring runner-capacity failures. Native
+`tauri-driver` runs stay opt-in locally (`TAURI_E2E_NATIVE=1`); the real-IPC
+coverage in CI comes from the `native-smoke` job above.
 
 ## Helpers (TDD, vitest)
 

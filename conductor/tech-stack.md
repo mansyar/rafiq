@@ -148,6 +148,27 @@ the coverage/target layout aligned.
   > dev/test `debug=1`, and no longer caches the full `src-tauri/target`
   > (`cache-targets: "false"`, main-only saves), because that target exceeds
   > the repository's GitHub Actions cache budget.
+  > **Note (2026-12-02):** Track `20261202-ci-hardening` refreshed the
+  > dependency baseline (Tauri 2.13.0, tauri-plugin-updater 2.14.1, zip 9.9.0,
+  > quinn-proto 0.11.19, rustls 0.23.46; React 19.3.1, Vite 8.4.0,
+  > Vitest 4.1.12) to zero high/critical advisories in both graphs. The one
+  > remaining Rust advisory is the medium `libsqlite3-sys` RUSTSEC-2026-0459.
+  > CI now installs `cargo-audit` and runs repository-owned severity wrappers
+  > (`scripts/audit-cargo.mjs`, `scripts/audit-pnpm.mjs` via `pnpm audit:ci`)
+  > that block high/critical and unknown severity; Dependabot covers npm,
+  > Cargo, and GitHub Actions weekly. Coverage is Vitest v8 lcov plus
+  > llvm-cov Cobertura, enforced at 80% of changed executable lines by
+  > `scripts/diff-coverage.mjs` against the PR base. A Playwright/CDP Windows
+  > native smoke (`scripts/native-smoke.mjs`) drives the packaged exe: seeded
+  > schema-v2 database, migration to v3, real Tauri IPC, Today/prayer rows, and
+  > a prayer-log entry read back after restart. CI and E2E workflows are
+  > read-only (`contents: read`), cancel superseded pull-request runs, and give
+  > every job a timeout; only the release workflow keeps `contents: write`.
+  > Tray close-to-tray, menu, and icon behaviour remains a manual per-OS check,
+  > and `src-tauri/src/tray/runtime.rs` is the matching changed-line coverage
+  > exclusion. Schema stays v3 and the app stays 1.3.0; no new runtime
+  > dependency was added (`node:sqlite` is built-in and dev-only, Playwright was
+  > already present).
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +
@@ -170,7 +191,7 @@ the coverage/target layout aligned.
 - **Rust:** `cargo test` — unit tests for calculation engines and storage (236 lib tests as of 2026-08-24, includes `TAURI_E2E_APP_DATA_DIR` isolation; +6 integration tests)
 - **Frontend:** Vitest + React Testing Library (249 tests as of 2026-08-25, helpers `tauri-driver`/`isolated-dir`/`fixtures`/`tauri`/`prayer`)
   > **Note (2026-08-25):** Track `ux-resilience_20260825` added the component-testing stack (`@testing-library/react` + `@testing-library/jest-dom` + jsdom, registered via `src/test/setup.ts` with `afterEach(cleanup)`; component tests opt in with `// @vitest-environment jsdom`), a shared `QueryError` retry component (`src/components/query-error.tsx`, used across Today, daily card, Log analytics, Calendar and the upcoming-events strip), and a structural EN/ID catalog parity test in `locale.test.ts` (identical key paths + matching `{{placeholder}}` tokens).
-- **E2E:** Playwright + `@playwright/test` harness — blocking 3-OS matrix (windows/macos/ubuntu) in CI, Vite + mocked Tauri by default (no `tauri-driver` needed). Suite is 33 tests / 9 specs (adds `hijri-events` as of 2026-08-24, driven by the deterministic clock fixture `window.__RAFIQ_MOCK_TODAY__`). See `e2e/README.md`.
+- **E2E:** Playwright + `@playwright/test` harness — blocking 3-OS matrix (`windows-latest`, `macos-15-intel`, `ubuntu-latest`) in CI, Vite + mocked Tauri by default (no `tauri-driver` needed). Suite is 46 tests / 9 specs (adds `hijri-events` as of 2026-08-24, driven by the deterministic clock fixture `window.__RAFIQ_MOCK_TODAY__`). See `e2e/README.md`.
   > **Note (2026-08-22):** E2E hardened for track `v1-release_20260821`: `.github/workflows/e2e.yml` now runs a **blocking matrix** on windows/macos/ubuntu with per-OS failure artifacts. Suite is 26 tests / 8 specs (`onboarding`, `today`, `quran`, `log`, `calendar`, `settings`, `recitation`, `adhan`). The browser mock delivers real Tauri events (`plugin:event|listen`/`unlisten` registry + `emitTauriEvent`; `trigger_test_prayer` emits `prayer-fired`/`prayer-time`) and serves a fully playable recitation state — complete `get_recitation_state` with reciter/per-surah global offsets/cache, `fetch_ayah_audio` for Al-Fatiha globals 1–7 from `/tmp/mock/recitation/N.mp3` (fulfilled in-spec by the decodable silent fixture `e2e/fixtures/silence.mp3`), and a `convertFileSrc` identity stub. `E2E_REAL_CDN=1` opts the recitation spec into proxying the production CDN (`cdn.islamic.network/…/128/ar.alafasy/<global>.mp3`) as a pre-release manual gate.
 
   > **Note (2026-08-23):** Track `recitation-follow-scroll_20260823`: pure follow-state machine in `src/lib/follow-scroll.ts` (following⇄suspended; suspend on viewport exit, auto-resume on any overlap, button resume, reset on stop/new-play/surah-change) + `scrollBehaviorFor` honoring `prefers-reduced-motion`. Reader wires a passive scroll/resize observer and centers the active card via `scrollIntoView`; fixed jump-back pill appears only while playback is active and suspended. E2E: recitation mock also serves Baqarah globals 8–10; new describe covers AC-1..AC-4.
@@ -179,6 +200,12 @@ the coverage/target layout aligned.
   > after the workspace split: **251 Rust tests** = 167 `rafiq-core` + 78 app
   > unit + 6 integration; **259 Vitest tests in 29 files**; Playwright suite
   > **45 tests**. The earlier counts above are retained as historical figures.
+
+  > **Note (2026-12-02):** Track `20261202-ci-hardening` kept the mocked
+  > Playwright matrix and added a separate `native-smoke` CI job on
+  > `windows-latest` that builds the unsigned packaged exe and runs
+  > `pnpm native:smoke` (seeded schema-v2 database → v3, real WebView2 IPC,
+  > restart persistence).
 
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),

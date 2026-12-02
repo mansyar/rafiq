@@ -52,12 +52,58 @@ pnpm install
 - `pnpm check:rust` — fast Rust loop: workspace `cargo fmt --all --check` +
   workspace Clippy with `-D warnings`
 - `pnpm test` — Vitest frontend unit tests
-- `pnpm verify` — full phase gate: `check:ui`, Vitest, `check:rust`, and
-  `cargo test --workspace`
-- `pnpm e2e` — Playwright end-to-end suite (Vite + mocked Tauri IPC)
+- `pnpm test:coverage` — Vitest with v8 coverage; writes
+  `coverage/frontend/lcov.info`
+- `pnpm test:ci` — the CI-equivalent coverage run: `test:coverage` plus the
+  diff-coverage parser tests
+- `pnpm test:audit` — Node tests for the Cargo and npm advisory severity
+  classifiers
+- `pnpm audit:ci` — blocking Cargo + npm dependency audit (high/critical)
+- `pnpm test:diff-coverage` — Node tests for the changed-line coverage parsers
+- `pnpm coverage:diff` — changed-line coverage against an explicit base ref
+  (`--base <ref>` is required; `--lcov` and `--cobertura` default to the CI
+  artifact paths)
+- `pnpm test:native-smoke` — self-tests for the Windows native smoke harness
+- `pnpm native:smoke` — Windows only: build the packaged app and prove schema
+  v2→v3 migration, real Tauri IPC, Today/prayer rows, and a prayer-log entry
+  surviving restart
+- `pnpm verify` — full phase gate: version consistency (`check:versions`), UI
+  static checks (Biome + `tsc --noEmit`), Vitest, audit gate tests,
+  diff-coverage tests, native-smoke tests, workspace Rust format + Clippy
+  (`-D warnings`), and `cargo test --workspace`
+- `pnpm e2e` — Playwright end-to-end suite (Vite + mocked Tauri IPC); the
+  Windows native smoke covers the real packaged app and IPC boundary
 
 `check:ui` and `check:rust` are iteration loops. `pnpm verify` is the complete
 gate and is what must pass before a change is considered done.
+
+### Quality and CI gates
+
+The PR gate proves more than the mocked web UI:
+
+- **Dependency advisories.** `pnpm audit:ci` runs the repository-owned Cargo and
+  npm gates. High and critical advisories block, including dev-only ones (no
+  exceptions are currently approved); a missing or unrecognised severity fails
+  closed as `unknown`. Medium and low findings are printed without failing.
+- **Changed-line coverage.** 80% of changed executable lines is required in both
+  TypeScript (Vitest v8 lcov) and Rust (`cargo llvm-cov` Cobertura), measured
+  against the PR base. Deleted files, pure renames, tests, and non-code changes
+  are ignored; a changed source file with no coverage record fails closed. One
+  documented policy exclusion exists: `src-tauri/src/tray/runtime.rs` is
+  OS-level tray glue covered by the manual tray check, and the gate prints the
+  exclusion instead of applying it silently.
+- **Windows native smoke.** `pnpm native:smoke` seeds a schema-v2 SQLite
+  database, launches the real packaged exe in WebView2, and proves migration to
+  schema v3, real Tauri IPC (location, prayer times, prayer log), Today rows,
+  and a prayer-log write that is read back after restart. It runs on
+  `windows-latest` in CI and uploads screenshots, logs, and `result.json`. Tray
+  close-to-tray behaviour remains a manual check because it needs a real
+  notification-area interaction.
+- **Dependabot and workflow hygiene.** Dependabot checks npm, Cargo, and GitHub
+  Actions weekly (grouped minor/patch updates, separate security PRs). CI and
+  E2E workflows default to `contents: read`, cancel superseded pull-request
+  runs, and give every job an explicit timeout; only the release workflow keeps
+  `contents: write`.
 
 ### Rust workspace
 

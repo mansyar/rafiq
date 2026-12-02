@@ -84,19 +84,43 @@
 - [x] **P3.T1: Extract the log family** — covers: FR-2
   - [x] **P3.T1.1: Move `log_prayer`, `delete_log_entry`, `get_prayer_log`, `get_log_month`, `get_log_analytics`, date-zone helpers, and their tests**
   - [x] **P3.T1.2: Preserve UTC storage, location-local lookback, and month/analytics behavior**
-- [ ] **P3.T2: Extract the recitation family** — covers: FR-2, NFR-1
+- [x] **P3.T2: Extract the recitation family** - covers: FR-2, NFR-1
   - [x] **P3.T2.1: Move all five recitation commands, `ReciterInfo`, `CachedFile`, `RecitationState`, cache helpers, and their tests**
   - [x] **P3.T2.2: Preserve async lock discipline in `fetch_ayah_audio` and the E2E fixture path**
-- [ ] **P3.T3: Extract the tray family** — covers: FR-2
+- [x] **P3.T3: Extract the tray family** - covers: FR-2
   - [x] **P3.T3.1: Move `set_tray_labels` and its test; leave tray runtime initialization in `lib.rs`**
-- [ ] **P3.T4: Shrink and enforce the command-root budget** — covers: FR-7, NFR-7, AC-3
+- [x] **P3.T4: Shrink and enforce the command-root budget** - covers: FR-7, NFR-7, AC-3
   - [x] **P3.T4.1: Remove all residual family code from the root; root retains only shared state, module declarations, `register()`, and root-level contract/size tests**
   - [x] **P3.T4.2: Add a permanent module-size test that counts production lines before `#[cfg(test)]` and fails above 400**
-- [ ] **P3.T5: Correct product documentation** — covers: FR-8, NFR-8, AC-8
+- [x] **P3.T5: Correct product documentation** - covers: FR-8, NFR-8, AC-8
   - [x] **P3.T5.1: Update `conductor/product.md` to 34 commands, the verified total line count, and the eight-module layout**
   - [x] **P3.T5.2: Remove the stale 2,279-line/~80-command claim**
-- [ ] **P3.T6: Run final verification and packaged proof** — covers: FR-5, NFR-3, NFR-4, NFR-5, NFR-6, AC-4, AC-5, AC-6, AC-7, AC-9
+- [x] **P3.T6: Run final verification and packaged proof** - covers: FR-5, NFR-3, NFR-4, NFR-5, NFR-6, AC-4, AC-5, AC-6, AC-7, AC-9
   - [x] **P3.T6.1: Run `pnpm verify` and confirm all baseline Rust/Vitest tests plus parity tests pass**
   - [x] **P3.T6.2: Run `pnpm build` and `pnpm e2e`; confirm 46 Playwright tests pass**
   - [x] **P3.T6.3: Build the unsigned package with `scripts/tauri-unsigned.json` and record MSI/NSIS output**
   - [x] **P3.T6.4: Confirm no frontend, dependency, schema, version, or plugin-setup changes in the diff**
+
+## Phase R1: Review Fixes
+
+- **Goal:** Close the round-1 review findings: reconcile plan state, correct
+  documentation and evidence, remove the test-only public re-export, and make
+  the module budget test cover every declared family.
+- **Depends on:** Phase 3
+- **Covers:** FR-2, FR-7, AC-3, AC-4, NFR-8
+- **Touches:** `src-tauri/src/commands.rs`, `src-tauri/src/commands/quran.rs`,
+  `conductor/workflow.md`, `conductor/tracks/20261202-split-tauri-commands/plan.md`,
+  `conductor/tracks/20261202-split-tauri-commands/metadata.json`,
+  `conductor/tracks/20261202-split-tauri-commands/verification/phase-1.md`,
+  `conductor/tracks/20261202-split-tauri-commands/verification/phase-2.md`,
+  `conductor/tracks/20261202-split-tauri-commands/verification/integrated.md`,
+  `conductor/tracks/20261202-split-tauri-commands/verification/phase-R1.md`
+- **Verification:** `pnpm verify`
+- **Status:** verified
+
+- [x] **R1.T1: Reconcile Phase 3 parent task checkboxes with the verified phase** - covers: AC-4
+- [x] **R1.T2: Correct the Rust test counts in `conductor/workflow.md` and the integrated evidence baseline** - covers: AC-4, NFR-8
+- [x] **R1.T3: Replace pre-rebase SHAs in Phase 1 and Phase 2 evidence with branch heads** - covers: AC-4
+- [x] **R1.T4: Make `get_daily_content_for_date_impl` test-only and remove its root re-export** - covers: FR-2
+- [x] **R1.T5: Derive and cross-check the module budget sources from `mod` declarations and anchor the test boundary** - covers: FR-7, AC-3
+- [x] **R1.T6: Run `pnpm verify`, record Phase R1 evidence, and prepare re-review** - covers: AC-3, AC-4

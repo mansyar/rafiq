@@ -315,27 +315,27 @@ F1, F2, F3, F4, F5; FR-4, FR-7, FR-8, FR-12, NFR-5, AC-5, AC-11
 
 ### Status
 
-`in_progress`
+`verified`
 
 ### Tasks
 
-- [ ] **R1.T1: Restrict test-module detection to `#[cfg(test)] mod`** - covers: F1, FR-7, NFR-5, AC-5
+- [x] **R1.T1: Restrict test-module detection to `#[cfg(test)] mod`** - covers: F1, FR-7, NFR-5, AC-5
   Skip trivia and attributes, require an immediately following `mod ... {`, and
   otherwise exclude only the attributed item. Add a regression test with a
   test-only `use`, live production function, and a later tests module.
-- [ ] **R1.T2: Fail closed on unrecognised pnpm audit reports** - covers: F2, FR-4
+- [x] **R1.T2: Fail closed on unrecognised pnpm audit reports** - covers: F2, FR-4
   Require a recognised advisories/vulnerabilities/metadata shape; test `{}`
   fails and a recognised empty report passes.
-- [ ] **R1.T3: Retry native startup once before failing** - covers: F3, FR-8
+- [x] **R1.T3: Retry native startup once before failing** - covers: F3, FR-8
   Kill and relaunch with a fresh port after a CDP startup failure, record both
   attempts, retain app logs, and document the post-CDP screenshot limitation.
-- [ ] **R1.T4: Assert native console errors and align E2E docs** - covers: F4, AC-11
+- [x] **R1.T4: Assert native console errors and align E2E docs** - covers: F4, AC-11
   Add the console-error assertion with a validation test and correct the
   screenshot wording.
-- [ ] **R1.T5: Ignore npm `total` metadata and add regression test** - covers: F5, FR-4
+- [x] **R1.T5: Ignore npm `total` metadata and add regression test** - covers: F5, FR-4
   Cross-check only severity keys so a medium-only report is non-blocking, and
   add the npm v7 fixture.
-- [ ] **R1.T6: Run the gate and record Phase R1 evidence** - covers: F1-F5, AC-12
+- [x] **R1.T6: Run the gate and record Phase R1 evidence** - covers: F1-F5, AC-12
   Run the full phase gate, re-prove the F1 production-line case, and record the
   commands, exits, and files changed.
 

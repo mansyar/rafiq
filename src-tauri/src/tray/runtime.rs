@@ -53,8 +53,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     drop(l);
 
     let tray = TrayIconBuilder::with_id("rafiq-tray")
-        .icon(tauri::include_image!("icons/tray.png"))
-        .icon_as_template(true)
+        .icon_templated(tauri::include_image!("icons/tray.png"))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .tooltip("Rafiq")

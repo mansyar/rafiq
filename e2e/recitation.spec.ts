@@ -282,7 +282,7 @@ test.describe('Recitation follow-scroll (FR-1..FR-4)', () => {
   const ayahCard = (page: Page, n: number) =>
     page.getByRole('button', { name: new RegExp(`Ayah ${n} `) });
 
-  const isInViewport = (page: Page, locator: Locator) =>
+  const isInViewport = (_page: Page, locator: Locator) =>
     locator.evaluate((el) => {
       const r = el.getBoundingClientRect();
       return (

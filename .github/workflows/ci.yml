@@ -5,10 +5,19 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Superseded pull request runs are cancelled; main pushes always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   rust:
     name: Rust (fmt, clippy, test, coverage)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       # CI builds are throwaway; incremental artifacts only bloat the cache.
       CARGO_INCREMENTAL: "0"
@@ -56,6 +65,7 @@ jobs:
   frontend:
     name: Frontend (biome, tsc, vitest)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -71,5 +81,106 @@ jobs:
         run: pnpm check
       - name: Typecheck
         run: pnpm exec tsc --noEmit
-      - name: Vitest run
-        run: pnpm test
+      - name: Vitest run with coverage
+        run: pnpm test:coverage
+      - name: Upload frontend coverage artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-coverage
+          path: coverage/frontend/lcov.info
+          retention-days: 7
+
+  audit:
+    name: Dependency audit (Cargo, npm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+      # Prove the severity classification itself before gating on it.
+      - name: Audit gate tests
+        run: pnpm test:audit
+      - name: Dependency audit
+        run: pnpm audit:ci
+
+  diff-coverage:
+    name: Changed-line coverage (80%)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Uses the PR base, so it only has meaning for pull requests.
+    if: github.event_name == 'pull_request'
+    needs: [rust, frontend]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The merge base and origin/<base_ref> must be present.
+          fetch-depth: 0
+      - name: Download frontend coverage
+        uses: actions/download-artifact@v7
+        with:
+          name: frontend-coverage
+          path: coverage/frontend
+      - name: Download Rust coverage
+        uses: actions/download-artifact@v7
+        with:
+          name: rust-coverage
+          path: coverage
+      # No install step: the script uses Node built-ins only.
+      - name: Enforce 80% changed-line coverage
+        run: |
+          node scripts/diff-coverage.mjs \
+            --base "origin/${{ github.base_ref }}" \
+            --lcov coverage/frontend/lcov.info \
+            --cobertura coverage/cobertura.xml
+
+  # Windows-native end-to-end proof: seed a schema-v2 database, migrate the real
+  # packaged exe to v3, drive Today and the prayer log through real Tauri IPC in
+  # WebView2, restart, and read the entry back. Tray close-to-tray behaviour is
+  # deliberately NOT automated here: it needs a real notification-area
+  # interaction, so it stays a manual check.
+  native-smoke:
+    name: Windows native smoke (migration + IPC)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      # Rust dependency state only; a Windows target dir does not fit the cache
+      # budget any better than the Linux one.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> src-tauri/target"
+          cache-targets: "false"
+          save-if: "${{ github.ref == 'refs/heads/main' }}"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Native smoke self-tests
+        run: pnpm test:native-smoke
+      - name: Build, launch, migrate, drive real IPC
+        run: pnpm native:smoke
+      # Screenshots, app log, and result.json - kept on failure so a regression
+      # can be diagnosed from the run itself.
+      - name: Upload native smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-smoke-evidence
+          path: .conductor/evidence/native-smoke-*
+          retention-days: 7
+          include-hidden-files: true

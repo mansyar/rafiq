@@ -31,20 +31,28 @@ commands:
   setup: "pnpm install"
   dev: "pnpm tauri:dev"
   test: "pnpm test"
+  test_coverage: "pnpm test:coverage"
+  test_audit: "pnpm test:audit"
+  test_diff_coverage: "pnpm test:diff-coverage"
+  test_native_smoke: "pnpm test:native-smoke"
+  test_ci: "pnpm test:ci"
   check_versions: "pnpm check:versions"
   check_ui: "pnpm check:ui"
   check_rust: "pnpm check:rust"
-  coverage: "pnpm exec vitest run --coverage"
+  coverage: "pnpm test:coverage"
+  audit: "pnpm audit:ci"
+  diff_coverage: "pnpm coverage:diff"
+  native_smoke: "pnpm native:smoke"
   lint: "pnpm check"
   format: "pnpm format"
   typecheck: "pnpm exec tsc --noEmit"
   build: "pnpm build"
-  verify_phase: "pnpm check:versions && pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace"
+  verify_phase: "pnpm check:versions && pnpm check:ui && pnpm test && pnpm test:audit && pnpm test:diff-coverage && pnpm test:native-smoke && pnpm check:rust && cargo test --workspace"
 coverage:
   gate: 80
   scope: "new-code"
 verification:
-  layers: ["static", "unit"]
+  layers: ["static", "unit", "coverage", "audit", "native"]
   retry: 2
   manual_exceptions: ["os-native-notifications", "tray-behaviour", "code-signing-keys"]
 git:
@@ -96,8 +104,25 @@ pnpm tauri:dev
 # Frontend unit tests
 pnpm test
 
-# Frontend coverage
-pnpm exec vitest run --coverage
+# Frontend coverage (Vitest v8; writes coverage/frontend/lcov.info)
+pnpm test:coverage
+
+# Audit and diff-coverage parser tests
+pnpm test:audit
+pnpm test:diff-coverage
+
+# Blocking Cargo + npm advisory gate (high/critical)
+pnpm audit:ci
+
+# Changed-line coverage against an explicit base ref
+pnpm coverage:diff --base origin/main
+
+# Windows packaged-app smoke and its self-tests
+pnpm test:native-smoke
+pnpm native:smoke
+
+# Local CI-equivalent coverage run
+pnpm test:ci
 
 # Lint and format check (Biome)
 pnpm check
@@ -129,10 +154,12 @@ pnpm verify
 
 `pnpm verify` first checks that all six version values agree
 (`pnpm check:versions`), then chains the UI static loop (`pnpm check:ui`: Biome
-and `tsc --noEmit`), Vitest, the Rust static loop (`pnpm check:rust`: workspace
-`cargo fmt --all --check` and workspace Clippy with `-D warnings`), and
-`cargo test --workspace`, which runs all 303 Rust tests (173 `rafiq-core`, 124
-app unit, 6 integration). It is the phase gate. `pnpm check:ui` and
+and `tsc --noEmit`), Vitest, the audit severity tests (`pnpm test:audit`), the
+diff-coverage parser tests (`pnpm test:diff-coverage`), the native-smoke
+self-tests (`pnpm test:native-smoke`), the Rust static loop (`pnpm check:rust`:
+workspace `cargo fmt --all --check` and workspace Clippy with `-D warnings`),
+and `cargo test --workspace`, which runs all 303 Rust tests (173 `rafiq-core`,
+124 app unit, 6 integration). It is the phase gate. `pnpm check:ui` and
 `pnpm check:rust` are developer loops, not substitutes for it.
 
 ### Build Artifacts
@@ -199,9 +226,16 @@ it accepts the phase.
   `pnpm check:rust`.
 - **Unit:** Vitest (frontend) and `cargo test --workspace` (Rust: `rafiq-core`
   unit, app unit, and integration tests). Runs on every phase via `pnpm verify`.
+- **Coverage:** Vitest v8 lcov for TypeScript and `cargo llvm-cov` Cobertura for
+  Rust. CI enforces 80% on changed executable lines; `pnpm test:ci` produces the
+  frontend report and runs the parser tests locally.
+- **Audit:** repository-owned Cargo and npm wrappers (`pnpm audit:ci`) fail on
+  high/critical advisories and on unknown severity. Runs on every PR in CI.
+- **Native:** Windows packaged-app smoke (`pnpm native:smoke`) proves the real
+  Tauri IPC and SQLite migration boundary. Runs on `windows-latest` in CI.
 - **Build:** `pnpm build`. Runs at track integration, not per phase.
-- **E2E:** Playwright with a mocked Tauri IPC layer. Runs at track integration;
-  native-mode and real-CDN runs stay manual.
+- **E2E:** Playwright with a mocked Tauri IPC layer. Runs at track integration
+  and in the 3-OS CI matrix; native-mode and real-CDN runs stay manual.
 
 ### Commands
 
@@ -215,11 +249,62 @@ it accepts the phase.
 | static | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | yes |
 | static | `pnpm check:rust` (= workspace rustfmt + workspace Clippy) | yes |
 | unit | `pnpm test` | yes |
+| unit | `pnpm test:audit` | yes |
+| unit | `pnpm test:diff-coverage` | yes |
+| unit | `pnpm test:native-smoke` | yes |
 | unit | `cargo test --workspace` | yes |
-| gate | `pnpm verify` (= `check:versions` + `check:ui` + `test` + `check:rust` + `cargo test --workspace`) | yes |
-| coverage | `pnpm exec vitest run --coverage` | yes |
+| gate | `pnpm verify` (= `check:versions` + `check:ui` + `test` + `test:audit` + `test:diff-coverage` + `test:native-smoke` + `check:rust` + `cargo test --workspace`) | yes |
+| coverage | `pnpm test:coverage` (= `vitest run --coverage`) | yes |
+| coverage | `pnpm test:ci` (= `test:coverage` + `test:diff-coverage`) | PR |
+| coverage | `pnpm coverage:diff --base <ref>` | PR (changed lines) |
+| audit | `pnpm audit:ci` (= Cargo + npm gates) | PR |
+| native | `pnpm native:smoke` (Windows only) | PR / track end |
 | build | `pnpm build` | track end |
 | e2e | `pnpm e2e` | track end |
+
+### CI and quality layers
+
+`.github/workflows/ci.yml` runs on pushes to `main` and every pull request.
+Every job declares a timeout, the workflow defaults to `contents: read`, and
+pull-request runs cancel their superseded predecessors (`main` pushes always
+finish):
+
+| Job | Runner | Timeout | What it proves |
+| --- | --- | --- | --- |
+| `rust` | ubuntu | 45 min | workspace rustfmt, Clippy `-D warnings`, one llvm-cov test/coverage compile; uploads `coverage/cobertura.xml` |
+| `frontend` | ubuntu | 20 min | version consistency, Biome, `tsc`, `test:coverage`; uploads `coverage/frontend/lcov.info` |
+| `audit` | ubuntu | 15 min | `test:audit` then `audit:ci` |
+| `diff-coverage` | ubuntu | 5 min | PR only: downloads both reports and enforces 80% changed-line coverage against `origin/<base>` |
+| `native-smoke` | windows-latest | 30 min | self-tests, then builds the packaged exe and proves v2→v3 migration, real IPC, and restart persistence; uploads `.conductor/evidence/native-smoke-*` |
+
+**Audit severity policy.** High, critical, and unknown severity block; medium
+and low are reported without failing. Dev-only high/critical advisories also
+block (no exceptions are currently approved). A missing severity, an empty
+report, or a mismatch between a declared count and the parsed findings fails
+closed rather than passing. The Cargo wrapper derives a band from CVSS v3/v4
+vectors when `cargo audit` omits a severity, and the npm wrapper cross-checks
+`metadata.vulnerabilities` against parsed findings.
+
+**Changed-line coverage.** 80% of changed executable lines in `src/**`
+(TypeScript lcov) and the Rust workspace (Cobertura). Deleted files, pure
+renames, tests, and non-code changes are ignored; a changed source file with no
+coverage record fails closed; a language with changed lines and no report
+fails. `src-tauri/src/tray/runtime.rs` is excluded by policy as the manual tray
+boundary, and the exclusion is printed. `scripts/**` is exercised by the Node
+test runner, not the app coverage reports.
+
+**Native smoke boundary.** The Windows job runs the real packaged app with a
+fresh temporary `TAURI_E2E_APP_DATA_DIR`, seeds a schema-v2 database derived
+from tag `v1.2.0`, and drives the WebView2 UI and Tauri commands over CDP. It
+kills only the launched process tree and deletes its temporary data. Tray
+close-to-tray, menu, and icon behaviour stays a manual per-OS check.
+
+**Dependabot.** `.github/dependabot.yml` checks npm, Cargo, and GitHub Actions
+weekly (Mondays), groups minor/patch version updates, and leaves security
+updates as individual PRs.
+
+Only `.github/workflows/release.yml` keeps `contents: write`; it is unchanged by
+this track.
 
 ### Services and Fixtures
 
@@ -240,8 +325,12 @@ it accepts the phase.
 ### Pass Criteria
 
 - Every required command exits `0`.
-- Coverage gate: **80% for new or changed code** (changed files in the phase
-  diff). The legacy gap is not a phase blocker; new code must not lower it.
+- Coverage gate: **80% of changed executable lines** in TypeScript (Vitest
+  lcov) and Rust (Cobertura), measured against the phase or PR base. Deleted
+  files, pure renames, tests, and non-code changes are ignored; new code must
+  not lower the ratio. `src-tauri/src/tray/runtime.rs` is the only policy
+  exclusion, because it is OS-level tray glue covered by the manual tray check.
+  `scripts/**` is exercised by the Node test runner instead.
 - Every acceptance criterion has a test or a documented evidence artifact.
 - No new Critical or High review findings remain.
 
@@ -281,8 +370,10 @@ gitignored. The report itself is committed with the track.
 - **OS-native notifications and adhan audio:** the notification plugin has no
   click/action support on desktop; the in-app prompt is the testable surface.
   Real OS delivery is verified manually on Windows, macOS, and Linux.
-- **Tray behaviour:** show/quit, close-to-tray, and monochrome icon rendering are
-  verified manually per OS.
+- **Tray behaviour:** show/quit, close-to-tray, menu labels, and monochrome icon
+  rendering are verified manually per OS. `src-tauri/src/tray/runtime.rs` is the
+  corresponding policy exclusion from changed-line coverage; the pure tray
+  logic modules remain covered by unit tests.
 - **Code signing and updater keys:** `TAURI_SIGNING_PRIVATE_KEY` is required to
   publish; builds produced locally are unsigned and will warn on first launch.
 - **Recitation CDN:** live downloads depend on `cdn.islamic.network`; E2E uses a
@@ -308,7 +399,8 @@ gitignored. The report itself is committed with the track.
 Before a phase is accepted:
 
 - [ ] Required tests pass
-- [ ] Coverage gate is met for new or changed code
+- [ ] Coverage gate is met for changed lines (80%, with the documented tray
+      exclusion)
 - [ ] Lint and format checks pass
 - [ ] Typecheck passes
 - [ ] Code follows the applicable `conductor/code_styleguides/`
@@ -357,7 +449,8 @@ A track is complete when:
 
 1. Every phase is `verified` with a checkpoint and evidence.
 2. The integrated verification on the track branch passes, including
-   `pnpm build` and `pnpm e2e`.
+   `pnpm verify`, `pnpm audit:ci`, `pnpm build`, `pnpm e2e`, and (on Windows)
+   `pnpm native:smoke`.
 3. Review is `PASS` or `PASS WITH FINDINGS`, and every finding is fixed or
    accepted with a reason in `review.md`. No Critical or High finding remains
    unresolved without an explicit user override.

@@ -79,7 +79,7 @@
   `conductor/product.md`,
   `conductor/tracks/20261202-split-tauri-commands/verification/phase-3.md`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri-unsigned.json`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Extract the log family** — covers: FR-2
   - [ ] **P3.T1.1: Move `log_prayer`, `delete_log_entry`, `get_prayer_log`, `get_log_month`, `get_log_analytics`, date-zone helpers, and their tests**

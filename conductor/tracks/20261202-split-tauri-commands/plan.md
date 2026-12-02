@@ -44,7 +44,7 @@
   `src-tauri/src/commands/quran.rs`, `src-tauri/src/commands/hijri.rs`,
   `conductor/tracks/20261202-split-tauri-commands/verification/phase-2.md`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Establish the command root’s shared surface** — covers: FR-2, FR-9
   - [ ] **P2.T1.1: Keep `AppState` in the root and add explicit `pub(super)` visibility for shared helpers**

@@ -62,13 +62,15 @@ temporary app-data directory, launches the packaged exe with
   than the browser mock;
 - Today renders the six prayer rows for the seeded location;
 - a new prayer-log entry is written and read back after an app restart;
-- no console or page errors.
+- no console errors and no uncaught page errors (both fail the run).
 
-Failures surface the captured app log, screenshot, and console/page-error
-JSON. Each run writes
+The launch is retried once on a fresh CDP port before the run fails.
+Screenshots are captured once the UI attaches over CDP; a pre-CDP failure
+(startup, migration, IPC) cannot screenshot and keeps the WebView2/app logs
+(`app.log`, plus `app-retry.log` when the retry ran) instead. Each run writes
 `.conductor/evidence/native-smoke-<timestamp>/` (`result.json`, screenshots,
-`app.log`), kills only the process tree it launched, and deletes its temporary
-data directory.
+logs), kills only the process tree it launched, and deletes its temporary data
+directory.
 
 CI: the `native-smoke` job in `.github/workflows/ci.yml` (`windows-latest`,
 30 min) runs both commands and uploads the evidence directory with

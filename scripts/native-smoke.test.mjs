@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { validateSmokeResult } from './native-smoke.mjs';
+import { startupAttemptOutcome, validateSmokeResult } from './native-smoke.mjs';
 import {
   DATABASE_FILENAME,
   localDateInZone,
@@ -208,4 +208,48 @@ test('validation fails when the app reports uncaught page errors', () => {
   const problems = validateSmokeResult(result);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /uncaught errors/);
+});
+
+test('validation fails when the app logs console errors', () => {
+  const result = validResult();
+  result.errors.console = ['Failed to load resource: net::ERR_FAILED'];
+  const problems = validateSmokeResult(result);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /console errors/);
+});
+
+test('startup retries once when the first attempt fails', () => {
+  const firstFailure = startupAttemptOutcome(
+    [{ attempt: 1, ok: false, message: 'CDP endpoint did not start' }],
+    ['app.log', 'app-retry.log'],
+  );
+  assert.equal(firstFailure.retry, true);
+  assert.match(firstFailure.message, /startup attempt 1 failed: CDP endpoint did not start/);
+
+  const recovered = startupAttemptOutcome(
+    [
+      { attempt: 1, ok: false, message: 'CDP endpoint did not start' },
+      { attempt: 2, ok: true },
+    ],
+    ['app.log', 'app-retry.log'],
+  );
+  assert.deepEqual(recovered, { retry: false, message: null, error: null });
+});
+
+test('startup reports both failures and the retained logs after the retry', () => {
+  const outcome = startupAttemptOutcome(
+    [
+      { attempt: 1, ok: false, message: 'CDP endpoint did not start' },
+      { attempt: 2, ok: false, message: 'app exited with code 1' },
+    ],
+    ['app.log', 'app-retry.log'],
+  );
+
+  assert.equal(outcome.retry, false);
+  assert.match(outcome.error, /after 2 attempts/);
+  assert.match(outcome.error, /attempt 1: CDP endpoint did not start/);
+  assert.match(outcome.error, /attempt 2: app exited with code 1/);
+  assert.match(outcome.error, /app\.log/);
+  assert.match(outcome.error, /app-retry\.log/);
+  assert.match(outcome.error, /screenshot is only possible after CDP attaches/);
 });

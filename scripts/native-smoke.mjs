@@ -181,6 +181,7 @@ export function validateSmokeResult(result) {
   );
 
   require((result?.errors?.pageErrors ?? []).length === 0, 'the page reported uncaught errors');
+  require((result?.errors?.console ?? []).length === 0, 'the page logged console errors');
   return problems;
 }
 
@@ -198,6 +199,7 @@ function createEmptyResult() {
     restart: null,
     errors: { console: [], pageErrors: [] },
     cleanup: { killed: false, dataDirDeleted: false },
+    startupAttempts: [],
     failure: null,
   };
 }
@@ -309,9 +311,102 @@ async function stopApp(child, log) {
 async function connectToApp({ port, log }) {
   await waitForCdp(port, log);
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-  const page = await findAppPage(browser, log);
-  await page.waitForLoadState('domcontentloaded').catch(() => {});
-  return { browser, page };
+  try {
+    const page = await findAppPage(browser, log);
+    await page.waitForLoadState('domcontentloaded').catch(() => {});
+    return { browser, page };
+  } catch (error) {
+    await browser.close().catch(() => {});
+    throw error;
+  }
+}
+
+/**
+ * Starts the packaged app once: a free CDP port, the process, the CDP
+ * connection, and the app page. On failure the spawned tree and any browser
+ * are cleaned up before the error propagates so the retry starts fresh.
+ */
+async function launchAndConnect({ dataDir, logPath, log, label }) {
+  const port = await getFreePort();
+  const child = launchApp({ dataDir, port, logPath });
+  log(`Launched ${label} pid ${child.pid} on CDP port ${port}`);
+  try {
+    const connection = await connectToApp({ port, log });
+    return { child, browser: connection.browser, page: connection.page, port };
+  } catch (error) {
+    try {
+      await stopApp(child, log);
+    } catch (stopError) {
+      log(`startup cleanup: ${stopError.message}`);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Pure retry decision: one free retry on a fresh port; after the second
+ * failure report both messages and where the retained logs live. A screenshot
+ * is impossible before CDP attaches, so it is never promised here.
+ */
+export function startupAttemptOutcome(attempts, logPaths = []) {
+  const last = attempts[attempts.length - 1];
+  if (!last || last.ok) return { retry: false, message: null, error: null };
+
+  if (attempts.length === 1) {
+    return {
+      retry: true,
+      message: `startup attempt 1 failed: ${last.message}`,
+      error: null,
+    };
+  }
+
+  const detail = attempts
+    .map((attempt, index) => `attempt ${index + 1}: ${attempt.message ?? 'unknown error'}`)
+    .join('; ');
+  const logs = logPaths.length > 0 ? ` (see ${logPaths.join(' and ')})` : '';
+  return {
+    retry: false,
+    message: `startup failed after ${attempts.length} attempts: ${detail}${logs}`,
+    error:
+      `app failed to start after ${attempts.length} attempts: ${detail}${logs}. ` +
+      'A screenshot is only possible after CDP attaches; WebView2/app logs were kept.',
+  };
+}
+
+const STARTUP_LOGS = {
+  first: ['app.log', 'app-retry.log'],
+  restart: ['app-restart.log', 'app-restart-retry.log'],
+};
+
+/** Starts the app, retrying once on a fresh port and a separate log file. */
+async function startApp({ dataDir, artifactsDir, log, phase }) {
+  const logPaths = STARTUP_LOGS[phase].map((name) => path.join(artifactsDir, name));
+  const attempts = [];
+
+  for (let attempt = 1; attempt <= logPaths.length; attempt += 1) {
+    try {
+      const session = await launchAndConnect({
+        dataDir,
+        logPath: logPaths[attempt - 1],
+        log,
+        label: `${phase} app attempt ${attempt}`,
+      });
+      attempts.push({ phase, attempt, ok: true, port: session.port });
+      return { ...session, attempts };
+    } catch (error) {
+      attempts.push({
+        phase,
+        attempt,
+        ok: false,
+        message: String(error?.message ?? error),
+      });
+      const outcome = startupAttemptOutcome(attempts, logPaths);
+      if (outcome.message) log(outcome.message);
+      if (!outcome.retry) throw new Error(outcome.error);
+    }
+  }
+
+  throw new Error(`startup failed for ${phase}`);
 }
 
 /**
@@ -443,12 +538,11 @@ async function main() {
     log(`Seeded v2 database: ${seedSnapshot.tables.join(', ')}`);
 
     // ---- First run: migrate, render, IPC, write ----
-    const firstPort = await getFreePort();
-    child = launchApp({ dataDir, port: firstPort, logPath: path.join(artifactsDir, 'app.log') });
-    log(`Launched app pid ${child.pid} on CDP port ${firstPort}`);
-    const first = await connectToApp({ port: firstPort, log });
-    browser = first.browser;
-    const page = first.page;
+    const firstApp = await startApp({ dataDir, artifactsDir, log, phase: 'first' });
+    result.startupAttempts.push(...firstApp.attempts);
+    child = firstApp.child;
+    browser = firstApp.browser;
+    const page = firstApp.page;
     page.on('console', (message) => {
       if (message.type() === 'error') result.errors.console.push(message.text());
     });
@@ -524,12 +618,11 @@ async function main() {
     log(`Direct DB read: v${migrated.schemaVersion}, ${migrated.rows.length} prayer_log rows`);
 
     // ---- Restart: read the entry back through real IPC ----
-    const restartPort = await getFreePort();
-    child = launchApp({ dataDir, port: restartPort, logPath: path.join(artifactsDir, 'app-restart.log') });
-    log(`Relaunched app pid ${child.pid} on CDP port ${restartPort}`);
-    const second = await connectToApp({ port: restartPort, log });
-    browser = second.browser;
-    const restartPage = second.page;
+    const restartApp = await startApp({ dataDir, artifactsDir, log, phase: 'restart' });
+    result.startupAttempts.push(...restartApp.attempts);
+    child = restartApp.child;
+    browser = restartApp.browser;
+    const restartPage = restartApp.page;
     restartPage.on('console', (message) => {
       if (message.type() === 'error') result.errors.console.push(message.text());
     });

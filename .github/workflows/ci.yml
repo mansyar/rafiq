@@ -81,8 +81,14 @@ jobs:
         run: pnpm check
       - name: Typecheck
         run: pnpm exec tsc --noEmit
-      - name: Vitest run
-        run: pnpm test
+      - name: Vitest run with coverage
+        run: pnpm test:coverage
+      - name: Upload frontend coverage artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-coverage
+          path: coverage/frontend/lcov.info
+          retention-days: 7
 
   audit:
     name: Dependency audit (Cargo, npm)
@@ -105,3 +111,33 @@ jobs:
         run: pnpm test:audit
       - name: Dependency audit
         run: pnpm audit:ci
+
+  diff-coverage:
+    name: Changed-line coverage (80%)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Uses the PR base, so it only has meaning for pull requests.
+    if: github.event_name == 'pull_request'
+    needs: [rust, frontend]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The merge base and origin/<base_ref> must be present.
+          fetch-depth: 0
+      - name: Download frontend coverage
+        uses: actions/download-artifact@v7
+        with:
+          name: frontend-coverage
+          path: coverage/frontend
+      - name: Download Rust coverage
+        uses: actions/download-artifact@v7
+        with:
+          name: rust-coverage
+          path: coverage
+      # No install step: the script uses Node built-ins only.
+      - name: Enforce 80% changed-line coverage
+        run: |
+          node scripts/diff-coverage.mjs \
+            --base "origin/${{ github.base_ref }}" \
+            --lcov coverage/frontend/lcov.info \
+            --cobertura coverage/cobertura.xml

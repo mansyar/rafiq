@@ -8,9 +8,9 @@ Packages the already-merged dependency security baseline as Rafiq 1.4.1. No prod
 
 - Track: `20261203-release-141` — Release 1.4.1 - Security Baseline
 - Type: chore
-- Specification: [spec.md](./spec.md)
-- Plan: [plan.md](./plan.md)
-- Review: [review.md](./review.md)
+- Specification: [spec.md](conductor/archive/20261203-release-141/spec.md)
+- Plan: [plan.md](conductor/archive/20261203-release-141/plan.md)
+- Review: [review.md](conductor/archive/20261203-release-141/review.md)
 
 ## What happened
 

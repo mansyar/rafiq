@@ -2,11 +2,11 @@
   "id": "20261203-release-141",
   "title": "Release 1.4.1 - Security Baseline",
   "type": "chore",
-  "status": "in_progress",
+  "status": "complete",
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-03T10:03:11+11:00",
-  "updated_at": "2026-12-03T11:08:00+11:00",
+  "updated_at": "2026-12-03T11:12:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261203-release-141",
@@ -16,16 +16,16 @@
     "phases_total": 6,
     "phases_verified": 4,
     "tasks_total": 25,
-    "tasks_done": 16
+    "tasks_done": 21
   },
-  "last_checkpoint": "4f56ae3",
+  "last_checkpoint": "0aa8955",
   "review_verdict": "PASS",
   "review_rounds": 4,
   "doc_sync": "updated",
-  "pr_url": null,
+  "pr_url": "https://github.com/mansyar/rafiq/pull/17",
   "reverted_at": null,
   "revert_commit": null,
   "revert_pr_url": null,
-  "archived_at": null,
-  "archive_path": null
+  "archived_at": "2026-12-03T11:12:00+11:00",
+  "archive_path": "conductor/archive/20261203-release-141"
 }

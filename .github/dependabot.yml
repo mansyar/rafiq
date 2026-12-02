@@ -37,6 +37,13 @@ updates:
           - patch
         patterns:
           - "*"
+    # jiff 1.x is deferred: adhaan 0.3.0 still requires jiff 0.2, and the app
+    # uses `jiff::Zoned`, which jiff 1.x removed. Revisit when adhaan supports
+    # jiff 1.
+    ignore:
+      - dependency-name: "jiff"
+        versions:
+          - ">=1.0.0"
 
   - package-ecosystem: github-actions
     directory: "/"
@@ -54,3 +61,10 @@ updates:
           - patch
         patterns:
           - "*"
+    # tauri-apps/tauri-action v1 is deferred to the 1.5.0 release track: it
+    # renames inputs and changes release asset naming and `latest.json` URLs,
+    # which only a real tagged release can validate.
+    ignore:
+      - dependency-name: "tauri-apps/tauri-action"
+        versions:
+          - ">=1"

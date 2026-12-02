@@ -5,6 +5,8 @@
 - Base: `a3eb47d634f905edbe0a5e5ea519f96844142677`
 - Verified code/documentation HEAD: `5693f48`
 - Accepted state HEAD: `276bce4`
+- Final reviewed code HEAD: `db618eb`
+- Post-review verification HEAD: `bd75703`
 - Date: 2026-12-02
 - Result: **passed**
 
@@ -99,3 +101,29 @@ At `.conductor/evidence/native-smoke-2026-12-02T08-30-00-929Z`:
   manual tray boundary; the gate prints it.
 - CI job behavior is proven by local YAML parsing and structural assertions.
   Hosted GitHub Actions execution begins with the PR.
+
+## Post-review verification
+
+The full final gate was rerun after the review fixes at code HEAD `db618eb`
+(review/docs HEAD `bd75703`). Log:
+`.conductor/evidence/post-review-ci-hardening.log`.
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `pnpm verify` | 0 | 293 Vitest; 303 Rust (124 app + 6 integration + 173 core); audit 25/25; diff-coverage 21/21; native-smoke 18/18 |
+| `pnpm build` | 0 | production bundle built |
+| `pnpm e2e` | 0 | 46 Playwright tests |
+| `pnpm audit:ci` | 0 | Cargo 0 high/critical, one medium `libsqlite3-sys`; npm 0 |
+| `pnpm tauri build --config scripts/tauri-unsigned.json` | 0 | MSI 10,530,816 bytes; NSIS 7,863,943 bytes; no `.sig` |
+| `pnpm native:smoke` | 0 | seed v2 -> v3; real IPC; prayer log survived restart; console 0; page errors 0; cleanup true |
+| `git diff --check` | 0 | clean |
+
+Native artifacts:
+`.conductor/evidence/native-smoke-2026-12-02T09-47-19-762Z`.
+
+Hosted action tags checked through the GitHub API: `actions/checkout@v7`,
+`actions/upload-artifact@v7`, `actions/download-artifact@v7`,
+`pnpm/action-setup@v6`, and `actions/setup-node@v7` all resolve.
+
+Review verdict at the post-review state: **PASS**, 3 rounds, 9 findings fixed,
+no overrides.

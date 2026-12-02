@@ -39,7 +39,7 @@ FR-1, FR-2, NFR-1, NFR-3, AC-1 (audit result), AC-2, AC-9, AC-12.
 
 ### Status
 
-`pending`
+`in_progress`
 
 ### Tasks
 

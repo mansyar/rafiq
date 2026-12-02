@@ -14,27 +14,27 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-9, NFR-1, NFR-2, AC-1, AC-2, AC-3, AC-4, AC-9
 - **Touches:** `.github/workflows/ci.yml`, `package.json`, `pnpm-lock.yaml`, `src-tauri/Cargo.toml`, `Cargo.lock`, `src/i18n/**`, `src/lib/locale.test.ts`, `src/**/*.test.tsx`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Capture the current dependency and action baseline** - covers: FR-1, FR-2, FR-3, FR-4
-  - [ ] **P1.T1.1:** Record current `download-artifact`, `i18next`, `wait-on`, `jsdom`, `rusqlite`, `jiff`, and `tauri-action` versions.
-  - [ ] **P1.T1.2:** Confirm `jiff 0.2.46` is still required by `adhaan 0.3.0` and record the deferral evidence.
-- [ ] **P1.T2: Update the CI artifact actions to v8** - covers: FR-1, AC-1
-  - [ ] **P1.T2.1:** Replace both `actions/download-artifact@v7` references with `@v8`.
-- [ ] **P1.T3: Update the frontend dependencies** - covers: FR-3, FR-4, AC-3, AC-4
-  - [ ] **P1.T3.1:** Update `i18next` to `27.2.10`, `wait-on` to `9.5.1`, and `jsdom` to `31.0.1` in `package.json`.
-  - [ ] **P1.T3.2:** Refresh `pnpm-lock.yaml` and confirm the installed versions.
-  - [ ] **P1.T3.3:** Run the EN/ID catalog parity and interpolation tests.
-- [ ] **P1.T4: Update rusqlite** - covers: FR-2, AC-2
-  - [ ] **P1.T4.1:** Set the workspace `rusqlite` requirement to `0.43`.
-  - [ ] **P1.T4.2:** Refresh `Cargo.lock` and confirm `cargo tree -i rusqlite` reports 0.43.x.
-- [ ] **P1.T5: Resolve upgrade-only compatibility fallout** - covers: FR-3, FR-4, FR-9
-  - [ ] **P1.T5.1:** Fix only compile, type, or test breakage caused by these upgrades.
-  - [ ] **P1.T5.2:** Preserve the 34-command contract, schema version 3, and app version 1.4.0.
-- [ ] **P1.T6: Verify the upgraded dependency set** - covers: AC-1, AC-2, AC-3, AC-4, AC-9
-  - [ ] **P1.T6.1:** Run `pnpm verify` and record the exact versions.
-  - [ ] **P1.T6.2:** Confirm no workflow still references `download-artifact@v7`.
-  - [ ] **P1.T6.3:** Confirm no `jiff 1.x` or `tauri-action@v1` is present.
+- [x] **P1.T1: Capture the current dependency and action baseline** - covers: FR-1, FR-2, FR-3, FR-4
+  - [x] **P1.T1.1:** Record current `download-artifact`, `i18next`, `wait-on`, `jsdom`, `rusqlite`, `jiff`, and `tauri-action` versions.
+  - [x] **P1.T1.2:** Confirm `jiff 0.2.46` is still required by `adhaan 0.3.0` and record the deferral evidence.
+- [x] **P1.T2: Update the CI artifact actions to v8** - covers: FR-1, AC-1
+  - [x] **P1.T2.1:** Replace both `actions/download-artifact@v7` references with `@v8`.
+- [x] **P1.T3: Update the frontend dependencies** - covers: FR-3, FR-4, AC-3, AC-4
+  - [x] **P1.T3.1:** Update `i18next` to `27.2.10`, `wait-on` to `9.5.1`, and `jsdom` to `31.0.1` in `package.json`.
+  - [x] **P1.T3.2:** Refresh `pnpm-lock.yaml` and confirm the installed versions.
+  - [x] **P1.T3.3:** Run the EN/ID catalog parity and interpolation tests.
+- [x] **P1.T4: Update rusqlite** - covers: FR-2, AC-2
+  - [x] **P1.T4.1:** Set the workspace `rusqlite` requirement to `0.43`.
+  - [x] **P1.T4.2:** Refresh `Cargo.lock` and confirm `cargo tree -i rusqlite` reports 0.43.x.
+- [x] **P1.T5: Resolve upgrade-only compatibility fallout** - covers: FR-3, FR-4, FR-9
+  - [x] **P1.T5.1:** Fix only compile, type, or test breakage caused by these upgrades.
+  - [x] **P1.T5.2:** Preserve the 34-command contract, schema version 3, and app version 1.4.0.
+- [x] **P1.T6: Verify the upgraded dependency set** - covers: AC-1, AC-2, AC-3, AC-4, AC-9
+  - [x] **P1.T6.1:** Run `pnpm verify` and record the exact versions.
+  - [x] **P1.T6.2:** Confirm no workflow still references `download-artifact@v7`.
+  - [x] **P1.T6.3:** Confirm no `jiff 1.x` or `tauri-action@v1` is present.
 
 ## Phase 2: Record the Deferrals in Dependabot
 

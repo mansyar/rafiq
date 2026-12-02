@@ -95,4 +95,3 @@
 - [ ] **R1.T3: Run the review verification and record Phase R1 evidence** — covers: F1, F2
   - [ ] **R1.T3.1:** Run `pnpm verify` and the ranged whitespace check.
   - [ ] **R1.T3.2:** Write `verification/phase-R1.md` with the finding-to-fix mapping and command results.
-

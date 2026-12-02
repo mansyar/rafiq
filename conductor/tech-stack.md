@@ -166,7 +166,7 @@ the coverage/target layout aligned.
   > every job a timeout; only the release workflow keeps `contents: write`.
   > Tray close-to-tray, menu, and icon behaviour remains a manual per-OS check,
   > and `src-tauri/src/tray/runtime.rs` is the matching changed-line coverage
-  > exclusion. Schema stays v3 and the app stays 1.3.0; no new runtime
+  > exclusion. Schema stays v3 and the app stays 1.4.0; no new runtime
   > dependency was added (`node:sqlite` is built-in and dev-only, Playwright was
   > already present).
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts

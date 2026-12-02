@@ -385,18 +385,18 @@ R2-F1, R2-F2, R2-F3, R2-F4; FR-4, FR-8, FR-12, AC-2, AC-6, AC-11
 
 ### Tasks
 
-- [ ] **R2.T1: Fail closed on positive metadata-only audit totals** - covers: R2-F1, FR-4, AC-2
+- [x] **R2.T1: Fail closed on positive metadata-only audit totals** - covers: R2-F1, FR-4, AC-2
   When no advisory map is present, reject any positive metadata counter,
   including `total`; keep zero counts and parsed medium-only reports passing.
-- [ ] **R2.T2: Correct E2E native-smoke diagnostics** - covers: R2-F2, FR-12, AC-11
+- [x] **R2.T2: Correct E2E native-smoke diagnostics** - covers: R2-F2, FR-12, AC-11
   Distinguish pre-attach startup/migration failures from post-attach IPC
   failures, remove the failure-screenshot promise, and list restart logs.
-- [ ] **R2.T3: Capture initial-load console errors** - covers: R2-F3, FR-8, AC-6
+- [x] **R2.T3: Capture initial-load console errors** - covers: R2-F3, FR-8, AC-6
   Attach collectors before the first observed load (reload after attach when
   needed), add a harness test, and keep console/page-error assertions accurate.
-- [ ] **R2.T4: Restore the v2 seed before a retry** - covers: R2-F4, FR-8
+- [x] **R2.T4: Restore the v2 seed before a retry** - covers: R2-F4, FR-8
   Re-seed or restore the v2 database before a second launch and prove the retry
   path starts at schema 2.
-- [ ] **R2.T5: Run the gate and record Phase R2 evidence** - covers: R2-F1-R2-F4
+- [x] **R2.T5: Run the gate and record Phase R2 evidence** - covers: R2-F1-R2-F4
   Run the full phase gate, record the commands and results, and keep no product,
   schema, command, UI, version, or dependency changes.

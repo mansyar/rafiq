@@ -54,8 +54,9 @@ pnpm native:smoke        # build + launch + assert
 ```
 
 The run seeds a schema-v2 SQLite database (derived from tag `v1.2.0`) in a fresh
-temporary app-data directory, launches the packaged exe with
-`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=…`, and asserts:
+temporary app-data directory, generates a temporary Tauri config that appends
+`--remote-debugging-port=<free port>` to the window's explicit
+`additionalBrowserArgs`, builds the packaged exe with that config, and asserts:
 
 - migration to schema v3 with the pre-existing row preserved;
 - real Tauri IPC (location, prayer times, `log_prayer`, `get_prayer_log`) rather
@@ -65,7 +66,7 @@ temporary app-data directory, launches the packaged exe with
 - no console errors and no uncaught page errors (both fail the run, including
   errors emitted during the initial document load).
 
-The launch is retried once on a fresh CDP port before the run fails. A first-run
+The launch is retried once with a separate log before the run fails. A first-run
 retry first restores the post-seed v2 database (removing stale `-wal`/`-shm`
 files) and asserts schema 2 before relaunching, so the second attempt still
 proves the v2→v3 migration. The restart retry keeps the migrated database: the

@@ -22,6 +22,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -274,13 +275,12 @@ async function findAppPage(browser, log) {
   throw new Error(`no ${APP_URL_PREFIX} page appeared within ${UI_TIMEOUT_MS}ms (saw ${urls.join(', ')})`);
 }
 
-function launchApp({ dataDir, port, logPath }) {
+function launchApp({ dataDir, logPath }) {
   const output = createWriteStream(logPath, { flags: 'a' });
   const child = spawn(EXE_PATH, [], {
     env: {
       ...process.env,
       TAURI_E2E_APP_DATA_DIR: dataDir,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
       // Keep the WebView2 profile in the ephemeral dir: no app data in the repo.
       WEBVIEW2_USER_DATA_FOLDER: path.join(dataDir, 'webview2'),
     },
@@ -362,9 +362,8 @@ async function connectToApp({ port, log, errors }) {
  * connection, and the app page. On failure the spawned tree and any browser
  * are cleaned up before the error propagates so the retry starts fresh.
  */
-async function launchAndConnect({ dataDir, logPath, log, label, errors }) {
-  const port = await getFreePort();
-  const child = launchApp({ dataDir, port, logPath });
+async function launchAndConnect({ dataDir, logPath, log, label, errors, port }) {
+  const child = launchApp({ dataDir, logPath });
   log(`Launched ${label} pid ${child.pid} on CDP port ${port}`);
   try {
     const connection = await connectToApp({ port, log, errors });
@@ -380,7 +379,7 @@ async function launchAndConnect({ dataDir, logPath, log, label, errors }) {
 }
 
 /**
- * Pure retry decision: one free retry on a fresh port; after the second
+ * Pure retry decision: one free retry; after the second
  * failure report both messages and where the retained logs live. A screenshot
  * is impossible before CDP attaches, so it is never promised here.
  */
@@ -441,8 +440,8 @@ export function prepareRetryDatabase({ phase, dataDir, seedBackupPath }) {
   return { restored: true, schemaVersion: snapshot.schemaVersion };
 }
 
-/** Starts the app, retrying once on a fresh port and a separate log file. */
-async function startApp({ dataDir, artifactsDir, log, phase, errors }) {
+/** Starts the app, retrying once with a separate log file. */
+async function startApp({ dataDir, artifactsDir, log, phase, errors, port }) {
   const logPaths = STARTUP_LOGS[phase].map((name) => path.join(artifactsDir, name));
   const seedBackupPath = path.join(artifactsDir, SEED_BACKUP_FILENAME);
   const attempts = [];
@@ -466,6 +465,7 @@ async function startApp({ dataDir, artifactsDir, log, phase, errors }) {
         log,
         label: `${phase} app attempt ${attempt}`,
         errors,
+        port,
       });
       attempts.push({ phase, attempt, ok: true, port: session.port, seedSchema });
       return { ...session, attempts };
@@ -546,12 +546,43 @@ async function readTodayUi(page, log) {
   return { appVersionText, prayerRows, timezoneLabel, dateLines };
 }
 
-function runBuild(log) {
-  log('Building packaged app (pnpm tauri build --config scripts/tauri-unsigned.json --no-bundle)');
-  const build = spawnSync(
-    'pnpm tauri build --config scripts/tauri-unsigned.json --no-bundle',
-    { cwd: ROOT, stdio: 'inherit', shell: true },
+/**
+ * Writes a build-time config whose window passes `--remote-debugging-port`
+ * through WebView2's API. The env var is ignored by current WebView2 builds
+ * (and on elevated hosts), so the test port must be an explicit browser arg.
+ * The base window array is copied in full because Tauri merges arrays by
+ * replacement, not element-wise.
+ */
+function writeSmokeConfig(port, artifactsDir) {
+  const basePath = path.join(ROOT, 'src-tauri', 'tauri.conf.json');
+  const base = JSON.parse(readFileSync(basePath, 'utf8'));
+  const windows = base.app.windows.map((window) => ({
+    ...window,
+    additionalBrowserArgs: `${window.additionalBrowserArgs ?? ''} --remote-debugging-port=${port}`.trim(),
+  }));
+  const configPath = path.join(artifactsDir, 'tauri-native-smoke.json');
+  writeFileSync(
+    configPath,
+    `${JSON.stringify(
+      {
+        app: { windows },
+        bundle: { createUpdaterArtifacts: false },
+      },
+      null,
+      2,
+    )}\n`,
   );
+  return configPath;
+}
+
+function runBuild(log, configPath) {
+  const command = `pnpm tauri build --config "${configPath}" --no-bundle`;
+  log(`Building packaged app (${command})`);
+  const build = spawnSync(command, {
+    cwd: ROOT,
+    stdio: 'inherit',
+    shell: true,
+  });
   if (build.status !== 0) {
     throw new Error(`tauri build failed with exit code ${build.status}`);
   }
@@ -583,10 +614,12 @@ async function main() {
   let browser = null;
 
   try {
+    const port = await getFreePort();
+    const smokeConfig = writeSmokeConfig(port, artifactsDir);
     if (options.skipBuild) {
-      log('Skipping build (--skip-build)');
+      log('Skipping build (--skip-build); the existing exe must have been built with the same CDP port');
     } else {
-      runBuild(log);
+      runBuild(log, smokeConfig);
     }
     assert.ok(existsSync(EXE_PATH), `packaged exe not found at ${EXE_PATH}`);
     log(`Using packaged exe ${EXE_PATH}`);
@@ -625,6 +658,7 @@ async function main() {
       log,
       phase: 'first',
       errors: result.errors,
+      port,
     });
     result.startupAttempts.push(...firstApp.attempts);
     child = firstApp.child;
@@ -707,6 +741,7 @@ async function main() {
       log,
       phase: 'restart',
       errors: result.errors,
+      port,
     });
     result.startupAttempts.push(...restartApp.attempts);
     child = restartApp.child;

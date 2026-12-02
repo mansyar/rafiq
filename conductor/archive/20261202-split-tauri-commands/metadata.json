@@ -2,11 +2,11 @@
   "id": "20261202-split-tauri-commands",
   "title": "Split Tauri Commands by Domain",
   "type": "refactor",
-  "status": "in_progress",
+  "status": "complete",
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-02T14:56:33+11:00",
-  "updated_at": "2026-12-02T16:36:38+11:00",
+  "updated_at": "2026-12-02T16:37:51+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "refactor/20261202-split-tauri-commands",
@@ -22,10 +22,10 @@
   "review_verdict": "PASS",
   "review_rounds": 2,
   "doc_sync": "updated",
-  "pr_url": null,
+  "pr_url": "https://github.com/mansyar/rafiq/pull/6",
   "reverted_at": null,
   "revert_commit": null,
   "revert_pr_url": null,
-  "archived_at": null,
-  "archive_path": null
+  "archived_at": "2026-12-02T16:37:51+11:00",
+  "archive_path": "conductor/archive/20261202-split-tauri-commands"
 }

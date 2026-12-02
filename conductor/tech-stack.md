@@ -18,6 +18,12 @@ the coverage/target layout aligned.
 > domain loop that never builds Tauri, while `cargo test --workspace` and
 > `pnpm verify` cover the full boundary.
 
+> **Note (2026-12-02):** Track `20261202-split-tauri-commands` split the
+> 34 Tauri commands into an `src-tauri/src/commands.rs` root plus eight family
+> modules (`settings`, `location`, `prayer`, `quran`, `hijri`, `log`,
+> `recitation`, `tray`). One `commands::register()` list preserves the exact
+> command names and order; no module exceeds 400 production lines.
+
 ## Frontend
 - **Framework:** React + TypeScript (strict mode)
 - **Package manager:** **pnpm**

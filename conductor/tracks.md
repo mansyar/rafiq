@@ -8,3 +8,4 @@
 - [x] **Track: Make the prayer scheduler resilient to sleep and clock changes** - [20261201-scheduler-resilience](./archive/20261201-scheduler-resilience/index.md) - bug - high
 - [x] **Track: Harden release configuration and attribution** - [20261202-release-hygiene](./archive/20261202-release-hygiene/index.md) - chore - high
 - [x] **Track: Release 1.3.0 - Trust** — [20261202-release-130](./archive/20261202-release-130/index.md) — chore — high
+- [x] **Track: Split Tauri Commands by Domain** - [20261202-split-tauri-commands](./archive/20261202-split-tauri-commands/index.md) - refactor - high

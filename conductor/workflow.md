@@ -131,7 +131,7 @@ pnpm verify
 (`pnpm check:versions`), then chains the UI static loop (`pnpm check:ui`: Biome
 and `tsc --noEmit`), Vitest, the Rust static loop (`pnpm check:rust`: workspace
 `cargo fmt --all --check` and workspace Clippy with `-D warnings`), and
-`cargo test --workspace`, which runs all 300 Rust tests (173 `rafiq-core`, 121
+`cargo test --workspace`, which runs all 303 Rust tests (173 `rafiq-core`, 124
 app unit, 6 integration). It is the phase gate. `pnpm check:ui` and
 `pnpm check:rust` are developer loops, not substitutes for it.
 

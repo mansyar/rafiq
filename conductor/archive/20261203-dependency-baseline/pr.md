@@ -11,9 +11,9 @@ No product behavior, schema, command signature, UI, or application version chang
 ## Track
 
 - **Track:** `20261203-dependency-baseline` (chore / high)
-- **Specification:** [spec.md](../../tracks/20261203-dependency-baseline/spec.md)
-- **Plan:** [plan.md](../../tracks/20261203-dependency-baseline/plan.md)
-- **Review:** [review.md](../../tracks/20261203-dependency-baseline/review.md)
+- **Specification:** [spec.md](./spec.md)
+- **Plan:** [plan.md](./plan.md)
+- **Review:** [review.md](./review.md)
 
 ## What happened
 

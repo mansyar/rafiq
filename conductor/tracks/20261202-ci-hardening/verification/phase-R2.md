@@ -102,7 +102,8 @@ changed; Conductor state files were not modified; LF endings were preserved.
 
 ## Primary verification
 
-Independent reproduction on 2026-12-02 at code head `753597f`:
+Independent reproduction on 2026-12-02 at code head `db618eb` (the five R2
+touch files are byte-identical to `753597f`):
 
 - Focused Node suites: `node --test scripts/audit-pnpm.test.mjs scripts/native-smoke.test.mjs` -> 33/33 passed, 0 failed. This includes metadata-only positive/zero totals, the medium-only `total: 1` case, error-collector recording, retry restore, and restart no-restore.
 - Full gate: `pnpm verify`, `pnpm audit:ci`, `pnpm test:ci`, `pnpm native:smoke`, `git diff --check` -> `SUMMARY verify=0 audit=0 testci=0 native=0 diff=0` in `.conductor/evidence/phase-R2-primary-gate.log`.

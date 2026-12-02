@@ -15,7 +15,8 @@ Result: `VERIFY=0 BUILD=0 E2E=0 TAURI=0`
 - Vitest: 36 files, 293 tests passed.
 - Rust: 300 tests passed (121 app + 6 integration + 173 `rafiq-core`).
 - Playwright: 46 tests passed.
-- Bundles: `Rafiq_1.3.0_x64_en-US.msi` (10,010,624 bytes) and `Rafiq_1.3.0_x64-setup.exe` (7,533,420 bytes). Updater artifacts were disabled only for this unsigned verification build.
+- Bundles: `Rafiq_1.3.0_x64_en-US.msi` (10,010,624 bytes) and `Rafiq_1.3.0_x64-setup.exe` (7,533,884 bytes). Updater artifacts were disabled only for this unsigned verification build.
+- Re-run during review fixes at `19c2b18` with the tracked `scripts/tauri-unsigned.json`; exit 0, same MSI size and the NSIS size above. The original run used the equivalent ignored overlay, which set only `bundle.createUpdaterArtifacts: false`.
 - Log: `.conductor/evidence/release-130-phase2-gate.log`.
 
 ## Packaged smoke on existing 1.2.0 data

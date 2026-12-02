@@ -8,6 +8,7 @@
   "files": {
     "includes": [
       "src/**",
+      "scripts/version-check.mjs",
       "e2e/**",
       "playwright.config.ts",
       "vite.config.ts",

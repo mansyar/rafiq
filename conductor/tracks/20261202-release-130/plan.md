@@ -103,3 +103,18 @@
   - [x] **R1.T3.2: Set `tasks_done` to the top-level count**
   - [x] **R1.T3.3: Move the documentation clarification from Fixed to Changed**
 - [x] **R1.T4: Run the gate and record Phase R1 evidence** - covers: NFR-2, AC-2
+
+## Phase R2: Final Review Fixes
+
+- **Goal:** Close the round-2 review nits and make the recorded packaging command the one that ran.
+- **Depends on:** Phase R1
+- **Covers:** AC-4, NFR-1, FR-2, FR-11
+- **Touches:** `biome.json`, `CHANGELOG.md`, `conductor/tracks/20261202-release-130/pr.md`, `conductor/tracks/20261202-release-130/verification/phase-2.md`, `conductor/tracks/20261202-release-130/verification/integrated.md`, `conductor/tracks/20261202-release-130/verification/phase-R2.md`, `conductor/tracks/20261202-release-130/metadata.json`
+- **Verification:** `pnpm verify && pnpm tauri build --config scripts/tauri-unsigned.json`
+- **Status:** verified
+
+- [ ] **R2.T1: Re-run unsigned packaging with the tracked overlay** - covers: AC-4
+- [x] **R2.T2: Lint the release version script** - covers: NFR-1
+- [x] **R2.T3: Correct the PR requirement mapping** - covers: FR-11
+- [x] **R2.T4: Remove the editorial changelog note** - covers: FR-2
+- [x] **R2.T5: Run the gate and record Phase R2 evidence** - covers: AC-4, NFR-1

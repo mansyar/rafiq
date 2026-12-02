@@ -3,7 +3,7 @@
 - **Date:** 2026-12-02
 - **Branch:** `chore/20261202-release-130`
 - **Base:** `fe60988`
-- **Code HEAD verified:** `be79409`
+- **Code HEAD verified:** `be79409`; packaging re-run at `19c2b18` with the tracked overlay
 - **Evidence HEAD:** `64a8255`
 - **Result:** passed for all pre-tag requirements
 
@@ -24,7 +24,7 @@ After the gate, only Conductor evidence and metadata commits followed (`2ecd527`
 - Vitest: 36 files, 293 tests passed.
 - Rust: 300 tests passed (121 app + 6 integration + 173 core).
 - Playwright: 46 tests passed.
-- Unsigned desktop packages: MSI 10,010,624 bytes; NSIS 7,533,420 bytes.
+- Unsigned desktop packages: MSI 10,010,624 bytes; NSIS 7,533,884 bytes.
 - Version check: package, Tauri config, app Cargo, core Cargo, and both lockfile entries all `1.3.0`.
 - `git diff --check`: clean.
 
@@ -44,4 +44,4 @@ After the gate, only Conductor evidence and metadata commits followed (`2ecd527`
 
 ## Deviations
 
-- Desktop packaging used `scripts/tauri-unsigned.json` to disable updater-artifact creation; the signing password is not available to the local non-interactive run. Updater signing is exercised by the tag-driven release workflow with repository secrets.
+- Desktop packaging used `scripts/tauri-unsigned.json` to disable updater-artifact creation; it was re-run at `19c2b18` with that tracked file (exit 0). The signing password is not available to the local non-interactive run. Updater signing is exercised by the tag-driven release workflow with repository secrets.

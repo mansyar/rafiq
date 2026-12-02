@@ -86,7 +86,7 @@
 - **Covers:** F1, F2
 - **Touches:** `conductor/tech-stack.md`, `conductor/tracks/20261203-dependency-baseline/verification/phase-3.md`, `conductor/tracks/20261203-dependency-baseline/verification/phase-R1.md`
 - **Verification:** `pnpm verify && git diff --check a1f19a6..HEAD`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **R1.T1: Correct the tech-stack advisory record** — covers: F1
   - [ ] **R1.T1.1:** Mark the 2026-12-02 advisory as historical and record that the 2026-12-03 bump cleared RUSTSEC-2026-0459.

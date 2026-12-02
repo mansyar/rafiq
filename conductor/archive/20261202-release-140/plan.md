@@ -56,17 +56,17 @@
 - **Covers:** FR-6, AC-5
 - **Touches:** `conductor/tracks/20261202-release-140/`, `conductor/archive/20261202-release-140/`, `conductor/tracks.md`, `conductor/archive/20261202-release-140/metadata.json`, `conductor/archive/20261202-release-140/pr.md`
 - **Verification:** `gh pr view <pr> --json state,mergeable,mergeStateStatus,headRefOid` and `gh pr checks <pr> --watch`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Prepare the release PR** — covers: FR-6
-  - [ ] **P3.T1.1: Write `pr.md` with the 1.4.0 summary, requirements, verification, and rollback**
-  - [ ] **P3.T1.2: Push the branch and open the PR against `main`**
-- [ ] **P3.T2: Archive the track and record completion state** — covers: FR-6, AC-5
-  - [ ] **P3.T2.1: Move the track to `conductor/archive/20261202-release-140`**
-  - [ ] **P3.T2.2: Set registry `[x]`, metadata `status: complete`, `pr_url`, and `archive_path`**
-  - [ ] **P3.T2.3: Commit and push the completion commit as the final code commit**
-- [ ] **P3.T3: Verify the release PR is mergeable and green** — covers: FR-6, AC-5
-- [ ] **P3.T4: Record Phase 3 evidence** — covers: AC-5
+- [x] **P3.T1: Prepare the release PR** — covers: FR-6
+  - [x] **P3.T1.1: Write `pr.md` with the 1.4.0 summary, requirements, verification, and rollback**
+  - [x] **P3.T1.2: Push the branch and open the PR against `main`**
+- [x] **P3.T2: Archive the track and record completion state** — covers: FR-6, AC-5
+  - [x] **P3.T2.1: Move the track to `conductor/archive/20261202-release-140`**
+  - [x] **P3.T2.2: Set registry `[x]`, metadata `status: complete`, `pr_url`, and `archive_path`**
+  - [x] **P3.T2.3: Commit and push the completion commit as the final code commit**
+- [x] **P3.T3: Verify the release PR is mergeable and green** — covers: FR-6, AC-5
+- [x] **P3.T4: Record Phase 3 evidence** — covers: AC-5
 
 ## Phase 4: Merge, Publish, and Record Release Evidence
 

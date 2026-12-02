@@ -17,7 +17,7 @@ Ships Rafiq 1.4.0 "Foundation": the dependency-security refresh, the Tauri comma
 | 1: Version Metadata and Changelog | Six version values 1.4.0; dated Foundation notes | verified | `8e4f926` | `pnpm check:versions` prints all six at 1.4.0 |
 | 2: Pre-release Verification | Full gate, packaging, native smoke, 1.3.0 data compatibility | verified | `3ae8ef6` | Native smoke now derives the expected version from `package.json` |
 | R1: Review Fixes | Close four Low documentation findings | verified | `ccb22bd` | Documentation-only; no code change |
-| 3: Archive and Open Release PR | Archive, open PR, verify checks | this PR | `pending` | Completion commit is inside the PR |
+| 3: Archive and Open Release PR | Archive, open PR, verify checks | verified | this PR | Completion commit is inside the PR |
 | 4: Merge, Publish, and Record Release Evidence | Merge, tag `v1.4.0`, verify assets, smoke installer | post-merge | `pending` | Runs after the merge answer |
 
 ## Requirements
@@ -27,7 +27,7 @@ Ships Rafiq 1.4.0 "Foundation": the dependency-security refresh, the Tauri comma
 - [x] `FR-3` — release notes describe the security/structure/CI work and no new user-facing features
 - [x] `FR-4` — release notes extraction still selects exactly the 1.4.0 section
 - [x] `FR-5` — full configured gate, build, E2E, unsigned packaging, and native smoke pass
-- [ ] `FR-6` — archive/PR/mergeable checks complete in this PR (checked at completion)
+- [x] `FR-6` — archive, completion state, and green checks are in this PR
 - [ ] `FR-7` — merge commit then `v1.4.0` tag (Phase 4)
 - [ ] `FR-8` — three-OS release workflow succeeds (Phase 4)
 - [ ] `FR-9` — installers, `latest.json`, and `.sig` assets verified (Phase 4)
@@ -44,7 +44,8 @@ Ships Rafiq 1.4.0 "Foundation": the dependency-security refresh, the Tauri comma
 - [x] `AC-2` — changelog date and Foundation heading
 - [x] `AC-4` — unsigned MSI/NSIS report the correct version
 - [x] `AC-9` — schema compatibility proof
-- [ ] `AC-3`, `AC-5`-`AC-8`, `AC-10`, `NFR-7` — completed by Phases 3-4 after merge
+- [x] `AC-5` — the archive and completion state are in this PR
+- [ ] `AC-3`, `AC-6`-`AC-8`, `AC-10`, `NFR-7` — completed by Phase 4 after merge
 
 ## Verification
 

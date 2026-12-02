@@ -278,6 +278,67 @@ FR-12, NFR-3, NFR-8, AC-9, AC-11, AC-12.
   Attach diff-gate and persistence failure evidence, then run the full final
   gate and confirm 1.3.0 remains the shipped version.
 
+## Phase R1: Review Fixes
+
+### Goal
+
+Close the round-1 review findings so the changed-line gate and audit gate fail
+closed without silently skipping production code or misclassifying severity,
+and the native smoke meets its documented startup contract.
+
+### Depends on
+
+Phase 5
+
+### Covers
+
+F1, F2, F3, F4, F5; FR-4, FR-7, FR-8, FR-12, NFR-5, AC-5, AC-11
+
+### Touches
+
+- `scripts/diff-coverage.mjs`
+- `scripts/diff-coverage.test.mjs`
+- `scripts/audit-pnpm.mjs`
+- `scripts/audit-pnpm.test.mjs`
+- `scripts/native-smoke.mjs`
+- `scripts/native-smoke.test.mjs`
+- `e2e/README.md`
+- `conductor/tracks/20261202-ci-hardening/verification/phase-R1.md`
+
+### Verification
+
+- `pnpm verify`
+- `pnpm audit:ci`
+- `pnpm test:ci`
+- `pnpm native:smoke`
+- `git diff --check`
+
+### Status
+
+`in_progress`
+
+### Tasks
+
+- [ ] **R1.T1: Restrict test-module detection to `#[cfg(test)] mod`** - covers: F1, FR-7, NFR-5, AC-5
+  Skip trivia and attributes, require an immediately following `mod ... {`, and
+  otherwise exclude only the attributed item. Add a regression test with a
+  test-only `use`, live production function, and a later tests module.
+- [ ] **R1.T2: Fail closed on unrecognised pnpm audit reports** - covers: F2, FR-4
+  Require a recognised advisories/vulnerabilities/metadata shape; test `{}`
+  fails and a recognised empty report passes.
+- [ ] **R1.T3: Retry native startup once before failing** - covers: F3, FR-8
+  Kill and relaunch with a fresh port after a CDP startup failure, record both
+  attempts, retain app logs, and document the post-CDP screenshot limitation.
+- [ ] **R1.T4: Assert native console errors and align E2E docs** - covers: F4, AC-11
+  Add the console-error assertion with a validation test and correct the
+  screenshot wording.
+- [ ] **R1.T5: Ignore npm `total` metadata and add regression test** - covers: F5, FR-4
+  Cross-check only severity keys so a medium-only report is non-blocking, and
+  add the npm v7 fixture.
+- [ ] **R1.T6: Run the gate and record Phase R1 evidence** - covers: F1-F5, AC-12
+  Run the full phase gate, re-prove the F1 production-line case, and record the
+  commands, exits, and files changed.
+
 ## Notes
 
 - Review-fix phases are appended by the review workflow, not planned here.

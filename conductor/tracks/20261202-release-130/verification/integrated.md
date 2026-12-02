@@ -45,3 +45,22 @@ The pre-merge code state was verified at `be79409` by the full gate above. Revie
 ## Deviations
 
 - Desktop packaging used `scripts/tauri-unsigned.json` to disable updater-artifact creation; it was re-run at `19c2b18` with that tracked file (exit 0). The signing password is not available to the local non-interactive run. Updater signing is exercised by the tag-driven release workflow with repository secrets.
+
+## Post-review verification
+
+- **Reviewed code HEAD:** `7a8371d`
+- **Review/docs HEAD:** `28b0a9b`
+- **Command:** `pnpm verify`
+- **Result:** exit 0 (2026-12-02)
+
+```text
+version: package/tauri/app/core/lock = 1.3.0, ok:true
+Biome: 153 files, 1 pre-existing warning (e2e/recitation.spec.ts:285)
+Vitest: 36 files, 293 tests passed
+Rust: 300 passed (121 app + 6 integration + 173 rafiq-core)
+```
+
+The only changes after the reviewed code HEAD are documentation, review, PR
+body, plan, metadata, and changelog text. No application source, CSP, schema,
+command, or version value changed. The unsigned packaging run at `19c2b18`
+remains valid; the tracked overlay is `scripts/tauri-unsigned.json`.

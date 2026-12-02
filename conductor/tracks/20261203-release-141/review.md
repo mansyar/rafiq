@@ -3,15 +3,15 @@
 - **Track:** `20261203-release-141`
 - **Type:** chore
 - **Branch:** `chore/20261203-release-141`
-- **Range:** `2b596597f9379ab9e3dec0c7f922c8c894273925..5631a18`
-- **Date:** 2026-12-03T10:29:12+11:00
+- **Range:** `2b596597f9379ab9e3dec0c7f922c8c894273925..09bc34f`
+- **Date:** 2026-12-03T10:38:00+11:00
 - **Verdict:** PASS WITH FINDINGS
 
 ## Summary
 
-The pre-release implementation is correct and in scope: all six shipped version values are 1.4.1, the changelog is a clean dated Security Baseline section, the lockfile changes are limited to the two application packages, and no product, schema, command, UI, or behaviour source changed. Two Low evidence-accuracy findings remain: stale pre-squash commit references in Phase 1 evidence, and the 1.4.0 compatibility proof driver existing only under the gitignored `.conductor/` directory. Strict mode requires both fixed before the PR.
+The pre-release implementation is correct and in scope: all six shipped version values are 1.4.1, the changelog is a clean dated Security Baseline section, the lockfile changes are limited to the two application packages, and no product, schema, command, UI, or behaviour source changed. Round 1's two Low evidence/reproducibility findings (F1, F2) are closed. Round 2 found a Medium false-pass gap in the new tracked compatibility driver (F3) and a Low branch-wide whitespace failure in `plan.md` (F4); strict mode requires both fixed before the PR.
 
-Phases 3–4 are intentionally post-review/post-merge release operations (archive, PR, merge, tag, workflow, assets, installer smoke, archived evidence). Their pending state is by design and is not a defect at this stage.
+Phases 3-4 are intentionally post-review/post-merge release operations (archive, PR, merge, tag, workflow, assets, installer smoke, archived evidence). Their pending state is by design and is not a defect at this stage.
 
 ## Verification
 
@@ -78,6 +78,22 @@ Phases 3–4 are intentionally post-review/post-merge release operations (archiv
 - **Why:** AC-9's proof cannot be rerun from the release PR after cloning or cleaning local evidence.
 - **Fix:** Add a tracked `scripts/schema-compat.mjs` plus a `pnpm native:compat` script, run it, and reference the tracked command in Phase 2 evidence.
 - **Requirement:** NFR-2 / AC-9.
+- **Status:** closed in `9c140a7`; residual assertion gap recorded as F3.
+
+### F3 - Medium - compatibility driver can pass without proving the app started
+
+- **File:** `scripts/schema-compat.mjs`
+- **What:** The driver launches the executable detached, waits a fixed 8 s, and computes `ok` only from before/after database metadata plus the executable file's `ProductVersion`. A crash, missing WebView2 runtime, or cold start longer than the wait leaves the database unchanged and still exits 0.
+- **Why:** The tracked gate cannot distinguish "the 1.4.1 app opened the 1.4.0 data" from "the binary never ran", so it can certify a broken executable.
+- **Fix:** Require a startup side effect before killing the process and fail when it is absent: assert the child is still running and the isolated WebView2 profile directory was created, with a bounded poll; add a negative control that forces no startup evidence and must exit non-zero.
+- **Requirement:** AC-9 / NFR-2.
+
+### F4 - Low - branch whitespace gate fails in plan.md
+
+- **File:** `conductor/tracks/20261203-release-141/plan.md`
+- **What:** The plan ends with a blank line at EOF, so `git diff --check 2b59659..HEAD` exits 1. Phase R1 recorded `git diff --check` without a range, which only sees the worktree and cannot detect the committed defect.
+- **Why:** The branch-level whitespace gate is red and Phase R1 evidence overstates the gate.
+- **Fix:** Normalize `plan.md` to one trailing newline and record the ranged whitespace check in the R2 gate.
 
 ## Overrides
 
@@ -85,7 +101,7 @@ None.
 
 ## Plan Compliance
 
-Phases 1–2 verified with evidence and checkpoints. Phases 3–4 pending by the approved release plan; they execute after review and merge. Task counts match (2/4 phases, 9/18 tasks before Phase R1).
+Phases 1-2 and Phase R1 are verified with evidence and checkpoints. Phases 3-4 remain pending by the approved release plan; they execute after review and merge. Counts are 5 total phases / 3 verified and 21 tasks / 12 done before Phase R2.
 
 ## Out of Scope
 
@@ -104,3 +120,4 @@ Pending; set after fixes.
 | Round | Verdict | Counts | Fixed |
 | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 Critical / 0 High / 0 Medium / 2 Low | 0 |
+| 2 | PASS WITH FINDINGS | 0 Critical / 0 High / 1 Medium / 1 Low | 2 (F1, F2 closed; F3, F4 open) |

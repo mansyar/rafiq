@@ -114,5 +114,21 @@
 
 - [x] **R1.T1: Correct Phase 1 commit provenance** — covers: F1
 - [x] **R1.T2: Track and run the 1.4.0 compatibility driver** — covers: F2
-- [x] **R1.T3: Run the Phase R1 gate and record evidence** — covers: F1, F2
+- [x] **R1.T3: Run the Phase R1 gate and record evidence** - covers: F1, F2
+
+## Phase R2: Final Review Fixes
+
+- **Goal:** Make the tracked compatibility driver fail closed when the app does not start, and clear the branch-wide whitespace gate.
+- **Depends on:** Phase R1
+- **Covers:** F3, F4
+- **Touches:** `scripts/schema-compat.mjs`, `scripts/schema-compat.test.mjs`, `package.json`, `conductor/tracks/20261203-release-141/plan.md`, `conductor/tracks/20261203-release-141/verification/phase-R2.md`
+- **Verification:** `pnpm verify && pnpm native:compat && git diff --check 2b59659..HEAD`, plus a no-startup negative control that must exit non-zero
+- **Status:** in_progress
+
+- [ ] **R2.T1: Require startup evidence before a compatibility pass** - covers: F3
+  - [ ] **R2.T1.1: Poll for the isolated WebView2 profile and a live child; fail when neither is observed**
+  - [ ] **R2.T1.2: Extract pure startup/compatibility evaluators, add unit tests including the no-startup case, and wire the test into `pnpm verify`**
+- [ ] **R2.T2: Normalize `plan.md` and prove the ranged whitespace gate** - covers: F4
+- [ ] **R2.T3: Run the full R2 gate and the no-startup negative control** - covers: F3, F4
+- [ ] **R2.T4: Record Phase R2 evidence** - covers: F3, F4
 

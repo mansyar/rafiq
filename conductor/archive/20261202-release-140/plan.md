@@ -75,22 +75,22 @@
 - **Covers:** FR-4, FR-7, FR-8, FR-9, FR-10, FR-12, AC-3, AC-6, AC-7, AC-8, AC-10
 - **Touches:** `conductor/archive/20261202-release-140/verification/phase-4.md`, `conductor/archive/20261202-release-140/metadata.json`
 - **Verification:** `gh release view v1.4.0 --json tagName,url,assets` plus the published Windows installer smoke
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P4.T1: Merge the release PR** — covers: FR-7
-  - [ ] **P4.T1.1: Merge with a merge commit and record the merge SHA**
-  - [ ] **P4.T1.2: Sync `main` and delete the release branch**
-- [ ] **P4.T2: Tag and publish** — covers: FR-7, FR-8, FR-9
-  - [ ] **P4.T2.1: Tag `v1.4.0` on the merge commit and push the tag**
-  - [ ] **P4.T2.2: Watch the release workflow to success on Windows, macOS, and Linux**
-  - [ ] **P4.T2.3: Verify installers, `latest.json`, and `.sig` assets**
-- [ ] **P4.T3: Smoke the published Windows installer** — covers: FR-10, AC-8
-  - [ ] **P4.T3.1: Install from the published NSIS asset**
-  - [ ] **P4.T3.2: Confirm the sidebar reports `Rafiq v1.4.0`**
-- [ ] **P4.T4: Record release evidence in the archive** — covers: FR-12, AC-10
-  - [ ] **P4.T4.1: Record the release URL, merge SHA, tag, assets, and installer proof**
-  - [ ] **P4.T4.2: Update archived metadata and commit the evidence to `main`**
-- [ ] **P4.T5: Verify registry and archive consistency** — covers: AC-10
+- [x] **P4.T1: Merge the release PR** — covers: FR-7
+  - [x] **P4.T1.1: Merge with a merge commit and record the merge SHA**
+  - [x] **P4.T1.2: Sync `main` and delete the release branch**
+- [x] **P4.T2: Tag and publish** — covers: FR-7, FR-8, FR-9
+  - [x] **P4.T2.1: Tag `v1.4.0` on the merge commit and push the tag**
+  - [x] **P4.T2.2: Watch the release workflow to success on Windows, macOS, and Linux**
+  - [x] **P4.T2.3: Verify installers, `latest.json`, and `.sig` assets**
+- [x] **P4.T3: Smoke the published Windows installer** — covers: FR-10, AC-8
+  - [x] **P4.T3.1: Install from the published NSIS asset**
+  - [x] **P4.T3.2: Confirm the sidebar reports `Rafiq v1.4.0`**
+- [x] **P4.T4: Record release evidence in the archive** — covers: FR-12, AC-10
+  - [x] **P4.T4.1: Record the release URL, merge SHA, tag, assets, and installer proof**
+  - [x] **P4.T4.2: Update archived metadata and commit the evidence to `main`**
+- [x] **P4.T5: Verify registry and archive consistency** — covers: AC-10
 
 ## Phase R1: Review Fixes
 

@@ -28,12 +28,12 @@ Ships Rafiq 1.4.0 "Foundation": the dependency-security refresh, the Tauri comma
 - [x] `FR-4` — release notes extraction still selects exactly the 1.4.0 section
 - [x] `FR-5` — full configured gate, build, E2E, unsigned packaging, and native smoke pass
 - [x] `FR-6` — archive, completion state, and green checks are in this PR
-- [ ] `FR-7` — merge commit then `v1.4.0` tag (Phase 4)
-- [ ] `FR-8` — three-OS release workflow succeeds (Phase 4)
-- [ ] `FR-9` — installers, `latest.json`, and `.sig` assets verified (Phase 4)
-- [ ] `FR-10` — published Windows installer reports `Rafiq v1.4.0` (Phase 4)
+- [x] `FR-7` — merge commit then `v1.4.0` tag (Phase 4)
+- [x] `FR-8` — three-OS release workflow succeeds (Phase 4)
+- [x] `FR-9` — installers, `latest.json`, and `.sig` assets verified (Phase 4)
+- [x] `FR-10` — published Windows installer reports `Rafiq v1.4.0` (Phase 4)
 - [x] `FR-11` — schema remains 3 and a real 1.3.0 data directory opens without migration
-- [ ] `FR-12` — release URL, merge SHA, tag, and asset evidence recorded (Phase 4)
+- [x] `FR-12` — release URL, merge SHA, tag, and asset evidence recorded (Phase 4)
 - [x] `NFR-1` — no product regression; only the pre-existing Biome warning remains
 - [x] `NFR-2` — version checks, unsigned config, and release workflow are tracked files
 - [x] `NFR-3` — no secret or credential in the diff or logs
@@ -45,7 +45,7 @@ Ships Rafiq 1.4.0 "Foundation": the dependency-security refresh, the Tauri comma
 - [x] `AC-4` — unsigned MSI/NSIS report the correct version
 - [x] `AC-9` — schema compatibility proof
 - [x] `AC-5` — the archive and completion state are in this PR
-- [ ] `AC-3`, `AC-6`-`AC-8`, `AC-10`, `NFR-7` — completed by Phase 4 after merge
+- [x] `AC-3`, `AC-6`-`AC-8`, `AC-10`, `NFR-7` — completed by Phase 4 after merge
 
 ## Verification
 

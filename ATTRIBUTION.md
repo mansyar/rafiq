@@ -45,43 +45,56 @@ item bundled with its installers. Asset-specific attribution files and
 
 `quran.json` keeps three translation fields. The JSON keys are stable for schema
 and IPC compatibility; the visible labels are Rowwad Translation Center, The
-Clear Quran, and Kemenag. Rowwad and Kemenag retain QuranEnc footnote reference
-markers verbatim in the dataset; the app removes those reference markers from
-the displayed sentence and points readers to QuranEnc for the full footnotes.
+Clear Quran, and Kemenag. Rowwad and Kemenag are stored and displayed verbatim,
+including their QuranEnc footnote reference markers. The canonical record below
+is shown inside the app under Settings, and QuranEnc is credited there as the
+source; readers are directed to QuranEnc.com for the full footnotes.
 
 | JSON field | Edition | Translator / publisher | Source | Version | Redistribution basis | Verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| `sahih` | English - Rowwad Translation Center (`en-rwwad`) | Rowwad Translation Center, via QuranEnc.com | <https://quranenc.com/en/browse/english_rwwad/> | 1.0.19 | QuranEnc.com permission: download and re-publication of translation contents granted on seven conditions (below) | 2026-12-02 |
+| `sahih` | English - Rowwad Translation Center (`en-rwwad`) | Rowwad Translation Center, via QuranEnc.com | <https://quranenc.com/en/browse/english_rwwad/> and <https://quran-json.risanb.com/translations/en-rwwad/quran.json> | 1.0.19 snapshot (QuranEnc API currently lists 1.0.21; 1.0.21 is not bundled) | QuranEnc.com permission: download and re-publication of translation contents granted on seven conditions (below) | 2026-12-02 |
 | `clear` | English - The Clear Quran (`en.itani`) | Talal Itani, ClearQuran.com, via alquran.cloud | <https://clearquran.com/download/> and <https://api.alquran.cloud/v1/quran/en.itani> | Current ClearQuran release (no numbered edition) | CC BY-ND 4.0 plus additional permissions: free to use, store, convert, and distribute including commercial projects; wording must stay unchanged and the credit must be included | 2026-12-02 |
-| `kemenag` | Indonesian - Ministry of Religious Affairs (`id-affairs`) | Indonesian Ministry of Religious Affairs (Kemenag), via QuranEnc.com | <https://quranenc.com/en/browse/indonesian_affairs/> | 1.0.1 | QuranEnc.com permission: download and re-publication of translation contents granted on seven conditions (below) | 2026-12-02 |
+| `kemenag` | Indonesian - Ministry of Religious Affairs (`id-affairs`) | Indonesian Ministry of Religious Affairs (Kemenag), via QuranEnc.com | <https://quranenc.com/en/browse/indonesian_affairs/> and <https://quran-json.risanb.com/translations/id-affairs/quran.json> | 1.0.1 | QuranEnc.com permission: download and re-publication of translation contents granted on seven conditions (below) | 2026-12-02 |
 
 The internal `sahih` key is retained for schema compatibility only. The bundled
 English text in that field is the Rowwad Translation Center edition, not Saheeh
 International and not Yusuf Ali.
 
+**Version provenance.** The bundled Rowwad and Kemenag bytes are the
+`quran-json.risanb.com` mirror snapshots fetched on 2026-12-02. The mirror index
+reports Rowwad `1.0.19` and Kemenag `1.0.1`, which match the bundled data. The
+QuranEnc API separately reports a newer Rowwad release (`1.0.21`, updated
+2026-11-09) that is **not** bundled; condition 6 is met by keeping the bundled
+snapshot version stated here and refreshing it from QuranEnc in a future
+regeneration.
+
 ### QuranEnc permission conditions
 
 QuranEnc.com permits download and re-publication of these translations only on
-its seven conditions:
+its seven conditions, quoted verbatim:
 
-1. No modification, addition, or deletion of the translation text.
-2. Credit the publisher and QuranEnc.com.
-3. State the version number.
-4. Keep the transcript information.
-5. Report notes back to QuranEnc.com.
-6. Keep up to date with the latest version.
-7. No inappropriate advertising.
+1. No modification, addition, or deletion of the content.
+2. Clearly referring to the publisher and the source (QuranEnc.com).
+3. Mentioning the version number when re-publishing the translation.
+4. Keeping the transcript information inside the document.
+5. Notifying the source (QuranEnc.com) of any note on the translation.
+6. Updating the translation according to the latest version issued from the
+   source (QuranEnc.com).
+7. Inappropriate advertisements must not be included when displaying
+   translations of the meanings of the Noble Quran.
 
-Source: <https://quranenc.com/en/home/api>.
+Source: <https://quranenc.com/en/home/about> (Terms and Policies) and
+<https://quranenc.com/en/home/api>.
 
 ### Rowwad edition credit
 
 > English translation: Rowwad Translation Center, version 1.0.19, via
 > QuranEnc.com.
 
-The dataset stores the translation text verbatim, including its footnote
-reference markers. The reader hides those reference markers for readability;
-the full footnotes are available at QuranEnc.com.
+The dataset and the reader preserve the translation text verbatim, including its
+footnote reference markers, so nothing is deleted. The full footnotes and the
+edition transcript remain available at QuranEnc.com, which is credited in the
+in-app record under Settings.
 
 ### The Clear Quran credit
 
@@ -96,9 +109,10 @@ word of the translation.
 > Indonesian translation: Ministry of Religious Affairs of the Republic of
 > Indonesia (Kemenag), version 1.0.1, via QuranEnc.com.
 
-The dataset stores the translation text verbatim, including its footnote
-reference markers. The reader hides those reference markers for readability;
-the full footnotes are available at QuranEnc.com.
+The dataset and the reader preserve the translation text verbatim, including its
+footnote reference markers, so nothing is deleted. The full footnotes and the
+edition transcript remain available at QuranEnc.com, which is credited in the
+in-app record under Settings.
 
 ## Recitation audio (on demand, not bundled)
 

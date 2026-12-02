@@ -14,15 +14,11 @@ export const DEFAULT_QURAN_TRANSLATION: QuranTranslation = 'sahih';
 
 /**
  * QuranEnc editions keep footnote reference markers inline (for example `[1]`
- * or `1)`). The dataset preserves them verbatim; the UI strips the references
- * from the displayed sentence so no unresolved marker reaches the reader.
+ * or `1)`). The dataset and the UI preserve the translation text verbatim so
+ * the redistribution conditions are met; QuranEnc.com is credited in Settings.
  */
 export function displayTranslation(text: string): string {
-  return text
-    .replace(/\s*\[\d+\]/g, '')
-    .replace(/\s*(?<!\d)\d+\)/g, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
+  return text;
 }
 
 export interface Ayah {

@@ -43,7 +43,17 @@ export function alignTranslation(arabicAyahs, translationVerses, label, surah) {
       `${label} surah ${surah}: expected ${arabicAyahs.length} ayahs, got ${translationVerses.length}`,
     );
   }
-  const byNumber = new Map(translationVerses.map((verse) => [verse.id, verse.translation]));
+  const byNumber = new Map();
+  for (const verse of translationVerses) {
+    const number = Number(verse.id);
+    if (!Number.isInteger(number) || number < 1 || number > arabicAyahs.length) {
+      throw new Error(`${label} surah ${surah}: invalid ayah id ${String(verse.id)}`);
+    }
+    if (byNumber.has(number)) {
+      throw new Error(`${label} surah ${surah}: duplicate ayah id ${number}`);
+    }
+    byNumber.set(number, verse.translation);
+  }
   return arabicAyahs.map((ayah) => {
     const text = byNumber.get(ayah.numberInSurah);
     if (typeof text !== 'string') {

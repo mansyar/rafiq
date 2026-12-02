@@ -14,10 +14,12 @@
     "check:versions": "node scripts/version-check.mjs",
     "check:ui": "pnpm check && pnpm exec tsc --noEmit",
     "check:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features -- -D warnings",
+    "audit:ci": "node scripts/audit-cargo.mjs && node scripts/audit-pnpm.mjs",
     "format": "biome format --write .",
-    "verify": "pnpm check:versions && pnpm check:ui && pnpm test && pnpm check:rust && cargo test --workspace",
+    "verify": "pnpm check:versions && pnpm check:ui && pnpm test && pnpm test:audit && pnpm check:rust && cargo test --workspace",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:audit": "node --test scripts/audit-cargo.test.mjs scripts/audit-pnpm.test.mjs",
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui",
     "e2e:report": "playwright show-report"

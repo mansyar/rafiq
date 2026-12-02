@@ -5,6 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  # Superseded pull request runs are cancelled; main pushes always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   e2e:
     name: E2E (${{ matrix.os }} · Vite + mock)
@@ -15,6 +23,7 @@ jobs:
         # failures ("job was not acquired"). Pin the available Intel image.
         os: [windows-latest, macos-15-intel, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     env:
       TAURI_E2E: "1"
     steps:

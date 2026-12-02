@@ -99,3 +99,15 @@ Vite chunk-size warning.
 
 No product source, schema, command contract, UI, app version, or dependency
 changed; Conductor state files were not modified; LF endings were preserved.
+
+## Primary verification
+
+Independent reproduction on 2026-12-02 at code head `753597f`:
+
+- Focused Node suites: `node --test scripts/audit-pnpm.test.mjs scripts/native-smoke.test.mjs` -> 33/33 passed, 0 failed. This includes metadata-only positive/zero totals, the medium-only `total: 1` case, error-collector recording, retry restore, and restart no-restore.
+- Full gate: `pnpm verify`, `pnpm audit:ci`, `pnpm test:ci`, `pnpm native:smoke`, `git diff --check` -> `SUMMARY verify=0 audit=0 testci=0 native=0 diff=0` in `.conductor/evidence/phase-R2-primary-gate.log`.
+- `pnpm verify`: 293 Vitest tests, 303 Rust tests (124 app + 6 integration + 173 core), audit 25/25, diff-coverage 21/21, native-smoke 18/18.
+- Native smoke artifact `native-smoke-2026-12-02T09-37-03-052Z/result.json`: seed schema 2 with baseline row; first attempt `seedSchema: 2`, restart attempt `seedSchema: 3`; no console errors; no page errors; killed true; dataDirDeleted true; failure null.
+- Diff inspection confirmed only the five Touches files plus this evidence changed; no product, schema, command, UI, version, or dependency edits. `git diff --check` passed.
+
+Accepted with this primary evidence. The live run did not need a retry; retry fidelity is proven by the focused unit test.

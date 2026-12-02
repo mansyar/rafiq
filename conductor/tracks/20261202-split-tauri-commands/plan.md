@@ -16,7 +16,7 @@
 - **Touches:** `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`,
   `conductor/tracks/20261202-split-tauri-commands/verification/phase-1.md`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Inventory all 34 commands and assign each to one of the eight families** — covers: FR-1
   - [ ] **P1.T1.1: Record the current `generate_handler!` order, wrapper names, argument shapes, and return types**

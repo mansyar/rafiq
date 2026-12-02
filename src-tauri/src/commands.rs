@@ -1,20 +1,37 @@
 //! Typed Tauri command handlers and their testable logic.
+//!
+//! Rust 2018 module layout: this file is the command root and the family
+//! modules under `commands/` extend it (no `commands/mod.rs`).
+
+mod hijri;
+mod location;
+mod prayer;
+mod quran;
+mod settings;
 
 use chrono::NaiveDate;
 use jiff::Timestamp;
-use rafiq_core::city::{find_city_by_id, validate_coordinates, City};
 use rafiq_core::log::{
     classify, compute_streaks, monthly_summary, selected_month_summary, selected_month_window,
     DayWindows, LogAnalytics, LogEntry, Prayer, PrayerLogMonth, PrayerLogRepo,
 };
-use rafiq_core::prayer::{calculate_prayer_times, CalculationMethod, Coordinates, PrayerTimes};
-use rafiq_core::storage::{schema_version, CachedAudio, SettingsRepo};
+use rafiq_core::storage::{CachedAudio, SettingsRepo};
 use rusqlite::Connection;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Mutex;
-use tauri::{Manager, State};
+use tauri::State;
+
+// Cross-module helpers stay reachable at `crate::commands::*`, the path the
+// scheduler, tray runtime, and remaining root tests already import.
+pub use location::{
+    resolve_stored_location, resolve_stored_location_with_zone, set_location_impl, Location,
+    LOCATION_SETTING_KEY,
+};
+pub use prayer::{resolve_prayer_method, PRAYER_METHOD_SETTING_KEY};
+pub use quran::get_daily_content_for_date_impl;
+pub use settings::{get_setting_impl, set_setting_impl};
 
 /// The single Tauri handler registration point (FR-3). Every registered
 /// command appears here exactly once, in the order fixed by the IPC contract.
@@ -25,34 +42,34 @@ use tauri::{Manager, State};
 /// runtime; the app has no other desktop runtime.
 pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.invoke_handler(tauri::generate_handler![
-        get_setting,
-        set_setting,
-        db_status,
-        get_prayer_times,
-        get_location,
-        set_location,
-        search_cities,
-        get_city_by_id,
-        get_resolved_location,
-        get_next_prayer,
-        reschedule_prayer_notifications,
-        trigger_test_prayer,
-        list_surahs,
-        get_surah,
-        search_surahs,
-        get_quran_translation,
-        set_quran_translation,
-        get_daily_content,
+        settings::get_setting,
+        settings::set_setting,
+        settings::db_status,
+        prayer::get_prayer_times,
+        location::get_location,
+        location::set_location,
+        location::search_cities,
+        location::get_city_by_id,
+        location::get_resolved_location,
+        prayer::get_next_prayer,
+        prayer::reschedule_prayer_notifications,
+        prayer::trigger_test_prayer,
+        quran::list_surahs,
+        quran::get_surah,
+        quran::search_surahs,
+        quran::get_quran_translation,
+        quran::set_quran_translation,
+        quran::get_daily_content,
         log_prayer,
         delete_log_entry,
         get_prayer_log,
         get_log_month,
         get_log_analytics,
-        hijri_from_gregorian,
-        hijri_to_gregorian,
-        hijri_month_grid,
-        today_hijri,
-        get_upcoming_hijri_events,
+        hijri::hijri_from_gregorian,
+        hijri::hijri_to_gregorian,
+        hijri::hijri_month_grid,
+        hijri::today_hijri,
+        hijri::get_upcoming_hijri_events,
         fetch_ayah_audio,
         get_recitation_state,
         report_played_position,
@@ -66,235 +83,6 @@ pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
 pub struct AppState {
     pub conn: Mutex<Connection>,
     pub data_dir: std::path::PathBuf,
-}
-
-/// Health-check payload returned by `db_status`.
-#[derive(Debug, Serialize)]
-pub struct DbStatus {
-    pub path: String,
-    pub version: i64,
-}
-
-const MAX_KEY_LEN: usize = 256;
-
-/// Settings key used for the persisted prayer calculation method.
-pub const PRAYER_METHOD_SETTING_KEY: &str = "prayer_calculation_method";
-
-/// Settings key used for the persisted prayer location (city or manual).
-pub const LOCATION_SETTING_KEY: &str = "prayer_location";
-
-/// Persisted location — either a bundled city or manual coordinates.
-/// Serialized as JSON under `LOCATION_SETTING_KEY`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct Location {
-    /// Bundled city id (e.g., "jakarta-id-1"); when `Some`, manual coordinates are ignored.
-    pub city_id: Option<String>,
-    pub latitude: Option<f64>,
-    pub longitude: Option<f64>,
-}
-
-impl Location {
-    /// City-backed location.
-    pub fn from_city(city_id: impl Into<String>) -> Self {
-        Self {
-            city_id: Some(city_id.into()),
-            latitude: None,
-            longitude: None,
-        }
-    }
-
-    /// Manual coordinate location.
-    pub fn from_manual(latitude: f64, longitude: f64) -> Self {
-        Self {
-            city_id: None,
-            latitude: Some(latitude),
-            longitude: Some(longitude),
-        }
-    }
-}
-
-/// Returns the stored value for `key`, or `None` when unset.
-pub fn get_setting_impl(conn: &Connection, key: &str) -> Result<Option<String>, String> {
-    let key = validate_key(key)?;
-    SettingsRepo::new(conn).get(&key).map_err(|e| e.to_string())
-}
-
-/// Stores `key` = `value`, overwriting any previous value.
-pub fn set_setting_impl(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
-    let key = validate_key(key)?;
-    SettingsRepo::new(conn)
-        .set(&key, value)
-        .map_err(|e| e.to_string())
-}
-
-/// Reports the database file path and current schema version.
-pub fn db_status_impl(conn: &Connection, data_dir: &Path) -> Result<DbStatus, String> {
-    let version = schema_version(conn).map_err(|e| e.to_string())?;
-    Ok(DbStatus {
-        path: data_dir.join("rafiq.db").to_string_lossy().into_owned(),
-        version,
-    })
-}
-
-/// Returns the persisted location, or `None` when unset.
-pub fn get_location_impl(conn: &Connection) -> Result<Option<Location>, String> {
-    let raw = SettingsRepo::new(conn)
-        .get(LOCATION_SETTING_KEY)
-        .map_err(|e| e.to_string())?;
-    match raw {
-        None => Ok(None),
-        Some(json) => serde_json::from_str::<Location>(&json)
-            .map(Some)
-            .map_err(|e| format!("invalid location setting: {e}")),
-    }
-}
-
-/// Validates and persists a location. Rejects invalid city ids and out-of-range coordinates
-/// with friendly errors.
-pub fn set_location_impl(conn: &Connection, location: Location) -> Result<(), String> {
-    validate_location(&location)?;
-    let json = serde_json::to_string(&location).map_err(|e| e.to_string())?;
-    SettingsRepo::new(conn)
-        .set(LOCATION_SETTING_KEY, &json)
-        .map_err(|e| e.to_string())
-}
-
-/// Validates a `Location` without persisting it.
-fn validate_location(location: &Location) -> Result<(), String> {
-    let has_city = location
-        .city_id
-        .as_ref()
-        .map(|s| !s.trim().is_empty())
-        .unwrap_or(false);
-    let has_manual = location.latitude.is_some() || location.longitude.is_some();
-
-    if has_city {
-        let cid = location.city_id.as_ref().unwrap().trim();
-        if find_city_by_id(cid).is_none() {
-            return Err(format!("city not found: {cid}"));
-        }
-        // city takes precedence — manual coordinates are ignored when city is set
-        return Ok(());
-    }
-
-    if has_manual {
-        let lat = location.latitude.ok_or_else(|| {
-            "both latitude and longitude are required for manual location".to_string()
-        })?;
-        let lon = location.longitude.ok_or_else(|| {
-            "both latitude and longitude are required for manual location".to_string()
-        })?;
-        validate_coordinates(lat, lon)?;
-        return Ok(());
-    }
-
-    Err("no location provided: set city_id or manual coordinates".to_string())
-}
-
-/// Searches the bundled city dataset (case-insensitive, ranked).
-pub fn search_cities_impl(query: &str, limit: Option<usize>) -> Vec<City> {
-    let capped = limit.unwrap_or(10).clamp(1, 20);
-    rafiq_core::city::search_cities(query, capped)
-}
-
-/// Settings key for the persisted Quran translation.
-pub const QURAN_TRANSLATION_SETTING_KEY: &str = "quran_translation";
-
-/// Returns all bundled surahs in Mushaf order.
-pub fn list_surahs_impl() -> Vec<rafiq_core::quran::Surah> {
-    rafiq_core::quran::list_surahs()
-}
-
-/// Returns the surah with `id`, or an error when not found.
-pub fn get_surah_impl(id: u8) -> Result<rafiq_core::quran::Surah, String> {
-    rafiq_core::quran::get_surah(id).ok_or_else(|| format!("surah not found: {id}"))
-}
-
-/// Searches bundled surahs (case-insensitive, ranked).
-pub fn search_surahs_impl(query: &str, limit: Option<usize>) -> Vec<rafiq_core::quran::Surah> {
-    let capped = limit.unwrap_or(10).clamp(1, 20);
-    rafiq_core::quran::search_surahs(query, capped)
-}
-
-/// Returns the persisted Quran translation, defaulting to `Sahih` when unset.
-pub fn get_quran_translation_impl(
-    conn: &Connection,
-) -> Result<rafiq_core::quran::QuranTranslation, String> {
-    let value = SettingsRepo::new(conn)
-        .get(QURAN_TRANSLATION_SETTING_KEY)
-        .map_err(|e| e.to_string())?;
-    value.map_or(Ok(rafiq_core::quran::QuranTranslation::default()), |v| {
-        rafiq_core::quran::parse_quran_translation(&v)
-            .map_err(|e| format!("invalid quran translation setting: {e}"))
-    })
-}
-
-/// Persists the Quran translation choice.
-pub fn set_quran_translation_impl(
-    conn: &Connection,
-    translation: rafiq_core::quran::QuranTranslation,
-) -> Result<(), String> {
-    let raw = match translation {
-        rafiq_core::quran::QuranTranslation::Sahih => "sahih",
-        rafiq_core::quran::QuranTranslation::Clear => "clear",
-        rafiq_core::quran::QuranTranslation::Kemenag => "kemenag",
-    };
-    SettingsRepo::new(conn)
-        .set(QURAN_TRANSLATION_SETTING_KEY, raw)
-        .map_err(|e| e.to_string())
-}
-
-/// Returns today's daily ayah + hadith using the OS local date and the
-/// persisted `quran_translation` setting (invalid → fallback to default).
-/// On a bundled observance day the response carries a thematic `event`
-/// override (spec FR-5); ordinary days keep the plain rotation.
-pub fn get_daily_content_impl(
-    conn: &Connection,
-) -> Result<rafiq_core::daily::DailyContent, String> {
-    let translation = get_quran_translation_impl(conn).unwrap_or_default();
-    let date = chrono::Local::now().date_naive();
-    rafiq_core::hijri_events::daily_content_with_event(date, translation)
-}
-
-/// Pure test helper: daily content for an explicit date (bypasses Local::now).
-pub fn get_daily_content_for_date_impl(
-    conn: &Connection,
-    date: NaiveDate,
-) -> Result<rafiq_core::daily::DailyContent, String> {
-    let translation = get_quran_translation_impl(conn).unwrap_or_default();
-    rafiq_core::hijri_events::daily_content_with_event(date, translation)
-}
-
-/// Resolves a persisted `Location` to concrete coordinates + timezone.
-/// Used by callers that need validated lat/lon (e.g., prayer calculation).
-pub fn resolve_stored_location(
-    conn: &Connection,
-) -> Result<Option<rafiq_core::city::ResolvedLocation>, String> {
-    // `system` always yields a zone, but a non-IANA one has no name to inject.
-    resolve_stored_location_with_zone(conn, jiff::tz::TimeZone::system().iana_name())
-}
-
-/// [`resolve_stored_location`] with an injectable device zone so the manual
-/// coordinate path can be pinned to a fixed zone under test (NFR-1).
-pub fn resolve_stored_location_with_zone(
-    conn: &Connection,
-    device_zone: Option<&str>,
-) -> Result<Option<rafiq_core::city::ResolvedLocation>, String> {
-    let loc = get_location_impl(conn)?;
-    match loc {
-        None => Ok(None),
-        Some(location) => {
-            // Manual coordinates use the device zone; core never reads it itself.
-            let resolved = rafiq_core::city::resolve_location(
-                location.city_id.as_deref(),
-                location.latitude,
-                location.longitude,
-                device_zone,
-            )
-            .map_err(|e| format!("invalid stored location: {e}"))?;
-            Ok(Some(resolved))
-        }
-    }
 }
 
 /// Converts an instant to its civil calendar date in the given IANA zone.
@@ -315,35 +103,6 @@ fn current_location_today(conn: &Connection) -> Result<NaiveDate, String> {
         Ok(Some(resolved)) => date_in_zone(Timestamp::now(), &resolved.timezone),
         Ok(None) | Err(_) => Ok(chrono::Local::now().date_naive()),
     }
-}
-
-/// Parses a date, resolves the configured calculation method, and calculates
-/// prayer times without requiring a Tauri runtime.
-pub fn get_prayer_times_impl(
-    conn: &Connection,
-    date: &str,
-    coordinates: Coordinates,
-    method: Option<CalculationMethod>,
-) -> Result<PrayerTimes, String> {
-    let date = NaiveDate::parse_from_str(date, "%Y-%m-%d")
-        .map_err(|error| format!("invalid date '{date}', expected YYYY-MM-DD: {error}"))?;
-    let method = match method {
-        Some(method) => method,
-        None => resolve_prayer_method(conn)?,
-    };
-
-    calculate_prayer_times(date, coordinates, method)
-}
-
-pub fn resolve_prayer_method(conn: &Connection) -> Result<CalculationMethod, String> {
-    let value = SettingsRepo::new(conn)
-        .get(PRAYER_METHOD_SETTING_KEY)
-        .map_err(|error| format!("could not read prayer calculation method: {error}"))?;
-
-    value.map_or(Ok(CalculationMethod::default()), |value| {
-        serde_json::from_value(serde_json::Value::String(value.trim().to_string()))
-            .map_err(|_| format!("invalid prayer calculation method setting: {value}"))
-    })
 }
 
 /// Logs one prayer for `log_date` (today or one of the previous 7 days).
@@ -378,14 +137,14 @@ pub fn log_prayer_impl(
     }
 
     let method = resolve_prayer_method(conn)?;
-    let coords = Coordinates {
+    let coords = rafiq_core::prayer::Coordinates {
         latitude: resolved.latitude,
         longitude: resolved.longitude,
     };
 
     let date_str = date.format("%Y-%m-%d").to_string();
-    let times = calculate_prayer_times(date, coords, method)?;
-    let next = calculate_prayer_times(
+    let times = rafiq_core::prayer::calculate_prayer_times(date, coords, method)?;
+    let next = rafiq_core::prayer::calculate_prayer_times(
         date.succ_opt()
             .ok_or("cannot compute the day after log_date")?,
         coords,
@@ -489,81 +248,6 @@ pub fn get_log_analytics_impl(conn: &Connection) -> Result<LogAnalytics, String>
     })
 }
 
-// --- Hijri (Umm al-Qura) ---
-
-/// Converts a Gregorian (ISO) date to the Umm al-Qura Hijri calendar.
-pub fn hijri_from_gregorian_impl(
-    year: i32,
-    month: u8,
-    day: u8,
-) -> Result<rafiq_core::hijri::HijriDate, String> {
-    rafiq_core::hijri::gregorian_to_hijri(year, month, day)
-}
-
-/// Converts an Umm al-Qura Hijri date to a Gregorian (ISO) date.
-pub fn hijri_to_gregorian_impl(
-    year: i32,
-    month: u8,
-    day: u8,
-) -> Result<rafiq_core::hijri::GregorianDate, String> {
-    rafiq_core::hijri::hijri_to_gregorian(year, month, day)
-}
-
-/// Grid of all days in the given Hijri month, with the local "today" day
-/// flagged and bundled observances attached (spec FR-2).
-pub fn hijri_month_grid_impl(year: i32, month: u8) -> Result<rafiq_core::hijri::MonthGrid, String> {
-    let mut grid = rafiq_core::hijri::month_grid(year, month, rafiq_core::hijri::today())?;
-    for day in &mut grid.days {
-        let date = NaiveDate::from_ymd_opt(
-            day.gregorian_year,
-            day.gregorian_month as u32,
-            day.gregorian_day as u32,
-        )
-        .ok_or("grid produced an invalid civil date")?;
-        if let Some(def) = rafiq_core::hijri_events::event_def_for_date(date) {
-            day.event_id = Some(def.id.to_string());
-            day.event_estimated = def.estimated;
-        }
-    }
-    Ok(grid)
-}
-
-/// Today's local date expressed in the Umm al-Qura Hijri calendar.
-pub fn today_hijri_impl() -> Result<rafiq_core::hijri::HijriDate, String> {
-    rafiq_core::hijri::today_hijri()
-}
-
-/// Upcoming Hijri observances starting today, chronological. `limit` defaults
-/// to 3 when omitted (spec FR-2/FR-3).
-pub fn get_upcoming_hijri_events_impl(
-    limit: Option<usize>,
-) -> Result<Vec<rafiq_core::hijri_events::UpcomingEvent>, String> {
-    get_upcoming_hijri_events_on(rafiq_core::hijri::today(), limit)
-}
-
-/// Pure test helper: upcoming observances for an explicit date.
-pub fn get_upcoming_hijri_events_on(
-    today: NaiveDate,
-    limit: Option<usize>,
-) -> Result<Vec<rafiq_core::hijri_events::UpcomingEvent>, String> {
-    Ok(rafiq_core::hijri_events::upcoming_events(
-        today,
-        limit.unwrap_or(3),
-    ))
-}
-
-/// Trims and validates a settings key.
-fn validate_key(key: &str) -> Result<String, String> {
-    let trimmed = key.trim();
-    if trimmed.is_empty() {
-        return Err("key must not be empty".to_string());
-    }
-    if trimmed.chars().count() > MAX_KEY_LEN {
-        return Err(format!("key must be {MAX_KEY_LEN} characters or fewer"));
-    }
-    Ok(trimmed.to_string())
-}
-
 /// Reciter identity shown beside the player (FR-1.3).
 #[derive(Debug, Serialize)]
 pub struct ReciterInfo {
@@ -649,37 +333,6 @@ pub fn report_played_position_impl(
             &ayah.to_string(),
         )
         .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn get_setting(state: State<'_, AppState>, key: String) -> Result<Option<String>, String> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    get_setting_impl(&conn, &key)
-}
-
-#[tauri::command]
-pub fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Result<(), String> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    let res = set_setting_impl(&conn, &key, &value);
-    if res.is_ok()
-        && matches!(
-            key.trim(),
-            "prayer_calculation_method"
-                | "notification_enabled"
-                | "adhan_enabled"
-                | "prayer_location"
-                | "locale"
-        )
-    {
-        crate::scheduler::request_reschedule();
-    }
-    res
 }
 
 #[tauri::command]
@@ -799,125 +452,6 @@ pub fn delete_recitation_cache(
 }
 
 #[tauri::command]
-pub fn db_status(state: State<'_, AppState>) -> Result<DbStatus, String> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    db_status_impl(&conn, &state.data_dir)
-}
-
-#[tauri::command]
-pub fn get_prayer_times(
-    state: State<'_, AppState>,
-    date: String,
-    coordinates: Coordinates,
-    method: Option<CalculationMethod>,
-) -> Result<PrayerTimes, String> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    get_prayer_times_impl(&conn, &date, coordinates, method)
-}
-
-#[tauri::command]
-pub fn get_location(state: State<'_, AppState>) -> Result<Option<Location>, String> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    get_location_impl(&conn)
-}
-
-#[tauri::command]
-pub fn set_location(state: State<'_, AppState>, location: Location) -> Result<(), String> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    let res = set_location_impl(&conn, location);
-    if res.is_ok() {
-        crate::scheduler::request_reschedule();
-    }
-    res
-}
-
-#[tauri::command]
-pub fn search_cities(query: String, limit: Option<usize>) -> Result<Vec<City>, String> {
-    // pure function — no state needed, but keep Result for frontend consistency
-    Ok(search_cities_impl(&query, limit))
-}
-
-#[tauri::command]
-pub fn get_city_by_id(city_id: String) -> Result<Option<City>, String> {
-    Ok(find_city_by_id(&city_id))
-}
-
-#[tauri::command]
-pub fn get_resolved_location(
-    state: State<'_, AppState>,
-) -> Result<Option<rafiq_core::city::ResolvedLocation>, String> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    resolve_stored_location(&conn)
-}
-
-#[tauri::command]
-pub fn list_surahs() -> Result<Vec<rafiq_core::quran::Surah>, String> {
-    Ok(list_surahs_impl())
-}
-
-#[tauri::command]
-pub fn get_surah(id: u8) -> Result<rafiq_core::quran::Surah, String> {
-    get_surah_impl(id)
-}
-
-#[tauri::command]
-pub fn search_surahs(
-    query: String,
-    limit: Option<usize>,
-) -> Result<Vec<rafiq_core::quran::Surah>, String> {
-    Ok(search_surahs_impl(&query, limit))
-}
-
-#[tauri::command]
-pub fn get_quran_translation(
-    state: State<'_, AppState>,
-) -> Result<rafiq_core::quran::QuranTranslation, String> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    get_quran_translation_impl(&conn)
-}
-
-#[tauri::command]
-pub fn set_quran_translation(
-    state: State<'_, AppState>,
-    translation: rafiq_core::quran::QuranTranslation,
-) -> Result<(), String> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    set_quran_translation_impl(&conn, translation)
-}
-
-#[tauri::command]
-pub fn get_daily_content(
-    state: State<'_, AppState>,
-) -> Result<rafiq_core::daily::DailyContent, String> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    get_daily_content_impl(&conn)
-}
-
-#[tauri::command]
 pub fn log_prayer(
     state: State<'_, AppState>,
     prayer: String,
@@ -979,143 +513,15 @@ pub fn get_log_analytics(state: State<'_, AppState>) -> Result<LogAnalytics, Str
     get_log_analytics_impl(&conn)
 }
 
-#[derive(Debug, Serialize)]
-pub struct NextPrayer {
-    pub prayer: String,
-    pub time: String,
-}
-
-#[tauri::command]
-pub fn get_next_prayer(state: State<'_, AppState>) -> Result<Option<NextPrayer>, String> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    let next = crate::scheduler::compute_next_prayer(&conn, chrono::Utc::now())?;
-    Ok(next.map(|(prayer, dt)| NextPrayer {
-        prayer,
-        time: dt.to_rfc3339(),
-    }))
-}
-
-#[tauri::command]
-pub fn reschedule_prayer_notifications() -> Result<(), String> {
-    crate::scheduler::request_reschedule();
-    Ok(())
-}
-
-#[tauri::command]
-pub fn trigger_test_prayer(
-    app: tauri::AppHandle,
-    prayer: Option<String>,
-) -> Result<NextPrayer, String> {
-    let state = app.state::<AppState>();
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    let notification_enabled = {
-        let v = get_setting_impl(&conn, "notification_enabled").unwrap_or(None);
-        match v {
-            None => true,
-            Some(s) => s.trim() == "1" || s.trim() == "true" || s.trim() == "enabled",
-        }
-    };
-    let adhan_enabled = {
-        let v = get_setting_impl(&conn, "adhan_enabled").unwrap_or(None);
-        match v {
-            None => true,
-            Some(s) => s.trim() == "1" || s.trim() == "true" || s.trim() == "enabled",
-        }
-    };
-
-    // Use requested prayer or fallback to Fajr for test trigger.
-    let prayer_name = prayer.unwrap_or_else(|| "fajr".to_string());
-    let now = chrono::Utc::now();
-    let payload = serde_json::json!({
-        "prayer": prayer_name,
-        "time": now.to_rfc3339(),
-    });
-
-    if notification_enabled {
-        use tauri_plugin_notification::NotificationExt;
-        let _ = app
-            .notification()
-            .builder()
-            .title(format!("Test — {}", prayer_name))
-            .body(format!("Test prayer trigger for {}", prayer_name))
-            .show();
-    }
-
-    use tauri::Emitter;
-
-    if adhan_enabled {
-        let _ = app.emit("prayer-time", payload.clone());
-    }
-
-    // Mirror the scheduler: the in-app prayer-time prompt is available
-    // whenever a prayer fires, independent of the toggles.
-    let _ = app.emit("prayer-fired", payload);
-
-    if !notification_enabled && !adhan_enabled {
-        return Err(
-            "both notification and adhan are disabled — enable at least one toggle".to_string(),
-        );
-    }
-
-    Ok(NextPrayer {
-        prayer: prayer_name,
-        time: now.to_rfc3339(),
-    })
-}
-
-#[tauri::command]
-pub fn hijri_from_gregorian(
-    year: i32,
-    month: u8,
-    day: u8,
-) -> Result<rafiq_core::hijri::HijriDate, String> {
-    hijri_from_gregorian_impl(year, month, day)
-}
-
-#[tauri::command]
-pub fn hijri_to_gregorian(
-    year: i32,
-    month: u8,
-    day: u8,
-) -> Result<rafiq_core::hijri::GregorianDate, String> {
-    hijri_to_gregorian_impl(year, month, day)
-}
-
-#[tauri::command]
-pub fn hijri_month_grid(year: i32, month: u8) -> Result<rafiq_core::hijri::MonthGrid, String> {
-    hijri_month_grid_impl(year, month)
-}
-
-#[tauri::command]
-pub fn today_hijri() -> Result<rafiq_core::hijri::HijriDate, String> {
-    today_hijri_impl()
-}
-
-#[tauri::command]
-pub fn get_upcoming_hijri_events(
-    limit: Option<usize>,
-) -> Result<Vec<rafiq_core::hijri_events::UpcomingEvent>, String> {
-    get_upcoming_hijri_events_impl(limit)
-}
-
+/// Test-only helpers shared by more than one command family.
 #[cfg(test)]
-mod tests {
-    use chrono::Datelike;
-    use rafiq_core::log::PrayerLogRepo;
-    use rafiq_core::prayer::{calculate_prayer_times, CalculationMethod, Coordinates};
-    use rafiq_core::storage::{init_db, SettingsRepo, SCHEMA_VERSION};
+pub(crate) mod test_support {
     use rusqlite::Connection;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     /// Unique temp directory per test run (no extra dev-dependencies).
-    fn test_dir(name: &str) -> PathBuf {
+    pub(crate) fn test_dir(name: &str) -> PathBuf {
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("clock before epoch")
@@ -1127,544 +533,18 @@ mod tests {
         ))
     }
 
-    fn conn(name: &str) -> Connection {
-        init_db(&test_dir(name)).expect("init db")
+    pub(crate) fn conn(name: &str) -> Connection {
+        rafiq_core::storage::init_db(&test_dir(name)).expect("init db")
     }
+}
 
-    #[test]
-    fn get_setting_returns_none_for_unknown_key() {
-        let conn = conn("cmd-get-none");
-        assert_eq!(super::get_setting_impl(&conn, "missing").unwrap(), None);
-    }
-
-    #[test]
-    fn set_then_get_setting_roundtrip() {
-        let conn = conn("cmd-roundtrip");
-        super::set_setting_impl(&conn, "locale", "id").unwrap();
-        assert_eq!(
-            super::get_setting_impl(&conn, "locale").unwrap(),
-            Some("id".to_string())
-        );
-    }
-
-    #[test]
-    fn get_setting_rejects_empty_key() {
-        let conn = conn("cmd-get-empty");
-        let err = super::get_setting_impl(&conn, "  ").unwrap_err();
-        assert!(err.contains("empty"), "unexpected error: {err}");
-    }
-
-    #[test]
-    fn set_setting_rejects_empty_key() {
-        let conn = conn("cmd-set-empty");
-        let err = super::set_setting_impl(&conn, "", "x").unwrap_err();
-        assert!(err.contains("empty"), "unexpected error: {err}");
-    }
-
-    #[test]
-    fn set_setting_rejects_overlong_key() {
-        let conn = conn("cmd-set-long");
-        let long_key = "k".repeat(257);
-        let err = super::set_setting_impl(&conn, &long_key, "x").unwrap_err();
-        assert!(err.contains("256"), "unexpected error: {err}");
-    }
-
-    #[test]
-    fn db_status_reports_path_and_version() {
-        let dir = test_dir("cmd-status");
-        let conn = init_db(&dir).unwrap();
-        let status = super::db_status_impl(&conn, &dir).unwrap();
-
-        assert_eq!(status.version, SCHEMA_VERSION);
-        assert!(
-            status.path.ends_with("rafiq.db"),
-            "unexpected path: {}",
-            status.path
-        );
-
-        // shape check: serializes to { path, version }
-        let json = serde_json::to_value(&status).unwrap();
-        assert!(json.get("path").is_some(), "missing path key");
-        assert!(json.get("version").is_some(), "missing version key");
-    }
-
-    fn prayer_coordinates() -> Coordinates {
-        Coordinates {
-            latitude: 35.7750,
-            longitude: -78.6336,
-        }
-    }
-
-    #[test]
-    fn get_prayer_times_uses_mwl_when_method_setting_is_unset() {
-        let conn = conn("cmd-prayer-default");
-        let actual =
-            super::get_prayer_times_impl(&conn, "2015-07-12", prayer_coordinates(), None).unwrap();
-        let expected = calculate_prayer_times(
-            chrono::NaiveDate::from_ymd_opt(2015, 7, 12).unwrap(),
-            prayer_coordinates(),
-            CalculationMethod::MuslimWorldLeague,
-        )
-        .unwrap();
-
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn get_prayer_times_uses_persisted_method_when_override_is_absent() {
-        let conn = conn("cmd-prayer-setting");
-        SettingsRepo::new(&conn)
-            .set(super::PRAYER_METHOD_SETTING_KEY, "tehran")
-            .unwrap();
-
-        let actual =
-            super::get_prayer_times_impl(&conn, "2015-07-12", prayer_coordinates(), None).unwrap();
-        let expected = calculate_prayer_times(
-            chrono::NaiveDate::from_ymd_opt(2015, 7, 12).unwrap(),
-            prayer_coordinates(),
-            CalculationMethod::Tehran,
-        )
-        .unwrap();
-
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn get_prayer_times_method_override_takes_precedence_over_setting() {
-        let conn = conn("cmd-prayer-override");
-        SettingsRepo::new(&conn)
-            .set(super::PRAYER_METHOD_SETTING_KEY, "tehran")
-            .unwrap();
-
-        let actual = super::get_prayer_times_impl(
-            &conn,
-            "2015-07-12",
-            prayer_coordinates(),
-            Some(CalculationMethod::Karachi),
-        )
-        .unwrap();
-        let expected = calculate_prayer_times(
-            chrono::NaiveDate::from_ymd_opt(2015, 7, 12).unwrap(),
-            prayer_coordinates(),
-            CalculationMethod::Karachi,
-        )
-        .unwrap();
-
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn get_prayer_times_rejects_invalid_coordinates() {
-        let conn = conn("cmd-prayer-invalid-coordinates");
-        let error = super::get_prayer_times_impl(
-            &conn,
-            "2015-07-12",
-            Coordinates {
-                latitude: 91.0,
-                longitude: 0.0,
-            },
-            None,
-        )
-        .unwrap_err();
-
-        assert!(error.contains("latitude"), "unexpected error: {error}");
-    }
-
-    #[test]
-    fn get_prayer_times_rejects_invalid_date() {
-        let conn = conn("cmd-prayer-invalid-date");
-        let error = super::get_prayer_times_impl(&conn, "12/07/2015", prayer_coordinates(), None)
-            .unwrap_err();
-
-        assert!(error.contains("YYYY-MM-DD"), "unexpected error: {error}");
-    }
-
-    #[test]
-    fn get_prayer_times_rejects_invalid_persisted_method() {
-        let conn = conn("cmd-prayer-invalid-method");
-        SettingsRepo::new(&conn)
-            .set(super::PRAYER_METHOD_SETTING_KEY, "not-a-method")
-            .unwrap();
-
-        let error = super::get_prayer_times_impl(&conn, "2015-07-12", prayer_coordinates(), None)
-            .unwrap_err();
-
-        assert!(
-            error.contains("calculation method"),
-            "unexpected error: {error}"
-        );
-    }
-
-    #[test]
-    fn get_location_returns_none_initially() {
-        let conn = conn("cmd-loc-none");
-        assert_eq!(super::get_location_impl(&conn).unwrap(), None);
-    }
-
-    #[test]
-    fn set_then_get_location_city_roundtrip() {
-        let conn = conn("cmd-loc-city");
-        let jakarta_id = rafiq_core::city::all_cities()
-            .iter()
-            .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
-            .unwrap()
-            .id
-            .clone();
-        let loc = super::Location::from_city(jakarta_id.clone());
-        super::set_location_impl(&conn, loc.clone()).unwrap();
-        let fetched = super::get_location_impl(&conn).unwrap().unwrap();
-        assert_eq!(fetched.city_id, Some(jakarta_id));
-        assert_eq!(fetched.latitude, None);
-    }
-
-    #[test]
-    fn set_then_get_location_manual_roundtrip() {
-        let conn = conn("cmd-loc-manual");
-        let loc = super::Location::from_manual(-6.2088, 106.8456);
-        super::set_location_impl(&conn, loc.clone()).unwrap();
-        let fetched = super::get_location_impl(&conn).unwrap().unwrap();
-        assert_eq!(fetched.latitude, Some(-6.2088));
-        assert_eq!(fetched.longitude, Some(106.8456));
-        assert_eq!(fetched.city_id, None);
-    }
-
-    #[test]
-    fn set_location_rejects_invalid_city() {
-        let conn = conn("cmd-loc-bad-city");
-        let loc = super::Location::from_city("does-not-exist-123");
-        let err = super::set_location_impl(&conn, loc).unwrap_err();
-        assert!(
-            err.to_lowercase().contains("not found"),
-            "unexpected: {err}"
-        );
-    }
-
-    #[test]
-    fn set_location_rejects_invalid_manual_coordinates() {
-        let conn = conn("cmd-loc-bad-coord");
-        let loc = super::Location::from_manual(91.0, 0.0);
-        let err = super::set_location_impl(&conn, loc).unwrap_err();
-        assert!(err.contains("latitude"), "unexpected: {err}");
-        let loc2 = super::Location {
-            city_id: None,
-            latitude: Some(0.0),
-            longitude: None,
-        };
-        let err2 = super::set_location_impl(&conn, loc2).unwrap_err();
-        assert!(err2.contains("both"), "unexpected: {err2}");
-    }
-
-    #[test]
-    fn set_location_rejects_empty_location() {
-        let conn = conn("cmd-loc-empty");
-        let loc = super::Location {
-            city_id: None,
-            latitude: None,
-            longitude: None,
-        };
-        let err = super::set_location_impl(&conn, loc).unwrap_err();
-        assert!(err.contains("no location"), "unexpected: {err}");
-    }
-
-    #[test]
-    fn search_cities_returns_ranked_results() {
-        let results = super::search_cities_impl("Jakarta", Some(5));
-        assert!(!results.is_empty());
-        assert!(results.iter().any(|c| c.name == "Jakarta"));
-    }
-
-    #[test]
-    fn search_cities_limit_capped() {
-        let results = super::search_cities_impl("a", Some(5));
-        assert_eq!(results.len(), 5);
-        let empty = super::search_cities_impl("", Some(5));
-        assert!(empty.is_empty());
-        let not_found = super::search_cities_impl("xyznotfound123", Some(5));
-        assert!(not_found.is_empty());
-    }
-
-    #[test]
-    fn resolve_stored_location_after_set() {
-        let conn = conn("cmd-loc-resolve");
-        let jakarta = rafiq_core::city::all_cities()
-            .iter()
-            .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
-            .unwrap()
-            .clone();
-        super::set_location_impl(&conn, super::Location::from_city(jakarta.id.clone())).unwrap();
-        let resolved = super::resolve_stored_location(&conn).unwrap().unwrap();
-        assert_eq!(resolved.latitude, jakarta.latitude);
-        assert_eq!(resolved.longitude, jakarta.longitude);
-        assert_eq!(resolved.city.unwrap().id, jakarta.id);
-        assert_eq!(resolved.timezone, "Asia/Jakarta");
-        assert_eq!(
-            resolved.timezone_source,
-            rafiq_core::city::TimezoneSource::City
-        );
-    }
-
-    #[test]
-    fn log_reads_survive_unresolvable_stored_location() {
-        let conn = conn("cmd-log-bad-location");
-        let broken = serde_json::json!({
-            "city_id": "does-not-exist",
-            "latitude": null,
-            "longitude": null,
-        });
-        SettingsRepo::new(&conn)
-            .set(super::LOCATION_SETTING_KEY, &broken.to_string())
-            .unwrap();
-
-        // The command wrapper derives today from the stored location; a broken
-        // location must fall back to the device date, never fail the read.
-        let today = super::current_location_today(&conn).unwrap();
-        assert!(super::get_log_month_impl(&conn, today.year(), today.month(), today).is_ok());
-        assert!(super::get_log_analytics_impl(&conn).is_ok());
-
-        // Reads are lenient, but the write path stays strict: the same invalid
-        // stored location must still reject a new log entry.
-        let write_err =
-            super::log_prayer_impl(&conn, "fajr", &today.to_string(), "2026-09-02T00:00:00Z")
-                .expect_err("log_prayer must reject an invalid stored location");
-        assert!(
-            write_err.contains("invalid stored location"),
-            "unexpected write error: {write_err}"
-        );
-    }
-
-    #[test]
-    fn manual_location_uses_injected_device_zone() {
-        let conn = conn("cmd-loc-manual-zone");
-        super::set_location_impl(&conn, super::Location::from_manual(-6.2, 106.8)).unwrap();
-
-        let resolved = super::resolve_stored_location_with_zone(&conn, Some("America/New_York"))
-            .unwrap()
-            .unwrap();
-        assert_eq!(resolved.timezone, "America/New_York");
-        assert_eq!(
-            resolved.timezone_source,
-            rafiq_core::city::TimezoneSource::ManualDevice
-        );
-    }
-
-    #[test]
-    fn manual_location_follows_device_zone_change() {
-        let conn = conn("cmd-loc-manual-zone-change");
-        super::set_location_impl(&conn, super::Location::from_manual(-6.2, 106.8)).unwrap();
-
-        let first = super::resolve_stored_location_with_zone(&conn, Some("America/New_York"))
-            .unwrap()
-            .unwrap();
-        let second = super::resolve_stored_location_with_zone(&conn, Some("Europe/London"))
-            .unwrap()
-            .unwrap();
-
-        assert_eq!(first.timezone, "America/New_York");
-        assert_eq!(second.timezone, "Europe/London");
-        assert_ne!(first.timezone, second.timezone);
-    }
-
-    #[test]
-    fn resolve_stored_manual_location_reports_timezone_source() {
-        let conn = conn("cmd-loc-resolve-manual");
-        super::set_location_impl(&conn, super::Location::from_manual(-6.2, 106.8)).unwrap();
-        let resolved = super::resolve_stored_location(&conn).unwrap().unwrap();
-        let device_zone = jiff::tz::TimeZone::system();
-        match device_zone.iana_name() {
-            Some(name) => {
-                assert_eq!(resolved.timezone, name);
-                assert_eq!(
-                    resolved.timezone_source,
-                    rafiq_core::city::TimezoneSource::ManualDevice
-                );
-            }
-            None => {
-                assert_eq!(resolved.timezone, "UTC");
-                assert_eq!(
-                    resolved.timezone_source,
-                    rafiq_core::city::TimezoneSource::UtcFallback
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn location_serializes_as_expected_shape() {
-        let loc = super::Location::from_manual(-6.2, 106.8);
-        let json = serde_json::to_value(&loc).unwrap();
-        assert!(json.get("city_id").is_some());
-        assert!(json.get("latitude").is_some());
-        assert!(json.get("longitude").is_some());
-    }
-
-    #[test]
-    fn get_quran_translation_returns_default_sahih_initially() {
-        let conn = conn("cmd-quran-trans-default");
-        let tr = super::get_quran_translation_impl(&conn).unwrap();
-        assert_eq!(tr, rafiq_core::quran::QuranTranslation::Sahih);
-    }
-
-    #[test]
-    fn set_then_get_quran_translation_roundtrip() {
-        let conn = conn("cmd-quran-trans-roundtrip");
-        super::set_quran_translation_impl(&conn, rafiq_core::quran::QuranTranslation::Clear)
-            .unwrap();
-        assert_eq!(
-            super::get_quran_translation_impl(&conn).unwrap(),
-            rafiq_core::quran::QuranTranslation::Clear
-        );
-        super::set_quran_translation_impl(&conn, rafiq_core::quran::QuranTranslation::Kemenag)
-            .unwrap();
-        assert_eq!(
-            super::get_quran_translation_impl(&conn).unwrap(),
-            rafiq_core::quran::QuranTranslation::Kemenag
-        );
-        super::set_quran_translation_impl(&conn, rafiq_core::quran::QuranTranslation::Sahih)
-            .unwrap();
-        assert_eq!(
-            super::get_quran_translation_impl(&conn).unwrap(),
-            rafiq_core::quran::QuranTranslation::Sahih
-        );
-    }
-
-    #[test]
-    fn get_quran_translation_rejects_invalid_persisted_value() {
-        let conn = conn("cmd-quran-trans-invalid");
-        SettingsRepo::new(&conn)
-            .set(super::QURAN_TRANSLATION_SETTING_KEY, "not-a-translation")
-            .unwrap();
-        let err = super::get_quran_translation_impl(&conn).unwrap_err();
-        assert!(
-            err.to_lowercase().contains("quran translation")
-                || err.to_lowercase().contains("unknown"),
-            "unexpected: {err}"
-        );
-    }
-
-    #[test]
-    fn list_surahs_returns_114() {
-        let list = super::list_surahs_impl();
-        assert_eq!(list.len(), 114);
-        assert_eq!(list[0].id, 1);
-        assert_eq!(list[113].id, 114);
-    }
-
-    #[test]
-    fn get_surah_returns_valid_and_invalid() {
-        let s = super::get_surah_impl(1).unwrap();
-        assert_eq!(s.id, 1);
-        assert_eq!(s.ayahs.len(), 7);
-        assert!(s.ayahs[0].arabic.contains("بِسْمِ"));
-        let s114 = super::get_surah_impl(114).unwrap();
-        assert_eq!(s114.id, 114);
-        assert!(super::get_surah_impl(0).is_err());
-        assert!(super::get_surah_impl(115).is_err());
-    }
-
-    #[test]
-    fn search_surahs_returns_ranked_and_respects_limit() {
-        let r = super::search_surahs_impl("Al-Baqara", Some(5));
-        assert!(!r.is_empty());
-        assert!(r.iter().any(|s| s.id == 2));
-        let r2 = super::search_surahs_impl("a", Some(3));
-        assert!(r2.len() <= 3);
-        assert!(super::search_surahs_impl("", Some(5)).is_empty());
-        assert!(super::search_surahs_impl("xyznotfound999", Some(5)).is_empty());
-    }
-
-    #[test]
-    fn quran_translation_serializes_as_snake_case() {
-        let tr = rafiq_core::quran::QuranTranslation::Clear;
-        let raw = serde_json::to_value(tr).unwrap();
-        assert_eq!(raw, "clear");
-        assert_eq!(
-            rafiq_core::quran::parse_quran_translation("clear").unwrap(),
-            rafiq_core::quran::QuranTranslation::Clear
-        );
-    }
-
-    // ── Daily content command ───────────────────────────────────────────────
-
-    #[test]
-    fn get_daily_content_response_shape_and_resolves_arabic() {
-        let conn = conn("daily-shape");
-        let today = chrono::Local::now().date_naive();
-        let content = super::get_daily_content_for_date_impl(&conn, today).unwrap();
-        assert_eq!(content.date, today.format("%Y-%m-%d").to_string());
-        assert!(
-            !content.ayah.arabic.trim().is_empty(),
-            "ayah arabic must be resolved"
-        );
-        assert!(
-            !content.ayah.translation.trim().is_empty(),
-            "ayah translation must be resolved"
-        );
-        assert!(!content.ayah.surah_name_en.trim().is_empty());
-        assert!(!content.ayah.surah_name_ar.trim().is_empty());
-        assert!(content.ayah.surah_id >= 1 && content.ayah.surah_id <= 114);
-        assert!(content.hadith.id.starts_with("nawawi40-"));
-        assert!(!content.hadith.arabic.trim().is_empty());
-        assert!(!content.hadith.en.trim().is_empty());
-        assert!(!content.hadith.id_translation.trim().is_empty());
-        assert!(content.hadith.source.contains("Nawawi"));
-    }
-
-    #[test]
-    fn get_daily_content_uses_local_date_and_is_deterministic() {
-        let conn = conn("daily-local-date");
-        let today = chrono::Local::now().date_naive();
-        let c1 = super::get_daily_content_impl(&conn).unwrap();
-        let c2 = super::get_daily_content_for_date_impl(&conn, today).unwrap();
-        assert_eq!(
-            c1, c2,
-            "get_daily_content should use Local::now().date_naive()"
-        );
-        assert_eq!(c1.date, today.format("%Y-%m-%d").to_string());
-    }
-
-    #[test]
-    fn get_daily_content_translation_follows_setting_and_fallback() {
-        let conn = conn("daily-translation");
-        let date = chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
-        // default → Sahih
-        let sahih = super::get_daily_content_for_date_impl(&conn, date).unwrap();
-        assert!(!sahih.ayah.translation.is_empty());
-        // override to Clear
-        super::set_quran_translation_impl(&conn, rafiq_core::quran::QuranTranslation::Clear)
-            .unwrap();
-        let clear = super::get_daily_content_for_date_impl(&conn, date).unwrap();
-        // override to Kemenag
-        super::set_quran_translation_impl(&conn, rafiq_core::quran::QuranTranslation::Kemenag)
-            .unwrap();
-        let kemenag = super::get_daily_content_for_date_impl(&conn, date).unwrap();
-        // At least one translation differs across variants (most ayahs differ)
-        let all_same = sahih.ayah.translation == clear.ayah.translation
-            && clear.ayah.translation == kemenag.ayah.translation;
-        assert!(!all_same, "translations should vary across settings");
-        // Same hadith id across translations (hadith not affected by quran_translation)
-        assert_eq!(sahih.hadith.id, clear.hadith.id);
-        assert_eq!(clear.hadith.id, kemenag.hadith.id);
-        // Invalid setting → fallback to Sahih
-        SettingsRepo::new(&conn)
-            .set(super::QURAN_TRANSLATION_SETTING_KEY, "not-a-translation")
-            .unwrap();
-        let fallback = super::get_daily_content_for_date_impl(&conn, date).unwrap();
-        assert_eq!(
-            fallback.ayah.translation, sahih.ayah.translation,
-            "invalid translation should fallback to Sahih"
-        );
-    }
-
-    #[test]
-    fn get_daily_content_deterministic_same_date_same_content() {
-        let conn = conn("daily-deterministic");
-        let date = chrono::NaiveDate::from_ymd_opt(2026, 3, 15).unwrap();
-        let a = super::get_daily_content_for_date_impl(&conn, date).unwrap();
-        let b = super::get_daily_content_for_date_impl(&conn, date).unwrap();
-        assert_eq!(a, b);
-    }
-
-    // ── Prayer log commands ─────────────────────────────────────────────────
+#[cfg(test)]
+mod tests {
+    use crate::commands::test_support::conn;
+    use chrono::Datelike;
+    use rafiq_core::log::PrayerLogRepo;
+    use rafiq_core::storage::SettingsRepo;
+    use rusqlite::Connection;
 
     fn set_jakarta(conn: &Connection) {
         let jakarta_id = rafiq_core::city::all_cities()
@@ -1974,7 +854,38 @@ mod tests {
         assert_eq!(analytics.streaks.best, 40);
     }
 
+    #[test]
+    fn log_reads_survive_unresolvable_stored_location() {
+        let conn = conn("cmd-log-bad-location");
+        let broken = serde_json::json!({
+            "city_id": "does-not-exist",
+            "latitude": null,
+            "longitude": null,
+        });
+        SettingsRepo::new(&conn)
+            .set(super::LOCATION_SETTING_KEY, &broken.to_string())
+            .unwrap();
+
+        // The command wrapper derives today from the stored location; a broken
+        // location must fall back to the device date, never fail the read.
+        let today = super::current_location_today(&conn).unwrap();
+        assert!(super::get_log_month_impl(&conn, today.year(), today.month(), today).is_ok());
+        assert!(super::get_log_analytics_impl(&conn).is_ok());
+
+        // Reads are lenient, but the write path stays strict: the same invalid
+        // stored location must still reject a new log entry.
+        let write_err =
+            super::log_prayer_impl(&conn, "fajr", &today.to_string(), "2026-09-02T00:00:00Z")
+                .expect_err("log_prayer must reject an invalid stored location");
+        assert!(
+            write_err.contains("invalid stored location"),
+            "unexpected write error: {write_err}"
+        );
+    }
+
     // ── Recitation (audio recitation track) ──
+
+    use std::path::Path;
 
     fn mark_audio(conn: &Connection, global_ayah: u32) {
         rafiq_core::storage::RecitationRepo::new(conn)
@@ -2059,8 +970,6 @@ mod tests {
 
     // ── FR-5: cache summary & deletion (recitation-upgrades track) ──
 
-    use std::path::Path;
-
     #[test]
     fn get_recitation_cache_summary_empty_on_fresh_db() {
         let conn = conn("rec-cache-summary-empty");
@@ -2127,77 +1036,6 @@ mod tests {
                 .last_played_ayah,
             Some(3)
         );
-    }
-
-    // ---- Hijri events: command surface (Phase 3) ----
-
-    #[test]
-    fn upcoming_hijri_events_on_leads_with_today_event() {
-        let today = chrono::NaiveDate::from_ymd_opt(2026, 6, 16).unwrap();
-        let up = super::get_upcoming_hijri_events_on(today, None).unwrap();
-        assert_eq!(up.len(), 3, "default limit is 3");
-        assert_eq!(up[0].id, "islamic_new_year");
-        assert!(up[0].is_today);
-        assert_eq!(up[0].gregorian_date, "2026-06-16");
-        assert_eq!(up[0].hijri_year, 1448);
-    }
-
-    #[test]
-    fn upcoming_hijri_events_impl_honors_limit() {
-        let two = super::get_upcoming_hijri_events_impl(Some(2)).unwrap();
-        assert_eq!(two.len(), 2);
-        let none = super::get_upcoming_hijri_events_impl(Some(0)).unwrap();
-        assert!(none.is_empty());
-    }
-
-    #[test]
-    fn hijri_month_grid_flags_observance_days() {
-        // Muharram 1448 hosts Islamic New Year (day 1) and Ashura (day 10).
-        let grid = super::hijri_month_grid_impl(1448, 1).unwrap();
-        let d1 = grid.days.iter().find(|d| d.hijri_day == 1).unwrap();
-        assert_eq!(d1.event_id.as_deref(), Some("islamic_new_year"));
-        let d10 = grid.days.iter().find(|d| d.hijri_day == 10).unwrap();
-        assert_eq!(d10.event_id.as_deref(), Some("ashura"));
-        let ordinary = grid.days.iter().find(|d| d.hijri_day == 5).unwrap();
-        assert!(ordinary.event_id.is_none());
-    }
-
-    #[test]
-    fn hijri_month_grid_ordinary_month_has_no_events() {
-        // Safar has no bundled observances.
-        let grid = super::hijri_month_grid_impl(1448, 2).unwrap();
-        assert!(grid.days.iter().all(|d| d.event_id.is_none()));
-    }
-
-    #[test]
-    fn hijri_month_grid_marks_qadr_estimated() {
-        // Ramadan 1448: day 27 is Laylat al-Qadr (estimated), day 1 ordinary.
-        let grid = super::hijri_month_grid_impl(1448, 9).unwrap();
-        let d27 = grid.days.iter().find(|d| d.hijri_day == 27).unwrap();
-        assert_eq!(d27.event_id.as_deref(), Some("laylat_al_qadr"));
-        assert!(d27.event_estimated, "Qadr grid cell must be estimated");
-        // Day 1 of Ramadan is itself the ramadan_begins observance.
-        let d1 = grid.days.iter().find(|d| d.hijri_day == 1).unwrap();
-        assert_eq!(d1.event_id.as_deref(), Some("ramadan_begins"));
-        assert!(!d1.event_estimated);
-        let d5 = grid.days.iter().find(|d| d.hijri_day == 5).unwrap();
-        assert!(d5.event_id.is_none());
-        assert!(!d5.event_estimated);
-    }
-
-    #[test]
-    fn daily_content_command_includes_event_override_on_observance() {
-        let conn = conn("daily-event");
-        let event_day = chrono::NaiveDate::from_ymd_opt(2026, 6, 16).unwrap();
-        let c = super::get_daily_content_for_date_impl(&conn, event_day).unwrap();
-        let ev = c.event.expect("observance day must carry the override");
-        assert_eq!(ev.event_id, "islamic_new_year");
-        assert!(!ev.ayah.arabic.trim().is_empty());
-        assert!(!ev.hadith.arabic.trim().is_empty());
-
-        let adjacent = chrono::NaiveDate::from_ymd_opt(2026, 6, 17).unwrap();
-        let adj = super::get_daily_content_for_date_impl(&conn, adjacent).unwrap();
-        assert!(adj.event.is_none(), "ordinary days stay override-free");
     }
 }
 

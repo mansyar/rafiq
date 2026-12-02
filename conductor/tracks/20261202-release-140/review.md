@@ -5,11 +5,11 @@
 - **Branch:** `chore/20261202-release-140`
 - **Range:** `5c4627f4abd28db55faf38bed1eae391ccd580db..acc9a66`
 - **Date:** 2026-12-02
-- **Verdict:** PASS WITH FINDINGS
+- **Verdict:** PASS
 
 ## Summary
 
-The pre-release scope, six-way version alignment, changelog boundaries, 1.3.0 data compatibility, and release-workflow contract are correct. The code diff is limited to manifests, the changelog, smoke tooling, and Conductor documentation; no product, command, schema, or UI source changed. Four Low documentation-accuracy findings remain. Strict mode requires them fixed before the PR, but none blocks the release plan.
+The pre-release scope, six-way version alignment, changelog boundaries, 1.3.0 data compatibility, and release-workflow contract are correct. The code diff is limited to manifests, the changelog, smoke tooling, and Conductor documentation; no product, command, schema, or UI source changed. All four round-1 Low documentation findings are closed by Phase R1, and round 2 found no new defect. The track may proceed to the archive/PR and post-merge release phases.
 
 ## Verification
 
@@ -61,7 +61,7 @@ The pre-release scope, six-way version alignment, changelog boundaries, 1.3.0 da
 | AC-9 schema compatibility | covered | `phase-2.md` |
 | AC-10 release evidence | partial: Phase 4 | plan |
 
-## Findings
+## Findings (round 1, all closed in Phase R1)
 
 ### F1 - Low - historical tech-stack note changed to 1.4.0
 
@@ -87,6 +87,8 @@ The 1.4.0 CI bullet omits read-only workflow permissions, cancellation of supers
 
 **Fix:** Add both paths to Phase 2 `Touches` and label them as the recorded deviation.
 
+**Round 2 status:** F1-F4 are closed. The fix delta is documentation-only and introduced no new finding.
+
 ## Overrides
 
 None.
@@ -94,6 +96,7 @@ None.
 ## Plan Compliance
 
 - Phases 1-2: verified.
+- Phase R1: verified (F1-F4 closed).
 - Phases 3-4: pending by approved design (post-review archive/PR, post-merge tag/publish).
 - Tasks before Phase 3: 9/18 done.
 - No scope expansion into Dependabot PRs, OS signing, features, schema, or UI.
@@ -115,4 +118,5 @@ None recorded. Fix F1-F4 in Phase R1.
 
 ## History
 
-1. Round 1, 2026-12-02: PASS WITH FINDINGS, 0 Critical / 0 High / 0 Medium / 4 Low, completion permitted; F1-F4 require fixes under strict mode.
+1. Round 1, 2026-12-02: PASS WITH FINDINGS, 0 Critical / 0 High / 0 Medium / 4 Low, completion permitted; F1-F4 required fixes under strict mode.
+2. Round 2, 2026-12-02: PASS, 0 findings. F1-F4 closed; fix delta `fa1abb5..497e6e7` is documentation-only and no new defect was found.

@@ -1,6 +1,6 @@
 [package]
 name = "rafiq"
-version = "1.4.0"
+version = "1.4.1"
 description = "Rafiq — Muslim Companion (رفيق)"
 authors = ["Ansyar"]
 edition = "2021"

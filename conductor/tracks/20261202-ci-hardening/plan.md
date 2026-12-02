@@ -150,7 +150,7 @@ FR-6, FR-7, FR-10, NFR-5, AC-4, AC-5, AC-10.
 
 ### Status
 
-`pending`
+`in_progress`
 
 ### Tasks
 

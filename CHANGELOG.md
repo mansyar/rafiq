@@ -13,7 +13,7 @@ Foundation — dependency security, backend structure, and CI reliability work w
 
 - Dependency security refresh to the Tauri 2.13 and frontend baseline, clearing every high and critical advisory in the Cargo and npm graphs.
 - Tauri commands are split into domain modules behind a single `commands::register()` list, preserving the exact command names and order.
-- CI hardening: blocking Cargo and npm audit gates that fail closed on high, critical, or unknown severity, weekly Dependabot checks for npm, Cargo, and GitHub Actions, 80% changed-line coverage for TypeScript and Rust, and a Windows native smoke that proves schema-v2→v3 migration, real WebView2 IPC, and prayer-log persistence across restart. Tray close-to-tray behavior remains a manual check.
+- CI hardening: blocking Cargo and npm audit gates that fail closed on high, critical, or unknown severity, weekly Dependabot checks for npm, Cargo, and GitHub Actions, 80% changed-line coverage for TypeScript and Rust, and a Windows native smoke that proves schema-v2→v3 migration, real WebView2 IPC, and prayer-log persistence across restart. The same hardening adds read-only CI and E2E workflow permissions, cancels superseded pull-request runs, and gives every job a timeout. Tray close-to-tray behavior remains a manual check.
 
 1.4.0 ships no new user-facing features; it is an internal, security, and foundation release.
 

@@ -5,7 +5,7 @@
 - **Date:** 2026-12-02
 - **Branch:** `chore/20261202-release-140`
 - **Base commit:** `338b30da9de48dc271e38a0d21d9c07589b20ffd`
-- **Head commit:** `6f730919a90878126ebe35dd201a3c3b77281576` (code head at verification; this evidence file is committed immediately after as `docs(release): record Phase 1 verification evidence`)
+- **Head commit:** `8e4f926` (squashed Phase 1 checkpoint visible in branch history; pre-squash verification head `6f73091` folded in)
 - **Result:** verified
 
 ## Commands
@@ -79,7 +79,7 @@ None.
 
 ## Notes
 
-- Commits: `599d5c0` (version bump), `548d71c` (lockfile entries), `6f73091` (changelog).
+- Commits: `8e4f926` (squashed Phase 1 checkpoint; pre-squash `599d5c0` version bump, `548d71c` lockfile entries, and `6f73091` changelog folded in).
 - `pnpm verify` printed the `rafiq v1.4.0` / `rafiq-core v1.4.0` compile lines, confirming the workspace resolved the new versions from the manifests and lockfile.
 - The historical `[1.3.0]` and older changelog sections are unchanged.
 - No Dependency section was added for open Dependabot PRs (RM-5 deferred).
@@ -87,7 +87,7 @@ None.
 
 ## Primary verification
 
-- **Verified at:** `fedb59f` on `chore/20261202-release-140`
+- **Verified at:** `8e4f926` on `chore/20261202-release-140` (pre-squash head `fedb59f`)
 - **Tree:** clean before verification
 - **Command:** `pnpm verify`
 - **Exit:** 0

@@ -35,7 +35,7 @@
 - **Goal:** The release commit passes the full gate, packaged smoke, and 1.3.0 data compatibility before the release PR.
 - **Depends on:** Phase 1
 - **Covers:** FR-5, FR-11, AC-4, AC-9
-- **Touches:** `conductor/tracks/20261202-release-140/verification/phase-2.md`
+- **Touches:** `conductor/tracks/20261202-release-140/verification/phase-2.md`, `scripts/native-smoke.mjs`, `scripts/native-smoke.test.mjs` (recorded deviation: the smoke expected a hardcoded version and was corrected to derive it from `package.json`)
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke`
 - **Status:** verified
 - [x] **P2.T1: Run the static, unit, audit, and coverage layers** — covers: FR-5
@@ -99,10 +99,10 @@
 - **Covers:** F1-F4
 - **Touches:** `conductor/tech-stack.md`, `CHANGELOG.md`, `conductor/tracks/20261202-release-140/verification/phase-1.md`, `conductor/tracks/20261202-release-140/verification/phase-2.md`, `conductor/tracks/20261202-release-140/plan.md`, `conductor/tracks/20261202-release-140/verification/phase-R1.md`
 - **Verification:** `pnpm check:versions && git diff --check`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **R1.T1: Restore the historical 1.3.0 tech-stack note** - covers: F1
-- [ ] **R1.T2: Complete the 1.4.0 CI changelog bullet** - covers: F2
-- [ ] **R1.T3: Replace pre-squash evidence SHAs with branch-visible checkpoints** - covers: F3
-- [ ] **R1.T4: Add the smoke-script exception to Phase 2 Touches** - covers: F4
-- [ ] **R1.T5: Run verification and record Phase R1 evidence** - covers: F1-F4
+- [x] **R1.T1: Restore the historical 1.3.0 tech-stack note** - covers: F1
+- [x] **R1.T2: Complete the 1.4.0 CI changelog bullet** - covers: F2
+- [x] **R1.T3: Replace pre-squash evidence SHAs with branch-visible checkpoints** - covers: F3
+- [x] **R1.T4: Add the smoke-script exception to Phase 2 Touches** - covers: F4
+- [x] **R1.T5: Run verification and record Phase R1 evidence** - covers: F1-F4

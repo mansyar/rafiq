@@ -5,7 +5,7 @@
 - **Date:** 2026-12-02
 - **Branch:** `chore/20261202-release-140`
 - **Base commit:** `1324601482af302eef34587a4d3f8c2a3edc5e07`
-- **Verified code head:** `fcf3f05` (native-smoke version fix)
+- **Verified code head:** `3ae8ef6` (squashed Phase 2 checkpoint; pre-squash native-smoke fix `fcf3f05` folded in)
 - **Result:** verified
 
 ## Commands
@@ -18,7 +18,7 @@
 | package | `pnpm tauri build --config scripts/tauri-unsigned.json` | 0 | Unsigned MSI and NSIS produced; no updater `.sig` artifacts. |
 | native | `pnpm native:smoke` | 0 | First run failed on a stale hardcoded version; after the test-tool fix, schema v2 → v3, six Today rows, real IPC, prayer log, restart read-back, zero errors, cleanup true. |
 | unit | `pnpm test:native-smoke` | 0 | 18/18 native-smoke self-tests. |
-| gate | `pnpm verify` after fix | 0 | Full gate green again at `fcf3f05`. |
+| gate | `pnpm verify` after fix | 0 | Full gate green again at `3ae8ef6` (pre-squash `fcf3f05`). |
 | static | `git diff --check` | 0 | Clean. |
 
 Logs:

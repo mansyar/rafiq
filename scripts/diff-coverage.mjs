@@ -294,10 +294,239 @@ function findMatchingBrace(source, openIndex) {
   return -1;
 }
 
+function skipBlockComment(source, start) {
+  let depth = 1;
+  let index = start + 2;
+  while (index < source.length && depth > 0) {
+    if (source[index] === '/' && source[index + 1] === '*') {
+      depth += 1;
+      index += 2;
+    } else if (source[index] === '*' && source[index + 1] === '/') {
+      depth -= 1;
+      index += 2;
+    } else {
+      index += 1;
+    }
+  }
+  return depth === 0 ? index : -1;
+}
+
+/** Brace/bracket/string aware scan from `openIndex` to its matching delimiter. */
+function matchDelimiter(source, openIndex, openChar, closeChar) {
+  let depth = 0;
+  for (let index = openIndex; index < source.length; index += 1) {
+    const char = source[index];
+    if (char === '/' && source[index + 1] === '/') {
+      const newline = source.indexOf('\n', index);
+      if (newline === -1) return -1;
+      index = newline;
+      continue;
+    }
+    if (char === '/' && source[index + 1] === '*') {
+      const end = skipBlockComment(source, index);
+      if (end === -1) return -1;
+      index = end - 1;
+      continue;
+    }
+    if (char === '"') {
+      index = skipQuoted(source, index, '"');
+      continue;
+    }
+    if (char === "'") {
+      const literal = /^'(?:\\.|[^'\\])'/.exec(source.slice(index, index + 12));
+      if (literal) index += literal[0].length - 1;
+      continue;
+    }
+    if (char === 'r' || char === 'b') {
+      const end = rawStringEnd(source, index);
+      if (end !== -1) {
+        index = end;
+        continue;
+      }
+    }
+    if (char === openChar) depth += 1;
+    else if (char === closeChar) {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
 /**
- * Line numbers (1-based) belonging to `#[cfg(test)]` modules, brace-matched
- * from the following `mod` block. String, char, raw-string, and comment bodies
- * are skipped so braces inside literals do not unbalance the match.
+ * Skips whitespace, blank lines, line/block/doc comments, and further
+ * attributes so the item after a `#[cfg(test)]` attribute can be classified.
+ */
+function skipRustTrivia(source, start) {
+  let index = start;
+  while (index < source.length) {
+    const char = source[index];
+    if (char === ' ' || char === '\t' || char === '\n' || char === '\r') {
+      index += 1;
+      continue;
+    }
+    if (char === '/' && source[index + 1] === '/') {
+      const newline = source.indexOf('\n', index);
+      if (newline === -1) return source.length;
+      index = newline + 1;
+      continue;
+    }
+    if (char === '/' && source[index + 1] === '*') {
+      const end = skipBlockComment(source, index);
+      if (end === -1) return source.length;
+      index = end;
+      continue;
+    }
+    if (
+      char === '#' &&
+      (source[index + 1] === '[' || (source[index + 1] === '!' && source[index + 2] === '['))
+    ) {
+      const open = source[index + 1] === '!' ? index + 2 : index + 1;
+      const end = matchDelimiter(source, open, '[', ']');
+      if (end === -1) return source.length;
+      index = end + 1;
+      continue;
+    }
+    break;
+  }
+  return index;
+}
+
+function readWord(source, index) {
+  const match = /^[A-Za-z_][A-Za-z0-9_]*/.exec(source.slice(index));
+  return match ? { word: match[0], end: index + match[0].length } : null;
+}
+
+const SEMICOLON_ITEMS = new Set(['use', 'type', 'const', 'static', 'extern crate']);
+const BODY_ITEMS = new Set(['fn', 'impl', 'trait', 'struct', 'enum', 'union']);
+
+/**
+ * Finds the keyword of the item after visibility/mutability modifiers. Returns
+ * null when the shape is not understood so callers can fail closed.
+ */
+function skipItemModifiers(source, start) {
+  let cursor = start;
+  for (;;) {
+    const word = readWord(source, cursor);
+    if (!word) return null;
+
+    if (word.word === 'pub') {
+      cursor = skipRustTrivia(source, word.end);
+      if (source[cursor] === '(') {
+        const end = matchDelimiter(source, cursor, '(', ')');
+        if (end === -1) return null;
+        cursor = skipRustTrivia(source, end + 1);
+      }
+      continue;
+    }
+    if (word.word === 'unsafe' || word.word === 'async' || word.word === 'default') {
+      cursor = skipRustTrivia(source, word.end);
+      continue;
+    }
+    if (word.word === 'const') {
+      const next = readWord(source, skipRustTrivia(source, word.end));
+      if (next?.word === 'fn') {
+        cursor = skipRustTrivia(source, word.end);
+        continue;
+      }
+      return { keyword: 'const', end: word.end };
+    }
+    if (word.word === 'extern') {
+      const next = readWord(source, skipRustTrivia(source, word.end));
+      if (next?.word === 'crate') return { keyword: 'extern crate', end: next.end };
+      return null;
+    }
+    return { keyword: word.word, end: word.end };
+  }
+}
+
+/**
+ * Scans an attributed item for its terminator. In `body` mode the first
+ * depth-zero `{` is the body (unit structs/trait declarations end at `;`); in
+ * `semicolon` mode braces are only nesting so a `const` initializer works.
+ */
+function findItemTerminator(source, start, mode) {
+  let parens = 0;
+  let brackets = 0;
+  let braces = 0;
+  for (let index = start; index < source.length; index += 1) {
+    const char = source[index];
+    if (char === '/' && source[index + 1] === '/') {
+      const newline = source.indexOf('\n', index);
+      if (newline === -1) return -1;
+      index = newline;
+      continue;
+    }
+    if (char === '/' && source[index + 1] === '*') {
+      const end = skipBlockComment(source, index);
+      if (end === -1) return -1;
+      index = end - 1;
+      continue;
+    }
+    if (char === '"') {
+      index = skipQuoted(source, index, '"');
+      continue;
+    }
+    if (char === "'") {
+      const literal = /^'(?:\\.|[^'\\])'/.exec(source.slice(index, index + 12));
+      if (literal) index += literal[0].length - 1;
+      continue;
+    }
+    if (char === 'r' || char === 'b') {
+      const end = rawStringEnd(source, index);
+      if (end !== -1) {
+        index = end;
+        continue;
+      }
+    }
+
+    if (char === '(') parens += 1;
+    else if (char === ')') parens = Math.max(0, parens - 1);
+    else if (char === '[') brackets += 1;
+    else if (char === ']') brackets = Math.max(0, brackets - 1);
+    else if (char === '{') {
+      if (mode === 'body' && parens === 0 && brackets === 0 && braces === 0) return index;
+      braces += 1;
+    } else if (char === '}') {
+      if (braces === 0) return -1;
+      braces -= 1;
+    } else if (char === ';' && parens === 0 && brackets === 0 && braces === 0) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+/** End index of the single item an attribute is attached to, or null. */
+function attributedItemEnd(source, start) {
+  const signature = skipItemModifiers(source, start);
+  if (!signature) return null;
+
+  if (signature.keyword === 'mod') {
+    const name = readWord(source, skipRustTrivia(source, signature.end));
+    if (!name) return null;
+    const braceIndex = skipRustTrivia(source, name.end);
+    if (source[braceIndex] === ';') return braceIndex;
+    if (source[braceIndex] !== '{') return null;
+    return findMatchingBrace(source, braceIndex);
+  }
+
+  if (SEMICOLON_ITEMS.has(signature.keyword)) {
+    return findItemTerminator(source, signature.end, 'semicolon');
+  }
+  if (BODY_ITEMS.has(signature.keyword)) {
+    const terminator = findItemTerminator(source, signature.end, 'body');
+    if (terminator === -1) return null;
+    return source[terminator] === '{' ? findMatchingBrace(source, terminator) : terminator;
+  }
+  return null;
+}
+
+/**
+ * Line numbers (1-based) belonging to `#[cfg(test)]` items. Only an
+ * immediately following `mod <ident> {` is treated as a test module; any other
+ * attributed item (`use`, helper `fn`, `static`, ...) excludes just that item so
+ * production lines are never swallowed. Unknown shapes are left counted.
  */
 export function rustTestLines(source) {
   const text = String(source);
@@ -320,16 +549,11 @@ export function rustTestLines(source) {
   };
 
   for (const match of text.matchAll(/^[ \t]*#\[cfg\(test\)\]/gm)) {
-    const modPattern = /\bmod\s+[A-Za-z_][A-Za-z0-9_]*\s*([{;])/g;
-    modPattern.lastIndex = match.index + match[0].length;
-    const modMatch = modPattern.exec(text);
-    if (!modMatch || modMatch[1] !== '{') continue;
+    const itemStart = skipRustTrivia(text, match.index + match[0].length);
+    const end = attributedItemEnd(text, itemStart);
+    if (end === null || end === -1) continue;
 
-    const open = modMatch.index + modMatch[0].lastIndexOf('{');
-    const close = findMatchingBrace(text, open);
-    if (close === -1) continue;
-
-    for (let line = lineOf(match.index); line <= lineOf(close); line += 1) lines.add(line);
+    for (let line = lineOf(match.index); line <= lineOf(end); line += 1) lines.add(line);
   }
 
   return lines;

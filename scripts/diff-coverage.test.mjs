@@ -209,6 +209,49 @@ test('ignores Rust lines inside #[cfg(test)] modules', () => {
   assert.equal(lines.has(12), false);
 });
 
+test('excludes a test-only use without swallowing live production lines', () => {
+  const source = [
+    '#[cfg(test)]',
+    'use std::sync::Mutex;',
+    'pub fn live_production() -> u32 { 7 }',
+    '#[cfg(test)]',
+    'mod tests { #[test] fn t() {} }',
+    '',
+  ].join('\n');
+
+  const testLines = rustTestLines(source);
+  assert.equal(testLines.has(2), true, 'the attributed use must be test-only');
+  assert.equal(testLines.has(3), false, 'live production must stay counted');
+  assert.equal(testLines.has(4), true, 'the tests module attribute must be test-only');
+  assert.equal(testLines.has(5), true, 'the tests module body must be test-only');
+
+  const { changed } = collectChangedLines(newFileDiff('src-tauri/src/probe.rs', source.split('\n')), {
+    readSource: () => source,
+  });
+  const lines = changed.get('src-tauri/src/probe.rs');
+  assert.equal(lines.has(3), true);
+  assert.equal(lines.has(2), false);
+  assert.equal(lines.has(5), false);
+});
+
+test('excludes only an attributed helper body, including pub(crate) items', () => {
+  const source = [
+    '#[cfg(test)]',
+    "pub(crate) fn helper() -> &'static str {",
+    '    let brace = "}";',
+    '    brace',
+    '}',
+    'pub fn live() -> u32 { 7 }',
+    '',
+  ].join('\n');
+
+  const testLines = rustTestLines(source);
+  assert.equal(testLines.has(1), true);
+  assert.equal(testLines.has(3), true);
+  assert.equal(testLines.has(5), true);
+  assert.equal(testLines.has(6), false);
+});
+
 test('ignores Markdown, JSON, and workflow changes', () => {
   const diff = [
     newFileDiff('README.md', ['# Docs']),

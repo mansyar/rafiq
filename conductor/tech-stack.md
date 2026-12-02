@@ -151,8 +151,9 @@ the coverage/target layout aligned.
   > **Note (2026-12-02):** Track `20261202-ci-hardening` refreshed the
   > dependency baseline (Tauri 2.13.0, tauri-plugin-updater 2.14.1, zip 9.9.0,
   > quinn-proto 0.11.19, rustls 0.23.46; React 19.3.1, Vite 8.4.0,
-  > Vitest 4.1.12) to zero high/critical advisories in both graphs. The one
-  > remaining Rust advisory is the medium `libsqlite3-sys` RUSTSEC-2026-0459.
+  > Vitest 4.1.12) to zero high/critical advisories in both graphs. At that
+  > time the remaining Rust advisory was the medium `libsqlite3-sys`
+  > RUSTSEC-2026-0459 (cleared by the 2026-12-03 rusqlite/libsqlite3-sys bump).
   > CI now installs `cargo-audit` and runs repository-owned severity wrappers
   > (`scripts/audit-cargo.mjs`, `scripts/audit-pnpm.mjs` via `pnpm audit:ci`)
   > that block high/critical and unknown severity; Dependabot covers npm,
@@ -170,6 +171,20 @@ the coverage/target layout aligned.
   > hardening; release track `20261202-release-140` bumps it to 1.4.0. No runtime
   > dependency was added (`node:sqlite` is built-in and dev-only, Playwright was
   > already present).
+  > **Note (2026-12-03):** Track `20261203-dependency-baseline` refreshed the
+  > dependency baseline without changing behavior: i18next 27.2.10, wait-on
+  > 9.5.1, jsdom 31.0.1, rusqlite 0.43.0 (libsqlite3-sys 0.40.0), and
+  > `actions/download-artifact@v8` in `ci.yml`. `jiff` stays 0.2.46 because
+  > `adhaan` 0.3.0 requires jiff 0.2 and jiff 1.x removed `jiff::Zoned`, which
+  > the app uses; `tauri-apps/tauri-action` stays on `v0`, with v1 deferred to
+  > the 1.5.0 release track because its release-input and asset/`latest.json`
+  > naming changes can only be validated by a real tagged release. Dependabot
+  > ignores major updates for both (added in Phase 2). The app version stays
+  > 1.4.0, the SQLite schema stays 3, and the command contract stays 34
+  > commands; the libsqlite3-sys 0.38.2 -> 0.40.0 bump clears the medium
+  > RUSTSEC-2026-0459 advisory, so `pnpm audit:ci` now reports zero Cargo and
+  > npm advisories. The full chain (`verify`, `build`, `e2e`, `audit:ci`,
+  > unsigned Tauri build, Windows native smoke) passes.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +

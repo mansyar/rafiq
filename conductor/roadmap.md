@@ -16,8 +16,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-5 | Triage the Dependabot upgrade queue and pin the next dependency baseline | chore | high | - | - | user |
-| RM-6 | Add Quran bookmarks, ayah and surah notes, reading progress, and Continue | feature | high | - | — | user |
+| RM-6 | Add Quran bookmarks, ayah and surah notes, reading progress, and Continue | feature | high | - | - | user |
 | RM-7 | Add prayer preferences: per-prayer toggles, adhan sound and volume, timezone override, high-latitude rule | feature | high | RM-6 | — | user |
 | RM-8 | Ship 1.5.0 with Quran bookmarks and prayer preferences | chore | high | RM-6, RM-7 | — | user |
 
@@ -37,7 +36,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | RM-14 | Move Quran and city data into content packs with signed manifests and rollback | refactor | low | RM-9, RM-13 | — | user |
 | RM-15 | Close residual location-cache, log-range, and tray-label freshness gaps | bug | low | RM-7 | — | user |
-| RM-16 | Run a recurring dependency and toolchain review cadence | chore | low | RM-5 | — | user |
+| RM-16 | Run a recurring dependency and toolchain review cadence | chore | low | - | - | user |
 
 ## Dropped
 

@@ -264,7 +264,7 @@ FR-12, NFR-3, NFR-8, AC-9, AC-11, AC-12.
 
 ### Status
 
-`pending`
+`in_progress`
 
 ### Tasks
 

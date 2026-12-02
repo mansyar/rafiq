@@ -141,3 +141,46 @@ jobs:
             --base "origin/${{ github.base_ref }}" \
             --lcov coverage/frontend/lcov.info \
             --cobertura coverage/cobertura.xml
+
+  # Windows-native end-to-end proof: seed a schema-v2 database, migrate the real
+  # packaged exe to v3, drive Today and the prayer log through real Tauri IPC in
+  # WebView2, restart, and read the entry back. Tray close-to-tray behaviour is
+  # deliberately NOT automated here: it needs a real notification-area
+  # interaction, so it stays a manual check.
+  native-smoke:
+    name: Windows native smoke (migration + IPC)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      # Rust dependency state only; a Windows target dir does not fit the cache
+      # budget any better than the Linux one.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> src-tauri/target"
+          cache-targets: "false"
+          save-if: "${{ github.ref == 'refs/heads/main' }}"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Native smoke self-tests
+        run: pnpm test:native-smoke
+      - name: Build, launch, migrate, drive real IPC
+        run: pnpm native:smoke
+      # Screenshots, app log, and result.json - kept on failure so a regression
+      # can be diagnosed from the run itself.
+      - name: Upload native smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-smoke-evidence
+          path: .conductor/evidence/native-smoke-*
+          retention-days: 7
+          include-hidden-files: true

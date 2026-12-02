@@ -1,0 +1,620 @@
+#!/usr/bin/env node
+/**
+ * Windows native smoke test.
+ *
+ * Seeds a schema-v2 database, builds and launches the real packaged app
+ * (WebView2), lets it migrate to v3, drives the Today UI and real Tauri IPC
+ * through CDP, logs a prayer, restarts the app, and proves the entry was
+ * persisted. No mocks: the packaged exe, its SQLite file, and the WebView2
+ * bridge are the ones under test.
+ *
+ * Usage:
+ *   node --experimental-sqlite scripts/native-smoke.mjs [--skip-build]
+ *     [--keep-data] [--artifacts <dir>]
+ *
+ * Non-Windows hosts exit 0 with "skipped (Windows only)".
+ */
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
+import {
+  DATABASE_FILENAME,
+  localDateInZone,
+  readDatabaseSnapshot,
+  SEED_BASELINE,
+  SEED_SCHEMA_VERSION,
+  seedV2Database,
+} from './seed-v2-db.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const EXE_PATH = path.join(ROOT, 'src-tauri', 'target', 'release', 'rafiq.exe');
+const APP_URL_PREFIX = 'http://tauri.localhost';
+const APP_VERSION_TEXT = 'Rafiq v1.3.0';
+const REQUIRED_PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+const PRAYER_TIME_FIELDS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+const PRAYER_LIST_SELECTOR = 'ul[aria-label="Prayer times"] li';
+const STARTUP_TIMEOUT_MS = 120_000;
+const UI_TIMEOUT_MS = 60_000;
+const POLL_INTERVAL_MS = 500;
+const DEFAULT_ARTIFACTS_DIR = '.conductor/evidence';
+
+/**
+ * Parses CLI flags. Unknown flags are rejected so a typo cannot silently skip
+ * a check.
+ *
+ * @param {string[]} argv
+ * @returns {{skipBuild: boolean, keepData: boolean, artifacts: string}}
+ */
+export function parseArgs(argv) {
+  const options = { skipBuild: false, keepData: false, artifacts: DEFAULT_ARTIFACTS_DIR };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--skip-build') {
+      options.skipBuild = true;
+    } else if (arg === '--keep-data') {
+      options.keepData = true;
+    } else if (arg === '--artifacts') {
+      const value = argv[index + 1];
+      if (!value) throw new Error('--artifacts requires a directory');
+      options.artifacts = value;
+      index += 1;
+    } else {
+      throw new Error(`unknown argument: ${arg}`);
+    }
+  }
+  return options;
+}
+
+function hasPrayerRow(rows, logDate, prayer) {
+  return (
+    Array.isArray(rows) &&
+    rows.some((row) => row?.log_date === logDate && row?.prayer === prayer)
+  );
+}
+
+function isIsoTimestamp(value) {
+  return typeof value === 'string' && value.includes('T') && !Number.isNaN(Date.parse(value));
+}
+
+/**
+ * Decides whether a collected smoke result proves the Phase 4 claims. Returns
+ * human-readable problems; an empty array means the run passed. Exported so
+ * `native-smoke.test.mjs` can prove each decision fails when it should.
+ *
+ * @param {ReturnType<typeof createEmptyResult>} result
+ * @returns {string[]}
+ */
+export function validateSmokeResult(result) {
+  const problems = [];
+  const require = (condition, message) => {
+    if (!condition) problems.push(message);
+  };
+
+  const seed = result?.seed ?? {};
+  const seedTables = seed.tables ?? [];
+  require(seed.schemaVersion === SEED_SCHEMA_VERSION, `seed schema version is ${seed.schemaVersion}, expected ${SEED_SCHEMA_VERSION}`);
+  require(
+    ['meta', 'settings', 'prayer_log'].every((table) => seedTables.includes(table)),
+    'seed is missing one of the v2 tables (meta, settings, prayer_log)',
+  );
+  require(!seedTables.includes('recitation'), 'seed unexpectedly contains the v3 recitation table');
+  require(
+    seed.baselineRow?.logDate === SEED_BASELINE.logDate &&
+      seed.baselineRow?.prayer === SEED_BASELINE.prayer,
+    'seed baseline prayer_log row is missing',
+  );
+
+  const ui = result?.firstRun?.ui ?? {};
+  require(ui.appVersionText === APP_VERSION_TEXT, `sidebar version is "${ui.appVersionText}", expected "${APP_VERSION_TEXT}"`);
+  for (const prayer of REQUIRED_PRAYERS) {
+    require(
+      Array.isArray(ui.prayerRows) &&
+        ui.prayerRows.some((row) => row?.name === prayer && row?.time),
+      `Today UI is missing the ${prayer} prayer row`,
+    );
+  }
+  require(
+    typeof ui.timezoneLabel === 'string' && ui.timezoneLabel.includes('Australia/Melbourne'),
+    'Today UI did not present the Australia/Melbourne timezone',
+  );
+
+  const ipc = result?.firstRun?.ipc ?? {};
+  require(
+    ipc.location?.city?.name === 'Melbourne' && ipc.location?.timezone === 'Australia/Melbourne',
+    'get_resolved_location did not resolve Melbourne / Australia/Melbourne',
+  );
+  require(
+    typeof ipc.localDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ipc.localDate),
+    `location-local date is invalid: ${ipc.localDate}`,
+  );
+  require(ipc.dbStatus?.version === 3, `db_status reported version ${ipc.dbStatus?.version}, expected 3`);
+  for (const field of PRAYER_TIME_FIELDS) {
+    require(
+      isIsoTimestamp(ipc.prayerTimes?.[field]),
+      `get_prayer_times did not return an ISO timestamp for ${field}`,
+    );
+  }
+  require(
+    ipc.loggedEntry?.log_date === ipc.localDate && ipc.loggedEntry?.prayer === 'fajr',
+    'log_prayer did not return the fajr entry for the location-local date',
+  );
+  require(
+    hasPrayerRow(ipc.prayerLog, SEED_BASELINE.logDate, SEED_BASELINE.prayer),
+    'first read-back lost the seeded baseline row',
+  );
+  require(
+    hasPrayerRow(ipc.prayerLog, ipc.localDate, 'fajr'),
+    'first read-back is missing the newly logged prayer entry',
+  );
+
+  const db = result?.firstRun?.db ?? {};
+  require(db.schemaVersion === 3, `database schema version is ${db.schemaVersion}, expected 3`);
+  require(
+    Array.isArray(db.tables) && db.tables.includes('recitation'),
+    'migration did not create the recitation table',
+  );
+  require(
+    hasPrayerRow(db.rows, SEED_BASELINE.logDate, SEED_BASELINE.prayer),
+    'migration lost the seeded baseline row',
+  );
+  require(
+    hasPrayerRow(db.rows, ipc.localDate, 'fajr'),
+    'database is missing the newly logged prayer row',
+  );
+
+  require(
+    result?.restart?.ipc?.dbStatus?.version === 3,
+    'schema version is not 3 after the restart',
+  );
+  require(
+    hasPrayerRow(result?.restart?.ipc?.prayerLog, ipc.localDate, 'fajr'),
+    'the logged entry did not survive the app restart',
+  );
+  require(
+    result?.restart?.db?.schemaVersion === 3,
+    'schema version is not 3 after the restart (direct read)',
+  );
+
+  require((result?.errors?.pageErrors ?? []).length === 0, 'the page reported uncaught errors');
+  return problems;
+}
+
+function createEmptyResult() {
+  return {
+    ok: false,
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    durationMs: null,
+    exe: EXE_PATH,
+    artifactsDir: null,
+    dataDir: null,
+    seed: null,
+    firstRun: null,
+    restart: null,
+    errors: { console: [], pageErrors: [] },
+    cleanup: { killed: false, dataDirDeleted: false },
+    failure: null,
+  };
+}
+
+function delay(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() => resolve(address.port));
+    });
+  });
+}
+
+async function waitForCdp(port, log) {
+  const deadline = Date.now() + STARTUP_TIMEOUT_MS;
+  let lastError = null;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/json/version`, {
+        signal: AbortSignal.timeout(2_000),
+      });
+      if (response.ok) {
+        const version = await response.json();
+        log(`CDP ready on port ${port} (${version.Browser ?? 'unknown'})`);
+        return version;
+      }
+      lastError = new Error(`CDP endpoint returned HTTP ${response.status}`);
+    } catch (error) {
+      lastError = error;
+    }
+    await delay(POLL_INTERVAL_MS);
+  }
+  throw new Error(
+    `WebView2 CDP endpoint on port ${port} did not start within ${STARTUP_TIMEOUT_MS}ms: ${lastError}`,
+  );
+}
+
+async function findAppPage(browser, log) {
+  const deadline = Date.now() + UI_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    for (const context of browser.contexts()) {
+      for (const page of context.pages()) {
+        if (page.url().startsWith(APP_URL_PREFIX)) {
+          log(`Attached to ${page.url()}`);
+          return page;
+        }
+      }
+    }
+    await delay(POLL_INTERVAL_MS);
+  }
+  const urls = browser
+    .contexts()
+    .flatMap((context) => context.pages().map((page) => page.url()));
+  throw new Error(`no ${APP_URL_PREFIX} page appeared within ${UI_TIMEOUT_MS}ms (saw ${urls.join(', ')})`);
+}
+
+function launchApp({ dataDir, port, logPath }) {
+  const output = createWriteStream(logPath, { flags: 'a' });
+  const child = spawn(EXE_PATH, [], {
+    env: {
+      ...process.env,
+      TAURI_E2E_APP_DATA_DIR: dataDir,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+      // Keep the WebView2 profile in the ephemeral dir: no app data in the repo.
+      WEBVIEW2_USER_DATA_FOLDER: path.join(dataDir, 'webview2'),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  child.stdout.on('data', (chunk) => output.write(chunk));
+  child.stderr.on('data', (chunk) => output.write(chunk));
+  child.once('exit', () => output.end());
+  return child;
+}
+
+function waitForExit(child, timeoutMs) {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      child.off('exit', onExit);
+      resolve(false);
+    }, timeoutMs);
+    const onExit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    child.once('exit', onExit);
+  });
+}
+
+async function stopApp(child, log) {
+  if (!child || child.exitCode !== null) return;
+  log(`Stopping process tree (pid ${child.pid})`);
+  // Close-to-tray swallows a graceful close, so the tree is terminated.
+  spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  const exited = await waitForExit(child, 15_000);
+  if (!exited) throw new Error(`app process ${child.pid} did not exit`);
+}
+
+async function connectToApp({ port, log }) {
+  await waitForCdp(port, log);
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  const page = await findAppPage(browser, log);
+  await page.waitForLoadState('domcontentloaded').catch(() => {});
+  return { browser, page };
+}
+
+/**
+ * Invokes a Tauri command on the page's real IPC bridge. The packaged app
+ * exposes `__TAURI_INTERNALS__`; `__TAURI__` is used when present.
+ */
+async function invoke(page, command, args) {
+  return page.evaluate(
+    async ({ command: name, args: payload }) => {
+      const tauri = window.__TAURI__;
+      if (tauri?.core?.invoke) return await tauri.core.invoke(name, payload);
+      const internals = window.__TAURI_INTERNALS__;
+      if (internals?.invoke) return await internals.invoke(name, payload);
+      throw new Error('no Tauri IPC bridge on the page');
+    },
+    { command, args },
+  );
+}
+
+async function readTodayUi(page, log) {
+  await page.waitForFunction(
+    (expected) => document.querySelector('[data-testid="app-version"]')?.textContent?.trim() === expected,
+    APP_VERSION_TEXT,
+    { timeout: UI_TIMEOUT_MS },
+  );
+  const appVersionText = (
+    await page.locator('[data-testid="app-version"]').textContent()
+  )?.trim();
+
+  await page.waitForFunction(
+    (selector) => document.querySelectorAll(selector).length >= 5,
+    PRAYER_LIST_SELECTOR,
+    { timeout: UI_TIMEOUT_MS },
+  );
+  const prayerRows = await page.$$eval(PRAYER_LIST_SELECTOR, (items) =>
+    items.map((item) => ({
+      name: item.querySelector('span')?.textContent?.trim() ?? '',
+      time: item.querySelector('time')?.textContent?.trim() ?? '',
+      dateTime: item.querySelector('time')?.getAttribute('datetime') ?? '',
+    })),
+  );
+
+  const bodyText = await page.evaluate(() => document.body.innerText);
+  const timezoneLabel =
+    bodyText
+      .split('\n')
+      .map((line) => line.trim())
+      .find((line) => line.includes('Australia/Melbourne')) ?? '';
+  const dateLines = bodyText
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /\d{4}|\d{1,2}:\d{2}/.test(line))
+    .slice(0, 5);
+
+  log(
+    `Today UI: ${appVersionText ?? '(no version)'}; prayers ${prayerRows
+      .map((row) => `${row.name} ${row.time}`)
+      .join(', ')}`,
+  );
+  return { appVersionText, prayerRows, timezoneLabel, dateLines };
+}
+
+function runBuild(log) {
+  log('Building packaged app (pnpm tauri build --config scripts/tauri-unsigned.json --no-bundle)');
+  const build = spawnSync(
+    'pnpm tauri build --config scripts/tauri-unsigned.json --no-bundle',
+    { cwd: ROOT, stdio: 'inherit', shell: true },
+  );
+  if (build.status !== 0) {
+    throw new Error(`tauri build failed with exit code ${build.status}`);
+  }
+  log('Build finished');
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  if (process.platform !== 'win32') {
+    console.log('native-smoke: skipped (Windows only)');
+    return;
+  }
+
+  const result = createEmptyResult();
+  const startedAt = Date.now();
+  const runStamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const artifactsDir = path.resolve(ROOT, options.artifacts, `native-smoke-${runStamp}`);
+  mkdirSync(artifactsDir, { recursive: true });
+  result.artifactsDir = artifactsDir;
+  const logLines = [];
+  const log = (message) => {
+    const line = `[${new Date().toISOString()}] ${message}`;
+    logLines.push(line);
+    console.log(line);
+  };
+
+  let dataDir = null;
+  let child = null;
+  let browser = null;
+
+  try {
+    if (options.skipBuild) {
+      log('Skipping build (--skip-build)');
+    } else {
+      runBuild(log);
+    }
+    assert.ok(existsSync(EXE_PATH), `packaged exe not found at ${EXE_PATH}`);
+    log(`Using packaged exe ${EXE_PATH}`);
+
+    dataDir = mkdtempSync(path.join(os.tmpdir(), 'rafiq-native-smoke-'));
+    result.dataDir = dataDir;
+    log(`Temp app-data dir ${dataDir}`);
+
+    const seed = seedV2Database(dataDir);
+    const seedSnapshot = readDatabaseSnapshot(path.join(dataDir, DATABASE_FILENAME));
+    result.seed = {
+      schemaVersion: seedSnapshot.schemaVersion,
+      tables: seedSnapshot.tables,
+      baselineRow: { logDate: SEED_BASELINE.logDate, prayer: SEED_BASELINE.prayer },
+      rows: seedSnapshot.rows,
+    };
+    assert.equal(seedSnapshot.schemaVersion, 2, 'seed must start at schema version 2');
+    for (const table of ['meta', 'settings', 'prayer_log']) {
+      assert.ok(seedSnapshot.tables.includes(table), `seed is missing table ${table}`);
+    }
+    assert.ok(!seedSnapshot.tables.includes('recitation'), 'v2 seed must not have recitation');
+    assert.equal(seedSnapshot.rows.length, 1, 'seed must contain exactly one baseline row');
+    assert.equal(seedSnapshot.rows[0].log_date, SEED_BASELINE.logDate);
+    assert.equal(seedSnapshot.rows[0].prayer, SEED_BASELINE.prayer);
+    assert.equal(seed.dbPath, path.join(dataDir, DATABASE_FILENAME));
+    log(`Seeded v2 database: ${seedSnapshot.tables.join(', ')}`);
+
+    // ---- First run: migrate, render, IPC, write ----
+    const firstPort = await getFreePort();
+    child = launchApp({ dataDir, port: firstPort, logPath: path.join(artifactsDir, 'app.log') });
+    log(`Launched app pid ${child.pid} on CDP port ${firstPort}`);
+    const first = await connectToApp({ port: firstPort, log });
+    browser = first.browser;
+    const page = first.page;
+    page.on('console', (message) => {
+      if (message.type() === 'error') result.errors.console.push(message.text());
+    });
+    page.on('pageerror', (error) => result.errors.pageErrors.push(String(error)));
+
+    const ui = await readTodayUi(page, log);
+    await page.screenshot({ path: path.join(artifactsDir, 'today.png'), fullPage: true });
+    log('Saved today.png');
+
+    const location = await invoke(page, 'get_resolved_location');
+    assert.equal(location?.city?.name, 'Melbourne', 'get_resolved_location must resolve Melbourne');
+    assert.equal(location?.timezone, 'Australia/Melbourne', 'resolved timezone must be Melbourne');
+    const localDate = localDateInZone(new Date(), location.timezone);
+    log(`Location-local date ${localDate}`);
+
+    const dbStatus = await invoke(page, 'db_status');
+    assert.equal(dbStatus?.version, 3, 'db_status must report schema version 3 after migration');
+
+    const prayerTimes = await invoke(page, 'get_prayer_times', {
+      date: localDate,
+      coordinates: { latitude: location.latitude, longitude: location.longitude },
+    });
+    for (const field of PRAYER_TIME_FIELDS) {
+      assert.ok(isIsoTimestamp(prayerTimes?.[field]), `get_prayer_times.${field} must be an ISO timestamp`);
+    }
+
+    const loggedAt = new Date().toISOString();
+    const loggedEntry = await invoke(page, 'log_prayer', {
+      prayer: 'fajr',
+      logDate: localDate,
+      loggedAt,
+    });
+    assert.equal(loggedEntry?.log_date, localDate, 'log_prayer must return the location-local date');
+    assert.equal(loggedEntry?.prayer, 'fajr');
+    log(`log_prayer persisted ${loggedEntry.log_date} ${loggedEntry.prayer} (${loggedEntry.status})`);
+
+    const prayerLog = await invoke(page, 'get_prayer_log', {
+      from: SEED_BASELINE.logDate,
+      to: localDate,
+    });
+    assert.ok(
+      hasPrayerRow(prayerLog, SEED_BASELINE.logDate, SEED_BASELINE.prayer),
+      'get_prayer_log must still return the seeded baseline row',
+    );
+    assert.ok(
+      hasPrayerRow(prayerLog, localDate, 'fajr'),
+      'get_prayer_log must return the newly logged entry',
+    );
+
+    result.firstRun = {
+      ui,
+      ipc: { location, localDate, dbStatus, prayerTimes, loggedEntry, prayerLog },
+      db: null,
+    };
+
+    await stopApp(child, log);
+    result.cleanup.killed = true;
+    await browser.close().catch(() => {});
+    browser = null;
+
+    const migrated = readDatabaseSnapshot(path.join(dataDir, DATABASE_FILENAME));
+    result.firstRun.db = migrated;
+    assert.equal(migrated.schemaVersion, 3, 'migration must bring the database to version 3');
+    assert.ok(migrated.tables.includes('recitation'), 'migration must create the recitation table');
+    assert.ok(
+      hasPrayerRow(migrated.rows, SEED_BASELINE.logDate, SEED_BASELINE.prayer),
+      'migration must preserve the baseline row',
+    );
+    assert.ok(
+      hasPrayerRow(migrated.rows, localDate, 'fajr'),
+      'database must contain the newly logged prayer row',
+    );
+    log(`Direct DB read: v${migrated.schemaVersion}, ${migrated.rows.length} prayer_log rows`);
+
+    // ---- Restart: read the entry back through real IPC ----
+    const restartPort = await getFreePort();
+    child = launchApp({ dataDir, port: restartPort, logPath: path.join(artifactsDir, 'app-restart.log') });
+    log(`Relaunched app pid ${child.pid} on CDP port ${restartPort}`);
+    const second = await connectToApp({ port: restartPort, log });
+    browser = second.browser;
+    const restartPage = second.page;
+    restartPage.on('console', (message) => {
+      if (message.type() === 'error') result.errors.console.push(message.text());
+    });
+    restartPage.on('pageerror', (error) => result.errors.pageErrors.push(String(error)));
+
+    await readTodayUi(restartPage, log);
+    await restartPage.screenshot({
+      path: path.join(artifactsDir, 'restart-today.png'),
+      fullPage: true,
+    });
+    const restartDbStatus = await invoke(restartPage, 'db_status');
+    assert.equal(restartDbStatus?.version, 3, 'schema version must remain 3 after restart');
+    const restartPrayerLog = await invoke(restartPage, 'get_prayer_log', {
+      from: SEED_BASELINE.logDate,
+      to: localDate,
+    });
+    assert.ok(
+      hasPrayerRow(restartPrayerLog, localDate, 'fajr'),
+      'the logged entry must survive the app restart',
+    );
+    log('Restart read-back found the logged entry');
+
+    await stopApp(child, log);
+    await browser.close().catch(() => {});
+    browser = null;
+
+    const restarted = readDatabaseSnapshot(path.join(dataDir, DATABASE_FILENAME));
+    result.restart = {
+      ipc: { dbStatus: restartDbStatus, prayerLog: restartPrayerLog },
+      db: restarted,
+    };
+
+    const problems = validateSmokeResult(result);
+    if (problems.length > 0) {
+      throw new Error(`smoke result failed validation:\n- ${problems.join('\n- ')}`);
+    }
+    log('All native smoke assertions passed');
+  } catch (error) {
+    result.failure = { message: String(error?.message ?? error), stack: String(error?.stack ?? '') };
+    log(`FAILED: ${result.failure.message}`);
+    process.exitCode = 1;
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    if (child) {
+      try {
+        await stopApp(child, log);
+        result.cleanup.killed = true;
+      } catch (error) {
+        log(`cleanup: ${error.message}`);
+      }
+    }
+    if (dataDir) {
+      if (options.keepData) {
+        log(`Keeping temp app-data dir ${dataDir} (--keep-data)`);
+      } else {
+        // WebView2 can hold profile handles for a moment after the process tree
+        // is killed, so retry before giving up on cleanup.
+        for (let attempt = 0; attempt < 10 && existsSync(dataDir); attempt += 1) {
+          if (attempt > 0) await delay(500);
+          try {
+            rmSync(dataDir, { recursive: true, force: true });
+          } catch (error) {
+            if (attempt === 9) log(`cleanup: could not delete ${dataDir}: ${error.message}`);
+          }
+        }
+        result.cleanup.dataDirDeleted = !existsSync(dataDir);
+        log(`Deleted temp app-data dir (deleted=${result.cleanup.dataDirDeleted})`);
+      }
+    }
+    result.ok = result.failure === null && process.exitCode !== 1;
+    result.finishedAt = new Date().toISOString();
+    result.durationMs = Date.now() - startedAt;
+    writeFileSync(
+      path.join(artifactsDir, 'result.json'),
+      `${JSON.stringify(result, null, 2)}\n`,
+    );
+    writeFileSync(path.join(artifactsDir, 'native-smoke.log'), `${logLines.join('\n')}\n`);
+    console.log(`Artifacts: ${artifactsDir}`);
+  }
+}
+
+const invokedAsScript =
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (invokedAsScript) {
+  await main();
+}

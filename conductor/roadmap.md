@@ -44,4 +44,4 @@
 
 | id | title | reason |
 | --- | --- | --- |
-| RM-17 | Add Windows Authenticode and macOS notarization | Declined 2026-12-03; updater signatures only, document SmartScreen and Gatekeeper warnings |
+| RM-17 | Add Windows Authenticode and macOS notarization | Declined 2026-12-02; updater signatures only, document SmartScreen and Gatekeeper warnings |

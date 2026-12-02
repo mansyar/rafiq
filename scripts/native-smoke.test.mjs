@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -21,6 +21,7 @@ import {
 
 const LOCAL_DATE = '2026-12-02';
 const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+const APP_VERSION_TEXT = `Rafiq v${JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version}`;
 
 function withTempDir(run) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'rafiq-native-smoke-test-'));
@@ -41,7 +42,7 @@ function validResult() {
     },
     firstRun: {
       ui: {
-        appVersionText: 'Rafiq v1.3.0',
+        appVersionText: APP_VERSION_TEXT,
         prayerRows: PRAYERS.map((name) => ({ name, time: '4:12 AM' })),
         timezoneLabel: 'Timezone: Australia/Melbourne',
       },

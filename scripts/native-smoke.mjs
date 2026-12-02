@@ -43,7 +43,7 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXE_PATH = path.join(ROOT, 'src-tauri', 'target', 'release', 'rafiq.exe');
 const APP_URL_PREFIX = 'http://tauri.localhost';
-const APP_VERSION_TEXT = 'Rafiq v1.3.0';
+const APP_VERSION_TEXT = `Rafiq v${JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version}`;
 const REQUIRED_PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 const PRAYER_TIME_FIELDS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const PRAYER_LIST_SELECTOR = 'ul[aria-label="Prayer times"] li';

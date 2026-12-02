@@ -44,27 +44,28 @@
   `src-tauri/src/commands/quran.rs`, `src-tauri/src/commands/hijri.rs`,
   `conductor/tracks/20261202-split-tauri-commands/verification/phase-2.md`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
+- **Checkpoint:** `2038c41`
 
-- [ ] **P2.T1: Establish the command root’s shared surface** — covers: FR-2, FR-9
-  - [ ] **P2.T1.1: Keep `AppState` in the root and add explicit `pub(super)` visibility for shared helpers**
-  - [ ] **P2.T1.2: Ensure each shared helper has one owner and no family-local duplicate**
-- [ ] **P2.T2: Extract the settings family** — covers: FR-2
-  - [ ] **P2.T2.1: Move `get_setting`, `set_setting`, `db_status`, `DbStatus`, key validation, and their tests**
-  - [ ] **P2.T2.2: Preserve the scheduler reschedule hook in `set_setting`**
-- [ ] **P2.T3: Extract the location family** — covers: FR-2
-  - [ ] **P2.T3.1: Move `Location`, location validation, `get_location`, `set_location`, `search_cities`, `get_city_by_id`, `get_resolved_location`, and their tests**
-  - [ ] **P2.T3.2: Preserve the scheduler reschedule hook in `set_location` and the injected device-zone resolution path**
-- [ ] **P2.T4: Extract the prayer family** — covers: FR-2
-  - [ ] **P2.T4.1: Move `get_prayer_times`, `get_next_prayer`, `reschedule_prayer_notifications`, `trigger_test_prayer`, `NextPrayer`, method resolution, and their tests**
-  - [ ] **P2.T4.2: Preserve scheduler calls and notification/adhan event payloads**
-- [ ] **P2.T5: Extract the Quran/daily family** — covers: FR-2
-  - [ ] **P2.T5.1: Move surah listing/search, translation get/set, daily content, translation key, and their tests**
-- [ ] **P2.T6: Extract the Hijri family** — covers: FR-2
-  - [ ] **P2.T6.1: Move all five Hijri commands, explicit-date helpers, and their tests**
-- [ ] **P2.T7: Update registration paths and prove parity** — covers: FR-4, FR-5, AC-4
-  - [ ] **P2.T7.1: Point `commands::register()` at the new module paths without changing names or order**
-  - [ ] **P2.T7.2: Run the contract test and full workspace suite; confirm no baseline test was lost**
+- [x] **P2.T1: Establish the command root’s shared surface** — covers: FR-2, FR-9
+  - [x] **P2.T1.1: Keep `AppState` in the root and add explicit `pub(super)` visibility for shared helpers**
+  - [x] **P2.T1.2: Ensure each shared helper has one owner and no family-local duplicate**
+- [x] **P2.T2: Extract the settings family** — covers: FR-2
+  - [x] **P2.T2.1: Move `get_setting`, `set_setting`, `db_status`, `DbStatus`, key validation, and their tests**
+  - [x] **P2.T2.2: Preserve the scheduler reschedule hook in `set_setting`**
+- [x] **P2.T3: Extract the location family** — covers: FR-2
+  - [x] **P2.T3.1: Move `Location`, location validation, `get_location`, `set_location`, `search_cities`, `get_city_by_id`, `get_resolved_location`, and their tests**
+  - [x] **P2.T3.2: Preserve the scheduler reschedule hook in `set_location` and the injected device-zone resolution path**
+- [x] **P2.T4: Extract the prayer family** — covers: FR-2
+  - [x] **P2.T4.1: Move `get_prayer_times`, `get_next_prayer`, `reschedule_prayer_notifications`, `trigger_test_prayer`, `NextPrayer`, method resolution, and their tests**
+  - [x] **P2.T4.2: Preserve scheduler calls and notification/adhan event payloads**
+- [x] **P2.T5: Extract the Quran/daily family** — covers: FR-2
+  - [x] **P2.T5.1: Move surah listing/search, translation get/set, daily content, translation key, and their tests**
+- [x] **P2.T6: Extract the Hijri family** — covers: FR-2
+  - [x] **P2.T6.1: Move all five Hijri commands, explicit-date helpers, and their tests**
+- [x] **P2.T7: Update registration paths and prove parity** — covers: FR-4, FR-5, AC-4
+  - [x] **P2.T7.1: Point `commands::register()` at the new module paths without changing names or order**
+  - [x] **P2.T7.2: Run the contract test and full workspace suite; confirm no baseline test was lost**
 
 ## Phase 3: Extract Stateful Families and Finalize
 

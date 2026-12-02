@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-02T14:56:33+11:00",
-  "updated_at": "2026-12-02T15:31:40+11:00",
+  "updated_at": "2026-12-02T15:42:17+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "refactor/20261202-split-tauri-commands",
@@ -14,11 +14,11 @@
   "base_sha": "2a8eb945e199bf6fd20794aa30b6e44a55b52743",
   "progress": {
     "phases_total": 3,
-    "phases_verified": 1,
+    "phases_verified": 2,
     "tasks_total": 17,
-    "tasks_done": 4
+    "tasks_done": 11
   },
-  "last_checkpoint": "601a623",
+  "last_checkpoint": "2038c41",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

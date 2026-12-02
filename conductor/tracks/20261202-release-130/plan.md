@@ -36,16 +36,16 @@
 - **Covers:** FR-5, FR-10, AC-4, AC-8
 - **Touches:** `conductor/tracks/20261202-release-130/verification/phase-2.md`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config .conductor/evidence/tauri-unsigned.json`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Run the full release gate** — covers: FR-5
-  - [ ] **P2.T1.1: Run `pnpm verify` and capture the test totals**
-  - [ ] **P2.T1.2: Run `pnpm build` and `pnpm e2e`**
-  - [ ] **P2.T1.3: Build the unsigned MSI/NSIS and run the packaged smoke**
-- [ ] **P2.T2: Prove 1.2.0 schema compatibility** — covers: FR-10, AC-8
-  - [ ] **P2.T2.1: Compare `SCHEMA_VERSION` and storage schema with tag `v1.2.0`**
-  - [ ] **P2.T2.2: Open an existing 1.2.0 data directory with the 1.3.0 binary**
-- [ ] **P2.T3: Record Phase 2 evidence** — covers: AC-4, AC-8
+- [x] **P2.T1: Run the full release gate** - covers: FR-5
+  - [x] **P2.T1.1: Run `pnpm verify` and capture the test totals**
+  - [x] **P2.T1.2: Run `pnpm build` and `pnpm e2e`**
+  - [x] **P2.T1.3: Build the unsigned MSI/NSIS and run the packaged smoke**
+- [x] **P2.T2: Prove 1.2.0 schema compatibility** - covers: FR-10, AC-8
+  - [x] **P2.T2.1: Compare `SCHEMA_VERSION` and storage schema with tag `v1.2.0`**
+  - [x] **P2.T2.2: Open an existing 1.2.0 data directory with the 1.3.0 binary**
+- [x] **P2.T3: Record Phase 2 evidence** - covers: AC-4, AC-8
 
 ## Phase 3: Publish v1.3.0
 

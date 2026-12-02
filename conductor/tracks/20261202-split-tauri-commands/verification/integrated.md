@@ -126,10 +126,34 @@ Artifacts:
 5. Stale 1.2.0 installers remain under the gitignored `target/` tree; they are not part of the diff.
 6. Cargo produced no warnings beyond the pre-existing Biome warning at `e2e/recitation.spec.ts:285` and the Tauri identifier suffix warning (`com.rafiqcompanion.app`), both pre-existing.
 
+## Post-review verification
+
+Review round 2 returned PASS with all six round-1 findings closed. The final
+chain ran at review/docs HEAD `457e430`; the last code change was Phase R1
+commit `304ad1c`, and review fixes were test-only plus documentation.
+
+| Layer | Command | Exit | Summary |
+| --- | --- | --- | --- |
+| gate | `pnpm verify` | 0 | Versions 1.3.0; 154 Biome files with only the pre-existing `e2e/recitation.spec.ts:285` warning; tsc clean; Vitest 36 files / 293 tests; rustfmt + Clippy `-D warnings` clean; 303 Rust tests. |
+| build | `pnpm build` | 0 | Production bundle emitted. |
+| e2e | `pnpm e2e` | 0 | 46 Playwright tests passed. |
+| package | `pnpm tauri build --config scripts/tauri-unsigned.json` | 0 | Unsigned MSI and NSIS built; no updater artifacts. |
+| coverage | `pnpm exec vitest run --coverage` | 0 | 77.52% statements, 73.17% branches, 70.60% functions, 78.70% lines. |
+| whitespace | `git diff --check` | 0 | Clean. |
+| summary | `SUMMARY verify=0 build=0 e2e=0 tauri=0 diff=0 HEAD=457e430` | 0 | Log: `.conductor/evidence/integrated-post-review.log`. |
+
+Packaged WebView2 smoke at the same code: `versionOk=true`, all five prayer
+rows, `creditsOk=true`, `surahLinks=114`, `logLoaded=true`,
+`readerLoaded=true`, `firstAyahHasMarker=true`, zero console/page errors.
+Log: `.conductor/evidence/integrated-smoke.log`; screenshot:
+`.conductor/evidence/integrated-packaged.png`.
+
 ## Logs
 
-- `.conductor/evidence/integrated.log` — full integrated gate
-- `.conductor/evidence/integrated-smoke.log` — packaged CDP smoke
+- `.conductor/evidence/integrated.log` - full integrated gate
+- `.conductor/evidence/integrated-post-review.log` - post-review verify/build/e2e/package chain
+- `.conductor/evidence/integrated-post-review-coverage.log` - post-review coverage
+- `.conductor/evidence/integrated-smoke.log` - packaged CDP smoke
 - `.conductor/evidence/integrated-packaged.png` — packaged reader screenshot
 - `.conductor/evidence/phase-3-primary-gate.log` — primary Phase 3 gate
 - `.conductor/evidence/phase-3-primary-smoke.log` — primary Phase 3 smoke

@@ -9,3 +9,4 @@
 - [x] **Track: Harden release configuration and attribution** - [20261202-release-hygiene](./archive/20261202-release-hygiene/index.md) - chore - high
 - [x] **Track: Release 1.3.0 - Trust** — [20261202-release-130](./archive/20261202-release-130/index.md) — chore — high
 - [x] **Track: Split Tauri Commands by Domain** - [20261202-split-tauri-commands](./archive/20261202-split-tauri-commands/index.md) - refactor - high
+- [ ] **Track: Harden CI, Security Gates, and Native Smoke** - [20261202-ci-hardening](./tracks/20261202-ci-hardening/index.md) - chore - high

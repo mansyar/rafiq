@@ -5,11 +5,17 @@ All notable changes to Rafiq will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.4.0] - 2026-12-02
+
+Foundation — dependency security, backend structure, and CI reliability work with no new user-facing features.
 
 ### Changed
 
-- Internal CI and security hardening with no user-facing behavior change and no version bump: a dependency refresh on the existing Tauri 2.13 and frontend stack cleared all high and critical advisories; blocking Cargo and npm audit gates now fail closed on high, critical, or unknown severity; Dependabot checks npm, Cargo, and GitHub Actions weekly; pull requests enforce 80% changed-line coverage for TypeScript and Rust; a Windows native smoke builds the packaged app and proves schema-v2→v3 migration, real WebView2 IPC, and prayer-log persistence across restart; and CI workflows now run read-only with PR-run cancellation and per-job timeouts. Tray close-to-tray behavior remains a manual check.
+- Dependency security refresh to the Tauri 2.13 and frontend baseline, clearing every high and critical advisory in the Cargo and npm graphs.
+- Tauri commands are split into domain modules behind a single `commands::register()` list, preserving the exact command names and order.
+- CI hardening: blocking Cargo and npm audit gates that fail closed on high, critical, or unknown severity, weekly Dependabot checks for npm, Cargo, and GitHub Actions, 80% changed-line coverage for TypeScript and Rust, and a Windows native smoke that proves schema-v2→v3 migration, real WebView2 IPC, and prayer-log persistence across restart. Tray close-to-tray behavior remains a manual check.
+
+1.4.0 ships no new user-facing features; it is an internal, security, and foundation release.
 
 ## [1.3.0] - 2026-12-02
 

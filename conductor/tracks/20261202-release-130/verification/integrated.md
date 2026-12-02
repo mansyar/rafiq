@@ -15,7 +15,7 @@ pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri
 
 Exit 0 with `VERIFY=0 BUILD=0 E2E=0 TAURI=0`. Log: `.conductor/evidence/release-130-phase2-gate.log`.
 
-After the gate, only Conductor evidence and metadata commits followed (`2ecd527`, `64a8255`); the code and changelog are unchanged from the verified HEAD.
+The pre-merge code state was verified at `be79409` by the full gate above. Review fixes then added tracked release tooling and corrected documentation: `7f40b66` (version check, tracked overlay, CI step, changelog) and `36542aa` (Biome scope, changelog note removal). `pnpm verify` was re-run at `7f40b66` and at the R2 HEAD (293 Vitest, 300 Rust, 153 Biome files); unsigned packaging was re-run at `19c2b18` with `scripts/tauri-unsigned.json`. No application source, schema, command, or CSP change followed `be79409`.
 
 ## Results
 

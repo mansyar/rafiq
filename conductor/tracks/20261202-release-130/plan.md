@@ -113,7 +113,7 @@
 - **Verification:** `pnpm verify && pnpm tauri build --config scripts/tauri-unsigned.json`
 - **Status:** verified
 
-- [ ] **R2.T1: Re-run unsigned packaging with the tracked overlay** - covers: AC-4
+- [x] **R2.T1: Re-run unsigned packaging with the tracked overlay** - covers: AC-4
 - [x] **R2.T2: Lint the release version script** - covers: NFR-1
 - [x] **R2.T3: Correct the PR requirement mapping** - covers: FR-11
 - [x] **R2.T4: Remove the editorial changelog note** - covers: FR-2

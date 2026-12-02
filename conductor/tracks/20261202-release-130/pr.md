@@ -33,7 +33,7 @@ unsigned; updater artifacts are signed by the tag-driven release workflow.
 | --- | --- |
 | Version Metadata and Changelog | All six version values are 1.3.0; `[1.3.0] - 2026-12-02` is finalized with corrected marker wording. |
 | Pre-release Verification | Full gate, unsigned packaging, packaged smoke (`Rafiq v1.3.0`, five prayer rows, attribution, Quran), and 1.2.0 data compatibility pass. |
-| Review Fixes (R1) | Release tooling is tracked and reproducible; metadata and AC-2 evidence corrected; historical note moved to `Changed`. |
+| Review Fixes (R1) | Release tooling is tracked and reproducible; metadata and AC-2 evidence corrected; historical note removed after review. |
 | Publish 1.3.0 | Post-merge: tag `v1.3.0`, verify release workflow and assets. |
 | Archive and Release Evidence | Post-merge: archive with PR and release evidence. |
 
@@ -58,7 +58,7 @@ unsigned; updater artifacts are signed by the tag-driven release workflow.
 | Check | Result |
 | --- | --- |
 | `pnpm check:versions` | six values `1.3.0`, `ok: true` |
-| `pnpm verify` | exit 0 - Biome 152 files (one pre-existing warning), tsc clean, **293 Vitest**, rustfmt/Clippy clean, **300 Rust** |
+| `pnpm verify` | exit 0 - Biome 153 files (one pre-existing warning), tsc clean, **293 Vitest**, rustfmt/Clippy clean, **300 Rust** |
 | `pnpm build` | exit 0 |
 | `pnpm e2e` | exit 0 - **46 Playwright** |
 | `pnpm tauri build --config scripts/tauri-unsigned.json` | exit 0 - MSI and NSIS |

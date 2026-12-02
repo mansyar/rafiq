@@ -52,3 +52,19 @@ Logs:
 - Phases 3–4 are release operations and cannot be verified before review/merge/tag; they are intentionally pending here and are recorded in the archived Phase 3/4 evidence after publication.
 - OS binaries are unsigned by design; updater artifacts are generated only by the signed release workflow.
 - No product, schema, command, UI, or dependency changes were introduced by this track beyond the 1.4.1 version metadata and changelog.
+
+## Post-review verification
+
+After review fixes and the review PASS at `b91f35b` (code unchanged since the verified `1ea3ea2` compatibility gate), the affected chain was rerun:
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0: 161 Biome files; tsc clean; Vitest 293; audit 25/25; diff-coverage 21/21; native-smoke 18/18; schema-compat 10/10; Rust 303 (173 core + 124 app + 6 integration); rustfmt/Clippy clean. |
+| `pnpm native:compat` | exit 0: startup childAlive true, webview2Seen true, waitedMs 1780; binary 1.4.1; schema 3 before/after; 4 prayer / 11 settings unchanged; ok true; failures []. |
+| `git diff --check` | exit 0. |
+
+Log: `.conductor/evidence/post-review-141.log`.
+
+Review is PASS with five findings closed across four rounds. No product, schema, command, UI, dependency, or runtime behavior changed after the Phase 2 full chain; only tracked verification tooling and Conductor evidence/state changed, and the affected `pnpm verify` gate was rerun green.
+
+Phases 3-4 remain the approved post-merge release operations: archive and open the PR, then merge, tag `v1.4.1`, verify the three-OS release assets and signatures, smoke the published Windows installer, and record release evidence in the archive.

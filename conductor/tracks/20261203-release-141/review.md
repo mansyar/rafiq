@@ -3,13 +3,13 @@
 - **Track:** `20261203-release-141`
 - **Type:** chore
 - **Branch:** `chore/20261203-release-141`
-- **Range:** `2b596597f9379ab9e3dec0c7f922c8c894273925..2933562`
-- **Date:** 2026-12-03T11:00:00+11:00
-- **Verdict:** PASS WITH FINDINGS
+- **Range:** `2b596597f9379ab9e3dec0c7f922c8c894273925..b91f35b`
+- **Date:** 2026-12-03T11:06:00+11:00
+- **Verdict:** PASS
 
 ## Summary
 
-The pre-release implementation is correct and in scope: all six shipped version values are 1.4.1, the changelog is a clean dated Security Baseline section, the lockfile changes are limited to the two application packages, and no product, schema, command, UI, or behaviour source changed. Round 1's two Low evidence/reproducibility findings (F1, F2) and round 2's fail-open driver/whitespace findings (F3, F4) are closed. Round 3 found one Medium bookkeeping defect: metadata reported 6/6 phases and 25/25 tasks while Phases 3-4 remain pending (F5); it is corrected to 4/6 phases and 16/25 tasks.
+The pre-release implementation is correct and in scope: all six shipped version values are 1.4.1, the changelog is a clean dated Security Baseline section, the lockfile changes are limited to the two application packages, and no product, schema, command, UI, or behaviour source changed. Round 1's two Low evidence/reproducibility findings (F1, F2), round 2's fail-open driver/whitespace findings (F3, F4), and round 3's metadata progress defect (F5) are all closed. Final confirmation at `b91f35b` found no remaining findings: metadata reports 4/6 verified phases and 16/25 tasks with Phases 3-4 pending, matching the plan and review, and no code changed after the verified F3/F4 fix.
 
 Phases 3-4 are intentionally post-review/post-merge release operations (archive, PR, merge, tag, workflow, assets, installer smoke, archived evidence). Their pending state is by design and is not a defect at this stage.
 
@@ -102,6 +102,7 @@ Phases 3-4 are intentionally post-review/post-merge release operations (archive,
 - **What:** Progress was set to 6/6 phases and 25/25 tasks while Phase 3 (4 tasks) and Phase 4 (5 tasks) remain pending. Only Phases 1, 2, R1, and R2 are verified, totaling 16 of 25 top-level tasks.
 - **Why:** Status, archive, and PR tooling read this field; claiming 100% while release operations are pending misrepresents the track.
 - **Fix:** Set `phases_verified: 4` and `tasks_done: 16`, keeping totals 6/25 and status `in_progress` through Phase 4.
+- **Status:** closed in `b91f35b`; final confirmation PASS.
 
 ## Overrides
 
@@ -130,3 +131,4 @@ Pending; set after fixes.
 | 1 | PASS WITH FINDINGS | 0 Critical / 0 High / 0 Medium / 2 Low | 0 |
 | 2 | PASS WITH FINDINGS | 0 Critical / 0 High / 1 Medium / 1 Low | 2 (F1, F2 closed; F3, F4 open) |
 | 3 | PASS WITH FINDINGS | 0 Critical / 0 High / 1 Medium / 0 Low | 2 (F3, F4 closed; F5 open) |
+| 4 | PASS | 0 Critical / 0 High / 0 Medium / 0 Low | 1 (F5 closed; final confirmation) |

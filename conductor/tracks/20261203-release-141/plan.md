@@ -99,3 +99,17 @@
   - [ ] **P4.T4.1: Record the release URL, merge SHA, tag, assets, and installer proof**
   - [ ] **P4.T4.2: Update archived metadata and commit the evidence to `main`**
 - [ ] **P4.T5: Verify registry and archive consistency** - covers: AC-10
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1 and F2.
+- **Depends on:** Phase 2
+- **Covers:** F1, F2
+- **Touches:** `conductor/tracks/20261203-release-141/verification/phase-1.md`, `conductor/tracks/20261203-release-141/verification/phase-2.md`, `scripts/schema-compat.mjs`, `package.json`
+- **Verification:** `pnpm verify && pnpm native:compat && git diff --check`
+- **Status:** in_progress
+
+- [ ] **R1.T1: Correct Phase 1 commit provenance** — covers: F1
+- [ ] **R1.T2: Track and run the 1.4.0 compatibility driver** — covers: F2
+- [ ] **R1.T3: Run the Phase R1 gate and record evidence** — covers: F1, F2
+

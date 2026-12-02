@@ -71,3 +71,14 @@ Phases 3 and 4 are release operations rather than code phases:
 1. Archive, open the PR, and pass all CI checks.
 2. Merge with a merge commit after the user's explicit answer.
 3. Tag `v1.4.0`, verify the three-OS release, inspect assets/signatures, smoke the published installer, and record the release evidence.
+
+## Post-review verification
+
+- **Review result:** PASS in round 2. F1-F4 closed; zero open findings.
+- **Fix delta:** `fa1abb5..497e6e7` is documentation-only: changelog, tech-stack, plan, metadata, phase-1/2 evidence, and phase-R1 evidence.
+- **Affected verification after fixes:**
+  - `pnpm check:versions` -> all six sources 1.4.0, `ok:true`.
+  - `pnpm check:ui` -> Biome 159 files, tsc clean.
+  - `git diff --check` -> clean.
+- **Code verification:** unchanged from the Phase 2 gate at `3ae8ef6`; the fix delta touched no source, manifest, lockfile, workflow, schema, command, UI, or dependency.
+- **Log:** inline checks above; no additional long-running gate was required for documentation-only edits.

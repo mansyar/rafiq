@@ -346,3 +346,57 @@ F1, F2, F3, F4, F5; FR-4, FR-7, FR-8, FR-12, NFR-5, AC-5, AC-11
   additionally run build, E2E, audits, and native smoke.
 - `scripts/**` is exercised by the Node test runner, not by the app coverage
   reports; diff coverage applies to `src/**` and Rust workspace code.
+
+## Phase R2: Final Review Fixes
+
+### Goal
+
+Close the round-2 fail-open in the pnpm audit metadata handling and the three
+documentation/harness gaps, then re-review.
+
+### Depends on
+
+Phase R1
+
+### Covers
+
+R2-F1, R2-F2, R2-F3, R2-F4; FR-4, FR-8, FR-12, AC-2, AC-6, AC-11
+
+### Touches
+
+- `scripts/audit-pnpm.mjs`
+- `scripts/audit-pnpm.test.mjs`
+- `scripts/native-smoke.mjs`
+- `scripts/native-smoke.test.mjs`
+- `e2e/README.md`
+- `conductor/tracks/20261202-ci-hardening/verification/phase-R2.md`
+
+### Verification
+
+- `pnpm verify`
+- `pnpm audit:ci`
+- `pnpm test:ci`
+- `pnpm native:smoke`
+- `git diff --check`
+
+### Status
+
+`in_progress`
+
+### Tasks
+
+- [ ] **R2.T1: Fail closed on positive metadata-only audit totals** - covers: R2-F1, FR-4, AC-2
+  When no advisory map is present, reject any positive metadata counter,
+  including `total`; keep zero counts and parsed medium-only reports passing.
+- [ ] **R2.T2: Correct E2E native-smoke diagnostics** - covers: R2-F2, FR-12, AC-11
+  Distinguish pre-attach startup/migration failures from post-attach IPC
+  failures, remove the failure-screenshot promise, and list restart logs.
+- [ ] **R2.T3: Capture initial-load console errors** - covers: R2-F3, FR-8, AC-6
+  Attach collectors before the first observed load (reload after attach when
+  needed), add a harness test, and keep console/page-error assertions accurate.
+- [ ] **R2.T4: Restore the v2 seed before a retry** - covers: R2-F4, FR-8
+  Re-seed or restore the v2 database before a second launch and prove the retry
+  path starts at schema 2.
+- [ ] **R2.T5: Run the gate and record Phase R2 evidence** - covers: R2-F1-R2-F4
+  Run the full phase gate, record the commands and results, and keep no product,
+  schema, command, UI, version, or dependency changes.

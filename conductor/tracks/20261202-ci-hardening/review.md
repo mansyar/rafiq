@@ -1,150 +1,120 @@
-# Review — CI Hardening
+# Review - CI Hardening
 
 - **Track:** `20261202-ci-hardening`
 - **Type:** chore
 - **Branch:** `chore/20261202-ci-hardening`
-- **Range:** `a3eb47d634f905edbe0a5e5ea519f96844142677..6069ea7b6ab3362db21347a251d07b12213b03bf`
-- **Date:** 2026-12-02T20:05:00+11:00
-- **Verdict:** BLOCK
+- **Range:** `a3eb47d634f905edbe0a5e5ea519f96844142677..e13ea21`
+- **Date:** 2026-12-02T20:15:00+11:00
+- **Verdict:** PASS WITH FINDINGS
 
 ## Summary
 
-The five phases, gate scripts, CI jobs, native smoke, documentation, and
-integrated evidence are present, and the configured gate is green. The review
-blocks on one High finding: the new Rust changed-line parser treats any
-`#[cfg(test)]` attribute as the start of a test module and searches forward for
-the next `mod`, silently excluding production lines in files that contain a
-test-only `use` or helper function. Four additional robustness/documentation
-findings must also be fixed under strict mode.
+Round 2 confirms that the round-1 High finding is closed and that F2-F5 are
+closed as scoped. The Rust changed-line parser no longer swallows production
+code after a test-only attribute, the native smoke retries once with retained
+logs, console errors fail validation, and medium-only npm reports no longer
+trip the severity counter.
+
+Strict mode still blocks completion on one Medium fail-open and three Low
+documentation/harness gaps. That fail-open is closed in Phase R2, and the
+remaining items are documentation or retry-harness fidelity.
 
 ## Verification
 
-Reviewer was read-only. Primary checks supplied:
+Reviewer was read-only. Independent primary reruns at code head `a2e2a44`:
 
 | Check | Result |
 | --- | --- |
-| `pnpm verify` | pass — 293 Vitest, 303 Rust, audit 20/20, diff-coverage 19/19, native-smoke 13/13 |
+| `pnpm verify` | pass - 293 Vitest, 303 Rust, audit 23/23, diff-coverage 21/21, native-smoke 16/16 |
 | `pnpm test:ci` | pass |
 | `pnpm build` | pass |
-| `pnpm e2e` | pass — 46 |
-| `pnpm audit:ci` | pass — one medium `libsqlite3-sys` advisory |
+| `pnpm e2e` | pass - 46 |
+| `pnpm audit:ci` | pass - one medium `libsqlite3-sys` advisory, npm 0 |
 | `pnpm tauri build --config scripts/tauri-unsigned.json` | pass |
-| `pnpm native:smoke` | pass — v2→v3, IPC, restart read-back |
+| `pnpm native:smoke` | pass - attempt 1, v2 to v3, real IPC, restart read-back, console 0, page errors 0 |
 | `git diff --check` | pass |
 
-Confirmed independently by the reviewer:
-
-- Native seed is verbatim schema v2 and asserts no `recitation` table before launch.
-- The worktree/untracked union is a local convenience; CI sees a clean checkout.
-- The documented tray exclusion is an acceptable manual boundary.
-- CI upload/download artifact paths align and action majors are consistent.
-- `scripts/audit-pnpm.mjs` executes a real audit and blocks high/critical/unknown.
+The reviewer could not execute `git ls-remote` to confirm the new
+`actions/download-artifact@v7` tag; the other action majors predate this branch
+and the repository CI is expected to prove the tag on the PR.
 
 ## Requirements
 
-| Requirement | Status | Evidence |
-| --- | --- | --- |
-| FR-1, FR-2 | covered | `verification/phase-1.md` |
-| FR-3, FR-4 | covered (F2/F5 robustness) | `audit-*`, `verification/phase-2.md` |
-| FR-5 | covered | `.github/dependabot.yml` |
-| FR-6 | covered | `diff-coverage` tests |
-| FR-7 | partial — F1 | `verification/phase-3.md` |
-| FR-8 | covered (F3 edge case) | `verification/phase-4.md` |
-| FR-9 | covered | workflows |
-| FR-10 | covered | `package.json`, README |
-| FR-11 | covered | phases 2–4 negative controls |
-| FR-12 | covered | docs |
-| NFR-1..NFR-4 | covered | phases 1–5 |
-| NFR-5 | partial — F1 | `verification/phase-5.md` |
-| NFR-6..NFR-9 | covered | phases 2–5 |
-| AC-1..AC-4 | covered | phases 1–3 |
-| AC-5 | partial — F1 | `verification/phase-3.md` |
-| AC-6..AC-10 | covered | phases 2–4 |
-| AC-11 | partial — F4 | docs |
-| AC-12 | covered | `verification/phase-5.md` |
+| Requirement | Status |
+| --- | --- |
+| FR-1, FR-2, FR-3 | covered |
+| FR-4 | partial - R2-F1 |
+| FR-5, FR-6, FR-7 | covered |
+| FR-8 | covered, with R2-F3/R2-F4 harness gaps |
+| FR-9, FR-10, FR-11 | covered |
+| FR-12 | partial - R2-F2 |
+| NFR-1 through NFR-9 | covered |
+| AC-1, AC-3, AC-4, AC-5, AC-7, AC-8, AC-9, AC-10, AC-12 | covered |
+| AC-2 | partial - R2-F1 |
+| AC-6 | covered, with R2-F3/R2-F4 harness gaps |
+| AC-11 | partial - R2-F2 |
 
 ## Findings
 
-### F1 — High — Rust parser silently excludes production lines
+### R2-F1 - Medium - fail-open on a positive metadata-only total
 
-`scripts/diff-coverage.mjs:322-333`
+`scripts/audit-pnpm.mjs:167-172` treats any non-empty metadata record as a
+recognised report, and `metadataGapCount` skips `total`. A truncated report such
+as `{ metadata: { vulnerabilities: { total: 5 } } }` therefore passes. Phase R2
+must reject positive metadata counters when no advisory map is present, while
+keeping zero counts and parsed medium-only reports passing.
 
-`rustTestLines` treats every `#[cfg(test)]` attribute as a module marker and
-searches forward for the next `mod`. In `crates/rafiq-core/src/storage/db.rs`
-the test-only `fn env_guard` at line 67 makes lines through `mod tests` at line
-138 test-only, including `init_db`, `run_migrations`, and `schema_version`.
-Likewise `src-tauri/src/commands/quran.rs:4` excludes live command impls through
-the tests module at line 132. Confirmed: production line 100 is classified as
-test-only.
+### R2-F2 - Low - native-smoke diagnostics are inaccurate
 
-Fix: after the attribute, skip only whitespace, blank lines, doc comments, and
-further attributes; enter module mode only when the next item is
-`mod <ident> {`. Otherwise exclude only that attributed item. Add a regression
-test with `#[cfg(test)] use`, a live function, and a later `mod tests`.
+`e2e/README.md:68-70` describes IPC as a pre-CDP failure and promises a failure
+screenshot after attach; IPC runs after attach and the harness captures no
+failure screenshot. Restart log names are also omitted.
 
-### F2 — Medium — Empty audit report passes
+### R2-F3 - Low - initial-load console errors are missed
 
-`scripts/audit-pnpm.mjs:124-166`
+`scripts/native-smoke.mjs:546-548` attaches the console listener after
+`connectToApp` has already waited for `domcontentloaded`, so startup console
+errors can escape the assertion.
 
-`evaluatePnpmAudit({})` returns `ok: true`, so a valid-but-unrecognised report
-greens the gate. Require one recognised shape (`advisories`, `vulnerabilities`,
-or a metadata vulnerability record) and throw otherwise. Test `{}` fails and a
-recognised empty report passes.
+### R2-F4 - Low - retry does not re-prove the v2 seed
 
-### F3 — Medium — Native smoke has no startup retry
+The retry reuses the same data directory. If the first attempt migrated the
+seed before failing, the second attempt starts at v3 and the migration
+assertion is not re-proven for the retry path.
 
-`scripts/native-smoke.mjs:446-449`, `waitForCdp` at 223-245
+### Closed in round 2
 
-The spec requires retry-once when the app fails to start within the timeout,
-then failure with WebView2 logs and a screenshot. Extract launch+connect, kill
-and relaunch once on failure, and record both attempts. Note that a screenshot
-is only possible after CDP attaches; keep `app.log` in every case.
-
-### F4 — Low — E2E README overstates native assertions
-
-`e2e/README.md:65-67`
-
-The README claims console errors fail the smoke and failures surface a
-screenshot. `validateSmokeResult` asserts only uncaught page errors, and
-pre-CDP failures cannot screenshot. Either assert console errors and test it, or
-reword the documentation. Preferred: assert console errors and update the
-screenshot wording.
-
-### F5 — Low — npm v7 metadata `total` blocks medium-only reports
-
-`scripts/audit-pnpm.mjs:111-118`
-
-`metadata.vulnerabilities.total` normalises to `unknown` and becomes blocking,
-so a medium-only report fails. Skip non-severity keys such as `total` and add a
-medium-only npm v7 fixture test.
+- F1 High - Rust changed-line parser no longer swallows production lines;
+  focused probes report `db.rs:100` and `quran.rs:50` as production.
+- F2 Medium - unrecognised audit reports throw.
+- F3 Medium - native startup retries once with retained logs.
+- F4 Low - console errors fail validation and E2E wording was corrected.
+- F5 Low - npm `total` no longer blocks a parsed medium-only report.
 
 ## Overrides
 
 None.
 
-## Plan Compliance
+## Plan compliance
 
-All 5 planned phases and 22 tasks are implemented and verified. Review-fix
-Phase R1 has been appended for F1–F5; completion is not permitted until it is
-verified and re-reviewed.
+5/5 original phases and 22/22 original tasks were verified before review. Phase
+R1 added six tasks; Phase R2 adds five for the round-2 findings. No product,
+schema, command, UI, version, or dependency change is in scope.
 
-## Out of Scope
+## Out of scope
 
-No product behavior, schema, command, UI, signing, mobile, or 1.4.0 release
-changes were found. No new runtime dependency was added.
+Tray automation, signing, mobile, a 1.4.0 release, global coverage thresholds,
+and changes to product behavior remain excluded.
 
 ## Debt
 
-None recorded beyond the review findings.
+None recorded.
 
-## Doc Sync
+## Doc sync
 
-Documentation changes already landed in Phase 5. F4 requires one E2E README
-correction (or code assertion) during Phase R1; post-review sync will confirm
-no other drift.
+Updated in Phase 5; Phase R2 corrects the remaining E2E native-smoke wording.
 
 ## History
 
-| Round | Verdict | Findings |
-| --- | --- | --- |
-| 1 | BLOCK | 0 Critical, 1 High, 2 Medium, 2 Low |
+- Round 1 - BLOCK - 0 Critical, 1 High, 2 Medium, 2 Low - Phase R1.
+- Round 2 - PASS WITH FINDINGS - 0 Critical, 0 High, 1 Medium, 3 Low - Phase R2.

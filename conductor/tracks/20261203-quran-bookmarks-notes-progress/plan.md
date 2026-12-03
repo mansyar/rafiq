@@ -103,7 +103,7 @@
 - **Covers:** FR-16, NFR-7, NFR-8, NFR-9, AC-6, AC-10, AC-12
 - **Touches:** `scripts/native-smoke.mjs`, `scripts/native-smoke.test.mjs`, `scripts/schema-compat.mjs`, `scripts/schema-compat.test.mjs`, `e2e/*.spec.ts`, `e2e/helpers/*.ts`, `e2e/README.md`, `README.md`, `conductor/tech-stack.md`, `conductor/product.md`, `CHANGELOG.md`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke && pnpm native:compat && git diff --check`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P5.T1: Update native smoke for v4** — covers: FR-16, AC-10
   - [ ] **P5.T1.1: Seed v2 and assert migration to v4 plus the three new tables**

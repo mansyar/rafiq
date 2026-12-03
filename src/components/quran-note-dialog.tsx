@@ -50,18 +50,29 @@ export function NoteEditorDialog({
   const [draft, setDraft] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const draftEdited = useRef(false);
   const titleId = useId();
   const counterId = useId();
 
-  // Seed the draft and move focus into the dialog whenever it opens.
+  // Seed the draft while it is untouched. A note that arrives after the dialog
+  // opens (a pending snapshot resolving) must never replace typed text.
+  useEffect(() => {
+    if (!open) {
+      draftEdited.current = false;
+      return;
+    }
+    if (draftEdited.current) return;
+    setDraft(initialNote ?? '');
+  }, [open, initialNote]);
+
+  // Move focus into the dialog whenever it opens and restore it on close.
   useEffect(() => {
     if (!open) return;
-    setDraft(initialNote ?? '');
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const target = textareaRef.current ?? dialogRef.current;
     target?.focus();
     return () => previous?.focus();
-  }, [open, initialNote]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -138,7 +149,10 @@ export function NoteEditorDialog({
               maxLength={maxLength}
               aria-label={title}
               aria-describedby={counterId}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                draftEdited.current = true;
+                setDraft(event.target.value);
+              }}
               className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             />
             <p id={counterId} className="text-right text-xs tabular-nums text-muted-foreground">

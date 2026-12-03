@@ -219,6 +219,29 @@ describe('QuranList surah notes', () => {
 
     await waitFor(() => expect(setQuranSurahNote).toHaveBeenCalledWith(2, ''));
   });
+
+  it('cannot open the note editor when the library snapshot fails', async () => {
+    vi.mocked(getQuranLibrarySnapshot).mockRejectedValue(new Error('offline'));
+
+    renderList();
+
+    const button = await screen.findByRole('button', { name: 'Add note for surah Al-Fatihah' });
+    await waitFor(() => expect(button).toBeDisabled());
+    fireEvent.click(button);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Note for Al-Fatihah' })).not.toBeInTheDocument();
+  });
+
+  it('keeps note actions disabled until the library snapshot succeeds', async () => {
+    vi.mocked(getQuranLibrarySnapshot).mockReturnValue(new Promise<never>(() => undefined));
+
+    renderList();
+
+    const button = await screen.findByRole('button', { name: 'Add note for surah Al-Fatihah' });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });
 
 describe('QuranList header', () => {

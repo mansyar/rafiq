@@ -228,23 +228,31 @@ export interface AyahViewportCard {
 }
 
 /**
- * The first substantially visible ayah, in document order. A card must show
- * at least half of its own height, so a bottom-edge sliver never wins. Cards
- * are expected in document order; `viewportHeight` is the visible bottom edge.
+ * The topmost substantially visible ayah, in document order. A card must show
+ * at least half of the smaller of its own height and the viewport, so a
+ * bottom-edge sliver never wins. When no card clears that bar, the card with
+ * the most visible pixels still wins, so a tall card in a short viewport (or a
+ * boundary between two tall cards) always yields an ayah. Cards are expected in
+ * document order; `viewportHeight` is the visible bottom edge.
  */
 export function topmostVisibleAyah(
   cards: readonly AyahViewportCard[],
   viewportHeight: number,
 ): number | null {
+  let best: { ayah: number; visibleHeight: number } | null = null;
   for (const card of cards) {
     const height = card.bottom - card.top;
     if (height <= 0) continue;
     const visibleTop = Math.max(card.top, 0);
     const visibleBottom = Math.min(card.bottom, viewportHeight);
     const visibleHeight = visibleBottom - visibleTop;
-    if (visibleHeight > 0 && visibleHeight * 2 >= height) return card.ayah;
+    if (visibleHeight <= 0) continue;
+    if (visibleHeight * 2 >= Math.min(height, viewportHeight)) return card.ayah;
+    if (best === null || visibleHeight > best.visibleHeight) {
+      best = { ayah: card.ayah, visibleHeight };
+    }
   }
-  return null;
+  return best?.ayah ?? null;
 }
 
 // ── Debounced progress reporter ───────────────────────────────────────────

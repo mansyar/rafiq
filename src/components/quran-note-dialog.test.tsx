@@ -176,6 +176,39 @@ describe('QuranSurahNoteDialog', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
+  it('seeds a note that arrives while the dialog is open and untouched', () => {
+    const props = {
+      open: true,
+      surahName: 'Al-Fatihah',
+      onSave: () => undefined,
+      onClear: () => undefined,
+      onCancel: () => undefined,
+    };
+    const { rerender } = render(<QuranSurahNoteDialog {...props} note={null} loading />);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+    rerender(<QuranSurahNoteDialog {...props} note="Loaded note" />);
+    expect(screen.getByRole('textbox', { name: 'Note for Al-Fatihah' })).toHaveValue('Loaded note');
+  });
+
+  it('does not replace typed text when a pending note resolves', () => {
+    const props = {
+      open: true,
+      surahName: 'Al-Fatihah',
+      onSave: () => undefined,
+      onClear: () => undefined,
+      onCancel: () => undefined,
+    };
+    const { rerender } = render(<QuranSurahNoteDialog {...props} note={null} />);
+    const textarea = screen.getByRole('textbox', { name: 'Note for Al-Fatihah' });
+    fireEvent.change(textarea, { target: { value: 'My reflection' } });
+
+    rerender(<QuranSurahNoteDialog {...props} note="Stored later" />);
+    expect(screen.getByRole('textbox', { name: 'Note for Al-Fatihah' })).toHaveValue(
+      'My reflection',
+    );
+  });
+
   it('saves and clears with the same mutation surface', () => {
     const onSave = vi.fn();
     const onClear = vi.fn();

@@ -109,7 +109,7 @@ test.describe('Quran bookmarks, notes, and reading progress', () => {
     ).toBeVisible();
   });
 
-  test('ayah notes preserve astral Unicode and count code points', async ({ page }) => {
+  test('ayah notes round-trip astral Unicode across a reload', async ({ page }) => {
     await openApp(page);
     await bookmarkAyah(page, 1, 4);
 

@@ -251,13 +251,14 @@ export function QuranList() {
                         surahName: s.name_transliteration,
                       })
                     }
+                    disabled={!libraryQuery.isSuccess}
                     aria-label={
                       note
                         ? t('quran.bookmarksView.surahEdit', { surah: s.name_transliteration })
                         : t('quran.bookmarksView.surahAdd', { surah: s.name_transliteration })
                     }
                     title={note ? t('quran.notes.surahEdit') : t('quran.notes.surahAdd')}
-                    className="shrink-0 rounded-md border bg-card p-1.5 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
+                    className="shrink-0 rounded-md border bg-card p-1.5 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <NotebookPen className="size-4" aria-hidden="true" />
                   </button>
@@ -286,6 +287,12 @@ export function QuranList() {
           open
           surahName={surahNoteTarget.surahName}
           note={surahNoteTargetNote}
+          loading={!libraryQuery.isSuccess && !libraryQuery.isError}
+          loadError={
+            libraryQuery.isError
+              ? t('quran.notes.loadError', { message: String(libraryQuery.error) })
+              : null
+          }
           pending={surahNoteMutation.isPending}
           error={
             surahNoteMutation.isError

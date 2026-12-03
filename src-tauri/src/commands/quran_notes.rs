@@ -320,6 +320,56 @@ mod tests {
     }
 
     #[test]
+    fn library_snapshot_serializes_only_snake_case_top_level_fields() {
+        let snapshot = super::QuranLibrarySnapshot {
+            bookmarks: vec![super::QuranBookmark {
+                surah_id: 2,
+                ayah_number: 255,
+                note: Some("Throne verse".into()),
+                created_at: "2026-01-01T00:00:00Z".into(),
+                updated_at: "2026-01-02T00:00:00Z".into(),
+            }],
+            surah_notes: vec![super::QuranSurahNote {
+                surah_id: 36,
+                note: "Ya Sin".into(),
+                updated_at: "2026-01-03T00:00:00Z".into(),
+            }],
+        };
+
+        let value = serde_json::to_value(&snapshot).unwrap();
+        let object = value.as_object().expect("snapshot serializes to an object");
+        let mut top_level: Vec<&str> = object.keys().map(String::as_str).collect();
+        top_level.sort_unstable();
+        assert_eq!(top_level, vec!["bookmarks", "surah_notes"]);
+
+        let bookmark = object["bookmarks"][0]
+            .as_object()
+            .expect("bookmark serializes to an object");
+        let mut bookmark_keys: Vec<&str> = bookmark.keys().map(String::as_str).collect();
+        bookmark_keys.sort_unstable();
+        assert_eq!(
+            bookmark_keys,
+            vec![
+                "ayah_number",
+                "created_at",
+                "note",
+                "surah_id",
+                "updated_at"
+            ]
+        );
+        assert_eq!(bookmark["surah_id"].as_u64(), Some(2));
+        assert_eq!(bookmark["ayah_number"].as_u64(), Some(255));
+
+        let note = object["surah_notes"][0]
+            .as_object()
+            .expect("surah note serializes to an object");
+        let mut note_keys: Vec<&str> = note.keys().map(String::as_str).collect();
+        note_keys.sort_unstable();
+        assert_eq!(note_keys, vec!["note", "surah_id", "updated_at"]);
+        assert_eq!(note["surah_id"].as_u64(), Some(36));
+    }
+
+    #[test]
     fn repeated_add_does_not_duplicate_and_keeps_created_at() {
         let conn = conn("cmd-quran-notes-idempotent");
         super::add_quran_bookmark_impl(&conn, 36, 1, None).unwrap();

@@ -234,6 +234,18 @@ describe('bookmark helpers', () => {
     expect(topmostVisibleAyah(cards, 600)).toBe(2);
     expect(topmostVisibleAyah([{ ayah: 1, top: -40, bottom: 60 }], 600)).toBe(1);
   });
+
+  it('accepts a card taller than the viewport when it fills it', () => {
+    expect(topmostVisibleAyah([{ ayah: 5, top: -2200, bottom: 800 }], 800)).toBe(5);
+  });
+
+  it('falls back to the card with the most visible pixels when none is half visible', () => {
+    const cards = [
+      { ayah: 7, top: -610, bottom: 390 },
+      { ayah: 8, top: 400, bottom: 1400 },
+    ];
+    expect(topmostVisibleAyah(cards, 790)).toBe(7);
+  });
 });
 
 describe('bookmark grouping', () => {

@@ -522,6 +522,30 @@ mod tests {
     }
 
     #[test]
+    fn bookmark_note_limits_count_astral_characters_as_single_code_points() {
+        let conn = test_memory_db();
+        let repo = QuranNotesRepo::new(&conn);
+
+        let at_limit = "🌙".repeat(BOOKMARK_NOTE_MAX_CHARS);
+        let saved = repo.add_bookmark(1, 1, Some(&at_limit)).unwrap();
+        assert_eq!(saved.note.as_deref(), Some(at_limit.as_str()));
+
+        let too_long = "🌙".repeat(BOOKMARK_NOTE_MAX_CHARS + 1);
+        let err = repo.add_bookmark(1, 2, Some(&too_long)).unwrap_err();
+        assert!(matches!(
+            err,
+            QuranNotesError::NoteTooLong {
+                limit: 500,
+                actual: 501
+            }
+        ));
+        assert!(
+            repo.get_bookmark(1, 2).unwrap().is_none(),
+            "rejected astral note must not create a row"
+        );
+    }
+
+    #[test]
     fn surah_notes_set_update_and_clear_by_deleting_the_row() {
         let conn = test_memory_db();
         let repo = QuranNotesRepo::new(&conn);

@@ -229,9 +229,11 @@ the coverage/target layout aligned.
   > unsigned Tauri build, Windows native smoke) passes.
   > **Note (2026-12-03):** Release `20261203-release-150` (1.5.0) records the
   > shipped baseline: `react-i18next` 18.0.3 with `i18next` 27.2.10,
-  > `tauri-apps/tauri-action@v1`, SQLite schema v4, and 46 Tauri commands. OS
-  > binaries remain unsigned while updater artifacts are signed with the
-  > existing release key.
+  > `tauri-apps/tauri-action@v1`, SQLite schema v4, and 46 Tauri commands. The
+  > release workflow exports the extracted changelog notes and passes them as
+  > `releaseBody`, guarded by `scripts/release-workflow.test.mjs` in
+  > `pnpm test:audit`. OS binaries remain unsigned while updater artifacts are
+  > signed with the existing release key.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +

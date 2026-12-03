@@ -7,7 +7,7 @@
 
 use adhan::HighLatitudeRule as AdhanHighLatitudeRule;
 use jiff::tz::TimeZone;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::log::Prayer;
@@ -20,7 +20,7 @@ pub const PREFERENCES_VERSION: u32 = 1;
 pub const DEFAULT_VOLUME: u8 = 100;
 
 /// The five daily prayers and whether their adhaan is enabled.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PrayerToggles {
     /// Fajr adhaan enabled.
     pub fajr: bool,
@@ -92,7 +92,7 @@ impl PrayerToggles {
 }
 
 /// Where prayer times are expressed for display.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub enum TimezonePreference {
     /// Follow the resolved location's timezone (the default).
@@ -142,7 +142,7 @@ impl TimezonePreference {
 }
 
 /// High-latitude rule passed to the prayer calculator.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HighLatitudeRule {
     /// Middle of the night (the default).

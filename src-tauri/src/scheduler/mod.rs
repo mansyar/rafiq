@@ -3,7 +3,9 @@ pub mod reconcile;
 use chrono::{DateTime, Utc};
 use tauri::{Emitter, Manager};
 
-use rafiq_core::prayer::PrayerTimes;
+use rafiq_core::log::Prayer;
+use rafiq_core::prayer::{PrayerPreferences, PrayerTimes, PrayerToggles};
+use rafiq_core::storage::load_prayer_preferences;
 
 use reconcile::{Reconcile, ReconcileState};
 
@@ -12,29 +14,44 @@ fn parse(s: &str) -> Option<DateTime<Utc>> {
 }
 
 /// Returns the next upcoming prayer (among the 5 daily prayers, sunrise excluded)
-/// after `now` for the given `times`. Returns `None` if all prayers for the day
-/// have passed. The caller may then compute tomorrow's times to find the next Fajr.
-pub fn next_prayer(times: &PrayerTimes, now: DateTime<Utc>) -> Option<(String, DateTime<Utc>)> {
+/// after `now` for the given `times`, excluding prayers the filter rejects.
+/// Returns `None` if all remaining prayers for the day have passed. The caller
+/// may then compute tomorrow's times to find the next Fajr.
+fn next_prayer_where(
+    times: &PrayerTimes,
+    now: DateTime<Utc>,
+    enabled: &dyn Fn(Prayer) -> bool,
+) -> Option<(String, DateTime<Utc>)> {
     let candidates = [
-        ("fajr", &times.fajr),
-        ("dhuhr", &times.dhuhr),
-        ("asr", &times.asr),
-        ("maghrib", &times.maghrib),
-        ("isha", &times.isha),
+        (Prayer::Fajr, &times.fajr),
+        (Prayer::Dhuhr, &times.dhuhr),
+        (Prayer::Asr, &times.asr),
+        (Prayer::Maghrib, &times.maghrib),
+        (Prayer::Isha, &times.isha),
     ];
     let mut best: Option<(String, DateTime<Utc>)> = None;
-    for (name, s) in candidates {
+    for (prayer, s) in candidates {
+        if !enabled(prayer) {
+            continue;
+        }
         if let Some(dt) = parse(s) {
             if dt > now {
                 match &best {
-                    None => best = Some((name.to_string(), dt)),
-                    Some((_, best_dt)) if dt < *best_dt => best = Some((name.to_string(), dt)),
+                    None => best = Some((prayer.as_str().to_string(), dt)),
+                    Some((_, best_dt)) if dt < *best_dt => {
+                        best = Some((prayer.as_str().to_string(), dt));
+                    }
                     _ => {}
                 }
             }
         }
     }
     best
+}
+
+/// Display target: the next prayer regardless of preference switches.
+pub fn next_prayer(times: &PrayerTimes, now: DateTime<Utc>) -> Option<(String, DateTime<Utc>)> {
+    next_prayer_where(times, now, &|_| true)
 }
 
 /// Whether the scheduler should emit *any* signal (notification or adhan).
@@ -45,24 +62,40 @@ pub fn should_fire(notification_enabled: bool, adhan_enabled: bool) -> bool {
     notification_enabled || adhan_enabled
 }
 
-/// Given today's and tomorrow's prayer times, returns the next prayer instant.
-/// If today's next is Some, returns it; otherwise returns tomorrow's Fajr.
+/// Given today's and tomorrow's prayer times, returns the next prayer instant
+/// that the filter accepts. If today's next is Some, returns it; otherwise
+/// returns tomorrow's earliest accepted prayer (Fajr in practice).
+fn next_prayer_including_tomorrow_where(
+    today: &PrayerTimes,
+    tomorrow: &PrayerTimes,
+    now: DateTime<Utc>,
+    enabled: &dyn Fn(Prayer) -> bool,
+) -> Option<(String, DateTime<Utc>)> {
+    if let Some(next) = next_prayer_where(today, now, enabled) {
+        return Some(next);
+    }
+    // All accepted prayers today have passed — next is tomorrow's earliest
+    // upcoming (which for the spec is Fajr, but we reuse the helper for
+    // robustness).
+    if let Some(next) = next_prayer_where(tomorrow, now, enabled) {
+        return Some(next);
+    }
+    // Fallback: if parsing failed or tomorrow's times are also in the past
+    // (unlikely), try tomorrow's Fajr directly unless it is switched off.
+    if enabled(Prayer::Fajr) {
+        parse(&tomorrow.fajr).map(|dt| (Prayer::Fajr.as_str().to_string(), dt))
+    } else {
+        None
+    }
+}
+
+/// Display target: the next prayer instant regardless of preference switches.
 pub fn next_prayer_including_tomorrow(
     today: &PrayerTimes,
     tomorrow: &PrayerTimes,
     now: DateTime<Utc>,
 ) -> Option<(String, DateTime<Utc>)> {
-    if let Some(next) = next_prayer(today, now) {
-        return Some(next);
-    }
-    // All of today's prayers have passed — next is tomorrow's earliest upcoming
-    // (which for the spec is Fajr, but we reuse next_prayer for robustness).
-    if let Some(next) = next_prayer(tomorrow, now) {
-        return Some(next);
-    }
-    // Fallback: if parsing failed or tomorrow's times are also in the past
-    // (unlikely), try tomorrow's Fajr directly.
-    parse(&tomorrow.fajr).map(|dt| ("fajr".to_string(), dt))
+    next_prayer_including_tomorrow_where(today, tomorrow, now, &|_| true)
 }
 
 // ── Background scheduler (desktop) ──────────────────────────────────────────
@@ -101,11 +134,13 @@ fn read_toggle(conn: &rusqlite::Connection, key: &str) -> bool {
     }
 }
 
-/// Compute the next prayer (name + instant) for the persisted location/method.
-/// Returns `Ok(None)` when no location is configured, `Err` on calculation errors.
-pub fn compute_next_prayer(
+/// Compute the next prayer (name + instant) for the persisted
+/// location/method/rule, optionally restricted to enabled prayers.
+fn compute_next_with(
     conn: &rusqlite::Connection,
     now: DateTime<Utc>,
+    preferences: &PrayerPreferences,
+    filter: Option<&PrayerToggles>,
 ) -> Result<Option<(String, DateTime<Utc>)>, String> {
     let resolved = crate::commands::resolve_stored_location(conn)?;
     let Some(loc) = resolved else {
@@ -120,16 +155,76 @@ pub fn compute_next_prayer(
     // Compute for today and tomorrow (UTC dates — matches prayer engine's `Date` handling).
     let today_naive = now.date_naive();
     let tomorrow_naive = today_naive + chrono::Duration::days(1);
+    let rule = preferences.high_latitude_rule;
 
-    let today_times = rafiq_core::prayer::calculate_prayer_times(today_naive, coords, method)?;
+    let today_times =
+        rafiq_core::prayer::calculate_prayer_times_with_rule(today_naive, coords, method, rule)?;
     let tomorrow_times =
-        rafiq_core::prayer::calculate_prayer_times(tomorrow_naive, coords, method)?;
+        rafiq_core::prayer::calculate_prayer_times_with_rule(tomorrow_naive, coords, method, rule)?;
 
-    Ok(next_prayer_including_tomorrow(
+    let enabled = |prayer: Prayer| match filter {
+        None => true,
+        Some(toggles) => toggles.get(prayer),
+    };
+
+    Ok(next_prayer_including_tomorrow_where(
         &today_times,
         &tomorrow_times,
         now,
+        &enabled,
     ))
+}
+
+/// Display target for `get_next_prayer`, the tray, and Today: the next prayer
+/// regardless of which prayer switches are on.
+pub fn compute_next_prayer(
+    conn: &rusqlite::Connection,
+    now: DateTime<Utc>,
+) -> Result<Option<(String, DateTime<Utc>)>, String> {
+    let preferences = load_prayer_preferences(conn)?;
+    compute_next_with(conn, now, &preferences, None)
+}
+
+/// Reminder target for the scheduler: only prayers whose switch is on.
+pub fn compute_next_reminder(
+    conn: &rusqlite::Connection,
+    now: DateTime<Utc>,
+) -> Result<Option<(String, DateTime<Utc>)>, String> {
+    let preferences = load_prayer_preferences(conn)?;
+    compute_next_with(conn, now, &preferences, Some(&preferences.prayers))
+}
+
+/// Channels a firing prayer is allowed to use. The in-app prompt follows the
+/// per-prayer switch only; the global toggles are masters over their channel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FireChannels {
+    pub prompt: bool,
+    pub notification: bool,
+    pub adhan: bool,
+}
+
+/// Whether the per-prayer switch allows this prayer to fire at all.
+pub fn prayer_enabled(preferences: &PrayerPreferences, prayer_name: &str) -> bool {
+    match Prayer::parse(prayer_name) {
+        Some(prayer) => preferences.prayers.get(prayer),
+        // Unknown names are not user-switchable; do not silently suppress them.
+        None => true,
+    }
+}
+
+/// Pure fire guard shared by production and tests (FR-1, FR-2, FR-10, FR-11).
+pub fn fire_channels(
+    preferences: &PrayerPreferences,
+    prayer_name: &str,
+    notification_enabled: bool,
+    adhan_enabled: bool,
+) -> FireChannels {
+    let prompt = prayer_enabled(preferences, prayer_name);
+    FireChannels {
+        prompt,
+        notification: prompt && notification_enabled,
+        adhan: prompt && adhan_enabled,
+    }
 }
 
 /// Backoff used only when no target is retained: a missing location, an
@@ -227,7 +322,7 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
             match core.on_tick(now) {
                 Tick::NeedTarget => {
                     let next = {
-                        // Short-lived lock on the DB — compute_next_prayer reads settings.
+                        // Short-lived lock on the DB — compute_next_reminder reads settings.
                         let state = app.state::<crate::commands::AppState>();
                         let conn = match state.conn.lock() {
                             Ok(g) => g,
@@ -239,10 +334,10 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
                                 continue;
                             }
                         };
-                        match compute_next_prayer(&conn, core.anchor(now)) {
+                        match compute_next_reminder(&conn, core.anchor(now)) {
                             Ok(v) => v,
                             Err(e) => {
-                                eprintln!("[scheduler] compute_next_prayer failed: {e}");
+                                eprintln!("[scheduler] compute_next_reminder failed: {e}");
                                 if !wait_for_reschedule(&rx, RETRY_WAIT) {
                                     break;
                                 }
@@ -253,8 +348,9 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
 
                     match next {
                         Some((prayer, instant)) => core.set_target(prayer, instant),
-                        // No location configured — poll until one is set or a
-                        // settings change asks for an immediate recompute.
+                        // No location configured or every prayer switch is off.
+                        // One idle wait per minute (never a tight loop); a
+                        // settings change wakes the channel and recomputes.
                         None => {
                             if !wait_for_reschedule(&rx, RETRY_WAIT) {
                                 break;
@@ -288,34 +384,38 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
 }
 
 fn fire_prayer(app: &tauri::AppHandle, prayer_name: &str, instant: DateTime<Utc>) {
-    // Read toggles via a fresh DB lock (toggles are independent of prayer calc).
-    // The location timezone is resolved under the same lock; without a location
-    // (or when resolution fails) UTC is the explicit fallback.
-    let (notification_enabled, adhan_enabled, timezone) = {
+    // Re-read the per-prayer switch and both channel masters under a fresh
+    // lock. A schedule-then-disable race must end here, before any signal.
+    let (channels, timezone) = {
         let state = app.state::<crate::commands::AppState>();
         let conn = match state.conn.lock() {
             Ok(g) => g,
-            Err(_) => {
-                // Fallback: assume enabled if we cannot read.
-                return;
-            }
+            Err(_) => return,
         };
+        let preferences = load_prayer_preferences(&conn).unwrap_or_default();
+        let channels = fire_channels(
+            &preferences,
+            prayer_name,
+            read_toggle(&conn, "notification_enabled"),
+            read_toggle(&conn, "adhan_enabled"),
+        );
         let timezone = crate::commands::resolve_stored_location(&conn)
             .ok()
             .flatten()
             .map(|loc| loc.timezone)
             .unwrap_or_else(|| "UTC".to_string());
-        (
-            read_toggle(&conn, "notification_enabled"),
-            read_toggle(&conn, "adhan_enabled"),
-            timezone,
-        )
+        (channels, timezone)
     };
+
+    if !channels.prompt {
+        // The prayer was switched off after this target was computed.
+        return;
+    }
 
     let title = format!("Time for {}", capitalize(prayer_name));
     let body = notification_body(prayer_name, instant, &timezone);
 
-    if notification_enabled {
+    if channels.notification {
         use tauri_plugin_notification::NotificationExt;
         let res = app
             .notification()
@@ -333,14 +433,14 @@ fn fire_prayer(app: &tauri::AppHandle, prayer_name: &str, instant: DateTime<Utc>
         "time": instant.to_rfc3339(),
     });
 
-    // In-app prayer-time prompt: always emitted, independent of the
-    // notification/adhan toggles — PrayerPrompt listens for "prayer-fired"
-    // and offers the one-tap "Prayed" action on any screen.
+    // In-app prayer-time prompt: emitted for every enabled prayer, independent
+    // of the notification/adhan masters — PrayerPrompt listens for
+    // "prayer-fired" and offers the one-tap "Prayed" action on any screen.
     if let Err(e) = app.emit("prayer-fired", payload.clone()) {
         eprintln!("[scheduler] emit prayer-fired failed: {e}");
     }
 
-    if adhan_enabled {
+    if channels.adhan {
         // Emit to frontend for adhan audio playback (AdhanPlayer listens for "prayer-time").
         if let Err(e) = app.emit("prayer-time", payload) {
             eprintln!("[scheduler] emit prayer-time failed: {e}");
@@ -727,5 +827,186 @@ mod tests {
             fired("dhuhr", "2026-12-01T12:00:00Z")
         );
         assert_eq!(core.on_tick(dt("2026-12-01T12:00:00Z")), Tick::NeedTarget);
+    }
+
+    // ── Preferences, reminder/display split, and the fire guard ─────────────
+
+    use crate::commands::test_support::{
+        conn, store_city, store_manual_location, store_preferences,
+    };
+    use rafiq_core::prayer::{
+        calculate_prayer_times_with_rule, CalculationMethod, Coordinates, HighLatitudeRule,
+        PrayerPreferences, TimezonePreference,
+    };
+
+    fn all_off() -> PrayerToggles {
+        PrayerToggles {
+            fajr: false,
+            dhuhr: false,
+            asr: false,
+            maghrib: false,
+            isha: false,
+        }
+    }
+
+    #[test]
+    fn reminder_skips_a_disabled_prayer_but_display_keeps_it() {
+        let conn = conn("sched-reminder-disabled");
+        store_city(&conn, "Accra", "Africa/Accra");
+        let now = dt("2026-01-01T00:00:00Z");
+
+        assert_eq!(
+            compute_next_prayer(&conn, now).unwrap().unwrap().0,
+            "fajr",
+            "display target is unfiltered"
+        );
+
+        store_preferences(
+            &conn,
+            &PrayerPreferences {
+                prayers: PrayerToggles {
+                    fajr: false,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        );
+
+        assert_eq!(
+            compute_next_prayer(&conn, now).unwrap().unwrap().0,
+            "fajr",
+            "display target still shows Fajr"
+        );
+        let reminder = compute_next_reminder(&conn, now).unwrap().unwrap();
+        assert_eq!(reminder.0, "dhuhr", "reminder skips disabled Fajr");
+    }
+
+    #[test]
+    fn all_prayers_off_yield_no_reminder_and_re_enabling_resumes() {
+        let conn = conn("sched-reminder-all-off");
+        store_city(&conn, "Accra", "Africa/Accra");
+        let now = dt("2026-01-01T00:00:00Z");
+
+        store_preferences(
+            &conn,
+            &PrayerPreferences {
+                prayers: all_off(),
+                ..Default::default()
+            },
+        );
+        assert!(compute_next_reminder(&conn, now).unwrap().is_none());
+        // Display still has a target while reminders are off.
+        assert_eq!(compute_next_prayer(&conn, now).unwrap().unwrap().0, "fajr");
+
+        store_preferences(&conn, &PrayerPreferences::default());
+        assert_eq!(
+            compute_next_reminder(&conn, now).unwrap().unwrap().0,
+            "fajr"
+        );
+    }
+
+    #[test]
+    fn fire_guard_blocks_a_disabled_prayer_and_allows_an_enabled_one() {
+        let preferences = PrayerPreferences {
+            prayers: PrayerToggles {
+                fajr: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        assert!(!prayer_enabled(&preferences, "fajr"));
+        assert!(prayer_enabled(&preferences, "dhuhr"));
+        assert!(!fire_channels(&preferences, "fajr", true, true).prompt);
+
+        let enabled = fire_channels(&preferences, "dhuhr", true, true);
+        assert!(enabled.prompt);
+        assert!(enabled.notification);
+        assert!(enabled.adhan);
+    }
+
+    #[test]
+    fn global_masters_do_not_change_the_prompt_or_display_target() {
+        let conn = conn("sched-global-masters");
+        store_city(&conn, "Accra", "Africa/Accra");
+        let now = dt("2026-01-01T00:00:00Z");
+        let before = compute_next_prayer(&conn, now).unwrap();
+
+        let preferences = PrayerPreferences::default();
+        for (notification, adhan) in [(false, false), (true, false), (false, true), (true, true)] {
+            let channels = fire_channels(&preferences, "dhuhr", notification, adhan);
+            assert!(
+                channels.prompt,
+                "enabled prayer prompt is master-independent"
+            );
+            assert_eq!(channels.notification, notification);
+            assert_eq!(channels.adhan, adhan);
+        }
+
+        rafiq_core::storage::SettingsRepo::new(&conn)
+            .set("notification_enabled", "0")
+            .unwrap();
+        rafiq_core::storage::SettingsRepo::new(&conn)
+            .set("adhan_enabled", "0")
+            .unwrap();
+        assert_eq!(compute_next_prayer(&conn, now).unwrap(), before);
+    }
+
+    #[test]
+    fn notification_body_uses_timezone_override() {
+        let conn = conn("sched-override-body");
+        store_city(&conn, "Accra", "Africa/Accra");
+        store_preferences(
+            &conn,
+            &PrayerPreferences {
+                timezone: TimezonePreference::Fixed {
+                    zone: "Pacific/Kiritimati".to_string(),
+                },
+                ..Default::default()
+            },
+        );
+
+        let resolved = crate::commands::resolve_stored_location(&conn)
+            .unwrap()
+            .unwrap();
+        let body = notification_body("dhuhr", dt("2026-01-01T22:00:00Z"), &resolved.timezone);
+        assert_eq!(body, "Dhuhr prayer time — 12:00 (Pacific/Kiritimati)");
+    }
+
+    #[test]
+    fn scheduler_calculations_use_the_persisted_high_latitude_rule() {
+        let conn = conn("sched-high-latitude-rule");
+        store_manual_location(&conn, 69.6492, 18.9553);
+        let coordinates = Coordinates {
+            latitude: 69.6492,
+            longitude: 18.9553,
+        };
+        let date = chrono::NaiveDate::from_ymd_opt(2024, 6, 21).unwrap();
+        let seventh = calculate_prayer_times_with_rule(
+            date,
+            coordinates,
+            CalculationMethod::MuslimWorldLeague,
+            HighLatitudeRule::SeventhOfTheNight,
+        )
+        .unwrap();
+        let fajr = dt(&seventh.fajr);
+        let now = fajr - chrono::Duration::seconds(1);
+
+        store_preferences(
+            &conn,
+            &PrayerPreferences {
+                high_latitude_rule: HighLatitudeRule::SeventhOfTheNight,
+                ..Default::default()
+            },
+        );
+
+        assert_eq!(
+            compute_next_reminder(&conn, now).unwrap(),
+            Some(("fajr".to_string(), fajr))
+        );
+        assert_eq!(
+            compute_next_prayer(&conn, now).unwrap(),
+            Some(("fajr".to_string(), fajr))
+        );
     }
 }

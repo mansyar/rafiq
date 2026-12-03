@@ -326,6 +326,32 @@ mod tests {
         );
     }
 
+    #[test]
+    fn tray_texts_renders_the_overridden_zone_wall_clock() {
+        use crate::commands::test_support::{conn, store_city, store_preferences};
+
+        let conn = conn("tray-override-zone");
+        store_city(&conn, "Accra", "Africa/Accra");
+        store_preferences(
+            &conn,
+            &rafiq_core::prayer::PrayerPreferences {
+                timezone: rafiq_core::prayer::TimezonePreference::Fixed {
+                    zone: "Pacific/Kiritimati".to_string(),
+                },
+                ..Default::default()
+            },
+        );
+
+        let (row, tooltip) = tray_texts(
+            &labels(),
+            Some(("asr", utc("2026-01-01T23:30:00Z"))),
+            crate::commands::resolve_stored_location(&conn),
+            offset_hours(0),
+        );
+        assert_eq!(row, "Next: Asr \u{b7} 13:30");
+        assert_eq!(tooltip, "Rafiq \u{2014} Next: Asr 13:30");
+    }
+
     // ── build_tray_menu ─────────────────────────────────────────────────────
 
     fn labels() -> TrayLabels {

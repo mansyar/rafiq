@@ -357,6 +357,41 @@ mod tests {
     }
 
     #[test]
+    fn log_prayer_uses_timezone_override_for_lookback_and_stored_date() {
+        // `current_location_today` reads the real clock, so it cannot be pinned
+        // deterministically. The same resolver path is proven here through
+        // `log_prayer_impl`, which anchors on the caller-supplied instant.
+        let conn = conn("log-override-lookback");
+        let accra_id = rafiq_core::city::all_cities()
+            .iter()
+            .find(|c| c.name == "Accra" && c.timezone == "Africa/Accra")
+            .unwrap()
+            .id
+            .clone();
+        set_location_impl(&conn, Location::from_city(accra_id)).unwrap();
+
+        // 23:30Z is still 1 January in Accra, so 2 January is in the future.
+        let logged_at = "2026-01-01T23:30:00Z";
+        let err = super::log_prayer_impl(&conn, "dhuhr", "2026-01-02", logged_at).unwrap_err();
+        assert!(err.contains("7"), "unexpected: {err}");
+
+        rafiq_core::storage::save_prayer_preferences(
+            &conn,
+            &rafiq_core::prayer::PrayerPreferences {
+                timezone: rafiq_core::prayer::TimezonePreference::Fixed {
+                    zone: "Pacific/Kiritimati".to_string(),
+                },
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        // UTC+14 makes the same instant 2 January, so the log is accepted.
+        let entry = super::log_prayer_impl(&conn, "dhuhr", "2026-01-02", logged_at).unwrap();
+        assert_eq!(entry.log_date, "2026-01-02");
+    }
+
+    #[test]
     fn log_prayer_classifies_at_logged_instant_and_persists() {
         let conn = conn("log-classify");
         set_jakarta(&conn);

@@ -3,141 +3,110 @@
 - **Track:** `20261203-quran-bookmarks-notes-progress`
 - **Type:** feature
 - **Branch:** `feat/20261203-quran-bookmarks-notes-progress`
-- **Range:** `1278a575ac5d20b2650aa48dff57bde94d02fe15..d37d057`
-- **Date:** 2026-12-03T16:10:00+11:00
-- **Verdict:** PASS WITH FINDINGS
+- **Range:** `1278a575ac5d20b2650aa48dff57bde94d02fe15..b47688b`
+- **Date:** 2026-12-03T16:55:00+11:00
+- **Verdict:** PASS
 
 ## Summary
 
-The round-1 findings F1-F7 are closed without expanding the frozen 44-command
-contract. The library snapshot is consistent under one connection lock, note-only
-surahs survive empty state and last-bookmark deletion, Continue at ayah 1 does
-not auto-jump, millisecond ordering is proven, and the library query is shared by
-the reader, list, and bookmarks page. Two Medium issues and two Low test-evidence
-gaps remain in the fix delta: failed/pending snapshot state can overwrite a note
-from the list, the total-visibility rule can stall on ayahs taller than twice the
-viewport, the changed command wire shape lacks a real serde assertion, and the
-astral limit path is not exercised.
+The track adds schema v4, ten Quran-note commands, reader bookmark and note
+controls, automatic reading progress, Continue entry points, and a bookmarks
+view without expanding scope beyond the approved feature. The frozen command
+contract is exactly 44 entries, and stored positions and notes reference Quran
+content rather than duplicating scripture or translation text.
 
-Strict mode requires all four findings fixed before the PR. Phase R2 has been
-appended.
+Review round 1 found seven issues, including a missing Quran-list surah-note
+indicator and a per-group query fan-out. Round 2 found four follow-on issues in
+the fix delta. Round 3 found three Low issues in async dialog focus, UI
+code-point units, and documentation alignment. All fourteen findings were fixed
+inside the two allowed review-fix phases (R1 and R2, with the round-3 items
+completed as an R2 follow-up). The final round confirmed all findings closed and
+no code regression. No overrides are required.
 
 ## Verification
 
-| Layer | Command | Result | Evidence |
-| ----- | ------- | ------ | -------- |
-| Verify | `pnpm verify` | PASS at `19fbc48` | `.conductor/evidence/phase-R1-primary-gate.log` |
-| E2E | `pnpm e2e` | PASS 53 tests at `19fbc48` | same |
-| Build | `pnpm build` | PASS at `d37d057` | `.conductor/evidence/phase-R1-extended-gate.log` |
-| Package | unsigned Tauri build | PASS at `d37d057` | same |
-| Native migration | `pnpm native:smoke` | PASS at `d37d057` | same |
-| Schema compatibility | `pnpm native:compat` | PASS at `d37d057` | same |
-| Whitespace | `git diff --check` | PASS at `19fbc48` | phase-R1 primary gate log |
+The final exact gate ran at code head `d688c9d`; log
+`.conductor/evidence/phase-R2-final-gate.log` ended
+`SUMMARY verify=0 e2e=0 diff=0`.
+
+| Layer | Command | Result |
+| ----- | ------- | ------ |
+| Verify | `pnpm verify` | PASS: 42 Vitest files / 394 tests; Rust 134 app + 6 integration + 188 core; audit, diff-coverage, native-smoke, and schema-compat suites; Biome, tsc, rustfmt, Clippy |
+| E2E | `pnpm e2e` | PASS: 53 Playwright tests |
+| Build | `pnpm build` | PASS |
+| Package | `pnpm tauri build --config scripts/tauri-unsigned.json` | PASS: unsigned MSI and NSIS |
+| Native smoke | `pnpm native:smoke` | PASS: seeded v2 to v4; real IPC; bookmark and prayer restart read-back |
+| Schema compatibility | `pnpm native:compat` | PASS: real v3 to v4; preserved prayer/settings rows; `ok: true` |
+| Whitespace | `git diff --check` | PASS |
+
+The extended gate at `d688c9d` is `.conductor/evidence/phase-R2-final-extended.log`
+with `SUMMARY build=0 tauri=0 native=0 compat=0`.
 
 ## Requirements
 
-| ID | Status | Note |
-| -- | ------ | ---- |
-| FR-1 | covered | additive schema v4 and migration proof |
-| FR-2 | covered | reader bookmark control and persistence |
-| FR-3 | covered | note implies bookmark; clear keeps bookmark |
-| FR-4 | covered | reader and Quran-list indicators and editors |
-| FR-5 | partial | visibility must remain total for very tall ayahs (R2-F2) |
-| FR-6 | covered | Continue at ayah 1 without auto-jump |
-| FR-7 | covered | millisecond ordering and Quran-list Continue |
-| FR-8 | covered | note-only groups and all view states |
-| FR-9 | covered | frozen 44-command surface; wire-shape test gap R2-F3 |
-| FR-10 | covered | repository and command validation |
-| FR-11 | covered | references only; no scripture duplication |
-| FR-12 | covered | mirror types, wrappers, keys, debounce helpers |
+| ID | Status | Evidence |
+| -- | ------ | -------- |
+| FR-1 | covered | Additive schema v4 and v3-to-v4 migration proof |
+| FR-2 | covered | Reader bookmark control and persistence |
+| FR-3 | covered | Note implies bookmark; clearing keeps bookmark; 500/501 Unicode limits |
+| FR-4 | covered | Reader and Quran-list note indicators and editors |
+| FR-5 | covered | Topmost-visible progress including tall cards and follow-scroll suppression |
+| FR-6 | covered | Continue at ayah 1 without auto-jump; manual-scroll dismissal |
+| FR-7 | covered | Millisecond progress ordering and Quran-list Continue card |
+| FR-8 | covered | Bookmarks view grouping, note-only groups, jump, delete, and states |
+| FR-9 | covered | Frozen 44-command surface and snapshot wire shape |
+| FR-10 | covered | Repository and command validation with friendly errors |
+| FR-11 | covered | References only; no scripture duplication |
+| FR-12 | covered | Frontend types, wrappers, query keys, and debounce helpers |
 | FR-13 | covered | EN/ID key and placeholder parity |
-| FR-14 | covered | accessible names and focus behavior |
-| FR-15 | covered | reader/recitation suites green |
-| FR-16 | covered | native smoke and real v3-to-v4 compatibility |
-| NFR-1 | covered | no dependency or network changes |
-| NFR-2 | covered | bundled data only |
-| NFR-3 | covered | one snapshot read per view; no N+1 |
-| NFR-4 | partial | astral 500/501 limit path unproven (R2-F4) |
-| NFR-5 | covered | focus, keyboard, reduced motion |
-| NFR-6 | covered | instrumentation, no side effects |
-| NFR-7 | covered | configured gate and contract tests |
-| NFR-8 | covered | module budget and contract tests |
-| NFR-9 | covered | no new runtime dependency |
-| NFR-10 | covered | controls remain outside sacred text |
-| AC-1 | covered | bookmark persistence and restart |
-| AC-2 | covered | bookmark/note lifecycle |
-| AC-3 | covered | note implies bookmark |
-| AC-4 | covered | reader and list indicators |
-| AC-5 | covered | Continue at ayah 1 |
-| AC-6 | covered | no progress writes during follow-scroll |
-| AC-7 | covered | grouped bookmarks and all states |
-| AC-8 | covered | EN/ID parity |
-| AC-9 | covered | invalid ID and limit rejection |
-| AC-10 | covered | v3-to-v4 migration proof |
-| AC-11 | covered | keyboard-only flows |
-| AC-12 | covered | full gate, package, native proofs, 44-command test |
+| FR-14 | covered | Accessible names, focus trap, and async-load focus |
+| FR-15 | covered | Existing reader, recitation, and follow-scroll behavior preserved |
+| FR-16 | covered | Native smoke and real v3-to-v4 compatibility |
+| NFR-1 | covered | Offline operation; no network or runtime dependency |
+| NFR-2 | covered | Bundled Quran data only |
+| NFR-3 | covered | One library snapshot per view; no per-group N+1 |
+| NFR-4 | covered | SQLite checks and command/core limits agree |
+| NFR-5 | covered | Focus trap and loading-to-ready focus tested |
+| NFR-6 | covered | Transactional migration; existing rows preserved |
+| NFR-7 | covered | Exact phase and final gates pass |
+| NFR-8 | covered | Command module remains under the 400-line cap |
+| NFR-9 | covered | No schema-breaking or unrelated config changes |
+| NFR-10 | covered | Bookmark controls are siblings to the play control |
+| AC-1 | covered | Bookmark persistence and reload tests |
+| AC-2 | covered | Bookmark delete in reader and bookmarks view |
+| AC-3 | covered | Ayah and surah note roundtrips and clear semantics |
+| AC-4 | covered | Reader and list indicators/editors |
+| AC-5 | covered | Continue at ayah 1 without auto-jump |
+| AC-6 | covered | No progress writes during recitation follow-scroll |
+| AC-7 | covered | Bookmarks view grouping and all states |
+| AC-8 | covered | Locale parity tests |
+| AC-9 | covered | Invalid IDs and over-limit notes rejected |
+| AC-10 | covered | Real v3-to-v4 native compatibility |
+| AC-11 | covered | Keyboard and accessible-name coverage |
+| AC-12 | covered | Final gate, build, E2E, package, and native proofs pass |
 
 ## Findings
 
-### R2-F1 - Medium - Pending or failed library read can overwrite a surah note
+No open findings.
 
-- **File:** `src/pages/quran-list.tsx:237-303`
-- **What:** The list note button is enabled while the library snapshot is
-  loading or errored, and the dialog receives `note={null}` with no loading or
-  load-error state.
-- **Why:** A failed read presents "Add note" over an existing note and a save
-  overwrites it. A typed draft can also be re-seeded when a pending snapshot
-  resolves.
-- **Fix:** Disable note actions unless the snapshot succeeded and pass loading
-  and load-error state to the dialog; add pending and rejected tests.
-- **Requirement:** FR-4
-- **Test gap:** Rejected snapshot cannot open a writable dialog or overwrite a
-  note; pending snapshot cannot lose typed input.
+### History
 
-### R2-F2 - Medium - Tall ayahs can never satisfy the visibility rule
+| Round | Verdict | Counts | Fixed |
+| ----- | ------- | ------ | ----- |
+| 1 | BLOCK | 0 Critical, 1 High, 2 Medium, 4 Low | 0 |
+| 2 | PASS WITH FINDINGS | 0 Critical, 0 High, 2 Medium, 2 Low | 7 |
+| 3 | PASS WITH FINDINGS | 0 Critical, 0 High, 0 Medium, 3 Low | 4 |
+| 4 | PASS | 0 Critical, 0 High, 0 Medium, 0 Low | 3 |
 
-- **File:** `src/lib/quran-notes.ts:228-247`
-- **What:** Visibility is compared only with the card's full height, so a card
-  taller than twice the viewport can never be substantially visible and
-  `topmostVisibleAyah` can return null.
-- **Why:** Progress silently stops while the viewport is inside a long ayah such
-  as 2:282, regressing from the previous any-overlap behaviour.
-- **Fix:** Make the function total: accept a card covering at least half of
-  `min(cardHeight, viewportHeight)`, otherwise return the card with the largest
-  visible height after the loop.
-- **Requirement:** FR-5
-- **Test gap:** A 3000px card in an 800px viewport selects the card; adjacent
-  tall cards each under half select a definite ayah.
+Round-1 closures: Quran-list surah-note indicator, per-group query fan-out,
+note-only surah groups, 1-pixel progress sliver, ayah-1 Continue, timestamp
+ordering ties, and mock UTF-16 counting.
 
-### R2-F3 - Low - The changed command wire shape lacks a real assertion
+Round-2 closures: stale note overwrite risk, tall-ayah progress stalling, real
+snapshot serialization assertion, and astral limit coverage.
 
-- **File:** `src-tauri/src/commands/quran_notes.rs:17-30`
-- **What:** `list_quran_bookmarks` changed from an array to
-  `QuranLibrarySnapshot`, but only command names and mock payloads are tested.
-- **Why:** A serde field-name or shape drift in the real IPC payload would pass
-  the gate.
-- **Fix:** Add a serde serialization test asserting exactly `bookmarks` and
-  `surah_notes` keys with snake_case fields.
-- **Requirement:** FR-9
-- **Test gap:** Real response serialization.
-
-### R2-F4 - Low - Astral note-limit path is untested
-
-- **File:** `e2e/quran-notes.spec.ts:112-126`
-- **What:** The test named for code-point counting only round-trips a short
-  astral string, so neither the mock limit branch nor the Rust limit path runs.
-- **Why:** Reverting the mock to UTF-16 length would leave the suite green.
-- **Fix:** Add a Rust core test accepting 500 astral characters and rejecting
-  501; rename the E2E test to describe round-tripping unless it exercises the
-  limit.
-- **Requirement:** NFR-4
-- **Test gap:** Astral boundary at 500/501.
-
-## Closed from round 1
-
-F1 list note indicator, F2 per-group note queries, F3 note-only surahs, F4
-1-pixel sliver, F5 ayah-1 Continue, F6 second-precision ties, and F7 UTF-16 mock
-counting are closed in `19fbc48` with tests.
+Round-3 closures: async dialog focus, textarea/counter code-point units, and
+plan/evidence/metadata alignment.
 
 ## Overrides
 
@@ -145,24 +114,21 @@ None.
 
 ## Plan compliance
 
-Phases 1-5 and R1 are verified. Phase R2 has been appended for the four findings
-above and is in progress.
+All seven phases are verified, including Phases 1-5 and review phases R1 and R2.
+All 33 tasks are complete. The review-fix phases were appended after review and
+did not alter the original phase scope.
 
 ## Out of scope
 
-Tags/colors, note search, backup/export, network sync, release/version work.
+Tags/colors, note search, backup/export, network sync, release/version work, and
+changes to Quran text or translations.
 
 ## Debt
 
-None; strict mode requires every finding fixed before the PR.
+None.
 
 ## Doc sync
 
-Pending.
-
-## History
-
-| Round | Verdict | Counts | Fixed |
-| ----- | ------- | ------ | ----- |
-| 1 | BLOCK | 0 Critical, 1 High, 2 Medium, 4 Low | 0 |
-| 2 | PASS WITH FINDINGS | 0 Critical, 0 High, 2 Medium, 2 Low | 7 |
+Updated during Phases 5 and R1/R2: README, tech-stack, product, E2E notes, and
+the CHANGELOG reflect schema v4, 44 commands, bookmarks/notes/progress, and the
+new test counts.

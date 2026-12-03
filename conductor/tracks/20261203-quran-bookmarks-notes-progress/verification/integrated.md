@@ -100,8 +100,54 @@ only the untracked Phase 5 evidence file. Log:
   Phase 4 verified them and added the Quran-list card, deep links, and bookmarks
   view.
 
+## Post-review verification
+
+Review rounds 1-4 produced 14 findings across four rounds. All were fixed inside
+Phases R1 and R2, with the round-3 Low findings completed as an R2 follow-up
+rather than a third fix phase. The final review is **PASS** with zero findings
+and no overrides.
+
+- Final code HEAD: `d688c9d`
+- Final accepted state HEAD: `b47688b`
+- Review range: `1278a575ac5d20b2650aa48dff57bde94d02fe15..b47688b`
+- Review artifact: `review.md` (4 rounds, PASS)
+- Phase R2 evidence: `verification/phase-R2.md`
+
+The exact final gate at `d688c9d`, log
+`.conductor/evidence/phase-R2-final-gate.log`, ended
+`SUMMARY verify=0 e2e=0 diff=0`:
+
+| Command | Exit | Result |
+| ------- | ---- | ------ |
+| `pnpm verify` | 0 | 42 Vitest files / 394 tests; audit, diff-coverage, native-smoke, and schema-compat suites; Rust 134 app + 6 integration + 188 core |
+| `pnpm e2e` | 0 | 53 Playwright tests |
+| `git diff --check` | 0 | clean |
+
+The extended gate at `d688c9d`, log
+`.conductor/evidence/phase-R2-final-extended.log`, ended
+`SUMMARY build=0 tauri=0 native=0 compat=0`:
+
+| Command | Exit | Result |
+| ------- | ---- | ------ |
+| `pnpm build` | 0 | production bundle |
+| `pnpm tauri build --config scripts/tauri-unsigned.json` | 0 | unsigned MSI and NSIS |
+| `pnpm native:smoke` | 0 | fresh v2-to-v4 migration; real bookmark/prayer IPC; restart read-back; no console/page errors |
+| `pnpm native:compat` | 0 | fresh real v3-to-v4 proof; preserved rows; `ok: true` |
+
+Round-3 verification additionally confirmed:
+
+- the note dialog focuses its textarea when an asynchronous note becomes ready,
+  and the reader trigger is disabled while the note query loads;
+- textarea ceiling and counter use Unicode code points, with 500 astral
+  characters accepted and 501 rejected at save;
+- R1/R2 Touches lists, evidence task numbering, and metadata verdict agree;
+- no control characters remain in Conductor state;
+- the frozen 44-command contract and schema v4 are unchanged by the final fix
+  delta.
+
 ## Conclusion
 
 All configured verification passed at the accepted code head. Requirements,
 migration behavior, command contract, offline operation, and accessibility
 coverage are evidenced by phased tests plus the real native migration runs.
+Review is PASS.

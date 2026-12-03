@@ -94,7 +94,68 @@
     "cancel": "Cancel",
     "cacheEmpty": "Nothing downloaded yet.",
     "licensing": "Licensing and attribution",
-    "licensingHint": "Sources and licences for the Quran text, translations, audio, fonts, and data bundled with Rafiq."
+    "licensingHint": "Sources and licences for the Quran text, translations, audio, fonts, and data bundled with Rafiq.",
+    "prayerPreferences": {
+      "title": "Prayer reminders",
+      "hint": "Each prayer has its own reminder. Turning a reminder off hides nothing — its time still appears on Today and in the prayer list; only its notification and adhan are silenced.",
+      "masterHint": "Notifications and adhan are master switches: a prayer only alerts when both the master and the prayer's own switch are on.",
+      "prayersTitle": "Remind me for",
+      "prayersHint": "A prayer with its reminder off still appears on Today and in the prayer list.",
+      "prayers": {
+        "fajr": {
+          "name": "Fajr",
+          "description": "The dawn prayer"
+        },
+        "dhuhr": {
+          "name": "Dhuhr",
+          "description": "The midday prayer"
+        },
+        "asr": {
+          "name": "Asr",
+          "description": "The afternoon prayer"
+        },
+        "maghrib": {
+          "name": "Maghrib",
+          "description": "The sunset prayer"
+        },
+        "isha": {
+          "name": "Isha",
+          "description": "The night prayer"
+        }
+      },
+      "volumeTitle": "Adhan volume",
+      "volume": "Volume",
+      "volumeHint": "Applies to adhan audio only. At 0 the adhan is muted but notifications still appear.",
+      "volumeValue": "{{value}}%",
+      "timezoneTitle": "Prayer timezone",
+      "timezoneUseLocation": "Use location timezone",
+      "timezoneUseLocationHint": "Follow the timezone of your saved city or coordinates.",
+      "timezoneResolvedLocation": "Location timezone: {{zone}}",
+      "timezoneCustomLabel": "Custom IANA timezone",
+      "timezoneCustomPlaceholder": "e.g. Asia/Jakarta",
+      "timezoneCustomHint": "Type an IANA timezone, or pick one of the suggestions.",
+      "timezoneActiveFixed": "Prayer times and reminders use {{zone}}.",
+      "timezoneSave": "Save timezone",
+      "timezoneInvalid": "Enter a valid IANA timezone, such as Asia/Jakarta.",
+      "timezoneFallback": "The saved timezone ({{zone}}) is unavailable. Using the location timezone {{location}} instead.",
+      "highLatitude": "High-latitude rule",
+      "highLatitudeHint": "Used where twilight does not end. The default matches previous behaviour.",
+      "highLatitudeRules": {
+        "middle_of_the_night": {
+          "label": "Middle of the night",
+          "description": "Splits the night in half and uses the midpoint."
+        },
+        "seventh_of_the_night": {
+          "label": "Seventh of the night",
+          "description": "Uses one seventh of the night as the twilight interval."
+        },
+        "twilight_angle": {
+          "label": "Twilight angle",
+          "description": "Uses the standard twilight angle even when the sun does not set."
+        }
+      },
+      "saveError": "Could not save this preference: {{message}}"
+    }
   },
   "update": {
     "title": "Update available",
@@ -135,7 +196,10 @@
     "manualFallback": "Manual coordinates ({{lat}}, {{lon}})",
     "timezone": "Timezone",
     "deviceTimezone": "Device timezone ({{zone}})",
-    "utcFallback": "Timezone unavailable — using UTC"
+    "utcFallback": "Timezone unavailable — using UTC",
+    "reminderOff": "{{name}} reminder is off",
+    "overrideTimezone": "Custom timezone ({{zone}})",
+    "timezoneFallback": "Saved timezone ({{zone}}) unavailable — using {{location}}"
   },
   "daily": {
     "title": "Daily Reflection",

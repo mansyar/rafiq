@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initI18n } from '@/i18n';
 import { Settings } from './settings';
 
@@ -20,9 +20,16 @@ vi.mock('@/lib/prayer', () => ({
   getAdhanEnabled: async () => false,
   getCalculationMethod: async () => 'MuslimWorldLeague',
   getNotificationEnabled: async () => false,
+  getResolvedLocation: vi.fn(),
   setAdhanEnabled: async () => {},
   setCalculationMethod: async () => {},
   setNotificationEnabled: async () => {},
+}));
+
+vi.mock('@/lib/prayer-preferences', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getPrayerPreferences: vi.fn(),
+  setPrayerPreferences: vi.fn(),
 }));
 
 vi.mock('@/lib/recitation-cache', () => ({
@@ -44,22 +51,182 @@ vi.mock('@/lib/update-store', () => ({
   ) => selector({ status: { kind: 'idle' }, manualCheck: vi.fn() }),
 }));
 
+import { getResolvedLocation, type ResolvedLocation } from '@/lib/prayer';
+import {
+  getPrayerPreferences,
+  type PrayerPreferences,
+  setPrayerPreferences,
+} from '@/lib/prayer-preferences';
+
+const DEFAULT_PREFERENCES: PrayerPreferences = {
+  version: 1,
+  prayers: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true },
+  volume: 100,
+  timezone: { mode: 'location' },
+  high_latitude_rule: 'middle_of_the_night',
+};
+
+const RESOLVED_LOCATION: ResolvedLocation = {
+  city: null,
+  latitude: -6.2088,
+  longitude: 106.8456,
+  timezone: 'Asia/Jakarta',
+  location_timezone: 'Asia/Jakarta',
+  timezone_source: 'manual_device',
+  location_timezone_source: 'manual_device',
+  timezone_fallback: false,
+};
+
+function renderSettings() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <Settings />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+async function renderReady() {
+  renderSettings();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Fajr' })).toBeEnabled());
+}
+
 beforeAll(async () => {
   await initI18n();
 });
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getResolvedLocation).mockResolvedValue(RESOLVED_LOCATION);
+  vi.mocked(getPrayerPreferences).mockResolvedValue(DEFAULT_PREFERENCES);
+  vi.mocked(setPrayerPreferences).mockImplementation(async (patch) => ({
+    ...DEFAULT_PREFERENCES,
+    ...patch,
+  }));
+});
+
 describe('Settings', () => {
   it('renders the shipped licensing and attribution section', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <Settings />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    renderSettings();
 
     expect(await screen.findByTestId('attribution-text')).toBeInTheDocument();
     expect(screen.getByTestId('attribution-text').textContent).toContain('Tanzil Project');
+  });
+
+  it('renders every prayer preference control with an accessible name', async () => {
+    await renderReady();
+
+    expect(screen.getByText('Prayer reminders')).toBeInTheDocument();
+    for (const name of ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+    }
+
+    expect(screen.getByRole('button', { name: 'Prayer notifications' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(screen.getByRole('button', { name: 'Adhan sound' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(screen.getByLabelText<HTMLInputElement>('Volume').value).toBe('100');
+    expect(screen.getByRole('button', { name: 'Use location timezone' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByLabelText('Custom IANA timezone')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save timezone' })).toBeInTheDocument();
+    expect(screen.getByLabelText('High-latitude rule')).toHaveValue('middle_of_the_night');
+  });
+
+  it('writes a full prayer toggle payload', async () => {
+    await renderReady();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fajr' }));
+
+    await waitFor(() =>
+      expect(setPrayerPreferences).toHaveBeenCalledWith({
+        prayers: { fajr: false, dhuhr: true, asr: true, maghrib: true, isha: true },
+      }),
+    );
+  });
+
+  it('commits the volume once on keyboard key up', async () => {
+    await renderReady();
+    const slider = screen.getByLabelText<HTMLInputElement>('Volume');
+
+    fireEvent.change(slider, { target: { value: '55' } });
+    fireEvent.keyUp(slider, { key: 'ArrowLeft' });
+
+    await waitFor(() => expect(setPrayerPreferences).toHaveBeenCalledWith({ volume: 55 }));
+    expect(setPrayerPreferences).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves a validated custom timezone', async () => {
+    await renderReady();
+    const input = screen.getByLabelText('Custom IANA timezone');
+
+    fireEvent.change(input, { target: { value: 'Asia/Kathmandu' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save timezone' }));
+
+    await waitFor(() =>
+      expect(setPrayerPreferences).toHaveBeenCalledWith({
+        timezone: { mode: 'fixed', zone: 'Asia/Kathmandu' },
+      }),
+    );
+  });
+
+  it('rejects an invalid timezone without saving', async () => {
+    await renderReady();
+    const input = screen.getByLabelText('Custom IANA timezone');
+
+    fireEvent.change(input, { target: { value: 'Mars/Olympus' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save timezone' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Enter a valid IANA timezone, such as Asia/Jakarta.',
+    );
+    expect(setPrayerPreferences).not.toHaveBeenCalled();
+  });
+
+  it('returns to the location timezone when selected', async () => {
+    vi.mocked(getPrayerPreferences).mockResolvedValue({
+      ...DEFAULT_PREFERENCES,
+      timezone: { mode: 'fixed', zone: 'Asia/Kathmandu' },
+    });
+    await renderReady();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use location timezone' }));
+
+    await waitFor(() =>
+      expect(setPrayerPreferences).toHaveBeenCalledWith({ timezone: { mode: 'location' } }),
+    );
+  });
+
+  it('saves a high-latitude rule', async () => {
+    await renderReady();
+
+    fireEvent.change(screen.getByLabelText('High-latitude rule'), {
+      target: { value: 'twilight_angle' },
+    });
+
+    await waitFor(() =>
+      expect(setPrayerPreferences).toHaveBeenCalledWith({
+        high_latitude_rule: 'twilight_angle',
+      }),
+    );
+  });
+
+  it('shows a field-level error when saving fails', async () => {
+    vi.mocked(setPrayerPreferences).mockRejectedValueOnce(new Error('offline'));
+    await renderReady();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fajr' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not save this preference: Error: offline',
+    );
   });
 });

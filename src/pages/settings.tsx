@@ -17,10 +17,27 @@ import {
   getAdhanEnabled,
   getCalculationMethod,
   getNotificationEnabled,
+  getResolvedLocation,
   setAdhanEnabled,
   setCalculationMethod,
   setNotificationEnabled,
 } from '@/lib/prayer';
+import {
+  DEFAULT_PRAYER_PREFERENCES,
+  getPrayerPreferences,
+  HIGH_LATITUDE_RULES,
+  type HighLatitudeRule,
+  isHighLatitudeRule,
+  isValidIanaZone,
+  PRAYER_KEYS,
+  PRAYER_PREFERENCES_QUERY_KEY,
+  type PrayerKey,
+  type PrayerPreferences,
+  type PrayerToggles,
+  setPrayerPreferences,
+  TIMEZONE_SUGGESTIONS,
+  type TimezonePreference,
+} from '@/lib/prayer-preferences';
 import {
   deleteRecitationCache,
   formatCacheSize,
@@ -88,6 +105,90 @@ export function Settings() {
     mutationFn: (v: boolean) => setLaunchAtLogin(v),
     onSuccess: async () => queryClient.invalidateQueries({ queryKey: ['launch-at-login'] }),
   });
+
+  // ── Prayer preferences (FR-8) ─────────────────────────────────────────
+  const preferencesQuery = useQuery({
+    queryKey: PRAYER_PREFERENCES_QUERY_KEY,
+    queryFn: getPrayerPreferences,
+  });
+  const resolvedLocationQuery = useQuery({
+    queryKey: ['resolved-location'],
+    queryFn: getResolvedLocation,
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const [volumeDraft, setVolumeDraft] = useState<number | null>(null);
+  const [timezoneDraft, setTimezoneDraft] = useState<string | null>(null);
+  const [timezoneError, setTimezoneError] = useState<string | null>(null);
+
+  const preferences = preferencesQuery.data ?? DEFAULT_PRAYER_PREFERENCES;
+  const savedFixedZone = preferences.timezone.mode === 'fixed' ? preferences.timezone.zone : '';
+  const timezoneInputValue = timezoneDraft ?? savedFixedZone;
+  const volumeValue = volumeDraft ?? preferences.volume;
+
+  async function invalidatePrayerData() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: PRAYER_PREFERENCES_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: ['resolved-location'] }),
+      queryClient.invalidateQueries({ queryKey: ['prayer-times'] }),
+      queryClient.invalidateQueries({ queryKey: ['prayer-method'] }),
+    ]);
+  }
+
+  function applyPreferences(data: PrayerPreferences) {
+    queryClient.setQueryData(PRAYER_PREFERENCES_QUERY_KEY, data);
+    void invalidatePrayerData();
+  }
+
+  const prayersMutation = useMutation({
+    mutationFn: (prayers: PrayerToggles) => setPrayerPreferences({ prayers }),
+    onSuccess: applyPreferences,
+  });
+  const volumeMutation = useMutation({
+    mutationFn: (volume: number) => setPrayerPreferences({ volume }),
+    onSuccess: (data) => {
+      setVolumeDraft(null);
+      applyPreferences(data);
+    },
+  });
+  const timezoneMutation = useMutation({
+    mutationFn: (timezone: TimezonePreference) => setPrayerPreferences({ timezone }),
+    onSuccess: (data) => {
+      setTimezoneDraft(null);
+      setTimezoneError(null);
+      applyPreferences(data);
+    },
+  });
+  const highLatitudeMutation = useMutation({
+    mutationFn: (rule: HighLatitudeRule) => setPrayerPreferences({ high_latitude_rule: rule }),
+    onSuccess: applyPreferences,
+  });
+
+  function togglePrayer(key: PrayerKey) {
+    const current = preferencesQuery.data?.prayers ?? DEFAULT_PRAYER_PREFERENCES.prayers;
+    const next: PrayerToggles = { ...current };
+    next[key] = !current[key];
+    prayersMutation.mutate(next);
+  }
+
+  function commitVolume() {
+    if (volumeDraft === null || volumeMutation.isPending) return;
+    if (volumeDraft === preferences.volume) {
+      setVolumeDraft(null);
+      return;
+    }
+    volumeMutation.mutate(volumeDraft);
+  }
+
+  function saveTimezone() {
+    const zone = timezoneInputValue.trim();
+    if (!isValidIanaZone(zone)) {
+      setTimezoneError(t('settings.prayerPreferences.timezoneInvalid'));
+      return;
+    }
+    setTimezoneError(null);
+    timezoneMutation.mutate({ mode: 'fixed', zone });
+  }
 
   // ── Updates ───────────────────────────────────────────────────────────
   const updateStatus = useUpdateStore((s) => s.status);
@@ -206,50 +307,6 @@ export function Settings() {
 
           {/* Toggles */}
           <div className="space-y-4">
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">{t('settings.notifications')}</p>
-                  <p className="text-xs text-muted-foreground">{t('settings.notificationsHint')}</p>
-                </div>
-                <Button
-                  variant={notifQuery.data ? 'default' : 'outline'}
-                  size="sm"
-                  aria-pressed={!!notifQuery.data}
-                  disabled={notifQuery.isLoading || notifMutation.isPending}
-                  onClick={() => notifMutation.mutate(!notifQuery.data)}
-                >
-                  {notifQuery.data ? t('settings.toggleOn') : t('settings.toggleOff')}
-                </Button>
-              </div>
-              {notifMutation.isError && (
-                <p className="text-xs text-destructive" role="alert">
-                  {t('settings.toggleError', { message: String(notifMutation.error) })}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">{t('settings.adhan')}</p>
-                  <p className="text-xs text-muted-foreground">{t('settings.adhanHint')}</p>
-                </div>
-                <Button
-                  variant={adhanQuery.data ? 'default' : 'outline'}
-                  size="sm"
-                  aria-pressed={!!adhanQuery.data}
-                  disabled={adhanQuery.isLoading || adhanMutation.isPending}
-                  onClick={() => adhanMutation.mutate(!adhanQuery.data)}
-                >
-                  {adhanQuery.data ? t('settings.toggleOn') : t('settings.toggleOff')}
-                </Button>
-              </div>
-              {adhanMutation.isError && (
-                <p className="text-xs text-destructive" role="alert">
-                  {t('settings.toggleError', { message: String(adhanMutation.error) })}
-                </p>
-              )}
-            </div>
             <div className="space-y-1">
               <div className="flex items-center justify-between">
                 <div>
@@ -388,6 +445,320 @@ export function Settings() {
           </fieldset>
           <Separator />
           <AttributionSection />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-heading text-xl">
+            {t('settings.prayerPreferences.title')}
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">{t('settings.prayerPreferences.hint')}</p>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {/* Master notification and adhan switches */}
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p id="settings-notifications-label" className="text-sm font-medium">
+                    {t('settings.notifications')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{t('settings.notificationsHint')}</p>
+                </div>
+                <Button
+                  variant={notifQuery.data ? 'default' : 'outline'}
+                  size="sm"
+                  aria-pressed={!!notifQuery.data}
+                  aria-labelledby="settings-notifications-label"
+                  disabled={notifQuery.isLoading || notifMutation.isPending}
+                  onClick={() => notifMutation.mutate(!notifQuery.data)}
+                >
+                  {notifQuery.data ? t('settings.toggleOn') : t('settings.toggleOff')}
+                </Button>
+              </div>
+              {notifMutation.isError && (
+                <p className="text-xs text-destructive" role="alert">
+                  {t('settings.toggleError', { message: String(notifMutation.error) })}
+                </p>
+              )}
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p id="settings-adhan-label" className="text-sm font-medium">
+                    {t('settings.adhan')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{t('settings.adhanHint')}</p>
+                </div>
+                <Button
+                  variant={adhanQuery.data ? 'default' : 'outline'}
+                  size="sm"
+                  aria-pressed={!!adhanQuery.data}
+                  aria-labelledby="settings-adhan-label"
+                  disabled={adhanQuery.isLoading || adhanMutation.isPending}
+                  onClick={() => adhanMutation.mutate(!adhanQuery.data)}
+                >
+                  {adhanQuery.data ? t('settings.toggleOn') : t('settings.toggleOff')}
+                </Button>
+              </div>
+              {adhanMutation.isError && (
+                <p className="text-xs text-destructive" role="alert">
+                  {t('settings.toggleError', { message: String(adhanMutation.error) })}
+                </p>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t('settings.prayerPreferences.masterHint')}
+            </p>
+          </div>
+
+          <Separator />
+
+          {/* Per-prayer reminders */}
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-medium">
+              {t('settings.prayerPreferences.prayersTitle')}
+            </legend>
+            <p className="text-xs text-muted-foreground">
+              {t('settings.prayerPreferences.prayersHint')}
+            </p>
+            <div className="space-y-3">
+              {PRAYER_KEYS.map((key) => {
+                const enabled = preferences.prayers[key];
+                return (
+                  <div key={key} className="flex items-center justify-between gap-4">
+                    <div>
+                      <p id={`settings-prayer-${key}-label`} className="text-sm font-medium">
+                        {t(`settings.prayerPreferences.prayers.${key}.name` as const)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {t(`settings.prayerPreferences.prayers.${key}.description` as const)}
+                      </p>
+                    </div>
+                    <Button
+                      variant={enabled ? 'default' : 'outline'}
+                      size="sm"
+                      aria-pressed={enabled}
+                      aria-labelledby={`settings-prayer-${key}-label`}
+                      disabled={preferencesQuery.isLoading || prayersMutation.isPending}
+                      onClick={() => togglePrayer(key)}
+                    >
+                      {enabled ? t('settings.toggleOn') : t('settings.toggleOff')}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+            {prayersMutation.isError && (
+              <p className="text-xs text-destructive" role="alert">
+                {t('settings.prayerPreferences.saveError', {
+                  message: String(prayersMutation.error),
+                })}
+              </p>
+            )}
+          </fieldset>
+
+          <Separator />
+
+          {/* Adhan volume */}
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">
+              {t('settings.prayerPreferences.volumeTitle')}
+            </legend>
+            <p className="text-xs text-muted-foreground">
+              {t('settings.prayerPreferences.volumeHint')}
+            </p>
+            <div className="flex items-center gap-3">
+              <label htmlFor="settings-adhan-volume" className="shrink-0 text-sm">
+                {t('settings.prayerPreferences.volume')}
+              </label>
+              <input
+                id="settings-adhan-volume"
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={volumeValue}
+                disabled={preferencesQuery.isLoading || volumeMutation.isPending}
+                className="h-2 w-full cursor-pointer accent-emerald-600 disabled:cursor-not-allowed"
+                onChange={(event) => setVolumeDraft(Number(event.target.value))}
+                onPointerUp={commitVolume}
+                onKeyUp={commitVolume}
+                onBlur={commitVolume}
+              />
+              <output
+                htmlFor="settings-adhan-volume"
+                aria-live="polite"
+                className="min-w-12 text-right text-sm tabular-nums"
+              >
+                {t('settings.prayerPreferences.volumeValue', { value: volumeValue })}
+              </output>
+            </div>
+            {volumeMutation.isError && (
+              <p className="text-xs text-destructive" role="alert">
+                {t('settings.prayerPreferences.saveError', {
+                  message: String(volumeMutation.error),
+                })}
+              </p>
+            )}
+          </fieldset>
+
+          <Separator />
+
+          {/* Timezone override (FR-8) */}
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-medium">
+              {t('settings.prayerPreferences.timezoneTitle')}
+            </legend>
+            <div className="space-y-2">
+              <Button
+                variant={preferences.timezone.mode === 'location' ? 'default' : 'outline'}
+                size="sm"
+                aria-pressed={preferences.timezone.mode === 'location'}
+                disabled={preferencesQuery.isLoading || timezoneMutation.isPending}
+                onClick={() => {
+                  setTimezoneDraft(null);
+                  setTimezoneError(null);
+                  timezoneMutation.mutate({ mode: 'location' });
+                }}
+              >
+                {t('settings.prayerPreferences.timezoneUseLocation')}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                {t('settings.prayerPreferences.timezoneUseLocationHint')}
+              </p>
+              {resolvedLocationQuery.data && (
+                <p className="text-xs text-muted-foreground">
+                  {t('settings.prayerPreferences.timezoneResolvedLocation', {
+                    zone: resolvedLocationQuery.data.location_timezone,
+                  })}
+                </p>
+              )}
+            </div>
+
+            <form
+              className="space-y-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                saveTimezone();
+              }}
+            >
+              <label htmlFor="settings-timezone-custom" className="text-sm font-medium">
+                {t('settings.prayerPreferences.timezoneCustomLabel')}
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="settings-timezone-custom"
+                  type="text"
+                  list="settings-timezone-suggestions"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={t('settings.prayerPreferences.timezoneCustomPlaceholder')}
+                  value={timezoneInputValue}
+                  disabled={timezoneMutation.isPending}
+                  aria-invalid={timezoneError ? true : undefined}
+                  aria-describedby={
+                    timezoneError
+                      ? 'settings-timezone-help settings-timezone-error'
+                      : 'settings-timezone-help'
+                  }
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+                  onChange={(event) => {
+                    setTimezoneDraft(event.target.value);
+                    setTimezoneError(null);
+                  }}
+                />
+                <datalist id="settings-timezone-suggestions">
+                  {TIMEZONE_SUGGESTIONS.map((zone) => (
+                    <option key={zone} value={zone} />
+                  ))}
+                </datalist>
+                <Button
+                  type="submit"
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    timezoneMutation.isPending ||
+                    timezoneDraft === null ||
+                    timezoneDraft.trim().length === 0
+                  }
+                >
+                  {t('settings.prayerPreferences.timezoneSave')}
+                </Button>
+              </div>
+              <p id="settings-timezone-help" className="text-xs text-muted-foreground">
+                {preferences.timezone.mode === 'fixed' &&
+                !resolvedLocationQuery.data?.timezone_fallback
+                  ? t('settings.prayerPreferences.timezoneActiveFixed', {
+                      zone: preferences.timezone.zone,
+                    })
+                  : t('settings.prayerPreferences.timezoneCustomHint')}
+              </p>
+              {timezoneError && (
+                <p id="settings-timezone-error" className="text-xs text-destructive" role="alert">
+                  {timezoneError}
+                </p>
+              )}
+            </form>
+
+            {resolvedLocationQuery.data?.timezone_fallback && (
+              <p className="text-xs text-amber-700 dark:text-amber-400" role="status">
+                {t('settings.prayerPreferences.timezoneFallback', {
+                  zone: savedFixedZone || resolvedLocationQuery.data.timezone,
+                  location: resolvedLocationQuery.data.location_timezone,
+                })}
+              </p>
+            )}
+            {timezoneMutation.isError && (
+              <p className="text-xs text-destructive" role="alert">
+                {t('settings.prayerPreferences.saveError', {
+                  message: String(timezoneMutation.error),
+                })}
+              </p>
+            )}
+          </fieldset>
+
+          <Separator />
+
+          {/* High-latitude rule (FR-8) */}
+          <div className="space-y-2">
+            <label htmlFor="settings-high-latitude" className="text-sm font-medium">
+              {t('settings.prayerPreferences.highLatitude')}
+            </label>
+            <p className="text-xs text-muted-foreground">
+              {t('settings.prayerPreferences.highLatitudeHint')}
+            </p>
+            <select
+              id="settings-high-latitude"
+              value={preferences.high_latitude_rule}
+              disabled={preferencesQuery.isLoading || highLatitudeMutation.isPending}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+              onChange={(event) => {
+                if (isHighLatitudeRule(event.target.value)) {
+                  highLatitudeMutation.mutate(event.target.value);
+                }
+              }}
+            >
+              {HIGH_LATITUDE_RULES.map((rule) => (
+                <option key={rule} value={rule}>
+                  {t(`settings.prayerPreferences.highLatitudeRules.${rule}.label` as const)}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                `settings.prayerPreferences.highLatitudeRules.${preferences.high_latitude_rule}.description` as const,
+              )}
+            </p>
+            {highLatitudeMutation.isError && (
+              <p className="text-xs text-destructive" role="alert">
+                {t('settings.prayerPreferences.saveError', {
+                  message: String(highLatitudeMutation.error),
+                })}
+              </p>
+            )}
+          </div>
         </CardContent>
       </Card>
     </section>

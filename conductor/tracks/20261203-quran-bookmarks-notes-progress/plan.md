@@ -79,22 +79,22 @@
 - **Covers:** FR-5, FR-6, FR-7, FR-8, FR-12, FR-13, FR-14, FR-15, NFR-3, NFR-5, AC-5, AC-6, AC-7, AC-8, AC-11
 - **Touches:** `src/lib/quran-notes.ts`, `src/lib/quran-notes.test.ts`, `src/pages/quran-reader.tsx`, `src/pages/quran-reader.test.tsx`, `src/pages/quran-list.tsx`, `src/pages/quran-list.test.tsx`, `src/pages/quran-bookmarks.tsx`, `src/pages/quran-bookmarks.test.tsx`, `src/App.tsx`, `src/components/*.tsx`, `src/components/*.test.tsx`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P4.T1: Add the debounced progress tracker** — covers: FR-5, NFR-3
-  - [ ] **P4.T1.1: Observe the topmost substantially visible ayah**
-  - [ ] **P4.T1.2: Debounce writes and flush on unmount/visibility loss**
-  - [ ] **P4.T1.3: Suppress writes during recitation follow-scroll and programmatic jumps**
-- [ ] **P4.T2: Add the Continue pill and Quran-list continue card** — covers: FR-6, FR-7
-  - [ ] **P4.T2.1: Show “Continue at ayah N” without auto-jumping**
-  - [ ] **P4.T2.2: Jump with reduced-motion-aware behavior and dismiss after use/manual scroll**
-  - [ ] **P4.T2.3: Surface the most recently read surah on the Quran list**
-- [ ] **P4.T3: Add the bookmarks and surah-notes view** — covers: FR-8, FR-14
-  - [ ] **P4.T3.1: Add `/quran/bookmarks` with Mushaf-order grouping and compact entries**
-  - [ ] **P4.T3.2: Add jump, delete, surah-note editing, and loading/error/empty states**
-  - [ ] **P4.T3.3: Link the view from the Quran list header**
-- [ ] **P4.T4: Add EN/ID strings and component tests** — covers: FR-13, AC-8
-- [ ] **P4.T5: Run the phase gate and record evidence** — covers: FR-5, FR-6, FR-7, FR-8
+- [x] **P4.T1: Add the debounced progress tracker** — covers: FR-5, NFR-3
+  - [x] **P4.T1.1: Observe the topmost substantially visible ayah**
+  - [x] **P4.T1.2: Debounce writes and flush on unmount/visibility loss**
+  - [x] **P4.T1.3: Suppress writes during recitation follow-scroll and programmatic jumps**
+- [x] **P4.T2: Add the Continue pill and Quran-list continue card** — covers: FR-6, FR-7
+  - [x] **P4.T2.1: Show “Continue at ayah N” without auto-jumping**
+  - [x] **P4.T2.2: Jump with reduced-motion-aware behavior and dismiss after use/manual scroll**
+  - [x] **P4.T2.3: Surface the most recently read surah on the Quran list**
+- [x] **P4.T3: Add the bookmarks and surah-notes view** — covers: FR-8, FR-14
+  - [x] **P4.T3.1: Add `/quran/bookmarks` with Mushaf-order grouping and compact entries**
+  - [x] **P4.T3.2: Add jump, delete, surah-note editing, and loading/error/empty states**
+  - [x] **P4.T3.3: Link the view from the Quran list header**
+- [x] **P4.T4: Add EN/ID strings and component tests** — covers: FR-13, AC-8
+- [x] **P4.T5: Run the phase gate and record evidence** — covers: FR-5, FR-6, FR-7, FR-8
 
 ## Phase 5: Migration Tooling, E2E, and Final Proof
 

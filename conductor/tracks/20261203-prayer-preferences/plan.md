@@ -42,21 +42,24 @@
 - **Covers:** FR-1, FR-2 (backend), FR-4, FR-5, FR-10, FR-11, NFR-5, NFR-6, NFR-9
 - **Touches:** `src-tauri/src/commands.rs`, `src-tauri/src/commands/prayer.rs`, `src-tauri/src/commands/location.rs`, `src-tauri/src/commands/log.rs`, `src-tauri/src/scheduler/mod.rs`, `src-tauri/src/tray/runtime.rs`, `src-tauri/src/tray/mod.rs`
 - **Verification:** `pnpm check:rust && cargo test --workspace`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** 46-command contract with typed MockRuntime-tested preference commands; effective timezone applied at the resolver; reminder/display split with a fire guard and idle all-off handling; persisted high-latitude rule wired through commands and scheduler. 380 workspace tests pass.
+- **Checkpoint:** `2b012e6c969daf318214d66e439e661db1633991`
+- **Evidence:** `conductor/tracks/20261203-prayer-preferences/verification/phase-2.md`
 
-- [ ] **P2.T1: Add and register the preference commands** - covers: FR-9, NFR-5, NFR-9
-  - [ ] **P2.T1.1:** Add `get_prayer_preferences` and `set_prayer_preferences` with Rust-side validation and a normalized return value; `set` triggers `request_reschedule()`.
-  - [ ] **P2.T1.2:** Register both in `commands::register()` and extend the frozen contract to exactly 46 commands in the documented position.
-  - [ ] **P2.T1.3:** Add a `tauri::test` MockRuntime IPC test that round-trips a partial preference change, clamps volume, rejects invalid input, and proves the reschedule side effect is safe.
-- [ ] **P2.T2: Apply the effective timezone at the resolver boundary** - covers: FR-4, FR-5
-  - [ ] **P2.T2.1:** Make `resolve_stored_location` return the effective zone (override when fixed) with `TimezoneSource::Override` and the original `location_timezone`; keep a base-only helper for tests and location selection.
-  - [ ] **P2.T2.2:** Add tests proving the override reaches `notification_body`, the tray row/tooltip, `current_location_today`, and `log_prayer` classification; prove an invalid override falls back to the location zone.
-  - [ ] **P2.T2.3:** Keep `get_resolved_location` backward-compatible for the frontend by adding `location_timezone` and the new source value; update its serialization test.
-- [ ] **P2.T3: Split reminder and display targets** - covers: FR-1, FR-2, FR-10, FR-11
-  - [ ] **P2.T3.1:** Add `compute_next_reminder` that filters the five prayers by the persisted switches while `compute_next_prayer` keeps returning the next prayer for display.
-  - [ ] **P2.T3.2:** Switch the scheduler loop to the reminder target, guard `fire_prayer` against a prayer disabled between scheduling and firing, and handle all-prayers-off without error or spin.
-  - [ ] **P2.T3.3:** Make `get_prayer_times_impl` and the scheduler calculation read the high-latitude rule; assert the default-rule command output is byte-for-byte unchanged against a pre-track fixture, and keep `get_next_prayer` on the display target.
-  - [ ] **P2.T3.4:** Add tests for one disabled prayer, all disabled, re-enable, global toggles on/off, the in-app prompt, and rescheduling on a preference write.
+- [x] **P2.T1: Add and register the preference commands** - covers: FR-9, NFR-5, NFR-9
+  - [x] **P2.T1.1:** Add `get_prayer_preferences` and `set_prayer_preferences` with Rust-side validation and a normalized return value; `set` triggers `request_reschedule()`.
+  - [x] **P2.T1.2:** Register both in `commands::register()` and extend the frozen contract to exactly 46 commands in the documented position.
+  - [x] **P2.T1.3:** Add a `tauri::test` MockRuntime IPC test that round-trips a partial preference change, clamps volume, rejects invalid input, and proves the reschedule side effect is safe.
+- [x] **P2.T2: Apply the effective timezone at the resolver boundary** - covers: FR-4, FR-5
+  - [x] **P2.T2.1:** Make `resolve_stored_location` return the effective zone (override when fixed) with `TimezoneSource::Override` and the original `location_timezone`; keep a base-only helper for tests and location selection.
+  - [x] **P2.T2.2:** Add tests proving the override reaches `notification_body`, the tray row/tooltip, `current_location_today`, and `log_prayer` classification; prove an invalid override falls back to the location zone.
+  - [x] **P2.T2.3:** Keep `get_resolved_location` backward-compatible for the frontend by adding `location_timezone` and the new source value; update its serialization test.
+- [x] **P2.T3: Split reminder and display targets** - covers: FR-1, FR-2, FR-10, FR-11
+  - [x] **P2.T3.1:** Add `compute_next_reminder` that filters the five prayers by the persisted switches while `compute_next_prayer` keeps returning the next prayer for display.
+  - [x] **P2.T3.2:** Switch the scheduler loop to the reminder target, guard `fire_prayer` against a prayer disabled between scheduling and firing, and handle all-prayers-off without error or spin.
+  - [x] **P2.T3.3:** Make `get_prayer_times_impl` and the scheduler calculation read the high-latitude rule; assert the default-rule command output is byte-for-byte unchanged against a pre-track fixture, and keep `get_next_prayer` on the display target.
+  - [x] **P2.T3.4:** Add tests for one disabled prayer, all disabled, re-enable, global toggles on/off, the in-app prompt, and rescheduling on a preference write.
 
 ## Phase 3: Settings Card and Today Indicators
 

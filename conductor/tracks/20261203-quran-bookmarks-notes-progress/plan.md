@@ -146,7 +146,7 @@
 - **Verification:** pnpm verify && pnpm e2e && git diff --check
 - **Status:** verified
 - **Evidence:** `verification/phase-R2.md`
-- **Checkpoint:** `f5f10b3`
+- **Checkpoint:** `d688c9d`
 
 - [x] **R2.T1: Guard list note actions on snapshot state and cover pending/error** — covers: R2-F1
 - [x] **R2.T2: Make topmost-visible selection total for tall ayahs** — covers: R2-F2

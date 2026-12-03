@@ -109,3 +109,33 @@ The extended release-shaped gate also passed at state HEAD `df419ce` in
 produced the unsigned MSI/NSIS pair, re-ran the real v2-to-v4 native smoke
 (bookmark IPC, restart read-back, zero console/page errors), and re-ran the real
 v3-to-v4 compatibility proof with `ok: true` and no failures.
+
+## Round-3 follow-up (same Phase R2)
+
+The round-3 review closed R2-F1 through R2-F4 but found two Low implementation
+gaps plus documentation drift. They were completed inside Phase R2 rather than
+opening a third fix round.
+
+- **Async focus:** `quran-note-dialog.tsx` now focuses the textarea when the
+  dialog transitions from loading to ready, and the reader disables its
+  surah-note trigger while the note query is loading. The regression test opens
+  in loading state, tabs to Cancel, resolves the note, and asserts focus lands
+  on the named textarea inside the dialog.
+- **Code-point units:** the textarea ceiling is `maxLength * 2` (the maximum
+  UTF-16 extent of N code points) and the visible counter uses
+  `Array.from(draft).length`. Save-time validation remains authoritative. A UI
+  test accepts 500 astral characters at 500/500 and a core test rejects 501.
+- **Documentation:** R1/R2 Touches lists were completed, the R2 evidence task
+  table was renumbered to the plan's four tasks, and the metadata verdict was
+  aligned to the recorded `PASS WITH FINDINGS`.
+
+Code commit `d688c9d`; documentation alignment `3bd3009`. Exact final gate at
+`d688c9d`, log `.conductor/evidence/phase-R2-final-gate.log`:
+`SUMMARY verify=0 e2e=0 diff=0` with 42 Vitest files / 394 tests, Rust 134 app +
+6 integration + 188 core, and 53 Playwright tests.
+
+The extended gate was rerun at `d688c9d`, log
+`.conductor/evidence/phase-R2-final-extended.log`:
+`SUMMARY build=0 tauri=0 native=0 compat=0`, including a fresh unsigned
+MSI/NSIS build, the v2-to-v4 native smoke, and the v3-to-v4 compatibility
+proof.

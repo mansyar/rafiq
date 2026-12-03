@@ -30,9 +30,9 @@ never monetized or surveilled.
 4. **Open & free** — MIT/Apache-2.0 licensed, free on GitHub Releases.
 
 ## V1 Features
-1. **Prayer Times + Adhan** - accurate daily prayer times with all 7 standard
+1. **Prayer Times + Adhan** — accurate daily prayer times with all 7 standard
    calculation methods (MWL default; ISNA, Egypt, Umm al-Qura, Karachi, Tehran,
-   Jafari - user-selectable); selectable high-latitude rule (middle of the
+   Jafari — user-selectable); selectable high-latitude rule (middle of the
    night default, seventh of the night, or twilight angle); bundled city
    database (~3,000 cities) with search and manual lat/long fallback; an
    optional IANA timezone override for display, reminders, and prayer-log day

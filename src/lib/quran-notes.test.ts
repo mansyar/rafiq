@@ -170,6 +170,14 @@ describe('note normalization', () => {
     expect(() => normalizeBookmarkNote(`${arabic}\u0645`)).toThrow(QuranNoteTooLongError);
   });
 
+  it('counts astral characters as one code point and rejects 501', () => {
+    const astral = '🌙'.repeat(BOOKMARK_NOTE_MAX_CHARS);
+    expect(normalizeBookmarkNote(astral)).toBe(astral);
+    expect(() => normalizeBookmarkNote('🌙'.repeat(BOOKMARK_NOTE_MAX_CHARS + 1))).toThrow(
+      QuranNoteTooLongError,
+    );
+  });
+
   it('trims surah notes, keeps blanks as empty strings, and enforces 2,000', () => {
     expect(normalizeSurahNote('  Themes  ')).toBe('Themes');
     expect(normalizeSurahNote('  ')).toBe('');

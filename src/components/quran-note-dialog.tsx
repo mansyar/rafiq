@@ -74,6 +74,13 @@ export function NoteEditorDialog({
     return () => previous?.focus();
   }, [open]);
 
+  // A loading dialog holds focus on its only button, which unmounts when the
+  // note arrives. Move focus into the editor as soon as it is ready.
+  useEffect(() => {
+    if (!open || loading || loadError !== null) return;
+    textareaRef.current?.focus();
+  }, [open, loading, loadError]);
+
   if (!open) return null;
 
   const hasNote = (initialNote ?? '').trim().length > 0;
@@ -146,7 +153,7 @@ export function NoteEditorDialog({
             <textarea
               ref={textareaRef}
               value={draft}
-              maxLength={maxLength}
+              maxLength={maxLength * 2}
               aria-label={title}
               aria-describedby={counterId}
               onChange={(event) => {
@@ -156,7 +163,7 @@ export function NoteEditorDialog({
               className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             />
             <p id={counterId} className="text-right text-xs tabular-nums text-muted-foreground">
-              {t('quran.notes.counter', { count: draft.length, max: maxLength })}
+              {t('quran.notes.counter', { count: Array.from(draft).length, max: maxLength })}
             </p>
 
             {error && (

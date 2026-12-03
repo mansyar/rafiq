@@ -34,7 +34,7 @@ describe('QuranNoteDialog', () => {
 
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(textarea).toHaveFocus();
-    expect(textarea).toHaveAttribute('maxLength', '500');
+    expect(textarea).toHaveAttribute('maxLength', '1000');
     expect(screen.getByText('0 / 500 characters')).toBeInTheDocument();
 
     fireEvent.keyDown(textarea, { key: 'Escape' });
@@ -63,6 +63,19 @@ describe('QuranNoteDialog', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '  keep spaces  ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
     expect(onSave).toHaveBeenCalledWith('  keep spaces  ');
+  });
+
+  it('counts astral characters as code points at the 500 limit', () => {
+    const { onSave } = open();
+    const textarea = screen.getByRole('textbox', { name: 'Note for ayah 7' });
+    const astral = '🌙'.repeat(500);
+
+    fireEvent.change(textarea, { target: { value: astral } });
+    expect(screen.getByText('500 / 500 characters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save note' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    expect(onSave).toHaveBeenCalledWith(astral);
   });
 
   it('only offers Clear when a stored note exists', () => {
@@ -156,7 +169,7 @@ describe('QuranSurahNoteDialog', () => {
       />,
     );
     const textarea = screen.getByRole('textbox', { name: 'Note for Al-Fatihah' });
-    expect(textarea).toHaveAttribute('maxLength', '2000');
+    expect(textarea).toHaveAttribute('maxLength', '4000');
     expect(screen.getByText('0 / 2000 characters')).toBeInTheDocument();
   });
 
@@ -207,6 +220,27 @@ describe('QuranSurahNoteDialog', () => {
     expect(screen.getByRole('textbox', { name: 'Note for Al-Fatihah' })).toHaveValue(
       'My reflection',
     );
+  });
+
+  it('keeps focus inside the dialog when a loading note becomes ready', () => {
+    const props = {
+      open: true,
+      surahName: 'Al-Fatihah',
+      note: null,
+      onSave: () => undefined,
+      onClear: () => undefined,
+      onCancel: () => undefined,
+    };
+    const { rerender } = render(<QuranSurahNoteDialog {...props} loading />);
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    cancel.focus();
+    fireEvent.keyDown(cancel, { key: 'Tab' });
+    expect(cancel).toHaveFocus();
+
+    rerender(<QuranSurahNoteDialog {...props} />);
+    const textarea = screen.getByRole('textbox', { name: 'Note for Al-Fatihah' });
+    expect(screen.getByRole('dialog')).toContainElement(textarea);
+    expect(textarea).toHaveFocus();
   });
 
   it('saves and clears with the same mutation surface', () => {

@@ -465,8 +465,9 @@ export function QuranReader() {
                 <button
                   type="button"
                   onClick={() => setSurahNoteOpen(true)}
+                  disabled={surahNoteQuery.isLoading}
                   aria-label={surahNote ? t('quran.notes.surahEdit') : t('quran.notes.surahAdd')}
-                  className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
+                  className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <NotebookPen className="size-4" aria-hidden="true" />
                   <span className="hidden sm:inline">

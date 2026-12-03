@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
+use crate::prayer::preferences::TimezonePreference;
+
 /// City entry bundled in `src-tauri/assets/cities.json`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct City {
@@ -135,6 +137,8 @@ pub enum TimezoneSource {
     ManualDevice,
     /// Explicit UTC fallback when no valid zone is available.
     UtcFallback,
+    /// A user-selected fixed zone overriding the location zone.
+    Override,
 }
 
 /// Result of `resolve_location` — either a city-backed or manual coordinate.
@@ -143,10 +147,16 @@ pub struct ResolvedLocation {
     pub city: Option<City>,
     pub latitude: f64,
     pub longitude: f64,
-    /// Resolved IANA timezone identifier.
+    /// Effective IANA timezone identifier (the location zone unless overridden).
     pub timezone: String,
+    /// The location's own IANA timezone, untouched by user preferences.
+    pub location_timezone: String,
     /// Provenance of `timezone`, so callers can label a device zone honestly.
     pub timezone_source: TimezoneSource,
+    /// Base provenance of `location_timezone`, restored when an override is removed.
+    pub location_timezone_source: TimezoneSource,
+    /// True when a fixed override was invalid and the location zone was restored.
+    pub timezone_fallback: bool,
 }
 
 /// Resolve a location: `city_id` → city coordinates, or manual `latitude`/`longitude` fallback.
@@ -163,8 +173,7 @@ pub fn resolve_location(
         let trimmed = cid.trim();
         if !trimmed.is_empty() {
             if let Some(city) = find_city_by_id(trimmed) {
-                let (timezone, timezone_source) = if jiff::tz::TimeZone::get(&city.timezone).is_ok()
-                {
+                let (base_zone, base_source) = if jiff::tz::TimeZone::get(&city.timezone).is_ok() {
                     (city.timezone.clone(), TimezoneSource::City)
                 } else {
                     ("UTC".to_string(), TimezoneSource::UtcFallback)
@@ -172,8 +181,11 @@ pub fn resolve_location(
                 return Ok(ResolvedLocation {
                     latitude: city.latitude,
                     longitude: city.longitude,
-                    timezone,
-                    timezone_source,
+                    timezone: base_zone.clone(),
+                    location_timezone: base_zone,
+                    timezone_source: base_source,
+                    location_timezone_source: base_source,
+                    timezone_fallback: false,
                     city: Some(city),
                 });
             } else {
@@ -184,7 +196,7 @@ pub fn resolve_location(
     match (latitude, longitude) {
         (Some(lat), Some(lon)) => {
             validate_coordinates(lat, lon)?;
-            let (timezone, timezone_source) = match manual_timezone {
+            let (base_zone, base_source) = match manual_timezone {
                 Some(zone) if jiff::tz::TimeZone::get(zone).is_ok() => {
                     (zone.to_string(), TimezoneSource::ManualDevice)
                 }
@@ -194,13 +206,49 @@ pub fn resolve_location(
                 city: None,
                 latitude: lat,
                 longitude: lon,
-                timezone,
-                timezone_source,
+                timezone: base_zone.clone(),
+                location_timezone: base_zone,
+                timezone_source: base_source,
+                location_timezone_source: base_source,
+                timezone_fallback: false,
             })
         }
         (None, None) => Err("no location provided: set city_id or manual coordinates".to_string()),
         _ => Err("both latitude and longitude are required for manual location".to_string()),
     }
+}
+
+/// Applies a user timezone preference to an already resolved location.
+///
+/// The location's own zone (`location_timezone`) is never changed. `Location`
+/// restores it with its original provenance; a valid fixed zone overrides the
+/// effective zone with [`TimezoneSource::Override`]; an invalid or empty fixed
+/// zone also restores the location zone, but sets `timezone_fallback` so callers
+/// can explain the failure honestly.
+pub fn apply_timezone_preference(
+    mut resolved: ResolvedLocation,
+    preference: &TimezonePreference,
+) -> ResolvedLocation {
+    match preference {
+        TimezonePreference::Location => {
+            resolved.timezone = resolved.location_timezone.clone();
+            resolved.timezone_source = resolved.location_timezone_source;
+            resolved.timezone_fallback = false;
+        }
+        TimezonePreference::Fixed { .. } => match preference.valid_zone() {
+            Some(zone) => {
+                resolved.timezone = zone.to_string();
+                resolved.timezone_source = TimezoneSource::Override;
+                resolved.timezone_fallback = false;
+            }
+            None => {
+                resolved.timezone = resolved.location_timezone.clone();
+                resolved.timezone_source = resolved.location_timezone_source;
+                resolved.timezone_fallback = true;
+            }
+        },
+    }
+    resolved
 }
 
 #[cfg(test)]
@@ -486,6 +534,154 @@ mod tests {
     }
 
     #[test]
+    fn city_base_sets_location_timezone_and_source() {
+        let jakarta = all_cities()
+            .iter()
+            .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
+            .unwrap();
+        let resolved = resolve_location(Some(&jakarta.id), None, None, None).unwrap();
+        assert_eq!(resolved.timezone, "Asia/Jakarta");
+        assert_eq!(resolved.location_timezone, "Asia/Jakarta");
+        assert_eq!(resolved.timezone_source, TimezoneSource::City);
+        assert_eq!(resolved.location_timezone_source, TimezoneSource::City);
+        assert!(!resolved.timezone_fallback);
+    }
+
+    #[test]
+    fn manual_device_base_sets_location_timezone_and_source() {
+        let resolved = resolve_location(None, Some(-6.2), Some(106.8), Some("Asia/Jakarta"))
+            .expect("manual should resolve");
+        assert_eq!(resolved.timezone, "Asia/Jakarta");
+        assert_eq!(resolved.location_timezone, "Asia/Jakarta");
+        assert_eq!(resolved.timezone_source, TimezoneSource::ManualDevice);
+        assert_eq!(
+            resolved.location_timezone_source,
+            TimezoneSource::ManualDevice
+        );
+        assert!(!resolved.timezone_fallback);
+    }
+
+    #[test]
+    fn utc_fallback_base_sets_location_timezone_and_source() {
+        let resolved =
+            resolve_location(None, Some(-6.2), Some(106.8), None).expect("manual should resolve");
+        assert_eq!(resolved.timezone, "UTC");
+        assert_eq!(resolved.location_timezone, "UTC");
+        assert_eq!(resolved.timezone_source, TimezoneSource::UtcFallback);
+        assert_eq!(
+            resolved.location_timezone_source,
+            TimezoneSource::UtcFallback
+        );
+        assert!(!resolved.timezone_fallback);
+    }
+
+    #[test]
+    fn valid_fixed_override_uses_trimmed_zone_and_override_source() {
+        let base = resolve_location(None, Some(-6.2), Some(106.8), Some("Asia/Jakarta")).unwrap();
+        let overridden = apply_timezone_preference(
+            base,
+            &TimezonePreference::Fixed {
+                zone: "  Europe/London  ".to_string(),
+            },
+        );
+        assert_eq!(overridden.timezone, "Europe/London");
+        assert_eq!(overridden.location_timezone, "Asia/Jakarta");
+        assert_eq!(overridden.timezone_source, TimezoneSource::Override);
+        assert_eq!(
+            overridden.location_timezone_source,
+            TimezoneSource::ManualDevice
+        );
+        assert!(!overridden.timezone_fallback);
+    }
+
+    #[test]
+    fn invalid_fixed_override_keeps_base_zone_and_flags_fallback() {
+        let base = resolve_location(None, Some(-6.2), Some(106.8), Some("Asia/Jakarta")).unwrap();
+        let overridden = apply_timezone_preference(
+            base,
+            &TimezonePreference::Fixed {
+                zone: "Mars/Olympus".to_string(),
+            },
+        );
+        assert_eq!(overridden.timezone, "Asia/Jakarta");
+        assert_eq!(overridden.location_timezone, "Asia/Jakarta");
+        assert_eq!(overridden.timezone_source, TimezoneSource::ManualDevice);
+        assert!(overridden.timezone_fallback);
+    }
+
+    #[test]
+    fn empty_fixed_override_keeps_base_zone_and_flags_fallback() {
+        let base = resolve_location(None, Some(-6.2), Some(106.8), Some("Asia/Jakarta")).unwrap();
+        let overridden = apply_timezone_preference(
+            base,
+            &TimezonePreference::Fixed {
+                zone: "   ".to_string(),
+            },
+        );
+        assert_eq!(overridden.timezone, "Asia/Jakarta");
+        assert_eq!(overridden.location_timezone, "Asia/Jakarta");
+        assert_eq!(overridden.timezone_source, TimezoneSource::ManualDevice);
+        assert!(overridden.timezone_fallback);
+    }
+
+    #[test]
+    fn location_preference_restores_base_zone_after_override() {
+        let jakarta = all_cities()
+            .iter()
+            .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
+            .unwrap();
+        let base = resolve_location(Some(&jakarta.id), None, None, None).unwrap();
+        let overridden = apply_timezone_preference(
+            base,
+            &TimezonePreference::Fixed {
+                zone: "Europe/London".to_string(),
+            },
+        );
+        let restored = apply_timezone_preference(overridden, &TimezonePreference::Location);
+        assert_eq!(restored.timezone, "Asia/Jakarta");
+        assert_eq!(restored.location_timezone, "Asia/Jakarta");
+        assert_eq!(restored.timezone_source, TimezoneSource::City);
+        assert_eq!(restored.location_timezone_source, TimezoneSource::City);
+        assert!(!restored.timezone_fallback);
+    }
+
+    #[test]
+    fn timezone_preference_preserves_location_zone_across_dst_transition() {
+        let base = resolve_location(
+            None,
+            Some(40.7128),
+            Some(-74.0060),
+            Some("America/New_York"),
+        )
+        .expect("manual should resolve");
+        assert_eq!(base.location_timezone, "America/New_York");
+
+        let overridden = apply_timezone_preference(
+            base,
+            &TimezonePreference::Fixed {
+                zone: "Asia/Jakarta".to_string(),
+            },
+        );
+        assert_eq!(overridden.location_timezone, "America/New_York");
+
+        let restored = apply_timezone_preference(overridden, &TimezonePreference::Location);
+        assert_eq!(restored.location_timezone, "America/New_York");
+        assert_eq!(restored.timezone, "America/New_York");
+        assert_eq!(restored.timezone_source, TimezoneSource::ManualDevice);
+        assert!(!restored.timezone_fallback);
+
+        // 2024-03-10 is the US spring-forward date: 01:00 EST becomes 03:00 EDT.
+        let zone = jiff::tz::TimeZone::get("America/New_York").unwrap();
+        let before: jiff::Timestamp = "2024-03-10T06:00:00Z".parse().unwrap();
+        let after: jiff::Timestamp = "2024-03-10T07:30:00Z".parse().unwrap();
+        assert_ne!(
+            zone.to_offset(before).seconds(),
+            zone.to_offset(after).seconds(),
+            "America/New_York must cross a DST boundary on 2024-03-10"
+        );
+    }
+
+    #[test]
     fn timezone_source_serializes_as_snake_case() {
         let value = |source| serde_json::to_value(source).unwrap();
         assert_eq!(value(TimezoneSource::City), serde_json::json!("city"));
@@ -496,6 +692,10 @@ mod tests {
         assert_eq!(
             value(TimezoneSource::UtcFallback),
             serde_json::json!("utc_fallback")
+        );
+        assert_eq!(
+            value(TimezoneSource::Override),
+            serde_json::json!("override")
         );
     }
 

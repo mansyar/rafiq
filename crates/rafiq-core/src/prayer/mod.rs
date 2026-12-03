@@ -4,6 +4,10 @@ use adhan::{Method, Parameters, Prayer, PrayerTimes as AdhanPrayerTimes};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
+pub mod preferences;
+
+pub use preferences::{HighLatitudeRule, PrayerPreferences, PrayerToggles, TimezonePreference};
+
 /// Supported prayer-time calculation methods.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -56,12 +60,25 @@ pub struct PrayerTimes {
 
 /// Calculates the six daily prayer times for a Gregorian date and location.
 ///
-/// The underlying `adhaan` crate's default high-latitude rule and nearest-city
-/// polar-circle resolver are intentionally retained.
+/// Delegates to [`calculate_prayer_times_with_rule`] with the default
+/// [`HighLatitudeRule`], preserving the historical output exactly.
 pub fn calculate_prayer_times(
     date: NaiveDate,
     coordinates: Coordinates,
     method: CalculationMethod,
+) -> Result<PrayerTimes, String> {
+    calculate_prayer_times_with_rule(date, coordinates, method, HighLatitudeRule::default())
+}
+
+/// Calculates the six daily prayer times using an explicit high-latitude rule.
+///
+/// The underlying `adhaan` crate's nearest-city polar-circle resolver is
+/// retained; only the high-latitude rule is configurable.
+pub fn calculate_prayer_times_with_rule(
+    date: NaiveDate,
+    coordinates: Coordinates,
+    method: CalculationMethod,
+    rule: HighLatitudeRule,
 ) -> Result<PrayerTimes, String> {
     validate_coordinates(coordinates)?;
 
@@ -76,7 +93,7 @@ pub fn calculate_prayer_times(
         latitude: coordinates.latitude,
         longitude: coordinates.longitude,
     };
-    let schedule = AdhanPrayerTimes::calculate(date, coordinates, method.parameters())
+    let schedule = AdhanPrayerTimes::calculate(date, coordinates, method.parameters(rule))
         .map_err(|error| format!("could not calculate prayer times: {error:?}"))?;
 
     Ok(PrayerTimes {
@@ -90,8 +107,8 @@ pub fn calculate_prayer_times(
 }
 
 impl CalculationMethod {
-    fn parameters(self) -> Parameters {
-        Parameters::new(self.method())
+    fn parameters(self, rule: HighLatitudeRule) -> Parameters {
+        Parameters::new(self.method()).with_high_latitude_rule(rule.into())
     }
 
     fn method(self) -> &'static dyn Method {
@@ -293,6 +310,135 @@ mod tests {
         assert_eq!(value["asr"], "15:30");
         assert_eq!(value["maghrib"], "18:00");
         assert_eq!(value["isha"], "19:30");
+    }
+
+    #[test]
+    fn default_rule_wrapper_matches_explicit_middle_of_the_night() {
+        let date = NaiveDate::from_ymd_opt(2015, 7, 12).unwrap();
+        let coordinates = Coordinates {
+            latitude: 35.7750,
+            longitude: -78.6336,
+        };
+
+        let wrapper =
+            calculate_prayer_times(date, coordinates, CalculationMethod::MuslimWorldLeague)
+                .unwrap();
+        let explicit = calculate_prayer_times_with_rule(
+            date,
+            coordinates,
+            CalculationMethod::MuslimWorldLeague,
+            HighLatitudeRule::MiddleOfTheNight,
+        )
+        .unwrap();
+
+        assert_eq!(wrapper, explicit);
+    }
+
+    #[test]
+    fn every_high_latitude_rule_maps_to_the_adhaan_rule() {
+        assert_eq!(
+            adhan::HighLatitudeRule::from(HighLatitudeRule::MiddleOfTheNight),
+            adhan::HighLatitudeRule::MiddleOfTheNight
+        );
+        assert_eq!(
+            adhan::HighLatitudeRule::from(HighLatitudeRule::SeventhOfTheNight),
+            adhan::HighLatitudeRule::SeventhOfTheNight
+        );
+        assert_eq!(
+            adhan::HighLatitudeRule::from(HighLatitudeRule::TwilightAngle),
+            adhan::HighLatitudeRule::TwilightAngle
+        );
+    }
+
+    #[test]
+    fn high_latitude_rule_does_not_change_low_latitude_results() {
+        let date = NaiveDate::from_ymd_opt(2024, 3, 20).unwrap();
+        let coordinates = Coordinates {
+            latitude: 1.3521,
+            longitude: 103.8198,
+        };
+
+        let middle = calculate_prayer_times_with_rule(
+            date,
+            coordinates,
+            CalculationMethod::MuslimWorldLeague,
+            HighLatitudeRule::MiddleOfTheNight,
+        )
+        .unwrap();
+
+        for rule in [
+            HighLatitudeRule::SeventhOfTheNight,
+            HighLatitudeRule::TwilightAngle,
+        ] {
+            let times = calculate_prayer_times_with_rule(
+                date,
+                coordinates,
+                CalculationMethod::MuslimWorldLeague,
+                rule,
+            )
+            .unwrap();
+            assert_eq!(middle, times, "rule {rule:?} changed a low-latitude result");
+        }
+    }
+
+    #[test]
+    fn polar_fixture_returns_six_times_and_rules_diverge() {
+        // Tromsø at midsummer: the sun does not set, so astronomical twilight
+        // is absent and the high-latitude rule determines Fajr and Isha.
+        let date = NaiveDate::from_ymd_opt(2024, 6, 21).unwrap();
+        let coordinates = Coordinates {
+            latitude: 69.6492,
+            longitude: 18.9553,
+        };
+        let rules = [
+            HighLatitudeRule::MiddleOfTheNight,
+            HighLatitudeRule::SeventhOfTheNight,
+            HighLatitudeRule::TwilightAngle,
+        ];
+
+        let mut fajr = Vec::new();
+        let mut isha = Vec::new();
+        for rule in rules {
+            let times = calculate_prayer_times_with_rule(
+                date,
+                coordinates,
+                CalculationMethod::MuslimWorldLeague,
+                rule,
+            )
+            .unwrap();
+            assert_six_non_empty(&times, rule);
+            fajr.push(times.fajr);
+            isha.push(times.isha);
+        }
+
+        assert!(
+            !all_equal(&fajr),
+            "Fajr did not vary across high-latitude rules: {fajr:?}"
+        );
+        assert!(
+            !all_equal(&isha),
+            "Isha did not vary across high-latitude rules: {isha:?}"
+        );
+    }
+
+    fn assert_six_non_empty(times: &PrayerTimes, rule: HighLatitudeRule) {
+        for (name, time) in [
+            ("fajr", &times.fajr),
+            ("sunrise", &times.sunrise),
+            ("dhuhr", &times.dhuhr),
+            ("asr", &times.asr),
+            ("maghrib", &times.maghrib),
+            ("isha", &times.isha),
+        ] {
+            assert!(!time.is_empty(), "rule {rule:?} returned an empty {name}");
+        }
+    }
+
+    fn all_equal<T: PartialEq>(values: &[T]) -> bool {
+        values
+            .first()
+            .map(|first| values.iter().all(|value| value == first))
+            .unwrap_or(true)
     }
 
     fn assert_time_within_one_minute(actual: &str, expected: &str) {

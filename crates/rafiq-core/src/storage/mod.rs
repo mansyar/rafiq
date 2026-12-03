@@ -1,11 +1,15 @@
 //! SQLite storage: schema migrations + key/value settings.
 
 mod db;
+mod prayer_preferences;
 mod quran_notes;
 mod recitation;
 mod settings;
 
 pub use db::{init_db, resolve_data_dir, schema_version, SCHEMA_VERSION};
+pub use prayer_preferences::{
+    load_prayer_preferences, save_prayer_preferences, PRAYER_PREFERENCES_KEY,
+};
 pub use quran_notes::{
     QuranBookmark, QuranNotesError, QuranNotesRepo, QuranProgress, QuranReadingSummaryEntry,
     QuranSurahNote, BOOKMARK_NOTE_MAX_CHARS, SURAH_NOTE_MAX_CHARS,

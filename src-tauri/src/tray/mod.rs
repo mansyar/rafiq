@@ -260,7 +260,10 @@ mod tests {
             latitude: 0.0,
             longitude: 0.0,
             timezone: zone.into(),
+            location_timezone: zone.into(),
             timezone_source: rafiq_core::city::TimezoneSource::City,
+            location_timezone_source: rafiq_core::city::TimezoneSource::City,
+            timezone_fallback: false,
         }
     }
 

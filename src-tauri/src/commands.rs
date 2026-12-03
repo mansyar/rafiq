@@ -8,6 +8,7 @@ mod location;
 mod log;
 mod prayer;
 mod quran;
+mod quran_notes;
 mod recitation;
 mod settings;
 mod tray;
@@ -50,6 +51,16 @@ pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
         quran::get_quran_translation,
         quran::set_quran_translation,
         quran::get_daily_content,
+        quran_notes::list_quran_bookmarks,
+        quran_notes::get_quran_bookmarks_for_surah,
+        quran_notes::add_quran_bookmark,
+        quran_notes::remove_quran_bookmark,
+        quran_notes::set_quran_bookmark_note,
+        quran_notes::get_quran_surah_note,
+        quran_notes::set_quran_surah_note,
+        quran_notes::report_quran_progress,
+        quran_notes::get_quran_progress,
+        quran_notes::get_quran_reading_summary,
         log::log_prayer,
         log::delete_log_entry,
         log::get_prayer_log,
@@ -105,7 +116,7 @@ pub(crate) mod test_support {
 /// fails these tests (FR-4, FR-6, AC-1).
 #[cfg(test)]
 mod contract_tests {
-    const EXPECTED_COMMANDS: [&str; 34] = [
+    const EXPECTED_COMMANDS: [&str; 44] = [
         "get_setting",
         "set_setting",
         "db_status",
@@ -124,6 +135,16 @@ mod contract_tests {
         "get_quran_translation",
         "set_quran_translation",
         "get_daily_content",
+        "list_quran_bookmarks",
+        "get_quran_bookmarks_for_surah",
+        "add_quran_bookmark",
+        "remove_quran_bookmark",
+        "set_quran_bookmark_note",
+        "get_quran_surah_note",
+        "set_quran_surah_note",
+        "report_quran_progress",
+        "get_quran_progress",
+        "get_quran_reading_summary",
         "log_prayer",
         "delete_log_entry",
         "get_prayer_log",
@@ -198,12 +219,16 @@ mod contract_tests {
 mod size_tests {
     const MAX_PRODUCTION_LINES: usize = 400;
 
-    const SOURCES: [(&str, &str); 9] = [
+    const SOURCES: [(&str, &str); 10] = [
         ("commands.rs", include_str!("commands.rs")),
         ("commands/settings.rs", include_str!("commands/settings.rs")),
         ("commands/location.rs", include_str!("commands/location.rs")),
         ("commands/prayer.rs", include_str!("commands/prayer.rs")),
         ("commands/quran.rs", include_str!("commands/quran.rs")),
+        (
+            "commands/quran_notes.rs",
+            include_str!("commands/quran_notes.rs"),
+        ),
         ("commands/hijri.rs", include_str!("commands/hijri.rs")),
         ("commands/log.rs", include_str!("commands/log.rs")),
         (

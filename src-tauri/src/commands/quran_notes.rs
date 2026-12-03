@@ -1,0 +1,436 @@
+//! Quran bookmark, surah-note, and reading-progress commands.
+//!
+//! Validation, trimming, note limits, and error wording stay in
+//! `rafiq_core::storage::QuranNotesRepo`; these commands only lock the shared
+//! connection and map the repo's error through its `Display`.
+
+use crate::commands::AppState;
+use rafiq_core::storage::{
+    QuranBookmark, QuranNotesRepo, QuranProgress, QuranReadingSummaryEntry, QuranSurahNote,
+};
+use rusqlite::Connection;
+use tauri::State;
+
+/// All bookmarks in Mushaf order.
+pub fn list_quran_bookmarks_impl(conn: &Connection) -> Result<Vec<QuranBookmark>, String> {
+    QuranNotesRepo::new(conn)
+        .list_bookmarks()
+        .map_err(|err| err.to_string())
+}
+
+/// Bookmarks for one surah in ayah order.
+pub fn get_quran_bookmarks_for_surah_impl(
+    conn: &Connection,
+    surah_id: u8,
+) -> Result<Vec<QuranBookmark>, String> {
+    QuranNotesRepo::new(conn)
+        .bookmarks_for_surah(surah_id)
+        .map_err(|err| err.to_string())
+}
+
+/// Creates or updates a bookmark, optionally attaching a note.
+pub fn add_quran_bookmark_impl(
+    conn: &Connection,
+    surah_id: u8,
+    ayah_number: u16,
+    note: Option<String>,
+) -> Result<QuranBookmark, String> {
+    QuranNotesRepo::new(conn)
+        .add_bookmark(surah_id, ayah_number, note.as_deref())
+        .map_err(|err| err.to_string())
+}
+
+/// Removes a bookmark; `true` when a row was deleted.
+pub fn remove_quran_bookmark_impl(
+    conn: &Connection,
+    surah_id: u8,
+    ayah_number: u16,
+) -> Result<bool, String> {
+    QuranNotesRepo::new(conn)
+        .remove_bookmark(surah_id, ayah_number)
+        .map_err(|err| err.to_string())
+}
+
+/// Replaces a bookmark's note without creating a bookmark.
+pub fn set_quran_bookmark_note_impl(
+    conn: &Connection,
+    surah_id: u8,
+    ayah_number: u16,
+    note: String,
+) -> Result<QuranBookmark, String> {
+    QuranNotesRepo::new(conn)
+        .set_bookmark_note(surah_id, ayah_number, &note)
+        .map_err(|err| err.to_string())
+}
+
+/// The surah's study note, if one is saved.
+pub fn get_quran_surah_note_impl(
+    conn: &Connection,
+    surah_id: u8,
+) -> Result<Option<QuranSurahNote>, String> {
+    QuranNotesRepo::new(conn)
+        .get_surah_note(surah_id)
+        .map_err(|err| err.to_string())
+}
+
+/// Saves or updates a surah note; `None` when a blank note cleared it.
+pub fn set_quran_surah_note_impl(
+    conn: &Connection,
+    surah_id: u8,
+    note: String,
+) -> Result<Option<QuranSurahNote>, String> {
+    QuranNotesRepo::new(conn)
+        .set_surah_note(surah_id, &note)
+        .map_err(|err| err.to_string())
+}
+
+/// Records the last ayah read in a surah.
+pub fn report_quran_progress_impl(
+    conn: &Connection,
+    surah_id: u8,
+    last_ayah: u16,
+) -> Result<QuranProgress, String> {
+    QuranNotesRepo::new(conn)
+        .report_progress(surah_id, last_ayah)
+        .map_err(|err| err.to_string())
+}
+
+/// The recorded position for one surah, if any.
+pub fn get_quran_progress_impl(
+    conn: &Connection,
+    surah_id: u8,
+) -> Result<Option<QuranProgress>, String> {
+    QuranNotesRepo::new(conn)
+        .get_progress(surah_id)
+        .map_err(|err| err.to_string())
+}
+
+/// All recorded positions, most recently read first.
+pub fn get_quran_reading_summary_impl(
+    conn: &Connection,
+) -> Result<Vec<QuranReadingSummaryEntry>, String> {
+    QuranNotesRepo::new(conn)
+        .reading_summary()
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub fn list_quran_bookmarks(state: State<'_, AppState>) -> Result<Vec<QuranBookmark>, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| "app state lock poisoned".to_string())?;
+    list_quran_bookmarks_impl(&conn)
+}
+
+#[tauri::command]
+pub fn get_quran_bookmarks_for_surah(
+    state: State<'_, AppState>,
+    surah_id: u8,
+) -> Result<Vec<QuranBookmark>, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| "app state lock poisoned".to_string())?;
+    get_quran_bookmarks_for_surah_impl(&conn, surah_id)
+}
+
+#[tauri::command]
+pub fn add_quran_bookmark(
+    state: State<'_, AppState>,
+    surah_id: u8,
+    ayah_number: u16,
+    note: Option<String>,
+) -> Result<QuranBookmark, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| "app state lock poisoned".to_string())?;
+    add_quran_bookmark_impl(&conn, surah_id, ayah_number, note)
+}
+
+#[tauri::command]
+pub fn remove_quran_bookmark(
+    state: State<'_, AppState>,
+    surah_id: u8,
+    ayah_number: u16,
+) -> Result<bool, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| "app state lock poisoned".to_string())?;
+    remove_quran_bookmark_impl(&conn, surah_id, ayah_number)
+}
+
+#[tauri::command]
+pub fn set_quran_bookmark_note(
+    state: State<'_, AppState>,
+    surah_id: u8,
+    ayah_number: u16,
+    note: String,
+) -> Result<QuranBookmark, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| "app state lock poisoned".to_string())?;
+    set_quran_bookmark_note_impl(&conn, surah_id, ayah_number, note)
+}
+
+#[tauri::command]
+pub fn get_quran_surah_note(
+    state: State<'_, AppState>,
+    surah_id: u8,
+) -> Result<Option<QuranSurahNote>, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| "app state lock poisoned".to_string())?;
+    get_quran_surah_note_impl(&conn, surah_id)
+}
+
+#[tauri::command]
+pub fn set_quran_surah_note(
+    state: State<'_, AppState>,
+    surah_id: u8,
+    note: String,
+) -> Result<Option<QuranSurahNote>, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| "app state lock poisoned".to_string())?;
+    set_quran_surah_note_impl(&conn, surah_id, note)
+}
+
+#[tauri::command]
+pub fn report_quran_progress(
+    state: State<'_, AppState>,
+    surah_id: u8,
+    last_ayah: u16,
+) -> Result<QuranProgress, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| "app state lock poisoned".to_string())?;
+    report_quran_progress_impl(&conn, surah_id, last_ayah)
+}
+
+#[tauri::command]
+pub fn get_quran_progress(
+    state: State<'_, AppState>,
+    surah_id: u8,
+) -> Result<Option<QuranProgress>, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| "app state lock poisoned".to_string())?;
+    get_quran_progress_impl(&conn, surah_id)
+}
+
+#[tauri::command]
+pub fn get_quran_reading_summary(
+    state: State<'_, AppState>,
+) -> Result<Vec<QuranReadingSummaryEntry>, String> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| "app state lock poisoned".to_string())?;
+    get_quran_reading_summary_impl(&conn)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::commands::test_support::conn;
+
+    #[test]
+    fn untouched_database_returns_empty_lists_and_none() {
+        let conn = conn("cmd-quran-notes-empty");
+
+        assert!(super::list_quran_bookmarks_impl(&conn).unwrap().is_empty());
+        assert!(super::get_quran_bookmarks_for_surah_impl(&conn, 1)
+            .unwrap()
+            .is_empty());
+        assert!(super::get_quran_surah_note_impl(&conn, 1)
+            .unwrap()
+            .is_none());
+        assert!(super::get_quran_progress_impl(&conn, 1).unwrap().is_none());
+        assert!(super::get_quran_reading_summary_impl(&conn)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn add_list_and_remove_bookmark_roundtrip() {
+        let conn = conn("cmd-quran-notes-roundtrip");
+
+        let added = super::add_quran_bookmark_impl(&conn, 2, 255, None).unwrap();
+        assert_eq!((added.surah_id, added.ayah_number), (2, 255));
+        assert!(added.note.is_none());
+
+        assert_eq!(super::list_quran_bookmarks_impl(&conn).unwrap().len(), 1);
+        let for_surah = super::get_quran_bookmarks_for_surah_impl(&conn, 2).unwrap();
+        assert_eq!(for_surah.len(), 1);
+        assert_eq!(for_surah[0].ayah_number, 255);
+        assert!(super::get_quran_bookmarks_for_surah_impl(&conn, 1)
+            .unwrap()
+            .is_empty());
+
+        assert!(super::remove_quran_bookmark_impl(&conn, 2, 255).unwrap());
+        assert!(!super::remove_quran_bookmark_impl(&conn, 2, 255).unwrap());
+        assert!(super::list_quran_bookmarks_impl(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn repeated_add_does_not_duplicate_and_keeps_created_at() {
+        let conn = conn("cmd-quran-notes-idempotent");
+        super::add_quran_bookmark_impl(&conn, 36, 1, None).unwrap();
+        conn.execute(
+            "UPDATE quran_bookmarks
+             SET created_at = '2020-01-01T00:00:00Z'
+             WHERE surah_id = 36 AND ayah_number = 1",
+            [],
+        )
+        .unwrap();
+
+        let again = super::add_quran_bookmark_impl(&conn, 36, 1, None).unwrap();
+        assert_eq!(again.created_at, "2020-01-01T00:00:00Z");
+        assert_ne!(again.updated_at, "2020-01-01T00:00:00Z");
+        assert_eq!(super::list_quran_bookmarks_impl(&conn).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn add_with_note_and_clear_keep_the_bookmark() {
+        let conn = conn("cmd-quran-notes-note-clear");
+
+        let added = super::add_quran_bookmark_impl(&conn, 1, 1, Some("  first  ".into())).unwrap();
+        assert_eq!(added.note.as_deref(), Some("first"));
+
+        let cleared = super::set_quran_bookmark_note_impl(&conn, 1, 1, "   ".into()).unwrap();
+        assert!(cleared.note.is_none());
+        assert_eq!(cleared.created_at, added.created_at);
+        assert_eq!(super::list_quran_bookmarks_impl(&conn).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn set_note_on_unbookmarked_ayah_returns_friendly_error() {
+        let conn = conn("cmd-quran-notes-missing");
+
+        let err = super::set_quran_bookmark_note_impl(&conn, 1, 1, "note".into()).unwrap_err();
+        assert!(
+            err.contains("no bookmark for surah 1 ayah 1"),
+            "unexpected error: {err}"
+        );
+        assert!(super::list_quran_bookmarks_impl(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn surah_note_save_update_and_clear() {
+        let conn = conn("cmd-quran-notes-surah-note");
+
+        assert!(super::get_quran_surah_note_impl(&conn, 18)
+            .unwrap()
+            .is_none());
+
+        let saved = super::set_quran_surah_note_impl(&conn, 18, "  Themes of mercy  ".into())
+            .unwrap()
+            .expect("saving a note returns it");
+        assert_eq!(saved.note, "Themes of mercy");
+
+        let updated = super::set_quran_surah_note_impl(&conn, 18, "Updated".into())
+            .unwrap()
+            .unwrap();
+        assert_eq!(updated.note, "Updated");
+        assert_eq!(
+            super::get_quran_surah_note_impl(&conn, 18)
+                .unwrap()
+                .unwrap()
+                .note,
+            "Updated"
+        );
+
+        assert!(super::set_quran_surah_note_impl(&conn, 18, "  \t ".into())
+            .unwrap()
+            .is_none());
+        assert!(super::get_quran_surah_note_impl(&conn, 18)
+            .unwrap()
+            .is_none());
+        let rows: i64 = conn
+            .query_row("SELECT COUNT(*) FROM quran_surah_notes", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(rows, 0, "clearing a surah note deletes the row");
+    }
+
+    #[test]
+    fn progress_report_update_get_and_summary_ordering() {
+        let conn = conn("cmd-quran-notes-progress");
+
+        assert!(super::get_quran_progress_impl(&conn, 2).unwrap().is_none());
+        let first = super::report_quran_progress_impl(&conn, 2, 5).unwrap();
+        assert_eq!(first.last_ayah, 5);
+
+        let second = super::report_quran_progress_impl(&conn, 2, 255).unwrap();
+        assert_eq!(second.last_ayah, 255);
+        assert_eq!(
+            super::get_quran_progress_impl(&conn, 2)
+                .unwrap()
+                .unwrap()
+                .last_ayah,
+            255
+        );
+
+        conn.execute("DELETE FROM quran_progress", []).unwrap();
+        conn.execute_batch(
+            "INSERT INTO quran_progress (surah_id, last_ayah, updated_at) VALUES
+                 (2, 255, '2026-01-01T00:00:00Z'),
+                 (3, 10, '2026-01-02T00:00:00Z'),
+                 (1, 7, '2026-01-02T00:00:00Z'),
+                 (4, 1, '2025-12-31T23:59:59Z');",
+        )
+        .unwrap();
+
+        let summary = super::get_quran_reading_summary_impl(&conn).unwrap();
+        let order: Vec<u8> = summary.iter().map(|entry| entry.surah_id).collect();
+        assert_eq!(order, vec![1, 3, 2, 4]);
+    }
+
+    #[test]
+    fn invalid_ids_and_over_limit_notes_return_friendly_errors() {
+        let conn = conn("cmd-quran-notes-invalid");
+
+        for surah_id in [0u8, 115u8] {
+            let err = super::add_quran_bookmark_impl(&conn, surah_id, 1, None).unwrap_err();
+            assert!(
+                err.contains("surah must be between 1 and 114")
+                    && err.contains(&surah_id.to_string()),
+                "unexpected error: {err}"
+            );
+        }
+
+        let err = super::add_quran_bookmark_impl(&conn, 1, 8, None).unwrap_err();
+        assert!(
+            err.contains("ayah 8 is out of range for surah 1"),
+            "unexpected error: {err}"
+        );
+
+        let long_bookmark_note = "a".repeat(501);
+        let err =
+            super::add_quran_bookmark_impl(&conn, 1, 1, Some(long_bookmark_note)).unwrap_err();
+        assert!(
+            err.contains("501") && err.contains("500"),
+            "unexpected error: {err}"
+        );
+
+        let long_surah_note = "b".repeat(2001);
+        let err = super::set_quran_surah_note_impl(&conn, 1, long_surah_note).unwrap_err();
+        assert!(
+            err.contains("2001") && err.contains("2000"),
+            "unexpected error: {err}"
+        );
+
+        assert!(super::list_quran_bookmarks_impl(&conn).unwrap().is_empty());
+        assert!(super::get_quran_surah_note_impl(&conn, 1)
+            .unwrap()
+            .is_none());
+    }
+}

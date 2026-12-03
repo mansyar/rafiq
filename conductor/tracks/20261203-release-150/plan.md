@@ -14,7 +14,7 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-15, AC-1, AC-2, AC-3, AC-4
 - **Touches:** `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `.github/workflows/release.yml`, `conductor/tech-stack.md`
 - **Verification:** `pnpm verify && pnpm e2e e2e/settings.spec.ts`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Confirm the merged `react-i18next` 18 baseline** - covers: FR-1, FR-15
   - [ ] **P1.T1.1: Confirm `react-i18next` resolves to 18.0.3 and `i18next` to at least 27.0.1**

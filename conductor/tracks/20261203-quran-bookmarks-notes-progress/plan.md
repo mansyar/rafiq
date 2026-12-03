@@ -14,7 +14,7 @@
 - **Covers:** FR-1, FR-9, FR-10, FR-11, NFR-4, NFR-6, AC-9, AC-10
 - **Touches:** `crates/rafiq-core/src/storage/db.rs`, `crates/rafiq-core/src/storage/mod.rs`, `crates/rafiq-core/src/storage/quran_notes.rs`, `crates/rafiq-core/src/quran/mod.rs`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Add migration 4 and the three Quran tables** — covers: FR-1
   - [ ] **P1.T1.1: Add table constraints, composite/primary keys, and timestamp columns**

@@ -3,19 +3,23 @@
 - **Track:** `20261203-release-150`
 - **Type:** `chore`
 - **Branch:** `chore/20261203-release-150`
-- **Range:** `e15b968d5a911c470b4ff602ad7fe8aac538d9ca..9299d6b`
-- **Date:** `2026-12-03`
-- **Verdict:** `PASS WITH FINDINGS`
+- **Range:** `e15b968d5a911c470b4ff602ad7fe8aac538d9ca..5e490ed`
+- **Date:** `2026-12-04`
+- **Verdict:** `PASS`
 
 ## Summary
 
 Versions, changelog content, gate evidence, schema-v4/46-command compatibility,
-and plan/metadata counts are correct. One High defect blocks release: upgrading
-to `tauri-action@v1` changes existing-release handling, and the workflow did not
-supply `releaseBody`, so the action would have updated the pre-created release
-with an empty body and erased the changelog notes. Phase R1 closes that defect
-and the two Low traceability findings; round 2 found two remaining Low
-test-rigor/evidence-head gaps, now handled by Phase R2.
+and plan/metadata counts are correct. Round 1 found one High release-path defect:
+`tauri-action@v1` updates an existing published release with `body: bodyFileContent || body`,
+and the workflow supplied no `releaseBody`, so it would have erased the pre-created
+changelog notes. Phase R1 passes the extracted notes as `releaseBody`, adds a
+wired guard test, and fixes the Low traceability findings. Round 2 found two Low
+test-rigor/evidence-head gaps, closed by Phase R2. Round 3 re-reviewed the delta
+`f6aaf10..5e490ed`: L1/L2 are closed, F1-F3 remain closed, and the delta changes
+only the guard test and Conductor evidence/plan files. Two non-blocking Low notes
+remain: N1 (the guard's redirection assertion is not step-scoped) is explicitly
+overridden, and N2 (stale review counts) is corrected in this record.
 
 ## Verification
 
@@ -29,11 +33,11 @@ test-rigor/evidence-head gaps, now handled by Phase R2.
 | build | `pnpm build` | pass | one adhan asset |
 | E2E | `pnpm e2e` | pass | 58/58 |
 | native | `pnpm native:smoke` | pass | `Rafiq v1.5.0`, v2->v4, restart read-back |
-| workflow | v1 `create-release.ts` and `action.yml` inspected | **fail** | existing release updated with empty body (F1) |
+| workflow | v1 `create-release.ts` and `action.yml` inspected | pass | notes exported and passed as `releaseBody`; guard test wired into `test:audit` |
 
-The primary exact gate at `6a138af` exited 0; `9299d6b` changes documentation
-only. The failing workflow check is a source-level release-path defect that the
-local gate cannot execute.
+The primary exact gate at `df8f11f` exited 0, and `pnpm verify` at `80269e1`
+also passed with audit 28. The workflow guard executes in `pnpm test:audit`; the
+redirection-removal mutation fails with exit 1.
 
 ## Requirements
 
@@ -146,19 +150,43 @@ local gate cannot execute.
     Phase R1 rerun.
   - **Requirement:** AC-4, FR-5
   - **Test gap:** none
+- **N1 — Guard's redirection assertion is not step-scoped** (round 3, overridden)
+  - **File:** `scripts/release-workflow.test.mjs:25-28`
+  - **What:** The heredoc markers and `>> "$GITHUB_OUTPUT"` are asserted against
+    the whole workflow, so relocating that export block into the neighbouring
+    release step (while keeping `id: release_notes`) would leave the test green
+    while `steps.release_notes.outputs.body` is empty.
+  - **Why:** That mutation recreates the F1 empty-body regression without a test
+    failure.
+  - **Fix:** Slice the `release_notes` step and assert the three lines inside it.
+  - **Requirement:** AC-4, FR-5
+  - **Test gap:** A relocated-export mutation case.
+- **N2 — Review counts stale against head** (round 3, fixed here)
+  - **File:** `conductor/tracks/20261203-release-150/review.md:156-161`
+  - **What:** Plan compliance said Phase R2 was in progress and metadata reported
+    3 verified / 15 done, while head has 4 verified / 18 done.
+  - **Why:** The record contradicted the plan and metadata it claimed to match.
+  - **Fix:** Updated the plan-compliance paragraph and history to head.
+  - **Requirement:** none
+  - **Test gap:** none
 
 ## Overrides
 
-- None.
+- **N1** — Accepted as a non-blocking test-rigor limitation. The required L1
+  remediation is implemented: the redirection and action-step placement are
+  asserted, and removing `>> "$GITHUB_OUTPUT"` fails the guard with exit 1. The
+  residual relocation weakness does not affect the shipped workflow, which
+  currently writes the output from the `release_notes` step. Deferred to the next
+  dependency/release-hardening track rather than adding a third code-fix round.
 
 ## Plan compliance
 
-Phases 1, 2, and R1 are verified with results, checkpoints, and evidence. Phase
-R2 is in progress to close round-2 L1/L2. Phase 3 (archive/PR) and Phase 4
-(merge/tag/publish/installer) are intentionally pending post-review release
-operations. Metadata reports 6 phases, 3 verified, 27 tasks, 15 done, matching
-the plan. The Phase 2 timeout deviation is documented in `plan.md` and
-`phase-2.md`; it changes only the per-test timeout, not assertions.
+Phases 1, 2, R1, and R2 are verified with results, checkpoints, and evidence.
+Phase 3 (archive/PR) and Phase 4 (merge/tag/publish/installer) are intentionally
+pending post-review release operations. Metadata reports 6 phases, 4 verified,
+27 tasks, 18 done, matching the plan. The Phase 2 timeout deviation is documented
+in `plan.md` and `phase-2.md`; it changes only the per-test timeout, not
+assertions.
 
 ## Out of scope
 
@@ -167,11 +195,13 @@ the plan. The Phase 2 timeout deviation is documented in `plan.md` and
 
 ## Debt
 
-- None. All findings are fixable in Phase R1.
+- N1 residual guard scoping (Low, overridden) is deferred to the next
+  dependency/release-hardening track.
 
 ## Doc sync
 
-`pending` — the post-review sync will update this after Phase R1.
+`updated` — `conductor/tech-stack.md` records the 1.5.0 `tauri-action@v1`
+baseline and the release-notes guard after the review fixes.
 
 ## History
 
@@ -179,3 +209,4 @@ the plan. The Phase 2 timeout deviation is documented in `plan.md` and
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | BLOCK | 0 | 1 | 0 | 2 | 0 |
 | 2 | PASS WITH FINDINGS | 0 | 0 | 0 | 2 (L1, L2) | 3 (F1-F3) |
+| 3 | PASS | 0 | 0 | 0 | 2 (N1, N2) | 2 (L1, L2); N2 fixed, N1 overridden |

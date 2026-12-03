@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Prayer time precision: an optional validated IANA timezone override for display, reminders, tray, and prayer-log day boundaries, plus a selectable high-latitude rule (middle of the night, seventh of the night, twilight angle) defaulting to middle of the night.
 - Prayer preference storage: one versioned settings row with no schema migration (SQLite stays v4). Typed `get_prayer_preferences` / `set_prayer_preferences` commands bring the Tauri contract to 46.
 
+### Fixed
+
+- Prayer reminders now enumerate the current civil day in the selected timezone, so a negative-offset override no longer skips the remaining prayers of the local day.
+- Prayer-log classification now honors the selected high-latitude rule instead of always using the default rule.
+- The Prayer Reminders settings card now reports a preference load failure and keeps its controls and preview disabled until saved preferences are available.
+
 ## [1.4.1] - 2026-12-03
 
 Security Baseline — refreshed dependency baseline with no new user-facing features.

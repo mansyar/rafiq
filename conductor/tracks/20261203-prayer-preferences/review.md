@@ -187,8 +187,11 @@ the three `ResolvedLocation` fixture updates were already reported.
 
 ## Doc sync
 
-`pending` — documentation is accurate for the implemented feature; Phase R1
-fixes do not introduce new user-facing behavior.
+`updated` in the post-review doc-sync commit - `CHANGELOG.md` records the three
+review-fix behaviors under `Unreleased > Fixed`, and `conductor/tech-stack.md`
+records effective-timezone date enumeration, high-latitude log classification,
+the Seattle regression, and the 429 Vitest / 58 Playwright counts. No product
+or product-guideline text changed.
 
 ## History
 

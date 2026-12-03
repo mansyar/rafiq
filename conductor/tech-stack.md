@@ -83,8 +83,12 @@ the coverage/target layout aligned.
   > day boundaries share one zone without rewriting historical rows. Invalid
   > fixed zones fall back to the location zone. `calculate_prayer_times` now
   > delegates to `calculate_prayer_times_with_rule`; the persisted
-  > `HighLatitudeRule` (default `MiddleOfTheNight`) reaches the command and
-  > scheduler while default-rule output is byte-for-byte unchanged. The bundled
+  > `HighLatitudeRule` (default `MiddleOfTheNight`) reaches the command,
+  > scheduler, and prayer-log classification while default-rule output is
+  > byte-for-byte unchanged. The scheduler enumerates its today/tomorrow dates
+  > in the effective timezone, so negative-offset overrides keep the current
+  > local day; the R1 review fix is covered by a Seattle
+  > `America/Los_Angeles` regression test. The bundled
   > adhan is the CC0 "Beautiful adhan" recording by Adam-synagda (Wikimedia
   > Commons, 2,465,167-byte 128 kbps MP3, SHA-256 `8A81E876…08C5`), gated by the
   > global adhan master only; playback applies the persisted 0-100 volume, and
@@ -275,8 +279,9 @@ the coverage/target layout aligned.
   > `e2e/prayer-preferences.spec.ts` (persistence across reload, disabled prayer
   > still visible in Today, volume/timezone/high-latitude edits, and the
   > Settings preview) and extends the browser mock with the preference commands
-  > and effective-timezone fields. The browser suite is **57 tests / 11 specs**;
-  > Vitest is **427 tests**.
+  > and effective-timezone fields. The browser suite is **58 tests / 11 specs**;
+  > Vitest is **429 tests**. The R1 review fix adds an adhan-master-off E2E
+  > assertion and mirrors the Rust preference validation in the mock.
 
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),

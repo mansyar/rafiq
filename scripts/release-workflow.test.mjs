@@ -23,9 +23,12 @@ test('release workflow uses tauri-action v1 without removed inputs', () => {
 
 test('extracted changelog notes are exported for the v1 action', () => {
   assert.match(workflow, /id:\s*release_notes/);
-  assert.match(workflow, /echo 'body<<RELEASE_NOTES_EOF'/);
-  assert.match(workflow, /echo 'RELEASE_NOTES_EOF'/);
-  assert.match(workflow, />>\s*"\$GITHUB_OUTPUT"/);
+  assert.match(workflow, /body<<RELEASE_NOTES_EOF/);
+  assert.match(
+    workflow,
+    /fs\.appendFileSync\(\s*process\.env\.GITHUB_OUTPUT,/,
+  );
+  assert.match(workflow, /replace\(\/\\r\\n\/g, '\\n'\)/);
 
   const actionIndex = workflow.indexOf('uses: tauri-apps/tauri-action@v1');
   const withIndex = workflow.indexOf('with:', actionIndex);
@@ -45,7 +48,12 @@ test('extracted changelog notes are exported for the v1 action', () => {
 
 test('release publication still uses the tag and signing secrets', () => {
   assert.match(workflow, /tags:\s*\n\s+- "v\*"/);
-  assert.match(workflow, /tagName:\s*\$\{\{\s*github\.ref_name\s*\}\}/);
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(
+    workflow,
+    /RELEASE_TAG:\s*\$\{\{\s*github\.event\.inputs\.tag \|\| github\.ref_name\s*\}\}/,
+  );
+  assert.match(workflow, /tagName:\s*\$\{\{\s*env\.RELEASE_TAG\s*\}\}/);
   assert.match(workflow, /secrets\.GITHUB_TOKEN/);
   assert.match(workflow, /secrets\.TAURI_SIGNING_PRIVATE_KEY/);
   assert.match(workflow, /secrets\.TAURI_SIGNING_PRIVATE_KEY_PASSWORD/);

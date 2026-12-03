@@ -10,12 +10,20 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (for example v1.5.0)"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   release:
+    env:
+      RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
     strategy:
       fail-fast: false
       matrix:
@@ -23,6 +31,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
 
       # No explicit version — read from package.json "packageManager" field
       - uses: pnpm/action-setup@v6
@@ -55,7 +65,7 @@ jobs:
       - name: Verify tag matches package version
         shell: bash
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
+          TAG="${RELEASE_TAG#v}"
           PKG=$(node -p "require('./package.json').version")
           CONF=$(node -p "JSON.parse(require('fs').readFileSync('src-tauri/tauri.conf.json','utf8')).version")
           echo "tag=$TAG package.json=$PKG tauri.conf.json=$CONF"
@@ -68,9 +78,9 @@ jobs:
         id: release_notes
         shell: bash
         run: |
-          node - <<'EOF' > RELEASE_NOTES.md
+          node - <<'EOF'
           const fs = require('fs');
-          const version = process.env.GITHUB_REF_NAME.slice(1);
+          const version = process.env.RELEASE_TAG.slice(1);
           const changelog = fs.readFileSync('CHANGELOG.md', 'utf8');
           const start = changelog.indexOf(`## [${version}]`);
           if (start === -1) {
@@ -79,27 +89,31 @@ jobs:
           }
           let end = changelog.indexOf('\n## [', start + 1);
           if (end === -1) end = changelog.length;
-          process.stdout.write(changelog.slice(start, end).trimStart());
+          const body = changelog
+            .slice(start, end)
+            .trimStart()
+            .replace(/\r\n/g, '\n')
+            .trimEnd();
+          fs.writeFileSync('RELEASE_NOTES.md', `${body}\n`);
+          fs.appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            `body<<RELEASE_NOTES_EOF\n${body}\nRELEASE_NOTES_EOF\n`,
+          );
           EOF
           cat RELEASE_NOTES.md
-          {
-            echo 'body<<RELEASE_NOTES_EOF'
-            cat RELEASE_NOTES.md
-            echo 'RELEASE_NOTES_EOF'
-          } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release (idempotent)
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME already exists — uploading assets into it"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists — uploading assets into it"
           else
             PRERELEASE_FLAG=""
-            case "$GITHUB_REF_NAME" in *rc*|*beta*|*alpha*) PRERELEASE_FLAG="--prerelease";; esac
-            gh release create "$GITHUB_REF_NAME" \
-              --title "Rafiq $GITHUB_REF_NAME" \
+            case "$RELEASE_TAG" in *rc*|*beta*|*alpha*) PRERELEASE_FLAG="--prerelease";; esac
+            gh release create "$RELEASE_TAG" \
+              --title "Rafiq $RELEASE_TAG" \
               --notes-file RELEASE_NOTES.md \
               $PRERELEASE_FLAG
           fi
@@ -112,8 +126,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: .
-          tagName: ${{ github.ref_name }}
-          releaseName: Rafiq ${{ github.ref_name }}
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseName: Rafiq ${{ env.RELEASE_TAG }}
           releaseBody: ${{ steps.release_notes.outputs.body }}
           releaseDraft: false
           prerelease: false

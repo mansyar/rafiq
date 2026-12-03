@@ -79,7 +79,7 @@
 - **Covers:** FR-5, FR-6, FR-7, FR-8, FR-12, FR-13, FR-14, FR-15, NFR-3, NFR-5, AC-5, AC-6, AC-7, AC-8, AC-11
 - **Touches:** `src/lib/quran-notes.ts`, `src/lib/quran-notes.test.ts`, `src/pages/quran-reader.tsx`, `src/pages/quran-reader.test.tsx`, `src/pages/quran-list.tsx`, `src/pages/quran-list.test.tsx`, `src/pages/quran-bookmarks.tsx`, `src/pages/quran-bookmarks.test.tsx`, `src/App.tsx`, `src/components/*.tsx`, `src/components/*.test.tsx`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Add the debounced progress tracker** — covers: FR-5, NFR-3
   - [ ] **P4.T1.1: Observe the topmost substantially visible ayah**

@@ -55,22 +55,22 @@
 - **Covers:** FR-2, FR-3, FR-4, FR-12, FR-13, FR-14, FR-15, NFR-1, NFR-2, NFR-5, NFR-10, AC-1, AC-2, AC-3, AC-4, AC-8, AC-11
 - **Touches:** `src/lib/quran-notes.ts`, `src/lib/quran-notes.test.ts`, `src/pages/quran-reader.tsx`, `src/pages/quran-reader.test.tsx`, `src/components/quran-bookmark-control.tsx`, `src/components/quran-note-dialog.tsx`, `src/components/quran-surah-note-dialog.tsx`, `src/components/*.test.tsx`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Add the frontend data module and query keys** — covers: FR-12
-  - [ ] **P3.T1.1: Mirror bookmark/note/progress types and invoke wrappers**
-  - [ ] **P3.T1.2: Add query keys and invalidation helpers with tests**
-- [ ] **P3.T2: Add ayah bookmark and note controls** — covers: FR-2, FR-3, FR-14
-  - [ ] **P3.T2.1: Place controls as siblings of the recitation button, not nested inside it**
-  - [ ] **P3.T2.2: Persist bookmark toggles and reflect persisted state on every ayah**
-  - [ ] **P3.T2.3: Add the note editor with create-on-note, edit, clear, and limit feedback**
-- [ ] **P3.T3: Add the surah note editor and indicators** — covers: FR-4
-  - [ ] **P3.T3.1: Add the reader-header action, editor, and presence indicator**
-  - [ ] **P3.T3.2: Preserve existing translation and recitation controls**
-- [ ] **P3.T4: Add EN/ID strings and accessibility coverage** — covers: FR-13, FR-14
-  - [ ] **P3.T4.1: Add structurally identical EN/ID keys and placeholders**
-  - [ ] **P3.T4.2: Add keyboard, focus, accessible-name, and `aria-pressed` tests**
-- [ ] **P3.T5: Run the phase gate and record evidence** — covers: FR-2, FR-3, FR-4
+- [x] **P3.T1: Add the frontend data module and query keys** — covers: FR-12
+  - [x] **P3.T1.1: Mirror bookmark/note/progress types and invoke wrappers**
+  - [x] **P3.T1.2: Add query keys and invalidation helpers with tests**
+- [x] **P3.T2: Add ayah bookmark and note controls** — covers: FR-2, FR-3, FR-14
+  - [x] **P3.T2.1: Place controls as siblings of the recitation button, not nested inside it**
+  - [x] **P3.T2.2: Persist bookmark toggles and reflect persisted state on every ayah**
+  - [x] **P3.T2.3: Add the note editor with create-on-note, edit, clear, and limit feedback**
+- [x] **P3.T3: Add the surah note editor and indicators** — covers: FR-4
+  - [x] **P3.T3.1: Add the reader-header action, editor, and presence indicator**
+  - [x] **P3.T3.2: Preserve existing translation and recitation controls**
+- [x] **P3.T4: Add EN/ID strings and accessibility coverage** — covers: FR-13, FR-14
+  - [x] **P3.T4.1: Add structurally identical EN/ID keys and placeholders**
+  - [x] **P3.T4.2: Add keyboard, focus, accessible-name, and `aria-pressed` tests**
+- [x] **P3.T5: Run the phase gate and record evidence** — covers: FR-2, FR-3, FR-4
 
 ## Phase 4: Reading Progress, Continue, and Bookmarks View
 

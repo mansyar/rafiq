@@ -22,7 +22,7 @@
   - [ ] **P1.T1.3:** Add unit tests for defaults, full round-trip, partial objects, out-of-range volume, invalid nested values, and unknown future fields.
 - [ ] **P1.T2: Persist preferences in the settings store** - covers: FR-9, NFR-2
   - [ ] **P1.T2.1:** Add load/save helpers over `SettingsRepo` using the single key `prayer_preferences`; absent or unreadable JSON returns defaults, and save writes compact JSON atomically through the existing repo.
-  - [ ] **P1.T2.2:** Test absent, empty, corrupt, partial, and valid-sibling cases, plus a save → load round-trip.
+  - [ ] **P1.T2.2:** Test absent, empty, corrupt, partial, and valid-sibling cases, plus a save → load round-trip; prove `SCHEMA_VERSION` stays 4 and a v4 database opens without migration.
 - [ ] **P1.T3: Thread the high-latitude rule into calculation** - covers: FR-6, NFR-8
   - [ ] **P1.T3.1:** Add a `HighLatitudeRule` enum (`middle_of_the_night`, `seventh_of_the_night`, `twilight_angle`) mapping to `adhan::HighLatitudeRule`.
   - [ ] **P1.T3.2:** Add `calculate_prayer_times_with_rule`; keep the existing `calculate_prayer_times` delegating to the default so current callers and output are unchanged.
@@ -52,7 +52,7 @@
 - [ ] **P2.T3: Split reminder and display targets** - covers: FR-1, FR-2, FR-10, FR-11
   - [ ] **P2.T3.1:** Add `compute_next_reminder` that filters the five prayers by the persisted switches while `compute_next_prayer` keeps returning the next prayer for display.
   - [ ] **P2.T3.2:** Switch the scheduler loop to the reminder target, guard `fire_prayer` against a prayer disabled between scheduling and firing, and handle all-prayers-off without error or spin.
-  - [ ] **P2.T3.3:** Make `get_prayer_times_impl` and the scheduler calculation read the high-latitude rule; keep `get_next_prayer` on the display target.
+  - [ ] **P2.T3.3:** Make `get_prayer_times_impl` and the scheduler calculation read the high-latitude rule; assert the default-rule command output is byte-for-byte unchanged against a pre-track fixture, and keep `get_next_prayer` on the display target.
   - [ ] **P2.T3.4:** Add tests for one disabled prayer, all disabled, re-enable, global toggles on/off, the in-app prompt, and rescheduling on a preference write.
 
 ## Phase 3: Settings Card and Today Indicators
@@ -82,7 +82,7 @@
 
 - **Goal:** The approved CC0 recording ships, adhan playback uses the persisted volume, and the Settings preview plays the same recording without leaking the old asset.
 - **Depends on:** Phase 3
-- **Covers:** FR-3, FR-7, AC-3, AC-6
+- **Covers:** FR-3, FR-7, AC-3, AC-6, NFR-3
 - **Touches:** `src/assets/audio/adhan.mp3`, `src/assets/audio/ATTRIBUTION.md`, `ATTRIBUTION.md`, `src/components/adhan-player.tsx`, `src/components/adhan-player.test.tsx`, `src/pages/settings.tsx`, `src/pages/settings.test.tsx`, `e2e/prayer-preferences.spec.ts` (new), `e2e/mock.ts` or the existing mock helper
 - **Verification:** `pnpm check:ui && pnpm test && pnpm build && pnpm e2e`
 - **Status:** pending
@@ -94,7 +94,7 @@
 - [ ] **P4.T2: Apply volume and channel semantics in the player** - covers: FR-1, FR-3
   - [ ] **P4.T2.1:** Read preferences on each `prayer-time` event, set `audio.volume` from 0-100, and refresh the value when preferences change while mounted.
   - [ ] **P4.T2.2:** Change the player guard to the adhan master only (the backend already filters prayers and notification), preserving the blocked-autoplay notice.
-  - [ ] **P4.T2.3:** Update player tests for volume 0/55/100, global adhan off, blocked playback, and cleanup on unmount.
+  - [ ] **P4.T2.3:** Update player tests for volume 0/55/100, global adhan off, blocked playback, cleanup on unmount, and a preference change during playback that does not pause or restart the current adhan.
 - [ ] **P4.T3: Add the Settings preview and E2E coverage** - covers: FR-3, FR-8
   - [ ] **P4.T3.1:** Add a preview button beside the volume control that plays/pauses the bundled recording at the current volume and stops on unmount or card close.
   - [ ] **P4.T3.2:** Component-test play, pause, volume application, and cleanup.

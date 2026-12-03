@@ -217,9 +217,9 @@ the coverage/target layout aligned.
   > 9.5.1, jsdom 31.0.1, rusqlite 0.43.0 (libsqlite3-sys 0.40.0), and
   > `actions/download-artifact@v8` in `ci.yml`. `jiff` stays 0.2.46 because
   > `adhaan` 0.3.0 requires jiff 0.2 and jiff 1.x removed `jiff::Zoned`, which
-  > the app uses; `tauri-apps/tauri-action` stays on `v0`, with v1 deferred to
-  > the 1.5.0 release track because its release-input and asset/`latest.json`
-  > naming changes can only be validated by a real tagged release. Dependabot
+  > the app uses; `tauri-apps/tauri-action` stayed on `v0` through that track;
+  > the tagged 1.5.0 release validated its release-input and asset/`latest.json`
+  > naming changes before moving to `v1`. Dependabot
   > ignores major updates for both (added in Phase 2). At the time of that
   > track the app stayed 1.4.0; release track `20261203-release-141` bumps it to
   > 1.4.1. The SQLite schema stays 3, and the command contract stays 34
@@ -227,6 +227,11 @@ the coverage/target layout aligned.
   > RUSTSEC-2026-0459 advisory, so `pnpm audit:ci` now reports zero Cargo and
   > npm advisories. The full chain (`verify`, `build`, `e2e`, `audit:ci`,
   > unsigned Tauri build, Windows native smoke) passes.
+  > **Note (2026-12-03):** Release `20261203-release-150` (1.5.0) records the
+  > shipped baseline: `react-i18next` 18.0.3 with `i18next` 27.2.10,
+  > `tauri-apps/tauri-action@v1`, SQLite schema v4, and 46 Tauri commands. OS
+  > binaries remain unsigned while updater artifacts are signed with the
+  > existing release key.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +

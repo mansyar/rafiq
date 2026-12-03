@@ -21,7 +21,7 @@
     "test:coverage": "vitest run --coverage",
     "test:diff-coverage": "node --test scripts/diff-coverage.test.mjs",
     "test:watch": "vitest",
-    "test:audit": "node --test scripts/audit-cargo.test.mjs scripts/audit-pnpm.test.mjs",
+    "test:audit": "node --test scripts/audit-cargo.test.mjs scripts/audit-pnpm.test.mjs scripts/release-workflow.test.mjs",
     "test:native-smoke": "node --experimental-sqlite --test scripts/native-smoke.test.mjs",
     "test:schema-compat": "node --experimental-sqlite --test scripts/schema-compat.test.mjs",
     "native:smoke": "node --experimental-sqlite scripts/native-smoke.mjs",

@@ -50,7 +50,7 @@
 - **Covers:** FR-7, FR-8, FR-12, FR-14, AC-5, AC-6, AC-11
 - **Touches:** `conductor/tracks/20261203-release-150/verification/`
 - **Verification:** `pnpm verify && pnpm audit:ci && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Run the full static, unit, audit, and E2E gate** - covers: FR-7
   - [ ] **P2.T1.1: Run `pnpm verify` and capture the test, audit, and harness totals**

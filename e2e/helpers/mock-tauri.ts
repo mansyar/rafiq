@@ -62,6 +62,15 @@ export async function installMockTauri(page: Page): Promise<void> {
         } | null;
         prayerLog: Array<{ log_date: string; prayer: string; status: string; logged_at: string }>;
         quranTranslation: string;
+        quranBookmarks: Array<{
+          surah_id: number;
+          ayah_number: number;
+          note: string | null;
+          created_at: string;
+          updated_at: string;
+        }>;
+        quranSurahNotes: Array<{ surah_id: number; note: string; updated_at: string }>;
+        quranProgress: Array<{ surah_id: number; last_ayah: number; updated_at: string }>;
       };
 
       const seededPrayerLog: Persisted['prayerLog'] = [
@@ -94,13 +103,27 @@ export async function installMockTauri(page: Page): Promise<void> {
       function loadPersisted(): Persisted {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) return JSON.parse(raw) as Persisted;
+          if (raw) {
+            const parsed = JSON.parse(raw) as Partial<Persisted>;
+            return {
+              settings: parsed.settings ?? {},
+              location: parsed.location ?? null,
+              prayerLog: parsed.prayerLog ?? seededPrayerLog,
+              quranTranslation: parsed.quranTranslation || 'sahih',
+              quranBookmarks: parsed.quranBookmarks ?? [],
+              quranSurahNotes: parsed.quranSurahNotes ?? [],
+              quranProgress: parsed.quranProgress ?? [],
+            };
+          }
         } catch {}
         return {
           settings: {},
           location: null,
           prayerLog: seededPrayerLog,
           quranTranslation: 'sahih',
+          quranBookmarks: [],
+          quranSurahNotes: [],
+          quranProgress: [],
         };
       }
       function savePersisted(p: Persisted) {
@@ -113,6 +136,9 @@ export async function installMockTauri(page: Page): Promise<void> {
       let location = persisted.location as Persisted['location'];
       const prayerLog: Persisted['prayerLog'] = persisted.prayerLog;
       let quranTranslation: string = persisted.quranTranslation || 'sahih';
+      const quranBookmarks: Persisted['quranBookmarks'] = persisted.quranBookmarks;
+      const quranSurahNotes: Persisted['quranSurahNotes'] = persisted.quranSurahNotes;
+      const quranProgress: Persisted['quranProgress'] = persisted.quranProgress;
       const recitationIndex: Map<
         number,
         { global_ayah: number; file_path: string; size_bytes: number }
@@ -129,6 +155,9 @@ export async function installMockTauri(page: Page): Promise<void> {
           location,
           prayerLog,
           quranTranslation,
+          quranBookmarks,
+          quranSurahNotes,
+          quranProgress,
         });
       }
 
@@ -384,6 +413,38 @@ export async function installMockTauri(page: Page): Promise<void> {
         if (!found) throw new Error(`surah not found: ${id}`);
         return found;
       }
+      function nowIso() {
+        return new Date().toISOString();
+      }
+      /** Mirrors the Rust validation: surah 1..114 from the bundled table. */
+      function ensureSurah(surahId: number) {
+        const surah = (listSurahs() as Array<{ id: number; ayah_count: number }>).find(
+          (s) => s.id === surahId,
+        );
+        if (!surah) throw new Error(`surah must be between 1 and 114 (got ${surahId})`);
+        return surah;
+      }
+      function ensureAyah(surahId: number, ayahNumber: number) {
+        const surah = ensureSurah(surahId);
+        if (!Number.isInteger(ayahNumber) || ayahNumber < 1 || ayahNumber > surah.ayah_count) {
+          throw new Error(`ayah ${ayahNumber} is out of range for surah ${surahId}`);
+        }
+        return surah;
+      }
+      function normalizeNote(note: unknown, limit: number) {
+        const trimmed = String(note ?? '').trim();
+        const length = [...trimmed].length;
+        if (length > limit) {
+          throw new Error(`note is ${length} characters; the limit is ${limit}`);
+        }
+        return trimmed;
+      }
+      function compareMushaf(
+        a: { surah_id: number; ayah_number: number },
+        b: { surah_id: number; ayah_number: number },
+      ) {
+        return a.surah_id - b.surah_id || a.ayah_number - b.ayah_number;
+      }
       function searchSurahs(query: string, limit: number | null) {
         const q = String(query ?? '')
           .trim()
@@ -615,7 +676,7 @@ export async function installMockTauri(page: Page): Promise<void> {
             persist();
             return null;
           case 'db_status':
-            return { path: '/tmp/mock/rafiq.db', version: 3 };
+            return { path: '/tmp/mock/rafiq.db', version: 4 };
           case 'get_prayer_times':
             return prayerTimesFor(
               String(args.date),
@@ -728,6 +789,129 @@ export async function installMockTauri(page: Page): Promise<void> {
             return getSurah(Number(args.id));
           case 'search_surahs':
             return searchSurahs(String(args.query ?? ''), args.limit as number | null);
+          case 'list_quran_bookmarks':
+            return {
+              bookmarks: [...quranBookmarks].sort(compareMushaf).map((b) => ({ ...b })),
+              surah_notes: [...quranSurahNotes]
+                .sort((a, b) => a.surah_id - b.surah_id)
+                .map((n) => ({ ...n })),
+            };
+          case 'get_quran_bookmarks_for_surah': {
+            const surahId = Number(args.surahId);
+            ensureSurah(surahId);
+            return quranBookmarks
+              .filter((b) => b.surah_id === surahId)
+              .sort(compareMushaf)
+              .map((b) => ({ ...b }));
+          }
+          case 'add_quran_bookmark': {
+            const surahId = Number(args.surahId);
+            const ayahNumber = Number(args.ayahNumber);
+            ensureAyah(surahId, ayahNumber);
+            const note = args.note == null ? null : normalizeNote(args.note, 500) || null;
+            const now = nowIso();
+            const existing = quranBookmarks.find(
+              (b) => b.surah_id === surahId && b.ayah_number === ayahNumber,
+            );
+            if (existing) {
+              existing.note = note ?? existing.note;
+              existing.updated_at = now;
+              persist();
+              return { ...existing };
+            }
+            const created = {
+              surah_id: surahId,
+              ayah_number: ayahNumber,
+              note,
+              created_at: now,
+              updated_at: now,
+            };
+            quranBookmarks.push(created);
+            persist();
+            return { ...created };
+          }
+          case 'remove_quran_bookmark': {
+            const surahId = Number(args.surahId);
+            const ayahNumber = Number(args.ayahNumber);
+            ensureAyah(surahId, ayahNumber);
+            const idx = quranBookmarks.findIndex(
+              (b) => b.surah_id === surahId && b.ayah_number === ayahNumber,
+            );
+            if (idx < 0) return false;
+            quranBookmarks.splice(idx, 1);
+            persist();
+            return true;
+          }
+          case 'set_quran_bookmark_note': {
+            const surahId = Number(args.surahId);
+            const ayahNumber = Number(args.ayahNumber);
+            ensureAyah(surahId, ayahNumber);
+            const existing = quranBookmarks.find(
+              (b) => b.surah_id === surahId && b.ayah_number === ayahNumber,
+            );
+            if (!existing) {
+              throw new Error(`no bookmark for surah ${surahId} ayah ${ayahNumber}`);
+            }
+            existing.note = normalizeNote(args.note, 500) || null;
+            existing.updated_at = nowIso();
+            persist();
+            return { ...existing };
+          }
+          case 'get_quran_surah_note': {
+            const surahId = Number(args.surahId);
+            ensureSurah(surahId);
+            const found = quranSurahNotes.find((n) => n.surah_id === surahId);
+            return found ? { ...found } : null;
+          }
+          case 'set_quran_surah_note': {
+            const surahId = Number(args.surahId);
+            ensureSurah(surahId);
+            const note = normalizeNote(args.note, 2000);
+            const idx = quranSurahNotes.findIndex((n) => n.surah_id === surahId);
+            if (!note) {
+              if (idx >= 0) quranSurahNotes.splice(idx, 1);
+              persist();
+              return null;
+            }
+            const now = nowIso();
+            if (idx >= 0) {
+              quranSurahNotes[idx].note = note;
+              quranSurahNotes[idx].updated_at = now;
+              persist();
+              return { ...quranSurahNotes[idx] };
+            }
+            const created = { surah_id: surahId, note, updated_at: now };
+            quranSurahNotes.push(created);
+            persist();
+            return { ...created };
+          }
+          case 'report_quran_progress': {
+            const surahId = Number(args.surahId);
+            const lastAyah = Number(args.lastAyah);
+            ensureAyah(surahId, lastAyah);
+            const now = nowIso();
+            const existing = quranProgress.find((p) => p.surah_id === surahId);
+            if (existing) {
+              existing.last_ayah = lastAyah;
+              existing.updated_at = now;
+              persist();
+              return { ...existing };
+            }
+            const created = { surah_id: surahId, last_ayah: lastAyah, updated_at: now };
+            quranProgress.push(created);
+            persist();
+            return { ...created };
+          }
+          case 'get_quran_progress': {
+            const surahId = Number(args.surahId);
+            ensureSurah(surahId);
+            const found = quranProgress.find((p) => p.surah_id === surahId);
+            return found ? { ...found } : null;
+          }
+          case 'get_quran_reading_summary':
+            return [...quranProgress]
+              .sort((a, b) => b.updated_at.localeCompare(a.updated_at) || a.surah_id - b.surah_id)
+              .map((p) => ({ ...p }));
           case 'get_quran_translation':
             return quranTranslation;
           case 'set_quran_translation': {

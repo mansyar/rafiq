@@ -5,7 +5,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 
 /// Latest schema version understood by this build.
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -47,7 +47,33 @@ CREATE TABLE recitation (
 );
 "#;
 
-const MIGRATIONS: &[&str] = &[MIGRATION_001, MIGRATION_002, MIGRATION_003];
+/// Migration 4: Quran bookmarks, per-surah study notes, and reading progress.
+/// Rows store positions only (`surah_id`, `ayah_number`), never scripture or
+/// translation text — those stay in the bundled Quran asset.
+const MIGRATION_004: &str = r#"
+CREATE TABLE quran_bookmarks (
+    surah_id INTEGER NOT NULL CHECK (surah_id BETWEEN 1 AND 114),
+    ayah_number INTEGER NOT NULL CHECK (ayah_number BETWEEN 1 AND 286),
+    note TEXT CHECK (note IS NULL OR length(note) <= 500),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (surah_id, ayah_number)
+);
+
+CREATE TABLE quran_surah_notes (
+    surah_id INTEGER PRIMARY KEY CHECK (surah_id BETWEEN 1 AND 114),
+    note TEXT NOT NULL CHECK (length(note) BETWEEN 1 AND 2000),
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE quran_progress (
+    surah_id INTEGER PRIMARY KEY CHECK (surah_id BETWEEN 1 AND 114),
+    last_ayah INTEGER NOT NULL CHECK (last_ayah BETWEEN 1 AND 286),
+    updated_at TEXT NOT NULL
+);
+"#;
+
+const MIGRATIONS: &[&str] = &[MIGRATION_001, MIGRATION_002, MIGRATION_003, MIGRATION_004];
 
 /// Resolve the on-disk app-data directory for this run.
 ///
@@ -151,7 +177,7 @@ mod tests {
 
         run_migrations(&mut conn).unwrap();
 
-        assert_eq!(SCHEMA_VERSION, 3);
+        assert_eq!(SCHEMA_VERSION, 4);
         assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
     }
 
@@ -226,6 +252,85 @@ mod tests {
             [],
         );
         assert!(above.is_err(), "global_ayah 6237 must be rejected");
+    }
+
+    #[test]
+    fn migration_4_creates_quran_bookmark_note_and_progress_tables() {
+        let conn = migrated_conn();
+
+        for table in ["quran_bookmarks", "quran_surah_notes", "quran_progress"] {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(exists, 1, "{table} must exist");
+        }
+    }
+
+    #[test]
+    fn migration_4_upgrades_a_v3_database_and_preserves_existing_rows() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(MIGRATION_001).unwrap();
+        conn.execute_batch(MIGRATION_002).unwrap();
+        conn.execute_batch(MIGRATION_003).unwrap();
+        conn.execute("INSERT INTO meta (id, schema_version) VALUES (1, 3)", [])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('locale', 'en')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO prayer_log (log_date, prayer, logged_at, status)
+             VALUES ('2026-12-01', 'fajr', '2026-12-01T04:30:00Z', 'on_time')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO recitation (global_ayah, file_path, size_bytes, fetched_at)
+             VALUES (1, 'recitation/1.mp3', 146830, '2026-12-01T12:00:00Z')",
+            [],
+        )
+        .unwrap();
+
+        assert_eq!(schema_version(&conn).unwrap(), 3);
+        run_migrations(&mut conn).unwrap();
+
+        assert_eq!(schema_version(&conn).unwrap(), 4);
+        assert_eq!(
+            conn.query_row(
+                "SELECT value FROM settings WHERE key = 'locale'",
+                [],
+                |row| { row.get::<_, String>(0) }
+            )
+            .unwrap(),
+            "en"
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM prayer_log", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM recitation", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        for table in ["quran_bookmarks", "quran_surah_notes", "quran_progress"] {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(exists, 1, "{table} must exist after upgrade");
+        }
     }
 
     #[test]

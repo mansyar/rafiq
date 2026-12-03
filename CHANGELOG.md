@@ -5,6 +5,15 @@ All notable changes to Rafiq will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Quran bookmarks: bookmark any ayah in the reader, optionally with a note, and browse saved ayahs grouped by surah at `/quran/bookmarks`, where you can jump back to the reader, edit notes, or delete bookmarks.
+- Quran notes: one editable note per ayah bookmark and one note per surah, stored locally in the app database.
+- Reading resume: the reader tracks the last ayah you reached and shows a **Continue reading** card plus an in-reader **Continue at ayah …** pill; nothing jumps until you click it.
+- Quran note storage: SQLite schema v4 with `quran_bookmarks`, `quran_surah_notes`, and `quran_progress`, migrated in place from v3 with prayer log and settings rows preserved. Ten new Tauri commands bring the contract to 44.
+
 ## [1.4.1] - 2026-12-03
 
 Security Baseline — refreshed dependency baseline with no new user-facing features.

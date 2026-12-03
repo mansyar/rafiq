@@ -37,7 +37,10 @@ never monetized or surveilled.
    prayer time.
 2. **Quran Reader** - Arabic text with English translations (Rowwad Translation Center,
    The Clear Quran) and Indonesian translation (Kemenag); parallel view;
-   per-surah navigation; while recitation plays the reader follows along,
+   per-surah navigation; bookmark any ayah with an optional note; one note per
+   surah; a bookmarks view at `/quran/bookmarks` grouped in Mushaf order;
+   reading progress remembered with an explicit **Continue reading** card and
+   in-reader continue pill; while recitation plays the reader follows along,
    keeping the recited ayah in view (manual scrolling suspends the chase, with
    a floating jump-back control).
 3. **Audio Recitation** — Mishary Rashid Alafasy; per-ayah audio with

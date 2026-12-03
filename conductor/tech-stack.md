@@ -52,6 +52,20 @@ the coverage/target layout aligned.
   > 2026-06-16 = 1 Muharram 1448 AH; 1447-12-10 = 2026-05-27.
 - **Storage:** SQLite via `rusqlite` behind Rust commands (prayer logs, streaks,
   settings, audio index)
+  > **Note (2026-12-03):** Track `20261203-quran-bookmarks-notes-progress` moves
+  > the SQLite schema to **v4** with three Quran tables: `quran_bookmarks`
+  > (`(surah_id, ayah_number)` key, optional ≤500-char note, timestamps),
+  > `quran_surah_notes` (one ≤2000-char note per surah), and `quran_progress`
+  > (one resumable ayah per surah). Migrations stay inline and additive
+  > (`MIGRATION_004`), so v3 installs upgrade in place with prayer log and
+  > settings rows preserved. The Tauri command contract is now **44 commands**
+  > (ten `quran_notes` commands added). The Windows native smoke and the
+  > schema-compat proof both expect v4: `native-smoke` migrates the seeded v2
+  > database to v4 and proves `add_quran_bookmark` /
+  > `get_quran_bookmarks_for_surah` over real IPC plus restart survival;
+  > `native:compat` copies a real v3 data directory, launches the packaged app,
+  > and requires v3 → v4 with unchanged `prayer_log`/`settings` counts and empty
+  > Quran tables on the legacy database.
 - **Networking:** `reqwest` for on-demand audio downloads; local cache directory
 - **System integration:** `tauri-plugin-notification` (prayer/adhan alerts);
   `tauri-plugin-autostart`, `tauri-plugin-single-instance`,
@@ -223,6 +237,16 @@ the coverage/target layout aligned.
   > `windows-latest` that builds the unsigned packaged exe and runs
   > `pnpm native:smoke` (seeded schema-v2 database → v3, real WebView2 IPC,
   > restart persistence).
+
+  > **Note (2026-12-03):** Track `20261203-quran-bookmarks-notes-progress` adds
+  > `e2e/quran-notes.spec.ts` (bookmark persistence, ayah/surah note roundtrips,
+  > `/quran/bookmarks` navigation/delete/editor states, Continue/resume, and a
+  > no-progress-write assertion during recitation follow-scroll). The mock now
+  > implements all ten `quran_notes` commands, persists bookmarks, surah notes,
+  > and reading progress in `rafiq:e2e:mock`, and reports `db_status` v4. The
+  > browser suite is **52 tests / 10 specs**; `native:smoke` seeds v2 and proves
+  > v2 → v4 plus bookmark IPC/restart persistence, and `native:compat` proves
+  > v3 → v4 against a real legacy data directory.
 
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),

@@ -1,8 +1,9 @@
 # Rafiq — Muslim Companion (رفيق)
 
 A private, offline-first, cross-platform desktop companion for practicing Muslims —
-prayer times with adhan, Quran reading & recitation, prayer tracking, and
-Hijri-aware daily guidance. Your data never leaves your machine.
+prayer times with adhan, Quran reading and recitation with bookmarks, ayah and
+surah notes, and reading resume, prayer tracking, and Hijri-aware daily guidance.
+Your data never leaves your machine.
 
 Built with **Tauri 2** (Rust core) + **React 19 / TypeScript** (Vite) + Tailwind CSS.
 
@@ -38,6 +39,18 @@ pnpm install
 pnpm tauri:dev
 ```
 
+## Quran reading, bookmarks, and notes
+
+Open **Quran** to browse all 114 surahs or search by name. In the reader you can
+bookmark any ayah, attach a note to a bookmarked ayah, and keep one note per
+surah. The reader remembers where you stopped: the Quran list shows a
+**Continue reading** card, and the reader offers a **Continue at ayah …** pill
+that jumps to the saved ayah only when you click it. **Bookmarks** in the Quran
+list opens `/quran/bookmarks`, which groups saved ayahs by surah, lets you jump
+back into the reader, edit or delete bookmarks, and edit surah notes. Everything
+is stored locally in the app database — there is no account, cloud sync, or
+export.
+
 ## Development
 
 ```bash
@@ -65,8 +78,8 @@ pnpm install
   artifact paths)
 - `pnpm test:native-smoke` — self-tests for the Windows native smoke harness
 - `pnpm native:smoke` — Windows only: build the packaged app and prove schema
-  v2→v3 migration, real Tauri IPC, Today/prayer rows, and a prayer-log entry
-  surviving restart
+  v2→v4 migration, real Tauri IPC, Today/prayer rows, a prayer-log entry, and a
+  Quran bookmark surviving restart
 - `pnpm verify` — full phase gate: version consistency (`check:versions`), UI
   static checks (Biome + `tsc --noEmit`), Vitest, audit gate tests,
   diff-coverage tests, native-smoke tests, workspace Rust format + Clippy
@@ -94,8 +107,9 @@ The PR gate proves more than the mocked web UI:
   exclusion instead of applying it silently.
 - **Windows native smoke.** `pnpm native:smoke` seeds a schema-v2 SQLite
   database, launches the real packaged exe in WebView2, and proves migration to
-  schema v3, real Tauri IPC (location, prayer times, prayer log), Today rows,
-  and a prayer-log write that is read back after restart. It runs on
+  schema v4 (including the three Quran tables), real Tauri IPC (location, prayer
+  times, prayer log, bookmark add/list), Today rows, and a prayer-log write plus
+  Quran bookmark that are read back after restart. It runs on
   `windows-latest` in CI and uploads screenshots, logs, and `result.json`. Tray
   close-to-tray behaviour remains a manual check because it needs a real
   notification-area interaction.

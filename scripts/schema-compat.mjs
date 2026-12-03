@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 
-const EXPECTED_SCHEMA_VERSION = 3;
+const BEFORE_SCHEMA_VERSION = 3;
+const AFTER_SCHEMA_VERSION = 4;
+const BEFORE_TABLES = ['meta', 'prayer_log', 'recitation', 'settings'];
+const QURAN_TABLES = ['quran_bookmarks', 'quran_progress', 'quran_surah_notes'];
 const POLL_INTERVAL_MS = 250;
 const SETTLE_MS = 1500;
 
@@ -34,12 +37,16 @@ export function evaluateStartupEvidence({ childAlive, webview2Seen } = {}) {
 }
 
 /**
- * Decides whether an existing 1.4.0 data directory survived a real 1.4.1
- * launch unchanged. An empty `failures` array means the run passed.
+ * Decides whether an existing schema-v3 data directory survived a launch of
+ * this build and was forward-migrated to v4: legacy rows preserved, only the
+ * three Quran tables added, and nothing written into them. An empty
+ * `failures` array means the run passed.
  *
  * @param {{
- *   before?: {schemaVersion?: number, tables?: string[], prayers?: number, settings?: number} | null,
- *   after?: {schemaVersion?: number, tables?: string[], prayers?: number, settings?: number} | null,
+ *   before?: {schemaVersion?: number, tables?: string[], prayers?: number, settings?: number,
+ *     quranBookmarks?: number | null, quranSurahNotes?: number | null, quranProgress?: number | null} | null,
+ *   after?: {schemaVersion?: number, tables?: string[], prayers?: number, settings?: number,
+ *     quranBookmarks?: number | null, quranSurahNotes?: number | null, quranProgress?: number | null} | null,
  *   binaryVersion?: string | null,
  *   expectedVersion?: string,
  *   startup?: {childAlive?: boolean, webview2Seen?: boolean, waitedMs?: number},
@@ -58,18 +65,38 @@ export function evaluateCompatibility({
     if (!condition) failures.push(message);
   };
 
+  const beforeTables = Array.isArray(before?.tables) ? before.tables : null;
+  const afterTables = Array.isArray(after?.tables) ? after.tables : null;
+
   require(
-    before?.schemaVersion === EXPECTED_SCHEMA_VERSION,
-    `before schema version is ${before?.schemaVersion}, expected ${EXPECTED_SCHEMA_VERSION}`,
+    before?.schemaVersion === BEFORE_SCHEMA_VERSION,
+    `before schema version is ${before?.schemaVersion}, expected ${BEFORE_SCHEMA_VERSION}`,
   );
   require(
-    after?.schemaVersion === EXPECTED_SCHEMA_VERSION,
-    `after schema version is ${after?.schemaVersion}, expected ${EXPECTED_SCHEMA_VERSION}`,
+    after?.schemaVersion === AFTER_SCHEMA_VERSION,
+    `after schema version is ${after?.schemaVersion}, expected ${AFTER_SCHEMA_VERSION}`,
   );
+  for (const table of BEFORE_TABLES) {
+    require(
+      beforeTables?.includes(table) === true,
+      `before table list is missing the v3 ${table} table`,
+    );
+    require(
+      afterTables?.includes(table) === true,
+      `after table list lost the v3 ${table} table`,
+    );
+  }
+  for (const table of QURAN_TABLES) {
+    require(
+      afterTables?.includes(table) === true,
+      `migration did not create the ${table} table`,
+    );
+  }
   require(
-    Array.isArray(before?.tables) &&
-      Array.isArray(after?.tables) &&
-      JSON.stringify(before.tables) === JSON.stringify(after.tables),
+    beforeTables !== null &&
+      afterTables !== null &&
+      JSON.stringify(afterTables) ===
+        JSON.stringify([...beforeTables, ...QURAN_TABLES].sort()),
     `table list changed: before ${JSON.stringify(before?.tables)}, after ${JSON.stringify(after?.tables)}`,
   );
   require(
@@ -79,6 +106,18 @@ export function evaluateCompatibility({
   require(
     before?.settings === after?.settings,
     `settings row count changed from ${before?.settings} to ${after?.settings}`,
+  );
+  require(
+    after?.quranBookmarks === 0,
+    `quran_bookmarks has ${after?.quranBookmarks} row(s) after migrating a legacy database`,
+  );
+  require(
+    after?.quranSurahNotes === 0,
+    `quran_surah_notes has ${after?.quranSurahNotes} row(s) after migrating a legacy database`,
+  );
+  require(
+    after?.quranProgress === 0,
+    `quran_progress has ${after?.quranProgress} row(s) after migrating a legacy database`,
   );
   require(
     binaryVersion === expectedVersion,
@@ -96,9 +135,19 @@ function readDb(path) {
       .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
       .all()
       .map((row) => row.name);
-    const prayers = db.prepare('SELECT COUNT(*) AS n FROM prayer_log').get().n;
-    const settings = db.prepare('SELECT COUNT(*) AS n FROM settings').get().n;
-    return { schemaVersion: meta.schema_version, tables, prayers, settings };
+    const count = (table) =>
+      tables.includes(table)
+        ? db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n
+        : null;
+    return {
+      schemaVersion: meta.schema_version,
+      tables,
+      prayers: count('prayer_log'),
+      settings: count('settings'),
+      quranBookmarks: count('quran_bookmarks'),
+      quranSurahNotes: count('quran_surah_notes'),
+      quranProgress: count('quran_progress'),
+    };
   } finally {
     db.close();
   }

@@ -1,6 +1,6 @@
 # E2E Harness (Tauri + Playwright)
 
-Runs the 9 critical-path specs (46 tests) against the real app shell without building Tauri.
+Runs the 10 critical-path specs (52 tests) against the real app shell without building Tauri.
 
 - **Default (Vite):** `pnpm e2e` — boots `pnpm dev` (Vite at 1420) with `TAURI_E2E=1` and installs `e2e/helpers/mock-tauri.ts` via `page.addInitScript`. No Rust, no `tauri-driver`, fully offline (mocked recitation uses `fixtures/silence.mp3`, a decodable 0.5 s silent MP3).
 - **Native (opt-in):** `TAURI_E2E_NATIVE=1 pnpm e2e` — boots `pnpm tauri:dev -- --port 1420` (the isolated development CSP). Requires `tauri-driver` (auto-probed at `~/.cargo/bin/tauri-driver[.exe]` or `TAURI_DRIVER_PATH`).
@@ -17,14 +17,15 @@ Artifacts: `playwright-report/`, `test-results/` (ignored).
 
 ## Mock
 
-`installMockTauri(page)` (call at `test.beforeEach`) bails if real `window.__TAURI__` exists. It in-lines `src-tauri/assets/quran/quran.json` (114 surahs, 6 236 ayahs), `cities.json` (3 000), `daily/ayahs.json` (365) + `hadiths.json` (40) and persists `settings`/`location`/`prayerLog`/`quranTranslation` in `localStorage` key `rafiq:e2e:mock` so `onboarding_complete` survives `reload()`/`goto()`. Deterministic prayer times (04:50/06:10/…), hijri anchors (2026-06-16 → 1448-01-01, 2026-05-27 → 1447-12-10). Tauri events are real: `plugin:event|listen`/`unlisten` register handlers and `trigger_test_prayer` emits `prayer-fired` (prompt) + `prayer-time` (adhan) to them. Recitation is fully playable: `get_recitation_state` returns a complete state (reciter, per-surah global offsets, cache), `fetch_ayah_audio` serves Al-Fatiha globals 1–7 from `/tmp/mock/recitation/N.mp3` paths with a cache-hit short-circuit, `report_played_position` tracks the last ayah.
+`installMockTauri(page)` (call at `test.beforeEach`) bails if real `window.__TAURI__` exists. It in-lines `src-tauri/assets/quran/quran.json` (114 surahs, 6 236 ayahs), `cities.json` (3 000), `daily/ayahs.json` (365) + `hadiths.json` (40) and persists `settings`/`location`/`prayerLog`/`quranTranslation`/`quranBookmarks`/`quranSurahNotes`/`quranProgress` in `localStorage` key `rafiq:e2e:mock` so `onboarding_complete` survives `reload()`/`goto()`. Deterministic prayer times (04:50/06:10/…), hijri anchors (2026-06-16 → 1448-01-01, 2026-05-27 → 1447-12-10). Tauri events are real: `plugin:event|listen`/`unlisten` register handlers and `trigger_test_prayer` emits `prayer-fired` (prompt) + `prayer-time` (adhan) to them. Recitation is fully playable: `get_recitation_state` returns a complete state (reciter, per-surah global offsets, cache), `fetch_ayah_audio` serves Al-Fatiha globals 1–7 from `/tmp/mock/recitation/N.mp3` paths with a cache-hit short-circuit, `report_played_position` tracks the last ayah. Quran notes are fully mocked too: all ten `quran_notes` commands (bookmarks, surah notes, progress, reading summary) read and write the persisted arrays, `db_status` reports schema v4, and note/ayah limits mirror the Rust repo.
 
-## Specs (9 files)
+## Specs (10 files)
 
 - `onboarding.spec.ts` — guard → onboarding, wizard Welcome→Language→Location→Method→/, Skip, persisted complete.
 - `today.spec.ts` — notSet → Jakarta prayer times (Asia/Jakarta), daily card `Open * Quran` → `/quran/<id>`, `trigger_test_prayer` → `#mock-prayer-prompt`.
 - `hijri-events.spec.ts` — event-day Today pill and reflection override, chronological year-boundary walk, calendar gold markers/tooltips, estimated Laylat al-Qadr, EN/ID localization, `get_upcoming_hijri_events` limit/today flag.
-- `quran.spec.ts` — list 114 via `a[href^="/quran/"]`, search `Al-Faatiha`, reader Arabic/toggle/nav, persisted `kemenag`.
+- `quran.spec.ts` — list 114 via surah links (the Bookmarks entry excluded), search `Al-Faatiha`, reader Arabic/toggle/nav, persisted `kemenag`.
+- `quran-notes.spec.ts` — bookmark persists across reload, ayah note add/edit/clear with the bookmark surviving, surah note roundtrip into `/quran/bookmarks`, bookmarks view grouping/jump/delete/editor states, reading progress → Continue pill (no auto-jump until clicked), and recitation follow-scroll writing no progress.
 - `log.spec.ts` — Today rows + Prayed, `log_prayer` → status/grid, streak analytics.
 - `calendar.spec.ts` — 7-col grid, prev/next/Today, hijri anchors via invoke + UI, ±1 footnote, converter.
 - `settings.spec.ts` — EN↔ID switch re-render + persistence, calculation-method switch survives reload, notification/adhan toggles persist, city search → select → resolved location.
@@ -58,18 +59,21 @@ temporary app-data directory, generates a temporary Tauri config that appends
 `--remote-debugging-port=<free port>` to the window's explicit
 `additionalBrowserArgs`, builds the packaged exe with that config, and asserts:
 
-- migration to schema v3 with the pre-existing row preserved;
-- real Tauri IPC (location, prayer times, `log_prayer`, `get_prayer_log`) rather
-  than the browser mock;
+- migration to schema v4 with the pre-existing row preserved and the three Quran
+  tables (`quran_bookmarks`, `quran_surah_notes`, `quran_progress`) created;
+- real Tauri IPC (location, prayer times, `log_prayer`, `get_prayer_log`,
+  `add_quran_bookmark`, `get_quran_bookmarks_for_surah`) rather than the browser
+  mock;
 - Today renders the six prayer rows for the seeded location;
-- a new prayer-log entry is written and read back after an app restart;
+- a new prayer-log entry and a Quran bookmark are written and read back after an
+  app restart (`db_status` reports 4 before and after);
 - no console errors and no uncaught page errors (both fail the run, including
   errors emitted during the initial document load).
 
 The launch is retried once with a separate log before the run fails. A first-run
 retry first restores the post-seed v2 database (removing stale `-wal`/`-shm`
 files) and asserts schema 2 before relaunching, so the second attempt still
-proves the v2→v3 migration. The restart retry keeps the migrated database: the
+proves the v2→v4 migration. The restart retry keeps the migrated database: the
 entry written by the first run is what the restart read-back verifies.
 
 Console and page errors are collected from the moment the app page is found, and

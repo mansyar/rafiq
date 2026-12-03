@@ -2,16 +2,38 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { evaluateCompatibility, evaluateStartupEvidence } from './schema-compat.mjs';
 
-const TABLES = ['meta', 'prayer_log', 'recitation', 'settings'];
+const V3_TABLES = ['meta', 'prayer_log', 'recitation', 'settings'];
+const QURAN_TABLES = ['quran_bookmarks', 'quran_progress', 'quran_surah_notes'];
+const TABLES = [...V3_TABLES, ...QURAN_TABLES].sort();
 
 function snapshot(overrides = {}) {
-  return { schemaVersion: 3, tables: [...TABLES], prayers: 4, settings: 11, ...overrides };
+  return {
+    schemaVersion: 4,
+    tables: [...TABLES],
+    prayers: 4,
+    settings: 11,
+    quranBookmarks: 0,
+    quranSurahNotes: 0,
+    quranProgress: 0,
+    ...overrides,
+  };
 }
 
-/** Minimal input that every rule accepts: a healthy started run. */
+function legacySnapshot(overrides = {}) {
+  return snapshot({
+    schemaVersion: 3,
+    tables: [...V3_TABLES],
+    quranBookmarks: null,
+    quranSurahNotes: null,
+    quranProgress: null,
+    ...overrides,
+  });
+}
+
+/** Minimal input that every rule accepts: a healthy v3 -> v4 run. */
 function healthyInput(overrides = {}) {
   return {
-    before: snapshot(),
+    before: legacySnapshot(),
     after: snapshot(),
     binaryVersion: '1.4.1',
     expectedVersion: '1.4.1',
@@ -20,7 +42,7 @@ function healthyInput(overrides = {}) {
   };
 }
 
-test('accepts a healthy run with startup evidence', () => {
+test('accepts a healthy v3 -> v4 migration with startup evidence', () => {
   const startup = evaluateStartupEvidence({ childAlive: true, webview2Seen: true });
   assert.deepEqual(startup, { ok: true, failures: [] });
 
@@ -64,21 +86,55 @@ test('treats a zero wait budget (--wait-ms=0) as missing startup evidence', () =
 });
 
 test('rejects a schema version mismatch before or after the run', () => {
-  const before = evaluateCompatibility(healthyInput({ before: snapshot({ schemaVersion: 2 }) }));
+  const before = evaluateCompatibility(
+    healthyInput({ before: legacySnapshot({ schemaVersion: 2 }) }),
+  );
   assert.equal(before.ok, false);
   assert.ok(before.failures.some((failure) => failure.includes('before schema version is 2')));
 
-  const after = evaluateCompatibility(healthyInput({ after: snapshot({ schemaVersion: 2 }) }));
+  const after = evaluateCompatibility(healthyInput({ after: snapshot({ schemaVersion: 3 }) }));
   assert.equal(after.ok, false);
-  assert.ok(after.failures.some((failure) => failure.includes('after schema version is 2')));
+  assert.ok(after.failures.some((failure) => failure.includes('after schema version is 3')));
 });
 
-test('rejects a table list mismatch', () => {
+test('rejects a legacy database that is not the expected v3 shape', () => {
+  const result = evaluateCompatibility(
+    healthyInput({ before: legacySnapshot({ tables: ['meta', 'prayer_log', 'settings'] }) }),
+  );
+  assert.equal(result.ok, false);
+  assert.ok(
+    result.failures.some((failure) => failure.includes('missing the v3 recitation table')),
+  );
+});
+
+test('rejects a run that did not create the v4 Quran tables', () => {
+  const result = evaluateCompatibility(
+    healthyInput({ after: snapshot({ tables: [...V3_TABLES] }) }),
+  );
+  assert.equal(result.ok, false);
+  assert.ok(
+    result.failures.some((failure) => failure.includes('did not create the quran_bookmarks table')),
+  );
+});
+
+test('rejects a table list that drifts beyond the v4 additions', () => {
   const result = evaluateCompatibility(
     healthyInput({ after: snapshot({ tables: [...TABLES, 'unexpected'] }) }),
   );
   assert.equal(result.ok, false);
   assert.ok(result.failures.some((failure) => failure.includes('table list changed')));
+});
+
+test('rejects Quran rows written while migrating a legacy database', () => {
+  const result = evaluateCompatibility(
+    healthyInput({ after: snapshot({ quranBookmarks: 1 }) }),
+  );
+  assert.equal(result.ok, false);
+  assert.ok(
+    result.failures.some((failure) =>
+      failure.includes('quran_bookmarks has 1 row(s) after migrating'),
+    ),
+  );
 });
 
 test('rejects a prayer_log row-count mismatch', () => {
@@ -109,4 +165,5 @@ test('fails closed when the snapshots are missing', () => {
   assert.ok(result.failures.some((failure) => failure.includes('before schema version')));
   assert.ok(result.failures.some((failure) => failure.includes('after schema version')));
   assert.ok(result.failures.some((failure) => failure.includes('table list changed')));
+  assert.ok(result.failures.some((failure) => failure.includes('did not create the')));
 });

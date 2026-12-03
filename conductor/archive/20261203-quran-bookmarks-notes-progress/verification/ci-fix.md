@@ -33,6 +33,13 @@ The wrapper bodies are now genuinely exercised. No exclusion, `#[ignore]`,
 coverage threshold change, or change to `scripts/diff-coverage.mjs` was made.
 The app test count rises from 134 to 135.
 
+A second CI run exposed a platform bug in the test itself: it sent every IPC
+request to `http://tauri.localhost`. Tauri's documented test origin is
+`http://tauri.localhost` on Windows/Android and `tauri://localhost` elsewhere;
+on Linux the wrong origin made the capability check reject the command with
+`list_quran_bookmarks not allowed. Plugin not found`. The test now selects the
+documented origin per platform.
+
 ## Verification
 
 - `cargo test -p rafiq --lib commands::quran_notes`: 11 passed, 0 failed.

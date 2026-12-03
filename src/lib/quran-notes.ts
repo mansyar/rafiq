@@ -155,6 +155,39 @@ export function mostRecentlyRead(
   return summary[0] ?? null;
 }
 
+export interface QuranBookmarkGroup {
+  surahId: number;
+  bookmarks: QuranBookmark[];
+}
+
+/**
+ * Groups bookmarks into ascending Mushaf order with ascending ayahs inside
+ * each surah. Copies the input so query data is never mutated (FR-8).
+ */
+export function groupBookmarksBySurah(bookmarks: readonly QuranBookmark[]): QuranBookmarkGroup[] {
+  const bySurah = new Map<number, QuranBookmark[]>();
+  for (const bookmark of bookmarks) {
+    const group = bySurah.get(bookmark.surah_id);
+    if (group) group.push(bookmark);
+    else bySurah.set(bookmark.surah_id, [bookmark]);
+  }
+
+  return [...bySurah.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([surahId, entries]) => ({
+      surahId,
+      bookmarks: [...entries].sort((left, right) => left.ayah_number - right.ayah_number),
+    }));
+}
+
+/** Reads a positive in-range `?ayah=` value; anything else is ignored. */
+export function parseAyahParam(value: string | null, ayahCount: number): number | null {
+  if (value === null || value.trim().length === 0) return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > ayahCount) return null;
+  return parsed;
+}
+
 /** Fraction of a surah read, clamped to 0..1 and safe for an empty surah. */
 export function progressFraction(lastAyah: number, ayahCount: number): number {
   if (!Number.isFinite(lastAyah) || !Number.isFinite(ayahCount) || ayahCount <= 0) return 0;

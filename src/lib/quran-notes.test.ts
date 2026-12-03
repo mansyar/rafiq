@@ -15,10 +15,12 @@ import {
   getQuranProgress,
   getQuranReadingSummary,
   getQuranSurahNote,
+  groupBookmarksBySurah,
   listQuranBookmarks,
   mostRecentlyRead,
   normalizeBookmarkNote,
   normalizeSurahNote,
+  parseAyahParam,
   progressFraction,
   type QuranBookmark,
   QuranNoteTooLongError,
@@ -211,6 +213,58 @@ describe('bookmark helpers', () => {
     expect(topmostVisibleAyah(cards, 50)).toBe(2);
     expect(topmostVisibleAyah([{ ayah: 1, top: 90, bottom: 200 }], 0)).toBeNull();
     expect(topmostVisibleAyah([], 600)).toBeNull();
+  });
+});
+
+describe('bookmark grouping', () => {
+  it('groups by ascending surah and ascending ayah without mutating the input', () => {
+    const input = [bookmark(9), bookmark(2), bookmark(1)];
+    const groups = groupBookmarksBySurah(input);
+
+    expect(groups.map((group) => group.surahId)).toEqual([2]);
+    expect(groups[0].bookmarks.map((entry) => entry.ayah_number)).toEqual([1, 2, 9]);
+    expect(input.map((entry) => entry.ayah_number)).toEqual([9, 2, 1]);
+  });
+
+  it('keeps one single-entry group per surah in Mushaf order', () => {
+    const input = [
+      { ...bookmark(3), surah_id: 5 },
+      { ...bookmark(1), surah_id: 2 },
+      { ...bookmark(2), surah_id: 5 },
+    ];
+
+    expect(
+      groupBookmarksBySurah(input).map((group) => ({
+        surahId: group.surahId,
+        ayahs: group.bookmarks.map((entry) => entry.ayah_number),
+      })),
+    ).toEqual([
+      { surahId: 2, ayahs: [1] },
+      { surahId: 5, ayahs: [2, 3] },
+    ]);
+  });
+
+  it('returns an empty array for no bookmarks', () => {
+    expect(groupBookmarksBySurah([])).toEqual([]);
+  });
+});
+
+describe('parseAyahParam', () => {
+  it('accepts an integer inside the surah bounds', () => {
+    expect(parseAyahParam('1', 7)).toBe(1);
+    expect(parseAyahParam('7', 7)).toBe(7);
+  });
+
+  it('ignores missing, malformed, and out-of-range values', () => {
+    expect(parseAyahParam(null, 7)).toBeNull();
+    expect(parseAyahParam('', 7)).toBeNull();
+    expect(parseAyahParam('abc', 7)).toBeNull();
+    expect(parseAyahParam('1.5', 7)).toBeNull();
+    expect(parseAyahParam('0', 7)).toBeNull();
+    expect(parseAyahParam('-1', 7)).toBeNull();
+    expect(parseAyahParam('8', 7)).toBeNull();
+    expect(parseAyahParam('999', 7)).toBeNull();
+    expect(parseAyahParam('3', 0)).toBeNull();
   });
 });
 

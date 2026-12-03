@@ -11,6 +11,7 @@ import { syncTrayLabels } from '@/lib/tray-labels';
 import { CalendarPage } from '@/pages/calendar';
 import { LogPage } from '@/pages/log';
 import { Onboarding } from '@/pages/onboarding';
+import { QuranBookmarks } from '@/pages/quran-bookmarks';
 import { QuranList } from '@/pages/quran-list';
 import { QuranReader } from '@/pages/quran-reader';
 import { Settings } from '@/pages/settings';
@@ -48,6 +49,7 @@ export function App() {
             <Route element={<Layout />}>
               <Route index element={<Today />} />
               <Route path="quran" element={<QuranList />} />
+              <Route path="quran/bookmarks" element={<QuranBookmarks />} />
               <Route path="quran/:id" element={<QuranReader />} />
               <Route path="log" element={<LogPage />} />
               <Route path="calendar" element={<CalendarPage />} />

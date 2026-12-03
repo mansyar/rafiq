@@ -271,7 +271,36 @@
       "retryBookmarks": "Coba lagi memuat tanda",
       "retryProgress": "Coba lagi menyimpan progres bacaan"
     },
-    "continueAt": "Lanjutkan di ayat {{ayah}}"
+    "continueAt": "Lanjutkan di ayat {{ayah}}",
+    "bookmarksLink": "Tanda",
+    "continue": {
+      "title": "Lanjut membaca",
+      "progress": "Ayat {{ayah}} dari {{total}}",
+      "progressLabel": "{{surah}}: ayat {{ayah}} dari {{total}}",
+      "action": "Lanjut membaca {{surah}} di ayat {{ayah}}"
+    },
+    "bookmarksView": {
+      "title": "Tanda",
+      "subtitle": "Ayat dan catatan surah tersimpan, dalam urutan Mushaf",
+      "loading": "Memuat tanda…",
+      "error": "Gagal memuat tanda: {{message}}",
+      "retry": "Coba lagi",
+      "emptyTitle": "Belum ada tanda",
+      "emptyHint": "Tandai ayat saat membaca agar mudah ditemukan di sini.",
+      "browse": "Jelajahi Al-Qur’an",
+      "ayah": "Ayat {{ayah}}",
+      "jump": "Lompat ke {{surah}} ayat {{ayah}}",
+      "delete": "Hapus tanda {{surah}} ayat {{ayah}}",
+      "deleteShort": "Hapus",
+      "deleteError": "Gagal menghapus tanda: {{message}}",
+      "editNote": "Sunting catatan {{surah}} ayat {{ayah}}",
+      "editNoteShort": "Sunting catatan",
+      "surahAdd": "Tambah catatan surah {{surah}}",
+      "surahEdit": "Sunting catatan surah {{surah}}",
+      "surahNoteLabel": "Catatan surah",
+      "surahNoNote": "Belum ada catatan surah.",
+      "retryNote": "Coba lagi memuat catatan {{surah}}"
+    }
   },
   "log": {
     "empty": "Belum ada catatan salat. Ketuk nama salat di atas setelah Anda salat \u2014 setiap hari adalah awal baru.",

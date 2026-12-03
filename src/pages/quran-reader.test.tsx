@@ -99,13 +99,13 @@ const surahNote = (note: string): QuranSurahNote => ({
 
 const scrollIntoView = vi.fn();
 
-function renderReader() {
+function renderReader(entry = '/quran/1') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/quran/1']}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/quran/:id" element={<QuranReader />} />
         </Routes>
@@ -357,6 +357,37 @@ describe('QuranReader reading progress', () => {
 
     await waitFor(() => expect(reportQuranProgress).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByTestId('progress-error')).not.toBeInTheDocument());
+  });
+});
+
+describe('QuranReader deep link', () => {
+  it('scrolls to a valid ayah once, dismisses Continue, and suppresses progress', async () => {
+    vi.mocked(getQuranProgress).mockResolvedValue({
+      surah_id: 1,
+      last_ayah: 3,
+      updated_at: '2026-01-02T00:00:00Z',
+    });
+
+    const view = renderReader('/quran/1?ayah=2');
+
+    await screen.findByRole('button', { name: /Ayah 1 — play from here/ });
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+    expect(screen.queryByTestId('quran-continue')).not.toBeInTheDocument();
+
+    fireEvent.scroll(window);
+    view.unmount();
+    await Promise.resolve();
+
+    expect(reportQuranProgress).not.toHaveBeenCalled();
+  });
+
+  it.each(['abc', '0', '-1', '99'])('ignores the invalid ayah value %s', async (value) => {
+    renderReader(`/quran/1?ayah=${value}`);
+
+    await screen.findByRole('button', { name: /Ayah 1 — play from here/ });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Play recitation' })).toBeInTheDocument();
   });
 });
 

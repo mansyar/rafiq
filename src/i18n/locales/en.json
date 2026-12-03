@@ -271,7 +271,36 @@
       "retryBookmarks": "Retry loading bookmarks",
       "retryProgress": "Retry saving reading progress"
     },
-    "continueAt": "Continue at ayah {{ayah}}"
+    "continueAt": "Continue at ayah {{ayah}}",
+    "bookmarksLink": "Bookmarks",
+    "continue": {
+      "title": "Continue reading",
+      "progress": "Ayah {{ayah}} of {{total}}",
+      "progressLabel": "{{surah}}: ayah {{ayah}} of {{total}}",
+      "action": "Continue reading {{surah}} at ayah {{ayah}}"
+    },
+    "bookmarksView": {
+      "title": "Bookmarks",
+      "subtitle": "Saved ayahs and surah notes, in Mushaf order",
+      "loading": "Loading bookmarks…",
+      "error": "Couldn’t load bookmarks: {{message}}",
+      "retry": "Retry",
+      "emptyTitle": "No bookmarks yet",
+      "emptyHint": "Bookmark an ayah while reading to find it here.",
+      "browse": "Browse the Quran",
+      "ayah": "Ayah {{ayah}}",
+      "jump": "Jump to {{surah}} ayah {{ayah}}",
+      "delete": "Delete bookmark for {{surah}} ayah {{ayah}}",
+      "deleteShort": "Delete",
+      "deleteError": "Couldn’t delete the bookmark: {{message}}",
+      "editNote": "Edit note for {{surah}} ayah {{ayah}}",
+      "editNoteShort": "Edit note",
+      "surahAdd": "Add note for surah {{surah}}",
+      "surahEdit": "Edit note for surah {{surah}}",
+      "surahNoteLabel": "Surah note",
+      "surahNoNote": "No surah note yet.",
+      "retryNote": "Retry loading the note for {{surah}}"
+    }
   },
   "log": {
     "empty": "No prayers logged yet. Tap a prayer above when you have prayed — every day is a fresh start.",

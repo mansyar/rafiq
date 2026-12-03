@@ -1,9 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
+import { Bookmark, BookOpen } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { listSurahs, searchSurahs } from '@/lib/quran';
+import {
+  getQuranReadingSummary,
+  mostRecentlyRead,
+  progressFraction,
+  quranNotesKeys,
+} from '@/lib/quran-notes';
 
 export function QuranList() {
   const { t, i18n } = useTranslation();
@@ -28,6 +35,13 @@ export function QuranList() {
     enabled: debounced.length >= 2,
   });
 
+  // FR-7: the most recently read surah only surfaces when its metadata is
+  // already available, so a failed/slow list never blocks the list itself.
+  const summaryQuery = useQuery({
+    queryKey: quranNotesKeys.readingSummary(),
+    queryFn: getQuranReadingSummary,
+  });
+
   const surahs = useMemo(() => {
     if (debounced.length >= 2) return searchQuery.data ?? [];
     return listQuery.data ?? [];
@@ -41,17 +55,97 @@ export function QuranList() {
     null;
 
   const locale = i18n.language === 'id' ? 'id' : 'en';
+  const recent = mostRecentlyRead(summaryQuery.data ?? []);
+  const recentSurah = recent
+    ? (listQuery.data?.find((surah) => surah.id === recent.surah_id) ?? null)
+    : null;
+  const showContinue =
+    !summaryQuery.isError &&
+    !listQuery.isError &&
+    recent !== null &&
+    recent.last_ayah > 1 &&
+    recentSurah !== null;
+  const recentName = recentSurah
+    ? locale === 'id'
+      ? recentSurah.name_id
+      : recentSurah.name_en
+    : '';
 
   return (
     <section aria-labelledby="page-quran" className="mx-auto max-w-3xl space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle id="page-quran" className="font-heading text-2xl">
-            {t('quran.title')}
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">{t('quran.subtitle')}</p>
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1.5">
+              <CardTitle id="page-quran" className="font-heading text-2xl">
+                {t('quran.title')}
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">{t('quran.subtitle')}</p>
+            </div>
+            <Link
+              to="/quran/bookmarks"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border bg-card px-3 py-1.5 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
+            >
+              <Bookmark className="size-4" aria-hidden="true" />
+              {t('quran.bookmarksLink')}
+            </Link>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
+          {showContinue && recent && recentSurah && (
+            <Link
+              to={`/quran/${recent.surah_id}?ayah=${recent.last_ayah}`}
+              aria-label={t('quran.continue.action', {
+                surah: recentSurah.name_transliteration,
+                ayah: recent.last_ayah,
+              })}
+              data-testid="quran-list-continue"
+              className="block rounded-lg border border-gold-200 bg-gold-50/70 p-4 transition-colors hover:bg-gold-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500 dark:border-gold-900 dark:bg-gold-950/20 dark:hover:bg-gold-950/30"
+            >
+              <div className="flex items-start gap-3">
+                <BookOpen
+                  className="mt-0.5 size-5 shrink-0 text-gold-700 dark:text-gold-200"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="text-xs font-medium tracking-wide text-gold-700 uppercase dark:text-gold-200">
+                    {t('quran.continue.title')}
+                  </p>
+                  <p className="truncate text-sm font-semibold">
+                    {recentSurah.id}. {recentSurah.name_transliteration} — {recentName}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('quran.continue.progress', {
+                      ayah: recent.last_ayah,
+                      total: recentSurah.ayah_count,
+                    })}
+                  </p>
+                  <div
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={recentSurah.ayah_count}
+                    aria-valuenow={Math.min(recent.last_ayah, recentSurah.ayah_count)}
+                    aria-label={t('quran.continue.progressLabel', {
+                      surah: recentSurah.name_transliteration,
+                      ayah: recent.last_ayah,
+                      total: recentSurah.ayah_count,
+                    })}
+                    className="h-1.5 w-full overflow-hidden rounded-full bg-gold-500/20"
+                  >
+                    <div
+                      className="h-full rounded-full bg-gold-500"
+                      style={{
+                        width: `${Math.round(
+                          progressFraction(recent.last_ayah, recentSurah.ayah_count) * 100,
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </Link>
+          )}
+
           <label htmlFor="quran-search" className="text-sm font-medium">
             {t('quran.searchPlaceholder')}
           </label>

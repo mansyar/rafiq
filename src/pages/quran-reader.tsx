@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, LocateFixed, NotebookPen } from 'lucide-react';
 import { type RefObject, useEffect, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { QuranBookmarkControl } from '@/components/quran-bookmark-control';
 import { QuranNoteDialog } from '@/components/quran-note-dialog';
 import { QuranSurahNoteDialog } from '@/components/quran-surah-note-dialog';
@@ -33,6 +33,7 @@ import {
   normalizeBookmarkNote,
   normalizeSurahNote,
   type ProgressReporter,
+  parseAyahParam,
   quranNotesKeys,
   removeQuranBookmark,
   reportQuranProgress,
@@ -57,6 +58,7 @@ function preferredScrollBehavior(): ScrollBehavior {
 export function QuranReader() {
   const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const surahId = Number(id);
   const queryClient = useQueryClient();
 
@@ -182,6 +184,8 @@ export function QuranReader() {
   // Programmatic jumps (Continue, recitation) must not be recorded as a read.
   const suppressUntilRef = useRef(0);
   const suppressFollowRef = useRef(false);
+  // One deep-link jump per surah/ayah pair, even if the effect re-runs.
+  const deepLinkJumpRef = useRef<string | null>(null);
 
   // Flush before a surah switch or unmount; hidden tabs flush too (FR-7).
   // The dependency is intentional: a surah switch must flush the previous
@@ -236,6 +240,22 @@ export function QuranReader() {
   // scrolling suspends the chase until the verse re-enters view.
   const [followPhase, dispatchFollow] = useReducer(followReducer, undefined, initialFollowState);
   const ayahRefs = useRef<Map<number, HTMLElement>>(new Map());
+
+  // FR-8/AC-7: `?ayah=` deep links jump once after the surah renders. The jump
+  // is programmatic, so it never records progress and dismisses Continue.
+  useEffect(() => {
+    if (!surah) return;
+    const requested = parseAyahParam(searchParams.get('ayah'), surah.ayah_count);
+    if (requested === null) return;
+    const key = `${surah.id}:${requested}`;
+    if (deepLinkJumpRef.current === key) return;
+    const el = ayahElement(ayahRefs, requested);
+    if (!el) return;
+    deepLinkJumpRef.current = key;
+    suppressUntilRef.current = Date.now() + 1000;
+    setContinueDismissed(true);
+    el.scrollIntoView({ block: 'center', behavior: preferredScrollBehavior() });
+  }, [surah, searchParams]);
 
   // FR-1: every ayah change during playback re-centers while following.
   useEffect(() => {

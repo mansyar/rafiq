@@ -118,3 +118,19 @@
   - [x] **P5.T4.1: Record the 44-command surface, schema v4, and migration behavior**
   - [x] **P5.T4.2: Add an Unreleased changelog entry; do not bump the app version**
 - [x] **P5.T5: Run the full final gate and record evidence** — covers: FR-16, NFR-7, AC-12
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1–F7 without expanding the frozen command count.
+- **Depends on:** Phase 5
+- **Covers:** F1, F2, F3, F4, F5, F6, F7
+- **Touches:** `crates/rafiq-core/src/storage/quran_notes.rs`, `src-tauri/src/commands/quran_notes.rs`, `src/lib/quran-notes.ts`, `src/lib/quran-notes.test.ts`, `src/pages/quran-list.tsx`, `src/pages/quran-list.test.tsx`, `src/pages/quran-bookmarks.tsx`, `src/pages/quran-bookmarks.test.tsx`, `e2e/helpers/mock-tauri.ts`, `e2e/quran-notes.spec.ts`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`
+- **Verification:** `pnpm verify && pnpm e2e && git diff --check`
+- **Status:** in_progress
+
+- [ ] **R1.T1: Expose one library snapshot and remove per-group note queries** — covers: F1, F2
+- [ ] **R1.T2: Show and edit surah notes from the Quran list and include note-only surahs in the bookmarks view** — covers: F1, F3
+- [ ] **R1.T3: Require substantial viewport visibility and offer Continue for ayah 1** — covers: F4, F5
+- [ ] **R1.T4: Store millisecond timestamps and prove deterministic most-recent ordering** — covers: F6
+- [ ] **R1.T5: Align mock note limits with Unicode code points and cover astral text** — covers: F7
+- [ ] **R1.T6: Run the phase gate and record evidence** — covers: F1, F2, F3, F4, F5, F6, F7

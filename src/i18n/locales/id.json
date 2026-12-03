@@ -94,7 +94,71 @@
     "cancel": "Batal",
     "cacheEmpty": "Belum ada yang diunduh.",
     "licensing": "Lisensi dan atribusi",
-    "licensingHint": "Sumber dan lisensi untuk teks Al-Qur'an, terjemahan, audio, font, dan data yang disertakan dalam Rafiq."
+    "licensingHint": "Sumber dan lisensi untuk teks Al-Qur'an, terjemahan, audio, font, dan data yang disertakan dalam Rafiq.",
+    "prayerPreferences": {
+      "title": "Pengingat salat",
+      "hint": "Setiap salat punya pengingatnya sendiri. Mematikan pengingat tidak menyembunyikan apa pun — waktunya tetap tampil di Hari Ini dan daftar waktu salat; hanya notifikasi dan azannya yang dibisukan.",
+      "masterHint": "Notifikasi dan azan adalah sakelar utama: salat hanya berbunyi jika sakelar utama dan sakelar salatnya sama-sama aktif.",
+      "prayersTitle": "Ingatkan saya untuk",
+      "prayersHint": "Salat dengan pengingat nonaktif tetap tampil di Hari Ini dan daftar waktu salat.",
+      "prayers": {
+        "fajr": {
+          "name": "Subuh",
+          "description": "Salat fajar"
+        },
+        "dhuhr": {
+          "name": "Zuhur",
+          "description": "Salat tengah hari"
+        },
+        "asr": {
+          "name": "Asar",
+          "description": "Salat sore"
+        },
+        "maghrib": {
+          "name": "Magrib",
+          "description": "Salat saat matahari terbenam"
+        },
+        "isha": {
+          "name": "Isya",
+          "description": "Salat malam"
+        }
+      },
+      "volumeTitle": "Volume azan",
+      "volume": "Volume",
+      "volumeHint": "Hanya berlaku untuk audio azan. Pada 0 azan dibisukan, tetapi notifikasi tetap muncul.",
+      "volumeValue": "{{value}}%",
+      "previewPlay": "Dengarkan azan",
+      "previewStop": "Hentikan pratinjau",
+      "timezoneTitle": "Zona waktu salat",
+      "timezoneUseLocation": "Gunakan zona waktu lokasi",
+      "timezoneUseLocationHint": "Ikuti zona waktu kota atau koordinat yang tersimpan.",
+      "timezoneResolvedLocation": "Zona waktu lokasi: {{zone}}",
+      "timezoneCustomLabel": "Zona waktu IANA khusus",
+      "timezoneCustomPlaceholder": "mis. Asia/Jakarta",
+      "timezoneCustomHint": "Ketik zona waktu IANA, atau pilih salah satu saran.",
+      "timezoneActiveFixed": "Waktu salat dan pengingat memakai {{zone}}.",
+      "timezoneSave": "Simpan zona waktu",
+      "timezoneInvalid": "Masukkan zona waktu IANA yang valid, misalnya Asia/Jakarta.",
+      "timezoneFallback": "Zona waktu tersimpan ({{zone}}) tidak tersedia. Memakai zona waktu lokasi {{location}}.",
+      "highLatitude": "Aturan lintang tinggi",
+      "highLatitudeHint": "Dipakai saat senja tidak berakhir. Pilihan bawaan sama dengan perilaku sebelumnya.",
+      "highLatitudeRules": {
+        "middle_of_the_night": {
+          "label": "Tengah malam",
+          "description": "Membagi malam menjadi dua dan memakai titik tengahnya."
+        },
+        "seventh_of_the_night": {
+          "label": "Sepertujuh malam",
+          "description": "Memakai sepertujuh malam sebagai selang senja."
+        },
+        "twilight_angle": {
+          "label": "Sudut senja",
+          "description": "Tetap memakai sudut senja standar meski matahari tidak terbenam."
+        }
+      },
+      "saveError": "Gagal menyimpan preferensi ini: {{message}}",
+      "loadError": "Gagal memuat preferensi shalat: {{message}}"
+    }
   },
   "update": {
     "title": "Pembaruan tersedia",
@@ -135,7 +199,10 @@
     "manualFallback": "Koordinat manual ({{lat}}, {{lon}})",
     "timezone": "Zona waktu",
     "deviceTimezone": "Zona waktu perangkat ({{zone}})",
-    "utcFallback": "Zona waktu tidak tersedia — memakai UTC"
+    "utcFallback": "Zona waktu tidak tersedia — memakai UTC",
+    "reminderOff": "Pengingat {{name}} nonaktif",
+    "overrideTimezone": "Zona waktu khusus ({{zone}})",
+    "timezoneFallback": "Zona waktu tersimpan ({{zone}}) tidak tersedia — memakai {{location}}"
   },
   "daily": {
     "title": "Tadabbur Harian",

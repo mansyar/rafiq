@@ -1,8 +1,9 @@
 # Rafiq — Muslim Companion (رفيق)
 
 A private, offline-first, cross-platform desktop companion for practicing Muslims —
-prayer times with adhan, Quran reading and recitation with bookmarks, ayah and
-surah notes, and reading resume, prayer tracking, and Hijri-aware daily guidance.
+prayer times with configurable adhan reminders, Quran reading and recitation
+with bookmarks, ayah and surah notes, and reading resume, prayer tracking, and
+Hijri-aware daily guidance.
 Your data never leaves your machine.
 
 Built with **Tauri 2** (Rust core) + **React 19 / TypeScript** (Vite) + Tailwind CSS.
@@ -38,6 +39,21 @@ Prerequisites: [Node.js](https://nodejs.org) + [pnpm](https://pnpm.io) + [Rust](
 pnpm install
 pnpm tauri:dev
 ```
+
+## Prayer times and reminders
+
+Open **Settings → Prayer Reminders** to turn the global notification and adhan
+masters on or off, then choose which prayers remind you. A prayer with its
+reminder switch off stays visible in Today with a muted-bell marker, but it
+sends no notification and plays no adhan. The adhan volume is adjustable from
+0 to 100 and can be previewed before saving.
+
+By default prayer times use the selected city's timezone. You can override it
+with any valid IANA timezone (for example `Europe/London`); the override applies
+to Today, notifications, the tray countdown, and prayer-log day boundaries, and
+never rewrites past log entries. For high-latitude cities, choose the middle of
+the night, seventh of the night, or twilight-angle rule (middle of the night is
+the default).
 
 ## Quran reading, bookmarks, and notes
 

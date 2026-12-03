@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { BellOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { DailyReflectionCard } from '@/components/daily-reflection-card';
@@ -16,6 +17,7 @@ import {
   type PrayerTimes,
   todayDateString,
 } from '@/lib/prayer';
+import { getPrayerPreferences, PRAYER_PREFERENCES_QUERY_KEY } from '@/lib/prayer-preferences';
 import { cn } from '@/lib/utils';
 
 const DISPLAY_ORDER: readonly PrayerName[] = [
@@ -42,6 +44,12 @@ function useTodayQuery() {
     staleTime: 1000 * 60 * 60,
   });
 
+  const preferences = useQuery({
+    queryKey: PRAYER_PREFERENCES_QUERY_KEY,
+    queryFn: getPrayerPreferences,
+    staleTime: 1000 * 60 * 5,
+  });
+
   const date = todayDateString(new Date(), resolved.data?.timezone);
 
   const times = useQuery({
@@ -58,12 +66,12 @@ function useTodayQuery() {
     staleTime: 1000 * 60 * 60, // cache for an hour; recompute on date change
   });
 
-  return { resolved, method, times, date, locale: i18n.language };
+  return { resolved, method, preferences, times, date, locale: i18n.language };
 }
 
 export function Today() {
   const { t } = useTranslation();
-  const { resolved, method, times, date, locale } = useTodayQuery();
+  const { resolved, method, preferences, times, date, locale } = useTodayQuery();
 
   const isLoading = resolved.isLoading || method.isLoading || times.isLoading;
   const isError = resolved.isError || method.isError || times.isError;
@@ -95,7 +103,18 @@ export function Today() {
 
   let timezoneLabel: string | null = null;
   if (resolved.data) {
-    if (resolved.data.timezone_source === 'city') {
+    if (resolved.data.timezone_source === 'override') {
+      timezoneLabel = t('today.overrideTimezone', { zone: resolved.data.timezone });
+    } else if (resolved.data.timezone_fallback) {
+      const savedZone =
+        preferences.data?.timezone.mode === 'fixed'
+          ? preferences.data.timezone.zone
+          : resolved.data.location_timezone;
+      timezoneLabel = t('today.timezoneFallback', {
+        zone: savedZone,
+        location: resolved.data.location_timezone,
+      });
+    } else if (resolved.data.timezone_source === 'city') {
       timezoneLabel = resolved.data.timezone;
     } else if (resolved.data.timezone_source === 'manual_device') {
       timezoneLabel = t('today.deviceTimezone', { zone: resolved.data.timezone });
@@ -209,6 +228,8 @@ export function Today() {
                   const isNext = next?.name === name;
                   const timeLabel = formatPrayerTime(iso, locale, timeZone);
                   const prayerLabel = t(`prayer.${name}` as const);
+                  const reminderOff =
+                    name !== 'sunrise' && preferences.data?.prayers[name] === false;
                   return (
                     <li
                       key={name}
@@ -233,6 +254,15 @@ export function Today() {
                           />
                         )}
                         {prayerLabel}
+                        {reminderOff && (
+                          <span
+                            role="img"
+                            aria-label={t('today.reminderOff', { name: prayerLabel })}
+                            className="text-muted-foreground"
+                          >
+                            <BellOff aria-hidden="true" className="h-4 w-4" />
+                          </span>
+                        )}
                       </span>
                       <time
                         dateTime={iso}

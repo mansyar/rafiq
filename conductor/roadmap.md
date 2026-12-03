@@ -16,7 +16,6 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-7 | Add prayer preferences: per-prayer toggles, adhan sound and volume, timezone override, high-latitude rule | feature | high | - | — | user |
 | RM-8 | Ship 1.5.0 with Quran bookmarks and prayer preferences | chore | high | RM-7 | — | user |
 
 ## Next

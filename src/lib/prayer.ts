@@ -85,14 +85,17 @@ export async function getCityById(cityId: string): Promise<City | null> {
   return invoke<City | null>('get_city_by_id', { cityId });
 }
 
-export type TimezoneSource = 'city' | 'manual_device' | 'utc_fallback';
+export type TimezoneSource = 'city' | 'manual_device' | 'utc_fallback' | 'override';
 
 export interface ResolvedLocation {
   city: City | null;
   latitude: number;
   longitude: number;
   timezone: string;
+  location_timezone: string;
   timezone_source: TimezoneSource;
+  location_timezone_source: TimezoneSource;
+  timezone_fallback: boolean;
 }
 
 export async function getResolvedLocation(): Promise<ResolvedLocation | null> {

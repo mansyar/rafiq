@@ -21,6 +21,7 @@ use std::sync::Mutex;
 // tests now; re-exporting the type keeps its constructors reachable so
 // `dead_code` does not fail the lib build.
 pub use location::{resolve_stored_location, Location};
+pub(crate) use log::date_in_zone;
 pub use prayer::resolve_prayer_method;
 pub use settings::{get_setting_impl, set_setting_impl};
 
@@ -37,6 +38,8 @@ pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
         settings::set_setting,
         settings::db_status,
         prayer::get_prayer_times,
+        prayer::get_prayer_preferences,
+        prayer::set_prayer_preferences,
         location::get_location,
         location::set_location,
         location::search_cities,
@@ -109,6 +112,34 @@ pub(crate) mod test_support {
     pub(crate) fn conn(name: &str) -> Connection {
         rafiq_core::storage::init_db(&test_dir(name)).expect("init db")
     }
+
+    /// Stores a bundled city location by name and timezone.
+    pub(crate) fn store_city(conn: &Connection, name: &str, timezone: &str) -> String {
+        let city = rafiq_core::city::all_cities()
+            .iter()
+            .find(|city| city.name == name && city.timezone == timezone)
+            .unwrap_or_else(|| panic!("missing test city {name} ({timezone})"))
+            .id
+            .clone();
+        super::location::set_location_impl(conn, super::Location::from_city(city.clone()))
+            .expect("store city location");
+        city
+    }
+
+    /// Stores manual coordinates as the prayer location.
+    pub(crate) fn store_manual_location(conn: &Connection, latitude: f64, longitude: f64) {
+        super::location::set_location_impl(conn, super::Location::from_manual(latitude, longitude))
+            .expect("store manual location");
+    }
+
+    /// Persists prayer preferences directly (bypasses the command wrapper).
+    pub(crate) fn store_preferences(
+        conn: &Connection,
+        preferences: &rafiq_core::prayer::PrayerPreferences,
+    ) {
+        rafiq_core::storage::save_prayer_preferences(conn, preferences)
+            .expect("store prayer preferences");
+    }
 }
 
 /// Command contract: the handler list is the IPC surface, so its exact names
@@ -116,11 +147,13 @@ pub(crate) mod test_support {
 /// fails these tests (FR-4, FR-6, AC-1).
 #[cfg(test)]
 mod contract_tests {
-    const EXPECTED_COMMANDS: [&str; 44] = [
+    const EXPECTED_COMMANDS: [&str; 46] = [
         "get_setting",
         "set_setting",
         "db_status",
         "get_prayer_times",
+        "get_prayer_preferences",
+        "set_prayer_preferences",
         "get_location",
         "set_location",
         "search_cities",

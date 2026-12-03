@@ -1,0 +1,31 @@
+{
+  "id": "20261203-prayer-preferences",
+  "title": "Prayer Preferences",
+  "type": "feature",
+  "status": "complete",
+  "priority": "high",
+  "depends_on": [],
+  "created_at": "2026-12-03T08:29:47Z",
+  "updated_at": "2026-12-03T22:05:00Z",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "feat/20261203-prayer-preferences",
+  "base_branch": "main",
+  "base_sha": "5b53ea958f4be95fbd7ddcc2cde4bfa759f92ec7",
+  "progress": {
+    "phases_total": 6,
+    "phases_verified": 6,
+    "tasks_total": 21,
+    "tasks_done": 21
+  },
+  "last_checkpoint": "68fd347e68e7fd02d0e59fa11b62b9c39acdfce5",
+  "review_verdict": "PASS",
+  "review_rounds": 2,
+  "doc_sync": "updated",
+  "pr_url": "https://github.com/mansyar/rafiq/pull/20",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-03T22:05:00Z",
+  "archive_path": "conductor/archive/20261203-prayer-preferences"
+}

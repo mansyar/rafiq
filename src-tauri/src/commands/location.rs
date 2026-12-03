@@ -101,7 +101,8 @@ pub fn search_cities_impl(query: &str, limit: Option<usize>) -> Vec<City> {
     rafiq_core::city::search_cities(query, capped)
 }
 
-/// Resolves a persisted `Location` to concrete coordinates + timezone.
+/// Resolves a persisted `Location` to concrete coordinates + timezone and
+/// applies the stored timezone preference (FR-4, FR-5).
 /// Used by callers that need validated lat/lon (e.g., prayer calculation).
 pub fn resolve_stored_location(
     conn: &Connection,
@@ -113,6 +114,32 @@ pub fn resolve_stored_location(
 /// [`resolve_stored_location`] with an injectable device zone so the manual
 /// coordinate path can be pinned to a fixed zone under test (NFR-1).
 pub fn resolve_stored_location_with_zone(
+    conn: &Connection,
+    device_zone: Option<&str>,
+) -> Result<Option<rafiq_core::city::ResolvedLocation>, String> {
+    let Some(base) = resolve_stored_location_base_with_zone(conn, device_zone)? else {
+        return Ok(None);
+    };
+    let preferences = rafiq_core::storage::load_prayer_preferences(conn)?;
+    Ok(Some(rafiq_core::city::apply_timezone_preference(
+        base,
+        &preferences.timezone,
+    )))
+}
+
+/// Base resolution without the stored timezone preference. Callers that need
+/// the raw location/device zone (manual-device tests) use this.
+// The effective resolver is the only production path today; this base variant
+// is the documented seam for callers that must bypass the preference.
+#[allow(dead_code)]
+pub fn resolve_stored_location_base(
+    conn: &Connection,
+) -> Result<Option<rafiq_core::city::ResolvedLocation>, String> {
+    resolve_stored_location_base_with_zone(conn, jiff::tz::TimeZone::system().iana_name())
+}
+
+/// [`resolve_stored_location_base`] with an injectable device zone.
+pub fn resolve_stored_location_base_with_zone(
     conn: &Connection,
     device_zone: Option<&str>,
 ) -> Result<Option<rafiq_core::city::ResolvedLocation>, String> {
@@ -294,9 +321,10 @@ mod tests {
         let conn = conn("cmd-loc-manual-zone");
         super::set_location_impl(&conn, super::Location::from_manual(-6.2, 106.8)).unwrap();
 
-        let resolved = super::resolve_stored_location_with_zone(&conn, Some("America/New_York"))
-            .unwrap()
-            .unwrap();
+        let resolved =
+            super::resolve_stored_location_base_with_zone(&conn, Some("America/New_York"))
+                .unwrap()
+                .unwrap();
         assert_eq!(resolved.timezone, "America/New_York");
         assert_eq!(
             resolved.timezone_source,
@@ -309,10 +337,10 @@ mod tests {
         let conn = conn("cmd-loc-manual-zone-change");
         super::set_location_impl(&conn, super::Location::from_manual(-6.2, 106.8)).unwrap();
 
-        let first = super::resolve_stored_location_with_zone(&conn, Some("America/New_York"))
+        let first = super::resolve_stored_location_base_with_zone(&conn, Some("America/New_York"))
             .unwrap()
             .unwrap();
-        let second = super::resolve_stored_location_with_zone(&conn, Some("Europe/London"))
+        let second = super::resolve_stored_location_base_with_zone(&conn, Some("Europe/London"))
             .unwrap()
             .unwrap();
 
@@ -352,5 +380,75 @@ mod tests {
         assert!(json.get("city_id").is_some());
         assert!(json.get("latitude").is_some());
         assert!(json.get("longitude").is_some());
+    }
+
+    fn store_jakarta_location(conn: &rusqlite::Connection) {
+        let jakarta_id = rafiq_core::city::all_cities()
+            .iter()
+            .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
+            .unwrap()
+            .id
+            .clone();
+        super::set_location_impl(conn, super::Location::from_city(jakarta_id)).unwrap();
+    }
+
+    fn store_fixed_timezone(conn: &rusqlite::Connection, zone: &str) {
+        rafiq_core::storage::save_prayer_preferences(
+            conn,
+            &rafiq_core::prayer::PrayerPreferences {
+                timezone: rafiq_core::prayer::TimezonePreference::Fixed {
+                    zone: zone.to_string(),
+                },
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn fixed_override_changes_effective_zone_and_preserves_location_zone() {
+        use rafiq_core::city::TimezoneSource;
+
+        let conn = conn("cmd-loc-override-effective");
+        store_jakarta_location(&conn);
+        store_fixed_timezone(&conn, "Europe/London");
+
+        let resolved = super::resolve_stored_location(&conn).unwrap().unwrap();
+        assert_eq!(resolved.timezone, "Europe/London");
+        assert_eq!(resolved.timezone_source, TimezoneSource::Override);
+        assert_eq!(resolved.location_timezone, "Asia/Jakarta");
+        assert_eq!(resolved.location_timezone_source, TimezoneSource::City);
+        assert!(!resolved.timezone_fallback);
+    }
+
+    #[test]
+    fn invalid_fixed_zone_falls_back_to_location_zone() {
+        use rafiq_core::city::TimezoneSource;
+
+        let conn = conn("cmd-loc-override-invalid");
+        store_jakarta_location(&conn);
+        store_fixed_timezone(&conn, "Not/AZone");
+
+        let resolved = super::resolve_stored_location(&conn).unwrap().unwrap();
+        assert_eq!(resolved.timezone, "Asia/Jakarta");
+        assert_eq!(resolved.timezone_source, TimezoneSource::City);
+        assert_eq!(resolved.location_timezone, "Asia/Jakarta");
+        assert!(resolved.timezone_fallback);
+    }
+
+    #[test]
+    fn resolved_location_serializes_timezone_fields() {
+        let conn = conn("cmd-loc-override-json");
+        store_jakarta_location(&conn);
+        store_fixed_timezone(&conn, "Europe/London");
+
+        let resolved = super::resolve_stored_location(&conn).unwrap().unwrap();
+        let json = serde_json::to_value(&resolved).unwrap();
+
+        assert_eq!(json["location_timezone"], "Asia/Jakarta");
+        assert_eq!(json["location_timezone_source"], "city");
+        assert_eq!(json["timezone_fallback"], false);
+        assert_eq!(json["timezone_source"], "override");
+        assert_eq!(json["timezone"], "Europe/London");
     }
 }

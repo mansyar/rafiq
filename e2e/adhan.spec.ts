@@ -76,19 +76,55 @@ test.describe('Adhan playback on prayer-time', () => {
       await invoke('set_setting', { key: 'adhan_enabled', value: '0' });
     });
 
+    // The command emits `prayer-fired` and then reports that both gates are
+    // off (FR-5.x); the rejection is part of the contract, not a test failure.
+    await expect(
+      page.evaluate(async () => {
+        const invoke = (
+          window as unknown as {
+            __TAURI_INTERNALS__?: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
+          }
+        ).__TAURI_INTERNALS__!.invoke;
+        await invoke('trigger_test_prayer', { prayer: 'asr' });
+      }),
+    ).rejects.toThrow(/both notification and adhan are disabled/);
+
+    // Prompt is always-on regardless of toggles…
+    await expect(page.getByText('Asr time')).toBeVisible({ timeout: 10_000 });
+
+    // …but the adhan must NOT play.
+    await page.waitForTimeout(1_500);
+    const paused = await adhanAudio(page).evaluate((el) => (el as HTMLAudioElement).paused);
+    expect(paused).toBe(true);
+  });
+
+  test('stays silent when only the adhan master is disabled', async ({ page }) => {
+    await expect(adhanAudio(page)).toHaveAttribute('data-canplay', 'true', {
+      timeout: 10_000,
+    });
+    await waitForEventListeners(page);
+
+    // Notifications stay enabled so the trigger succeeds; only adhan is off.
     await page.evaluate(async () => {
       const invoke = (
         window as unknown as {
           __TAURI_INTERNALS__?: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
         }
       ).__TAURI_INTERNALS__!.invoke;
-      await invoke('trigger_test_prayer', { prayer: 'asr' });
+      await invoke('set_setting', { key: 'adhan_enabled', value: '0' });
     });
 
-    // Prompt is always-on regardless of toggles…
-    await expect(page.getByText('Asr time')).toBeVisible({ timeout: 10_000 });
+    await page.evaluate(async () => {
+      const invoke = (
+        window as unknown as {
+          __TAURI_INTERNALS__?: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
+        }
+      ).__TAURI_INTERNALS__!.invoke;
+      await invoke('trigger_test_prayer', { prayer: 'maghrib' });
+    });
 
-    // …but the adhan must NOT play.
+    await expect(page.getByText('Maghrib time')).toBeVisible({ timeout: 10_000 });
+
     await page.waitForTimeout(1_500);
     const paused = await adhanAudio(page).evaluate((el) => (el as HTMLAudioElement).paused);
     expect(paused).toBe(true);

@@ -110,7 +110,10 @@ describe('LogPage delete confirmation', () => {
       latitude: -6.2088,
       longitude: 106.8456,
       timezone: 'Asia/Jakarta',
+      location_timezone: 'Asia/Jakarta',
       timezone_source: 'manual_device',
+      location_timezone_source: 'manual_device',
+      timezone_fallback: false,
     });
     vi.mocked(getCalculationMethod).mockResolvedValue('MWL' as CalculationMethod);
     vi.mocked(getPrayerTimes).mockResolvedValue({
@@ -210,7 +213,10 @@ describe('LogPage monthly history', () => {
       latitude: -6.2088,
       longitude: 106.8456,
       timezone: 'Asia/Jakarta',
+      location_timezone: 'Asia/Jakarta',
       timezone_source: 'manual_device',
+      location_timezone_source: 'manual_device',
+      timezone_fallback: false,
     });
     vi.mocked(getCalculationMethod).mockResolvedValue('MWL' as CalculationMethod);
     vi.mocked(getPrayerTimes).mockResolvedValue({
@@ -286,7 +292,10 @@ describe('LogPage monthly history', () => {
       latitude: 35.6762,
       longitude: 139.6503,
       timezone: 'Asia/Tokyo',
+      location_timezone: 'Asia/Tokyo',
       timezone_source: 'manual_device',
+      location_timezone_source: 'manual_device',
+      timezone_fallback: false,
     });
     view.rerender(
       <QueryClientProvider client={client}>

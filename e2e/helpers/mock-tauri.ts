@@ -61,6 +61,7 @@ export async function installMockTauri(page: Page): Promise<void> {
           longitude: number | null;
         } | null;
         prayerLog: Array<{ log_date: string; prayer: string; status: string; logged_at: string }>;
+        prayerPreferences: MockPrayerPreferences;
         quranTranslation: string;
         quranBookmarks: Array<{
           surah_id: number;
@@ -72,6 +73,36 @@ export async function installMockTauri(page: Page): Promise<void> {
         quranSurahNotes: Array<{ surah_id: number; note: string; updated_at: string }>;
         quranProgress: Array<{ surah_id: number; last_ayah: number; updated_at: string }>;
       };
+
+      type MockPrayerPreferences = {
+        version: number;
+        prayers: Record<'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha', boolean>;
+        volume: number;
+        timezone: { mode: 'location' } | { mode: 'fixed'; zone: string };
+        high_latitude_rule: 'middle_of_the_night' | 'seventh_of_the_night' | 'twilight_angle';
+      };
+
+      const DEFAULT_PRAYER_PREFERENCES: MockPrayerPreferences = {
+        version: 1,
+        prayers: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true },
+        volume: 100,
+        timezone: { mode: 'location' },
+        high_latitude_rule: 'middle_of_the_night',
+      };
+
+      const PRAYER_TOGGLE_KEYS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as const;
+
+      /** Mirrors the Rust patch contract: exactly the five prayer booleans. */
+      function isPrayerTogglesPatch(value: unknown): value is MockPrayerPreferences['prayers'] {
+        if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+          return false;
+        }
+        const record = value as Record<string, unknown>;
+        return (
+          Object.keys(record).length === PRAYER_TOGGLE_KEYS.length &&
+          PRAYER_TOGGLE_KEYS.every((key) => typeof record[key] === 'boolean')
+        );
+      }
 
       const seededPrayerLog: Persisted['prayerLog'] = [
         ...['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'].map((prayer) => ({
@@ -109,6 +140,7 @@ export async function installMockTauri(page: Page): Promise<void> {
               settings: parsed.settings ?? {},
               location: parsed.location ?? null,
               prayerLog: parsed.prayerLog ?? seededPrayerLog,
+              prayerPreferences: parsed.prayerPreferences ?? DEFAULT_PRAYER_PREFERENCES,
               quranTranslation: parsed.quranTranslation || 'sahih',
               quranBookmarks: parsed.quranBookmarks ?? [],
               quranSurahNotes: parsed.quranSurahNotes ?? [],
@@ -120,6 +152,7 @@ export async function installMockTauri(page: Page): Promise<void> {
           settings: {},
           location: null,
           prayerLog: seededPrayerLog,
+          prayerPreferences: DEFAULT_PRAYER_PREFERENCES,
           quranTranslation: 'sahih',
           quranBookmarks: [],
           quranSurahNotes: [],
@@ -135,6 +168,7 @@ export async function installMockTauri(page: Page): Promise<void> {
       const settings = new Map<string, string>(Object.entries(persisted.settings));
       let location = persisted.location as Persisted['location'];
       const prayerLog: Persisted['prayerLog'] = persisted.prayerLog;
+      let prayerPreferences: MockPrayerPreferences = persisted.prayerPreferences;
       let quranTranslation: string = persisted.quranTranslation || 'sahih';
       const quranBookmarks: Persisted['quranBookmarks'] = persisted.quranBookmarks;
       const quranSurahNotes: Persisted['quranSurahNotes'] = persisted.quranSurahNotes;
@@ -154,6 +188,7 @@ export async function installMockTauri(page: Page): Promise<void> {
           settings: Object.fromEntries(settings.entries()),
           location,
           prayerLog,
+          prayerPreferences,
           quranTranslation,
           quranBookmarks,
           quranSurahNotes,
@@ -247,11 +282,27 @@ export async function installMockTauri(page: Page): Promise<void> {
         scored.sort((a, b) => a.score - b.score || a.city.name.localeCompare(b.city.name));
         return scored.slice(0, capped).map((s) => s.city);
       }
+      function isValidIanaZone(zone: string): boolean {
+        if (!zone) return false;
+        try {
+          new Intl.DateTimeFormat('en-US', { timeZone: zone });
+          return true;
+        } catch {
+          return false;
+        }
+      }
       function resolveLocation() {
+        let base: {
+          city: unknown;
+          latitude: number;
+          longitude: number;
+          timezone: string;
+          timezone_source: string;
+        } | null = null;
         if (location?.city_id) {
           const city = findCityById(location.city_id);
           if (city) {
-            return {
+            base = {
               city,
               latitude: city.latitude,
               longitude: city.longitude,
@@ -259,9 +310,8 @@ export async function installMockTauri(page: Page): Promise<void> {
               timezone_source: 'city',
             };
           }
-        }
-        if (location && location.latitude !== null && location.longitude !== null) {
-          return {
+        } else if (location && location.latitude !== null && location.longitude !== null) {
+          base = {
             city: null,
             latitude: location.latitude,
             longitude: location.longitude,
@@ -269,7 +319,32 @@ export async function installMockTauri(page: Page): Promise<void> {
             timezone_source: 'manual_device',
           };
         }
-        return null;
+        if (!base) return null;
+
+        // Mirrors `rafiq_core::city::apply_timezone_preference`.
+        const locationTimezone = base.timezone;
+        const locationTimezoneSource = base.timezone_source;
+        let timezone = locationTimezone;
+        let timezoneSource = locationTimezoneSource;
+        let fallback = false;
+        const preference = prayerPreferences.timezone;
+        if (preference.mode === 'fixed') {
+          const zone = preference.zone.trim();
+          if (isValidIanaZone(zone)) {
+            timezone = zone;
+            timezoneSource = 'override';
+          } else {
+            fallback = true;
+          }
+        }
+        return {
+          ...base,
+          timezone,
+          timezone_source: timezoneSource,
+          location_timezone: locationTimezone,
+          location_timezone_source: locationTimezoneSource,
+          timezone_fallback: fallback,
+        };
       }
       function prayerTimesFor(date: string, _coords: { latitude: number; longitude: number }) {
         const [y, m, d] = date.split('-').map((n) => Number(n));
@@ -712,17 +787,76 @@ export async function installMockTauri(page: Page): Promise<void> {
           }
           case 'get_resolved_location':
             return resolveLocation();
+          case 'get_prayer_preferences':
+            return prayerPreferences;
+          case 'set_prayer_preferences': {
+            const patch = args.preferences as Record<string, unknown> | undefined;
+            if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
+              throw new Error('invalid prayer preferences patch: expected an object');
+            }
+            const unknown = Object.keys(patch).filter(
+              (key) => !['prayers', 'volume', 'timezone', 'high_latitude_rule'].includes(key),
+            );
+            if (unknown.length > 0) {
+              throw new Error(`unknown prayer preference field: ${unknown.join(', ')}`);
+            }
+            if ('prayers' in patch && !isPrayerTogglesPatch(patch.prayers)) {
+              throw new Error('invalid prayers patch: expected exactly five boolean prayer keys');
+            }
+            if (patch.prayers) {
+              prayerPreferences = {
+                ...prayerPreferences,
+                prayers: {
+                  ...prayerPreferences.prayers,
+                  ...(patch.prayers as MockPrayerPreferences['prayers']),
+                },
+              };
+            }
+            if (typeof patch.volume === 'number' && Number.isFinite(patch.volume)) {
+              prayerPreferences = {
+                ...prayerPreferences,
+                volume: Math.min(Math.max(Math.trunc(patch.volume), 0), 100),
+              };
+            }
+            if (patch.timezone) {
+              prayerPreferences = {
+                ...prayerPreferences,
+                timezone: patch.timezone as MockPrayerPreferences['timezone'],
+              };
+            }
+            if (patch.high_latitude_rule) {
+              prayerPreferences = {
+                ...prayerPreferences,
+                high_latitude_rule:
+                  patch.high_latitude_rule as MockPrayerPreferences['high_latitude_rule'],
+              };
+            }
+            persist();
+            return prayerPreferences;
+          }
           case 'get_next_prayer':
             return null;
           case 'trigger_test_prayer': {
             const p = String(args.prayer ?? 'fajr').toLowerCase();
             const time = new Date().toISOString();
-            try {
-              window.dispatchEvent(new CustomEvent('prayer-time', { detail: { prayer: p } }));
-            } catch {}
-            // Real Tauri-event delivery so AdhanPlayer/PrayerPrompt react.
+            const enabled = (key: string): boolean => {
+              const raw = settings.get(key);
+              if (raw === undefined) return true;
+              const normalized = raw.trim();
+              return normalized === '1' || normalized === 'true' || normalized === 'enabled';
+            };
+            const notificationEnabled = enabled('notification_enabled');
+            const adhanEnabled = enabled('adhan_enabled');
+            if (adhanEnabled) {
+              try {
+                window.dispatchEvent(new CustomEvent('prayer-time', { detail: { prayer: p } }));
+              } catch {}
+              // Real Tauri-event delivery so AdhanPlayer/PrayerPrompt react.
+              emitTauriEvent('prayer-time', { prayer: p, time });
+            }
+            // The in-app prompt mirrors the scheduler: it fires regardless of
+            // the notification/adhan masters.
             emitTauriEvent('prayer-fired', { prayer: p, time });
-            emitTauriEvent('prayer-time', { prayer: p, time });
             try {
               let el = document.getElementById('mock-prayer-prompt');
               if (!el) {
@@ -742,7 +876,12 @@ export async function installMockTauri(page: Page): Promise<void> {
               el.textContent = `Prayer: ${p}`;
               el.dataset.prayer = p;
             } catch {}
-            return { prayer: p, time: new Date().toISOString() };
+            if (!notificationEnabled && !adhanEnabled) {
+              throw new Error(
+                'both notification and adhan are disabled — enable at least one toggle',
+              );
+            }
+            return { prayer: p, time };
           }
           case 'reschedule_prayer_notifications':
             return null;

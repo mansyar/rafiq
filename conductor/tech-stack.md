@@ -66,6 +66,33 @@ the coverage/target layout aligned.
   > `native:compat` copies a real v3 data directory, launches the packaged app,
   > and requires v3 → v4 with unchanged `prayer_log`/`settings` counts and empty
   > Quran tables on the legacy database.
+  > **Note (2026-12-03):** Track `20261203-prayer-preferences` adds
+  > `crates/rafiq-core/src/prayer/preferences.rs` and
+  > `crates/rafiq-core/src/storage/prayer_preferences.rs`. Preferences persist
+  > as one versioned `prayer_preferences` settings row (tolerant per-field
+  > fallback), **without a schema migration** - SQLite stays **v4**. The Tauri
+  > contract grows to **46 commands** with `get_prayer_preferences` and
+  > `set_prayer_preferences`; both are covered by MockRuntime IPC tests. The
+  > scheduler keeps `compute_next_prayer` unfiltered for Today/tray display and
+  > adds `compute_next_reminder`, which filters the persisted per-prayer
+  > switches; `fire_prayer` applies the same guard before emitting any channel.
+  > `resolve_stored_location` is the single effective-timezone boundary: it
+  > applies `TimezonePreference::{Location, Fixed}` and returns
+  > `location_timezone`, `location_timezone_source`, `timezone_fallback`, and
+  > `TimezoneSource::Override`, so notifications, tray, Today, and prayer-log
+  > day boundaries share one zone without rewriting historical rows. Invalid
+  > fixed zones fall back to the location zone. `calculate_prayer_times` now
+  > delegates to `calculate_prayer_times_with_rule`; the persisted
+  > `HighLatitudeRule` (default `MiddleOfTheNight`) reaches the command,
+  > scheduler, and prayer-log classification while default-rule output is
+  > byte-for-byte unchanged. The scheduler enumerates its today/tomorrow dates
+  > in the effective timezone, so negative-offset overrides keep the current
+  > local day; the R1 review fix is covered by a Seattle
+  > `America/Los_Angeles` regression test. The bundled
+  > adhan is the CC0 "Beautiful adhan" recording by Adam-synagda (Wikimedia
+  > Commons, 2,465,167-byte 128 kbps MP3, SHA-256 `8A81E876…08C5`), gated by the
+  > global adhan master only; playback applies the persisted 0-100 volume, and
+  > Settings previews the same recording.
 - **Networking:** `reqwest` for on-demand audio downloads; local cache directory
 - **System integration:** `tauri-plugin-notification` (prayer/adhan alerts);
   `tauri-plugin-autostart`, `tauri-plugin-single-instance`,
@@ -247,6 +274,14 @@ the coverage/target layout aligned.
   > browser suite is **52 tests / 10 specs**; `native:smoke` seeds v2 and proves
   > v2 → v4 plus bookmark IPC/restart persistence, and `native:compat` proves
   > v3 → v4 against a real legacy data directory.
+
+  > **Note (2026-12-03):** Track `20261203-prayer-preferences` adds
+  > `e2e/prayer-preferences.spec.ts` (persistence across reload, disabled prayer
+  > still visible in Today, volume/timezone/high-latitude edits, and the
+  > Settings preview) and extends the browser mock with the preference commands
+  > and effective-timezone fields. The browser suite is **58 tests / 11 specs**;
+  > Vitest is **429 tests**. The R1 review fix adds an adhan-master-off E2E
+  > assertion and mirrors the Rust preference validation in the mock.
 
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),

@@ -32,9 +32,13 @@ never monetized or surveilled.
 ## V1 Features
 1. **Prayer Times + Adhan** — accurate daily prayer times with all 7 standard
    calculation methods (MWL default; ISNA, Egypt, Umm al-Qura, Karachi, Tehran,
-   Jafari — user-selectable); bundled city database (~3,000 cities) with search
-   and manual lat/long fallback; full adhan audio + desktop notification at each
-   prayer time.
+   Jafari — user-selectable); selectable high-latitude rule (middle of the
+   night default, seventh of the night, or twilight angle); bundled city
+   database (~3,000 cities) with search and manual lat/long fallback; an
+   optional IANA timezone override for display, reminders, and prayer-log day
+   boundaries; full adhan audio + desktop notification at each prayer time,
+   with independent per-prayer reminder switches, a 0-100 volume control, and
+   preview.
 2. **Quran Reader** - Arabic text with English translations (Rowwad Translation Center,
    The Clear Quran) and Indonesian translation (Kemenag); parallel view;
    per-surah navigation; bookmark any ayah with an optional note; one note per

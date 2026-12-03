@@ -14,7 +14,7 @@
 - **Covers:** FR-4 (domain), FR-5, FR-6, FR-9 (storage), NFR-2, NFR-8
 - **Touches:** `crates/rafiq-core/src/prayer/mod.rs`, `crates/rafiq-core/src/prayer/preferences.rs` (new), `crates/rafiq-core/src/city/mod.rs`, `crates/rafiq-core/src/storage/settings.rs`, `crates/rafiq-core/src/lib.rs`
 - **Verification:** `pnpm check:rust && cargo test -p rafiq-core`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Define the preference value and its defaults** - covers: FR-1, FR-4, FR-6, FR-9
   - [ ] **P1.T1.1:** Add `PrayerPreferences` with five prayer booleans (all default `true`), `volume` (default 100), `timezone` (`Location` or `Fixed { zone }`), `high_latitude_rule`, and an internal schema version.

@@ -55,7 +55,7 @@
 - **Covers:** FR-2, FR-3, FR-4, FR-12, FR-13, FR-14, FR-15, NFR-1, NFR-2, NFR-5, NFR-10, AC-1, AC-2, AC-3, AC-4, AC-8, AC-11
 - **Touches:** `src/lib/quran-notes.ts`, `src/lib/quran-notes.test.ts`, `src/pages/quran-reader.tsx`, `src/pages/quran-reader.test.tsx`, `src/components/quran-bookmark-control.tsx`, `src/components/quran-note-dialog.tsx`, `src/components/quran-surah-note-dialog.tsx`, `src/components/*.test.tsx`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Add the frontend data module and query keys** — covers: FR-12
   - [ ] **P3.T1.1: Mirror bookmark/note/progress types and invoke wrappers**

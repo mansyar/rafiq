@@ -3,10 +3,10 @@
  * Windows native smoke test.
  *
  * Seeds a schema-v2 database, builds and launches the real packaged app
- * (WebView2), lets it migrate to v3, drives the Today UI and real Tauri IPC
- * through CDP, logs a prayer, restarts the app, and proves the entry was
- * persisted. No mocks: the packaged exe, its SQLite file, and the WebView2
- * bridge are the ones under test.
+ * (WebView2), lets it migrate to v4, drives the Today UI and real Tauri IPC
+ * through CDP, logs a prayer, writes a Quran bookmark, restarts the app, and
+ * proves both writes persisted. No mocks: the packaged exe, its SQLite file,
+ * and the WebView2 bridge are the ones under test.
  *
  * Usage:
  *   node --experimental-sqlite scripts/native-smoke.mjs [--skip-build]
@@ -29,6 +29,7 @@ import {
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import {
@@ -52,6 +53,12 @@ const UI_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 500;
 const DEFAULT_ARTIFACTS_DIR = '.conductor/evidence';
 const SEED_BACKUP_FILENAME = 'seed-v2-backup.db';
+/** Schema version this build migrates the v2 seed to. */
+export const MIGRATED_SCHEMA_VERSION = 4;
+/** Tables migration 4 must add on top of the v3 `recitation` table. */
+export const QURAN_TABLES = ['quran_bookmarks', 'quran_surah_notes', 'quran_progress'];
+/** Real IPC bookmark written by the first run and read back after restart. */
+export const SMOKE_BOOKMARK = { surahId: 2, ayahNumber: 255, note: 'native smoke bookmark' };
 
 /**
  * Parses CLI flags. Unknown flags are rejected so a typo cannot silently skip
@@ -87,12 +94,45 @@ function hasPrayerRow(rows, logDate, prayer) {
   );
 }
 
+function hasBookmark(rows, { surahId, ayahNumber, note }) {
+  return (
+    Array.isArray(rows) &&
+    rows.some(
+      (row) =>
+        row?.surah_id === surahId && row?.ayah_number === ayahNumber && row?.note === note,
+    )
+  );
+}
+
+/**
+ * Reads bookmark rows straight from SQLite so the smoke proves the IPC write
+ * reached disk, not just process memory. Exported for the unit fixtures.
+ *
+ * @param {string} dbPath
+ * @returns {Array<{surah_id: number, ayah_number: number, note: string | null}>}
+ */
+export function readQuranBookmarkRows(dbPath) {
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    return db
+      .prepare(
+        `SELECT surah_id, ayah_number, note
+         FROM quran_bookmarks
+         ORDER BY surah_id ASC, ayah_number ASC`,
+      )
+      .all()
+      .map((row) => ({ ...row }));
+  } finally {
+    db.close();
+  }
+}
+
 function isIsoTimestamp(value) {
   return typeof value === 'string' && value.includes('T') && !Number.isNaN(Date.parse(value));
 }
 
 /**
- * Decides whether a collected smoke result proves the Phase 4 claims. Returns
+ * Decides whether a collected smoke result proves the Phase 5 claims. Returns
  * human-readable problems; an empty array means the run passed. Exported so
  * `native-smoke.test.mjs` can prove each decision fails when it should.
  *
@@ -142,7 +182,10 @@ export function validateSmokeResult(result) {
     typeof ipc.localDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ipc.localDate),
     `location-local date is invalid: ${ipc.localDate}`,
   );
-  require(ipc.dbStatus?.version === 3, `db_status reported version ${ipc.dbStatus?.version}, expected 3`);
+  require(
+    ipc.dbStatus?.version === MIGRATED_SCHEMA_VERSION,
+    `db_status reported version ${ipc.dbStatus?.version}, expected ${MIGRATED_SCHEMA_VERSION}`,
+  );
   for (const field of PRAYER_TIME_FIELDS) {
     require(
       isIsoTimestamp(ipc.prayerTimes?.[field]),
@@ -163,11 +206,20 @@ export function validateSmokeResult(result) {
   );
 
   const db = result?.firstRun?.db ?? {};
-  require(db.schemaVersion === 3, `database schema version is ${db.schemaVersion}, expected 3`);
+  require(
+    db.schemaVersion === MIGRATED_SCHEMA_VERSION,
+    `database schema version is ${db.schemaVersion}, expected ${MIGRATED_SCHEMA_VERSION}`,
+  );
   require(
     Array.isArray(db.tables) && db.tables.includes('recitation'),
     'migration did not create the recitation table',
   );
+  for (const table of QURAN_TABLES) {
+    require(
+      Array.isArray(db.tables) && db.tables.includes(table),
+      `migration did not create the ${table} table`,
+    );
+  }
   require(
     hasPrayerRow(db.rows, SEED_BASELINE.logDate, SEED_BASELINE.prayer),
     'migration lost the seeded baseline row',
@@ -177,17 +229,44 @@ export function validateSmokeResult(result) {
     'database is missing the newly logged prayer row',
   );
 
+  const quran = ipc.quran ?? {};
   require(
-    result?.restart?.ipc?.dbStatus?.version === 3,
-    'schema version is not 3 after the restart',
+    Array.isArray(quran.initial) && quran.initial.length === 0,
+    'Quran bookmarks were not empty before the first write',
   );
   require(
-    hasPrayerRow(result?.restart?.ipc?.prayerLog, ipc.localDate, 'fajr'),
+    hasBookmark([quran.added], SMOKE_BOOKMARK),
+    'add_quran_bookmark did not return the written bookmark',
+  );
+  require(
+    hasBookmark(quran.fetched, SMOKE_BOOKMARK),
+    'get_quran_bookmarks_for_surah did not return the new bookmark',
+  );
+  require(
+    hasBookmark(db.quranBookmarks, SMOKE_BOOKMARK),
+    'database is missing the new Quran bookmark row',
+  );
+
+  const restart = result?.restart ?? {};
+  require(
+    restart.ipc?.dbStatus?.version === MIGRATED_SCHEMA_VERSION,
+    `schema version is not ${MIGRATED_SCHEMA_VERSION} after the restart`,
+  );
+  require(
+    hasPrayerRow(restart.ipc?.prayerLog, ipc.localDate, 'fajr'),
     'the logged entry did not survive the app restart',
   );
   require(
-    result?.restart?.db?.schemaVersion === 3,
-    'schema version is not 3 after the restart (direct read)',
+    restart.db?.schemaVersion === MIGRATED_SCHEMA_VERSION,
+    `schema version is not ${MIGRATED_SCHEMA_VERSION} after the restart (direct read)`,
+  );
+  require(
+    hasBookmark(restart.ipc?.quranBookmarks, SMOKE_BOOKMARK),
+    'the Quran bookmark did not survive the app restart',
+  );
+  require(
+    hasBookmark(restart.db?.quranBookmarks, SMOKE_BOOKMARK),
+    'the Quran bookmark is missing from the database after the restart',
   );
 
   require((result?.errors?.pageErrors ?? []).length === 0, 'the page reported uncaught errors');
@@ -415,10 +494,11 @@ const STARTUP_LOGS = {
 
 /**
  * Prepares the data directory for a retry. A failed first launch may already
- * have migrated the v2 seed to v3, so the first phase restores the post-seed
+ * have migrated the v2 seed to v4, so the first phase restores the post-seed
  * backup (and drops stale `-wal`/`-shm` files) and asserts schema 2 before the
- * relaunch. The restart phase keeps the migrated database: the entry written
- * by the first run is exactly what the restart read-back verifies.
+ * relaunch. The restart phase keeps the migrated database: the prayer and
+ * bookmark rows written by the first run are exactly what the restart
+ * read-back verifies.
  *
  * @param {{phase: 'first'|'restart', dataDir: string, seedBackupPath: string}} options
  * @returns {{restored: boolean, schemaVersion: number}}
@@ -676,7 +756,11 @@ async function main() {
     log(`Location-local date ${localDate}`);
 
     const dbStatus = await invoke(page, 'db_status');
-    assert.equal(dbStatus?.version, 3, 'db_status must report schema version 3 after migration');
+    assert.equal(
+      dbStatus?.version,
+      MIGRATED_SCHEMA_VERSION,
+      `db_status must report schema version ${MIGRATED_SCHEMA_VERSION} after migration`,
+    );
 
     const prayerTimes = await invoke(page, 'get_prayer_times', {
       date: localDate,
@@ -709,9 +793,42 @@ async function main() {
       'get_prayer_log must return the newly logged entry',
     );
 
+    // Quran bookmark write/read through the same real IPC bridge.
+    const bookmarkArgs = { surahId: SMOKE_BOOKMARK.surahId };
+    const bookmarkInitial = await invoke(page, 'get_quran_bookmarks_for_surah', bookmarkArgs);
+    assert.deepEqual(
+      bookmarkInitial,
+      [],
+      'the migrated legacy database must start with no Quran bookmarks',
+    );
+    const bookmarkAdded = await invoke(page, 'add_quran_bookmark', {
+      ...bookmarkArgs,
+      ayahNumber: SMOKE_BOOKMARK.ayahNumber,
+      note: SMOKE_BOOKMARK.note,
+    });
+    assert.equal(bookmarkAdded?.surah_id, SMOKE_BOOKMARK.surahId);
+    assert.equal(bookmarkAdded?.ayah_number, SMOKE_BOOKMARK.ayahNumber);
+    assert.equal(bookmarkAdded?.note, SMOKE_BOOKMARK.note);
+    const bookmarkFetched = await invoke(page, 'get_quran_bookmarks_for_surah', bookmarkArgs);
+    assert.ok(
+      hasBookmark(bookmarkFetched, SMOKE_BOOKMARK),
+      'get_quran_bookmarks_for_surah must return the new bookmark',
+    );
+    log(
+      `add_quran_bookmark persisted surah ${SMOKE_BOOKMARK.surahId} ayah ${SMOKE_BOOKMARK.ayahNumber}`,
+    );
+
     result.firstRun = {
       ui,
-      ipc: { location, localDate, dbStatus, prayerTimes, loggedEntry, prayerLog },
+      ipc: {
+        location,
+        localDate,
+        dbStatus,
+        prayerTimes,
+        loggedEntry,
+        prayerLog,
+        quran: { initial: bookmarkInitial, added: bookmarkAdded, fetched: bookmarkFetched },
+      },
       db: null,
     };
 
@@ -721,9 +838,17 @@ async function main() {
     browser = null;
 
     const migrated = readDatabaseSnapshot(path.join(dataDir, DATABASE_FILENAME));
+    migrated.quranBookmarks = readQuranBookmarkRows(path.join(dataDir, DATABASE_FILENAME));
     result.firstRun.db = migrated;
-    assert.equal(migrated.schemaVersion, 3, 'migration must bring the database to version 3');
+    assert.equal(
+      migrated.schemaVersion,
+      MIGRATED_SCHEMA_VERSION,
+      `migration must bring the database to version ${MIGRATED_SCHEMA_VERSION}`,
+    );
     assert.ok(migrated.tables.includes('recitation'), 'migration must create the recitation table');
+    for (const table of QURAN_TABLES) {
+      assert.ok(migrated.tables.includes(table), `migration must create the ${table} table`);
+    }
     assert.ok(
       hasPrayerRow(migrated.rows, SEED_BASELINE.logDate, SEED_BASELINE.prayer),
       'migration must preserve the baseline row',
@@ -731,6 +856,10 @@ async function main() {
     assert.ok(
       hasPrayerRow(migrated.rows, localDate, 'fajr'),
       'database must contain the newly logged prayer row',
+    );
+    assert.ok(
+      hasBookmark(migrated.quranBookmarks, SMOKE_BOOKMARK),
+      'database must contain the new Quran bookmark row',
     );
     log(`Direct DB read: v${migrated.schemaVersion}, ${migrated.rows.length} prayer_log rows`);
 
@@ -754,7 +883,11 @@ async function main() {
       fullPage: true,
     });
     const restartDbStatus = await invoke(restartPage, 'db_status');
-    assert.equal(restartDbStatus?.version, 3, 'schema version must remain 3 after restart');
+    assert.equal(
+      restartDbStatus?.version,
+      MIGRATED_SCHEMA_VERSION,
+      `schema version must remain ${MIGRATED_SCHEMA_VERSION} after restart`,
+    );
     const restartPrayerLog = await invoke(restartPage, 'get_prayer_log', {
       from: SEED_BASELINE.logDate,
       to: localDate,
@@ -763,15 +896,27 @@ async function main() {
       hasPrayerRow(restartPrayerLog, localDate, 'fajr'),
       'the logged entry must survive the app restart',
     );
-    log('Restart read-back found the logged entry');
+    const restartBookmarks = await invoke(restartPage, 'get_quran_bookmarks_for_surah', {
+      surahId: SMOKE_BOOKMARK.surahId,
+    });
+    assert.ok(
+      hasBookmark(restartBookmarks, SMOKE_BOOKMARK),
+      'the Quran bookmark must survive the app restart',
+    );
+    log('Restart read-back found the logged prayer and Quran bookmark');
 
     await stopApp(child, log);
     await browser.close().catch(() => {});
     browser = null;
 
     const restarted = readDatabaseSnapshot(path.join(dataDir, DATABASE_FILENAME));
+    restarted.quranBookmarks = readQuranBookmarkRows(path.join(dataDir, DATABASE_FILENAME));
     result.restart = {
-      ipc: { dbStatus: restartDbStatus, prayerLog: restartPrayerLog },
+      ipc: {
+        dbStatus: restartDbStatus,
+        prayerLog: restartPrayerLog,
+        quranBookmarks: restartBookmarks,
+      },
       db: restarted,
     };
 

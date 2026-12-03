@@ -1,0 +1,272 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { expect, type Page, test } from '@playwright/test';
+import { installMockTauri } from './helpers/mock-tauri';
+
+const FIXTURE_MP3 = readFileSync(path.join('e2e', 'fixtures', 'silence.mp3'));
+const MOCK_MP3_URL = /\/tmp\/mock\/recitation\/(?:[1-9]|10)\.mp3$/;
+
+type MockState = {
+  quranBookmarks: Array<{ surah_id: number; ayah_number: number; note: string | null }>;
+  quranSurahNotes: Array<{ surah_id: number; note: string }>;
+  quranProgress: Array<{ surah_id: number; last_ayah: number }>;
+};
+
+async function openApp(page: Page) {
+  await installMockTauri(page);
+  await page.goto('/onboarding');
+  await page.getByRole('button', { name: /skip/i }).click();
+  await expect(page).toHaveURL('/');
+}
+
+async function mockState(page: Page): Promise<MockState> {
+  return page.evaluate(() => {
+    const raw = localStorage.getItem('rafiq:e2e:mock');
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      quranBookmarks: parsed.quranBookmarks ?? [],
+      quranSurahNotes: parsed.quranSurahNotes ?? [],
+      quranProgress: parsed.quranProgress ?? [],
+    };
+  });
+}
+
+async function bookmarkAyah(page: Page, surahId: number, ayah: number) {
+  await page.goto(`/quran/${surahId}`);
+  const control = page.getByTestId(`ayah-bookmark-controls-${ayah}`);
+  await control.getByRole('button', { name: `Bookmark ayah ${ayah}`, exact: true }).click();
+  await expect(
+    control.getByRole('button', { name: `Remove bookmark for ayah ${ayah}`, exact: true }),
+  ).toBeVisible();
+}
+
+async function isAyahInViewport(page: Page, ayah: number) {
+  return page.locator(`[data-ayah="${ayah}"]`).evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.top < window.innerHeight && rect.bottom > 0;
+  });
+}
+
+test.describe('Quran bookmarks, notes, and reading progress', () => {
+  test('bookmark persists across reload', async ({ page }) => {
+    await openApp(page);
+    await bookmarkAyah(page, 1, 2);
+
+    await page.reload();
+    const control = page.getByTestId('ayah-bookmark-controls-2');
+    await expect(
+      control.getByRole('button', { name: 'Remove bookmark for ayah 2', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('ayah note roundtrips add, edit, and clear while the bookmark survives', async ({
+    page,
+  }) => {
+    await openApp(page);
+    await bookmarkAyah(page, 1, 3);
+
+    const control = page.getByTestId('ayah-bookmark-controls-3');
+    await control.getByRole('button', { name: 'Edit note for ayah 3', exact: true }).click();
+    let dialog = page.getByTestId('quran-note-dialog');
+    await dialog.getByRole('textbox').fill('Reflect on the guidance in this ayah');
+    await dialog.getByRole('button', { name: 'Save note', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(
+      control.getByRole('button', { name: 'Edit note for ayah 3', exact: true }),
+    ).toBeVisible();
+    await expect(control.getByText('Note', { exact: true })).toBeVisible();
+
+    await page.reload();
+    await expect(control.getByText('Note', { exact: true })).toBeVisible();
+    await control.getByRole('button', { name: 'Edit note for ayah 3', exact: true }).click();
+    dialog = page.getByTestId('quran-note-dialog');
+    await expect(dialog.getByRole('textbox')).toHaveValue('Reflect on the guidance in this ayah');
+    await dialog.getByRole('textbox').fill('Updated reflection');
+    await dialog.getByRole('button', { name: 'Save note', exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    await control.getByRole('button', { name: 'Edit note for ayah 3', exact: true }).click();
+    dialog = page.getByTestId('quran-note-dialog');
+    await expect(dialog.getByRole('textbox')).toHaveValue('Updated reflection');
+    await dialog.getByRole('button', { name: 'Clear note', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(control.getByText('Note', { exact: true })).toBeHidden();
+    await expect(
+      control.getByRole('button', { name: 'Remove bookmark for ayah 3', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await page.reload();
+    await expect(control.getByText('Note', { exact: true })).toBeHidden();
+    await expect(
+      control.getByRole('button', { name: 'Remove bookmark for ayah 3', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await page.reload();
+    await expect(
+      page
+        .getByTestId('ayah-bookmark-controls-3')
+        .getByRole('button', { name: 'Edit note for ayah 3', exact: true }),
+    ).toBeVisible();
+  });
+
+  test('surah note roundtrips through the reader and the bookmarks view', async ({ page }) => {
+    await openApp(page);
+    await bookmarkAyah(page, 1, 2);
+
+    await page.getByRole('button', { name: 'Add surah note', exact: true }).click();
+    const dialog = page.getByTestId('quran-surah-note-dialog');
+    await dialog.getByRole('textbox').fill('Opening surah study note');
+    await dialog.getByRole('button', { name: 'Save note', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText('Surah note saved', { exact: true })).toBeVisible();
+
+    await page.goto('/quran/bookmarks');
+    await expect(page.locator('#page-quran-bookmarks')).toHaveText('Bookmarks');
+    await expect(page.getByText('Opening surah study note', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Edit note for surah Al-Faatiha', exact: true }),
+    ).toBeVisible();
+  });
+
+  test('bookmarks view navigates, groups, jumps, and deletes', async ({ page }) => {
+    await openApp(page);
+    await page.goto('/quran/bookmarks');
+    await expect(page.getByText('No bookmarks yet', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Browse the Quran', exact: true })).toHaveAttribute(
+      'href',
+      '/quran',
+    );
+
+    await bookmarkAyah(page, 1, 2);
+    await bookmarkAyah(page, 2, 255);
+
+    await page.goto('/quran/bookmarks');
+    await expect(page.getByTestId('bookmark-1:2')).toBeVisible();
+    await expect(page.getByTestId('bookmark-2:255')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^1\. Al-Faatiha/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^2\. Al-Baqara/ })).toBeVisible();
+
+    const jump = page.getByRole('link', { name: 'Jump to Al-Baqara ayah 255', exact: true });
+    await expect(jump).toHaveAttribute('href', '/quran/2?ayah=255');
+    await jump.click();
+    await expect(page).toHaveURL(/\/quran\/2\?ayah=255$/);
+    await expect.poll(() => isAyahInViewport(page, 255)).toBe(true);
+
+    await page.goto('/quran/bookmarks');
+    await expect(
+      page.getByRole('button', { name: 'Add note for surah Al-Faatiha', exact: true }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Add note for surah Al-Faatiha', exact: true }).click();
+    const surahDialog = page.getByTestId('quran-surah-note-dialog');
+    await surahDialog.getByRole('textbox').fill('Saved on the bookmarks page');
+    await surahDialog.getByRole('button', { name: 'Save note', exact: true }).click();
+    await expect(surahDialog).toBeHidden();
+    await expect(page.getByText('Saved on the bookmarks page', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Edit note for surah Al-Faatiha', exact: true }),
+    ).toBeVisible();
+
+    await page
+      .getByRole('button', { name: 'Delete bookmark for Al-Baqara ayah 255', exact: true })
+      .click();
+    await expect(page.getByTestId('bookmark-2:255')).toBeHidden();
+    await page.reload();
+    await expect(page.getByTestId('bookmark-2:255')).toBeHidden();
+    await expect(page.getByTestId('bookmark-1:2')).toBeVisible();
+
+    const state = await mockState(page);
+    expect(state.quranBookmarks.map((b) => `${b.surah_id}:${b.ayah_number}`)).toEqual(['1:2']);
+  });
+
+  test('reading progress becomes a Continue pill and only jumps when clicked', async ({ page }) => {
+    await openApp(page);
+    await page.goto('/quran/2');
+    await page.locator('[data-ayah="10"]').evaluate((element) => {
+      element.scrollIntoView({ block: 'start' });
+    });
+
+    await expect
+      .poll(async () => (await mockState(page)).quranProgress.length, { timeout: 5000 })
+      .toBe(1);
+    const [{ last_ayah: storedAyah }] = (await mockState(page)).quranProgress;
+    expect(storedAyah).toBeGreaterThan(1);
+
+    await page.goto('/quran/2');
+    const pill = page.getByTestId('quran-continue');
+    await expect(pill).toBeVisible();
+    await expect(pill).toHaveText(`Continue at ayah ${storedAyah}`);
+    expect(await isAyahInViewport(page, storedAyah)).toBe(false);
+
+    await page.goto('/quran');
+    const continueCard = page.getByTestId('quran-list-continue');
+    await expect(continueCard).toBeVisible();
+    await expect(continueCard).toHaveAttribute('href', `/quran/2?ayah=${storedAyah}`);
+    await continueCard.click();
+    await expect(page).toHaveURL(new RegExp(`/quran/2\\?ayah=${storedAyah}$`));
+    await expect.poll(() => isAyahInViewport(page, storedAyah)).toBe(true);
+  });
+
+  test('recitation follow-scroll does not write reading progress', async ({ page }) => {
+    await openApp(page);
+    // Repeat the short fixture so playback stays active across the debounce window.
+    const longMp3 = Buffer.concat(Array.from({ length: 40 }, () => FIXTURE_MP3));
+    await page.route(MOCK_MP3_URL, (route) =>
+      route.fulfill({ body: longMp3, contentType: 'audio/mpeg' }),
+    );
+    await page.addInitScript(() => {
+      const internals = (
+        window as unknown as {
+          __TAURI_INTERNALS__?: {
+            invoke: (cmd: string, args?: unknown, opts?: unknown) => Promise<unknown>;
+          };
+        }
+      ).__TAURI_INTERNALS__;
+      if (!internals) return;
+      const wrapped = internals.invoke.bind(internals);
+      (window as unknown as { __PROGRESS_CALLS__: number }).__PROGRESS_CALLS__ = 0;
+      internals.invoke = (cmd, args, opts) => {
+        if (cmd === 'report_quran_progress') {
+          (window as unknown as { __PROGRESS_CALLS__: number }).__PROGRESS_CALLS__++;
+        }
+        return wrapped(cmd, args, opts);
+      };
+    });
+
+    await page.goto('/quran/1');
+    const player = page.locator('[aria-label="Recitation player"]');
+    // Click Play without Playwright's auto-scroll: the reader must start in
+    // follow mode with ayah 1 already in view.
+    await player
+      .getByRole('button', { name: 'Play', exact: true })
+      .evaluate((element) => (element as HTMLElement).click());
+    await expect(player.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+    await expect(page.getByTestId('jump-to-recitation')).toBeHidden();
+
+    for (let step = 0; step < 12; step += 1) {
+      await page.evaluate(() => window.scrollBy(0, 2));
+      await page.waitForTimeout(100);
+    }
+    await expect(page.getByTestId('jump-to-recitation')).toBeHidden();
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __PROGRESS_CALLS__: number }).__PROGRESS_CALLS__,
+      ),
+    ).toBe(0);
+
+    await player
+      .getByRole('button', { name: 'Stop', exact: true })
+      .evaluate((element) => (element as HTMLElement).click());
+    await page.locator('[data-ayah="5"]').evaluate((element) => {
+      element.scrollIntoView({ block: 'start' });
+    });
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(
+            () => (window as unknown as { __PROGRESS_CALLS__: number }).__PROGRESS_CALLS__,
+          ),
+        { timeout: 5000 },
+      )
+      .toBeGreaterThan(0);
+  });
+});

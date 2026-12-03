@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import {
   attachErrorCollectors,
   prepareRetryDatabase,
+  readQuranBookmarkRows,
   startupAttemptOutcome,
   validateSmokeResult,
 } from './native-smoke.mjs';
@@ -22,6 +23,7 @@ import {
 const LOCAL_DATE = '2026-12-02';
 const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 const APP_VERSION_TEXT = `Rafiq v${JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version}`;
+const BOOKMARK = { surah_id: 2, ayah_number: 255, note: 'native smoke bookmark' };
 
 function withTempDir(run) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'rafiq-native-smoke-test-'));
@@ -49,7 +51,7 @@ function validResult() {
       ipc: {
         location: { city: { name: 'Melbourne' }, timezone: 'Australia/Melbourne' },
         localDate: LOCAL_DATE,
-        dbStatus: { version: 3 },
+        dbStatus: { version: 4 },
         prayerTimes: {
           fajr: '2026-12-02T04:12:00+11:00',
           dhuhr: '2026-12-02T13:20:00+11:00',
@@ -62,35 +64,56 @@ function validResult() {
           { log_date: SEED_BASELINE.logDate, prayer: SEED_BASELINE.prayer },
           { log_date: LOCAL_DATE, prayer: 'fajr' },
         ],
+        quran: {
+          initial: [],
+          added: BOOKMARK,
+          fetched: [BOOKMARK],
+        },
       },
       db: {
-        schemaVersion: 3,
-        tables: ['meta', 'prayer_log', 'recitation', 'settings'],
+        schemaVersion: 4,
+        tables: [
+          'meta',
+          'prayer_log',
+          'quran_bookmarks',
+          'quran_progress',
+          'quran_surah_notes',
+          'recitation',
+          'settings',
+        ],
         rows: [
           { log_date: SEED_BASELINE.logDate, prayer: SEED_BASELINE.prayer },
           { log_date: LOCAL_DATE, prayer: 'fajr' },
         ],
+        quranBookmarks: [BOOKMARK],
       },
     },
     restart: {
       ipc: {
-        dbStatus: { version: 3 },
+        dbStatus: { version: 4 },
         prayerLog: [
           { log_date: SEED_BASELINE.logDate, prayer: SEED_BASELINE.prayer },
           { log_date: LOCAL_DATE, prayer: 'fajr' },
         ],
+        quranBookmarks: [BOOKMARK],
       },
-      db: { schemaVersion: 3 },
+      db: { schemaVersion: 4, quranBookmarks: [BOOKMARK] },
     },
     errors: { console: [], pageErrors: [] },
   };
 }
 
-/** Simulates the app's v2 -> v3 migration so a retry has a live database to fix. */
-function migrateToV3(dataDir) {
+/** Simulates the app's full v2 -> v4 migration so a retry has a live database to fix. */
+function migrateToV4(dataDir) {
   const db = new DatabaseSync(path.join(dataDir, DATABASE_FILENAME));
   try {
-    db.exec('CREATE TABLE recitation (id INTEGER PRIMARY KEY); UPDATE meta SET schema_version = 3;');
+    db.exec(`
+      CREATE TABLE recitation (id INTEGER PRIMARY KEY);
+      CREATE TABLE quran_bookmarks (surah_id INTEGER, ayah_number INTEGER, note TEXT, created_at TEXT, updated_at TEXT);
+      CREATE TABLE quran_surah_notes (surah_id INTEGER PRIMARY KEY, note TEXT);
+      CREATE TABLE quran_progress (surah_id INTEGER PRIMARY KEY, last_ayah INTEGER);
+      UPDATE meta SET schema_version = 4;
+    `);
   } finally {
     db.close();
   }
@@ -208,15 +231,49 @@ test('validation fails when the seed already contains recitation', () => {
   assert.match(problems[0], /recitation table/);
 });
 
-test('validation fails when the migrated schema version is not 3', () => {
+test('validation fails when the migrated schema version is not 4', () => {
   const result = validResult();
-  result.firstRun.db.schemaVersion = 2;
-  result.firstRun.ipc.dbStatus.version = 2;
-  result.restart.ipc.dbStatus.version = 2;
-  result.restart.db.schemaVersion = 2;
+  result.firstRun.db.schemaVersion = 3;
+  result.firstRun.ipc.dbStatus.version = 3;
+  result.restart.ipc.dbStatus.version = 3;
+  result.restart.db.schemaVersion = 3;
   const problems = validateSmokeResult(result);
   assert.equal(problems.length, 4);
   for (const problem of problems) assert.match(problem, /version/i);
+});
+
+test('validation fails when a v4 Quran table is missing', () => {
+  const result = validResult();
+  result.firstRun.db.tables = result.firstRun.db.tables.filter(
+    (table) => table !== 'quran_progress',
+  );
+  const problems = validateSmokeResult(result);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /quran_progress table/);
+});
+
+test('validation fails when the bookmark write did not round-trip over IPC', () => {
+  const result = validResult();
+  result.firstRun.ipc.quran.fetched = [];
+  const problems = validateSmokeResult(result);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /get_quran_bookmarks_for_surah/);
+});
+
+test('validation fails when the bookmark write is missing from SQLite', () => {
+  const result = validResult();
+  result.firstRun.db.quranBookmarks = [];
+  const problems = validateSmokeResult(result);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /database is missing the new Quran bookmark row/);
+});
+
+test('validation fails when the bookmark did not survive the restart', () => {
+  const result = validResult();
+  result.restart.ipc.quranBookmarks = [];
+  const problems = validateSmokeResult(result);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /Quran bookmark did not survive the app restart/);
 });
 
 test('validation fails when the app reports uncaught page errors', () => {
@@ -256,6 +313,27 @@ test('error collectors record console and page errors emitted after attach', () 
   assert.deepEqual(errors.pageErrors, ['Error: TypeError: boom']);
 });
 
+test('bookmark rows are read straight from the migrated SQLite file', () => {
+  withTempDir((dir) => {
+    seedV2Database(dir);
+    migrateToV4(dir);
+    const dbPath = path.join(dir, DATABASE_FILENAME);
+    const db = new DatabaseSync(dbPath);
+    try {
+      db.prepare(
+        `INSERT INTO quran_bookmarks (surah_id, ayah_number, note, created_at, updated_at)
+         VALUES (2, 255, 'note', '2026-12-03T00:00:00Z', '2026-12-03T00:00:00Z')`,
+      ).run();
+    } finally {
+      db.close();
+    }
+
+    assert.deepEqual(readQuranBookmarkRows(dbPath), [
+      { surah_id: 2, ayah_number: 255, note: 'note' },
+    ]);
+  });
+});
+
 test('retry preparation restores the v2 seed only for the first phase', () => {
   withTempDir((root) => {
     const dataDir = path.join(root, 'first');
@@ -263,7 +341,7 @@ test('retry preparation restores the v2 seed only for the first phase', () => {
     const backupPath = path.join(root, 'seed-v2-backup.db');
     const dbPath = path.join(dataDir, DATABASE_FILENAME);
     copyFileSync(dbPath, backupPath);
-    migrateToV3(dataDir);
+    migrateToV4(dataDir);
     writeFileSync(`${dbPath}-wal`, 'stale');
     writeFileSync(`${dbPath}-shm`, 'stale');
 
@@ -273,6 +351,10 @@ test('retry preparation restores the v2 seed only for the first phase', () => {
     const restored = readDatabaseSnapshot(dbPath);
     assert.equal(restored.schemaVersion, 2);
     assert.ok(!restored.tables.includes('recitation'), 'restored seed must not keep v3 tables');
+    assert.ok(
+      !restored.tables.includes('quran_bookmarks'),
+      'restored seed must not keep v4 tables',
+    );
     assert.ok(
       restored.rows.some((row) => row.log_date === SEED_BASELINE.logDate),
       'restored seed must keep the baseline row',
@@ -286,7 +368,7 @@ test('retry preparation restores the v2 seed only for the first phase', () => {
     seedV2Database(dataDir);
     const backupPath = path.join(root, 'seed-v2-backup.db');
     copyFileSync(path.join(dataDir, DATABASE_FILENAME), backupPath);
-    migrateToV3(dataDir);
+    migrateToV4(dataDir);
 
     const restartRetry = prepareRetryDatabase({
       phase: 'restart',
@@ -294,10 +376,10 @@ test('retry preparation restores the v2 seed only for the first phase', () => {
       seedBackupPath: backupPath,
     });
 
-    assert.deepEqual(restartRetry, { restored: false, schemaVersion: 3 });
+    assert.deepEqual(restartRetry, { restored: false, schemaVersion: 4 });
     assert.equal(
       readDatabaseSnapshot(path.join(dataDir, DATABASE_FILENAME)).schemaVersion,
-      3,
+      4,
       'restart retry must keep the migrated database',
     );
   });

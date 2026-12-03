@@ -13,7 +13,8 @@ test.describe('Quran Reader', () => {
     await page.goto('/quran');
     // List should contain 114 entries (mock returns full dataset)
     await expect(page.getByText(/114|surah/i).first()).toBeVisible({ timeout: 5_000 });
-    const items = page.locator('a[href^="/quran/"]');
+    // The Bookmarks entry also links under /quran/; only surah links count.
+    const items = page.locator('a[href^="/quran/"]:not([href="/quran/bookmarks"])');
     await expect(items.first()).toBeVisible();
     await expect(items).toHaveCount(114, { timeout: 10_000 });
   });

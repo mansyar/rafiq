@@ -66,9 +66,9 @@
 - **Goal:** Users can edit every preference in a keyboard-operable Settings card, and Today marks prayers whose reminders are off without hiding them.
 - **Depends on:** Phase 2
 - **Covers:** FR-2, FR-3 (UI), FR-4 (UI), FR-6 (UI), FR-8, FR-12, NFR-4
-- **Touches:** `src/lib/prayer.ts`, `src/lib/prayer-preferences.ts` (new), `src/pages/settings.tsx`, `src/pages/settings.test.tsx`, `src/pages/today.tsx`, `src/pages/today.test.tsx`, `src/locales/en.json`, `src/locales/id.json`, frontend test fixtures that construct `ResolvedLocation`
+- **Touches:** `src/lib/prayer.ts`, `src/lib/prayer-preferences.ts` (new), `src/pages/settings.tsx`, `src/pages/settings.test.tsx`, `src/pages/today.tsx`, `src/pages/today.test.tsx`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, frontend test fixtures that construct `ResolvedLocation`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Add typed frontend preference access** - covers: FR-9
   - [ ] **P3.T1.1:** Add `src/lib/prayer-preferences.ts` with the mirrored types, defaults, `getPrayerPreferences`, `setPrayerPreferences`, and stable query keys.

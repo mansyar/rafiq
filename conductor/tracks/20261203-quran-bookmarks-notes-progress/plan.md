@@ -14,20 +14,20 @@
 - **Covers:** FR-1, FR-9, FR-10, FR-11, NFR-4, NFR-6, AC-9, AC-10
 - **Touches:** `crates/rafiq-core/src/storage/db.rs`, `crates/rafiq-core/src/storage/mod.rs`, `crates/rafiq-core/src/storage/quran_notes.rs`, `crates/rafiq-core/src/quran/mod.rs`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Add migration 4 and the three Quran tables** — covers: FR-1
-  - [ ] **P1.T1.1: Add table constraints, composite/primary keys, and timestamp columns**
-  - [ ] **P1.T1.2: Test fresh migration and transactional v3 → v4 upgrade with existing rows preserved**
-- [ ] **P1.T2: Add core validation and note normalization** — covers: FR-10, NFR-4
-  - [ ] **P1.T2.1: Validate surah 1..=114 and ayah against bundled surah bounds**
-  - [ ] **P1.T2.2: Trim notes, treat whitespace-only as cleared, and enforce 500/2,000 limits**
-- [ ] **P1.T3: Implement repository operations** — covers: FR-9, FR-11
-  - [ ] **P1.T3.1: Implement bookmark list/upsert/remove/note operations with idempotent writes**
-  - [ ] **P1.T3.2: Implement surah-note get/set/clear operations**
-  - [ ] **P1.T3.3: Implement progress upsert/get/summary with deterministic ordering**
-  - [ ] **P1.T3.4: Test persistence, duplicate writes, boundary values, and missing rows**
-- [ ] **P1.T4: Run the phase gate and record evidence** — covers: FR-1, FR-9, FR-10
+- [x] **P1.T1: Add migration 4 and the three Quran tables** — covers: FR-1
+  - [x] **P1.T1.1: Add table constraints, composite/primary keys, and timestamp columns**
+  - [x] **P1.T1.2: Test fresh migration and transactional v3 → v4 upgrade with existing rows preserved**
+- [x] **P1.T2: Add core validation and note normalization** — covers: FR-10, NFR-4
+  - [x] **P1.T2.1: Validate surah 1..=114 and ayah against bundled surah bounds**
+  - [x] **P1.T2.2: Trim notes, treat whitespace-only as cleared, and enforce 500/2,000 limits**
+- [x] **P1.T3: Implement repository operations** — covers: FR-9, FR-11
+  - [x] **P1.T3.1: Implement bookmark list/upsert/remove/note operations with idempotent writes**
+  - [x] **P1.T3.2: Implement surah-note get/set/clear operations**
+  - [x] **P1.T3.3: Implement progress upsert/get/summary with deterministic ordering**
+  - [x] **P1.T3.4: Test persistence, duplicate writes, boundary values, and missing rows**
+- [x] **P1.T4: Run the phase gate and record evidence** — covers: FR-1, FR-9, FR-10
 
 ## Phase 2: Tauri Command Family and Contract
 

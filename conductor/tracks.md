@@ -12,3 +12,4 @@
 - [x] **Track: Harden CI, Security Gates, and Native Smoke** - [20261202-ci-hardening](./archive/20261202-ci-hardening/index.md) - chore - high
 - [x] **Track: Release 1.4.0 - Foundation** - [20261202-release-140](./archive/20261202-release-140/index.md) - chore - high
 - [x] **Track: Triage the Dependabot Queue and Pin the Dependency Baseline** - [20261203-dependency-baseline](./archive/20261203-dependency-baseline/index.md) - chore - high
+- [x] **Track: Release 1.4.1 - Security Baseline** - [20261203-release-141](./archive/20261203-release-141/index.md) - chore - high

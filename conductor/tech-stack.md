@@ -179,8 +179,9 @@ the coverage/target layout aligned.
   > the app uses; `tauri-apps/tauri-action` stays on `v0`, with v1 deferred to
   > the 1.5.0 release track because its release-input and asset/`latest.json`
   > naming changes can only be validated by a real tagged release. Dependabot
-  > ignores major updates for both (added in Phase 2). The app version stays
-  > 1.4.0, the SQLite schema stays 3, and the command contract stays 34
+  > ignores major updates for both (added in Phase 2). At the time of that
+  > track the app stayed 1.4.0; release track `20261203-release-141` bumps it to
+  > 1.4.1. The SQLite schema stays 3, and the command contract stays 34
   > commands; the libsqlite3-sys 0.38.2 -> 0.40.0 bump clears the medium
   > RUSTSEC-2026-0459 advisory, so `pnpm audit:ci` now reports zero Cargo and
   > npm advisories. The full chain (`verify`, `build`, `e2e`, `audit:ci`,

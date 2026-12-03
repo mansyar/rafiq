@@ -5,7 +5,9 @@ All notable changes to Rafiq will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.4.1] - 2026-12-03
+
+Security Baseline — refreshed dependency baseline with no new user-facing features.
 
 ### Changed
 
@@ -13,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `jiff` remains 0.2.46 because `adhaan` 0.3.0 requires jiff 0.2 and jiff 1.x removed `jiff::Zoned`, which the app uses. Dependabot ignores jiff major updates.
 - `tauri-apps/tauri-action` remains on `v0`; the v1 upgrade is deferred to the 1.5.0 release track because it changes release inputs and asset/`latest.json` naming that only a real tagged release can validate. Dependabot ignores tauri-action major updates.
 
-The application version stays 1.4.0, the SQLite schema stays 3, and the Tauri command contract stays 34 commands. This entry records internal dependency maintenance; it ships no user-facing changes.
+The SQLite schema stays 3 and the Tauri command contract stays 34 commands. This release records internal dependency maintenance; it ships no new user-facing features.
 
 ## [1.4.0] - 2026-12-02
 

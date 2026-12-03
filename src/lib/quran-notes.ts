@@ -16,6 +16,11 @@ export interface QuranSurahNote {
   updated_at: string;
 }
 
+export interface QuranLibrarySnapshot {
+  bookmarks: QuranBookmark[];
+  surah_notes: QuranSurahNote[];
+}
+
 export interface QuranProgress {
   surah_id: number;
   last_ayah: number;
@@ -34,8 +39,8 @@ export const SURAH_NOTE_MAX_CHARS = 2000;
 // ── Tauri invoke wrappers ─────────────────────────────────────────────────
 // Tauri deserializes command arguments from camelCase in JavaScript.
 
-export async function listQuranBookmarks(): Promise<QuranBookmark[]> {
-  return invoke<QuranBookmark[]>('list_quran_bookmarks');
+export async function getQuranLibrarySnapshot(): Promise<QuranLibrarySnapshot> {
+  return invoke<QuranLibrarySnapshot>('list_quran_bookmarks');
 }
 
 export async function getQuranBookmarksForSurah(surahId: number): Promise<QuranBookmark[]> {
@@ -96,6 +101,7 @@ const QURAN_NOTES_ROOT = 'quran-notes' as const;
 
 export const quranNotesKeys = {
   all: [QURAN_NOTES_ROOT] as const,
+  library: () => [QURAN_NOTES_ROOT, 'library'] as const,
   bookmarks: () => [QURAN_NOTES_ROOT, 'bookmarks'] as const,
   bookmarksForSurah: (surahId: number) => [QURAN_NOTES_ROOT, 'bookmarks', surahId] as const,
   surahNote: (surahId: number) => [QURAN_NOTES_ROOT, 'surah-note', surahId] as const,
@@ -160,6 +166,10 @@ export interface QuranBookmarkGroup {
   bookmarks: QuranBookmark[];
 }
 
+export interface QuranLibraryGroup extends QuranBookmarkGroup {
+  note: QuranSurahNote | null;
+}
+
 /**
  * Groups bookmarks into ascending Mushaf order with ascending ayahs inside
  * each surah. Copies the input so query data is never mutated (FR-8).
@@ -178,6 +188,23 @@ export function groupBookmarksBySurah(bookmarks: readonly QuranBookmark[]): Qura
       surahId,
       bookmarks: [...entries].sort((left, right) => left.ayah_number - right.ayah_number),
     }));
+}
+
+/**
+ * Groups the library snapshot into ascending Mushaf order. Surahs with only
+ * a note still get a group so note-only entries stay visible (FR-8).
+ */
+export function groupQuranLibrary(snapshot: QuranLibrarySnapshot): QuranLibraryGroup[] {
+  const groups = new Map<number, QuranLibraryGroup>();
+  for (const group of groupBookmarksBySurah(snapshot.bookmarks)) {
+    groups.set(group.surahId, { ...group, note: null });
+  }
+  for (const note of snapshot.surah_notes) {
+    const group = groups.get(note.surah_id);
+    if (group) group.note = note;
+    else groups.set(note.surah_id, { surahId: note.surah_id, bookmarks: [], note });
+  }
+  return [...groups.values()].sort((left, right) => left.surahId - right.surahId);
 }
 
 /** Reads a positive in-range `?ayah=` value; anything else is ignored. */
@@ -201,15 +228,21 @@ export interface AyahViewportCard {
 }
 
 /**
- * The first ayah intersecting the viewport, in document order. Cards are
- * expected in document order; `viewportHeight` is the visible bottom edge.
+ * The first substantially visible ayah, in document order. A card must show
+ * at least half of its own height, so a bottom-edge sliver never wins. Cards
+ * are expected in document order; `viewportHeight` is the visible bottom edge.
  */
 export function topmostVisibleAyah(
   cards: readonly AyahViewportCard[],
   viewportHeight: number,
 ): number | null {
   for (const card of cards) {
-    if (card.bottom > 0 && card.top < viewportHeight) return card.ayah;
+    const height = card.bottom - card.top;
+    if (height <= 0) continue;
+    const visibleTop = Math.max(card.top, 0);
+    const visibleBottom = Math.min(card.bottom, viewportHeight);
+    const visibleHeight = visibleBottom - visibleTop;
+    if (visibleHeight > 0 && visibleHeight * 2 >= height) return card.ayah;
   }
   return null;
 }

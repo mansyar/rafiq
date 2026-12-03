@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initI18n } from '@/i18n';
-import type { QuranBookmark, QuranSurahNote } from '@/lib/quran-notes';
+import type { QuranBookmark, QuranLibrarySnapshot, QuranSurahNote } from '@/lib/quran-notes';
 
 vi.mock('@/lib/quran', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/quran')>();
@@ -18,18 +18,16 @@ vi.mock('@/lib/quran-notes', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/quran-notes')>();
   return {
     ...actual,
-    listQuranBookmarks: vi.fn(),
+    getQuranLibrarySnapshot: vi.fn(),
     removeQuranBookmark: vi.fn(),
     setQuranBookmarkNote: vi.fn(),
-    getQuranSurahNote: vi.fn(),
     setQuranSurahNote: vi.fn(),
   };
 });
 
 import { listSurahs, type Surah } from '@/lib/quran';
 import {
-  getQuranSurahNote,
-  listQuranBookmarks,
+  getQuranLibrarySnapshot,
   removeQuranBookmark,
   setQuranBookmarkNote,
   setQuranSurahNote,
@@ -77,6 +75,13 @@ function surahNote(surahId: number, note: string): QuranSurahNote {
   return { surah_id: surahId, note, updated_at: '2026-01-02T00:00:00Z' };
 }
 
+function snapshot(
+  bookmarks: QuranBookmark[],
+  surah_notes: QuranSurahNote[] = [],
+): QuranLibrarySnapshot {
+  return { bookmarks, surah_notes };
+}
+
 function renderBookmarks() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -97,12 +102,9 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(listSurahs).mockResolvedValue([alFatihah, alBaqarah]);
-  vi.mocked(listQuranBookmarks).mockResolvedValue([
-    bookmark(2, 2, '  Reflect on kinship  '),
-    bookmark(1, 7),
-    bookmark(2, 1),
-  ]);
-  vi.mocked(getQuranSurahNote).mockResolvedValue(null);
+  vi.mocked(getQuranLibrarySnapshot).mockResolvedValue(
+    snapshot([bookmark(2, 2, '  Reflect on kinship  '), bookmark(1, 7), bookmark(2, 1)]),
+  );
   vi.mocked(removeQuranBookmark).mockResolvedValue(true);
   vi.mocked(setQuranBookmarkNote).mockImplementation(async (surahId, ayah, note) =>
     bookmark(surahId, ayah, note),
@@ -152,20 +154,67 @@ describe('QuranBookmarks grouping', () => {
       screen.getByRole('button', { name: 'Delete bookmark for Al-Baqarah ayah 2' }),
     ).toBeInTheDocument();
   });
-});
 
-describe('QuranBookmarks deletion', () => {
-  it('removes a bookmark and refetches the list', async () => {
+  it('loads the whole library in one snapshot request', async () => {
     renderBookmarks();
 
     await screen.findByTestId('bookmark-2:2');
-    vi.mocked(listQuranBookmarks).mockResolvedValue([bookmark(1, 7), bookmark(2, 1)]);
+    expect(getQuranLibrarySnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows note-only surahs without an empty bookmark list', async () => {
+    vi.mocked(getQuranLibrarySnapshot).mockResolvedValue(
+      snapshot([bookmark(2, 1)], [surahNote(1, 'Only a study note')]),
+    );
+
+    renderBookmarks();
+
+    expect(await screen.findByText('Only a study note')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '1. Al-Fatihah — The Opening' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No bookmarks yet')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('list', { name: '1. Al-Fatihah — The Opening' }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('QuranBookmarks deletion', () => {
+  it('removes a bookmark and refetches the library', async () => {
+    renderBookmarks();
+
+    await screen.findByTestId('bookmark-2:2');
+    vi.mocked(getQuranLibrarySnapshot).mockResolvedValue(
+      snapshot([bookmark(1, 7), bookmark(2, 1)]),
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete bookmark for Al-Baqarah ayah 2' }));
 
     await waitFor(() => expect(removeQuranBookmark).toHaveBeenCalledWith(2, 2));
     await waitFor(() => expect(screen.queryByTestId('bookmark-2:2')).not.toBeInTheDocument());
-    expect(listQuranBookmarks).toHaveBeenCalledTimes(2);
+    expect(getQuranLibrarySnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the surah note visible after deleting the last bookmark', async () => {
+    vi.mocked(getQuranLibrarySnapshot).mockResolvedValue(
+      snapshot([bookmark(1, 7)], [surahNote(1, 'Themes of mercy')]),
+    );
+
+    renderBookmarks();
+    await screen.findByTestId('bookmark-1:7');
+    vi.mocked(getQuranLibrarySnapshot).mockResolvedValue(
+      snapshot([], [surahNote(1, 'Themes of mercy')]),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete bookmark for Al-Fatihah ayah 7' }));
+
+    await waitFor(() => expect(screen.queryByTestId('bookmark-1:7')).not.toBeInTheDocument());
+    expect(
+      screen.getByRole('heading', { name: '1. Al-Fatihah — The Opening' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Themes of mercy')).toBeInTheDocument();
+    expect(screen.queryByText('No bookmarks yet')).not.toBeInTheDocument();
   });
 
   it('surfaces a delete failure', async () => {
@@ -209,12 +258,12 @@ describe('QuranBookmarks bookmark notes', () => {
 
 describe('QuranBookmarks surah notes', () => {
   beforeEach(() => {
-    vi.mocked(getQuranSurahNote).mockImplementation(async (surahId) =>
-      surahId === 1 ? surahNote(1, 'Themes of mercy') : null,
+    vi.mocked(getQuranLibrarySnapshot).mockResolvedValue(
+      snapshot([bookmark(1, 7), bookmark(2, 1)], [surahNote(1, 'Themes of mercy')]),
     );
   });
 
-  it('loads and edits a surah note per group', async () => {
+  it('shows snapshot notes and edits them once at page level', async () => {
     renderBookmarks();
 
     expect(await screen.findByText('Themes of mercy')).toBeInTheDocument();
@@ -227,7 +276,7 @@ describe('QuranBookmarks surah notes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
 
     await waitFor(() => expect(setQuranSurahNote).toHaveBeenCalledWith(1, 'Mercy and guidance'));
-    await waitFor(() => expect(getQuranSurahNote).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(getQuranLibrarySnapshot).toHaveBeenCalledTimes(2));
   });
 
   it('adds a surah note to a group without one', async () => {
@@ -250,27 +299,11 @@ describe('QuranBookmarks surah notes', () => {
 
     await waitFor(() => expect(setQuranSurahNote).toHaveBeenCalledWith(1, ''));
   });
-
-  it('shows a retryable error state for a failed surah note', async () => {
-    vi.mocked(getQuranSurahNote).mockImplementation(async (surahId) => {
-      if (surahId === 1) throw new Error('offline');
-      return null;
-    });
-
-    renderBookmarks();
-
-    expect(await screen.findByText('Couldn’t load the note: Error: offline')).toBeInTheDocument();
-    vi.mocked(getQuranSurahNote).mockResolvedValue(surahNote(1, 'Recovered note'));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Retry loading the note for Al-Fatihah' }));
-
-    expect(await screen.findByText('Recovered note')).toBeInTheDocument();
-  });
 });
 
 describe('QuranBookmarks page states', () => {
   it('shows a loading status', async () => {
-    vi.mocked(listQuranBookmarks).mockImplementation(() => new Promise(() => undefined));
+    vi.mocked(getQuranLibrarySnapshot).mockImplementation(() => new Promise(() => undefined));
 
     renderBookmarks();
 
@@ -278,7 +311,7 @@ describe('QuranBookmarks page states', () => {
   });
 
   it('shows a retryable error and refetches', async () => {
-    vi.mocked(listQuranBookmarks).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(getQuranLibrarySnapshot).mockRejectedValueOnce(new Error('offline'));
 
     renderBookmarks();
 
@@ -288,11 +321,11 @@ describe('QuranBookmarks page states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(await screen.findByTestId('bookmark-1:7')).toBeInTheDocument();
-    expect(listQuranBookmarks).toHaveBeenCalledTimes(2);
+    expect(getQuranLibrarySnapshot).toHaveBeenCalledTimes(2);
   });
 
   it('shows an empty state with a link back to the Quran list', async () => {
-    vi.mocked(listQuranBookmarks).mockResolvedValue([]);
+    vi.mocked(getQuranLibrarySnapshot).mockResolvedValue(snapshot([]));
 
     renderBookmarks();
 

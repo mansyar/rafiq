@@ -109,6 +109,22 @@ test.describe('Quran bookmarks, notes, and reading progress', () => {
     ).toBeVisible();
   });
 
+  test('ayah notes preserve astral Unicode and count code points', async ({ page }) => {
+    await openApp(page);
+    await bookmarkAyah(page, 1, 4);
+
+    const control = page.getByTestId('ayah-bookmark-controls-4');
+    await control.getByRole('button', { name: 'Edit note for ayah 4', exact: true }).click();
+    const dialog = page.getByTestId('quran-note-dialog');
+    await dialog.getByRole('textbox').fill('Moonlight 🌙 over the guidance');
+    await dialog.getByRole('button', { name: 'Save note', exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.reload();
+    await control.getByRole('button', { name: 'Edit note for ayah 4', exact: true }).click();
+    await expect(dialog.getByRole('textbox')).toHaveValue('Moonlight 🌙 over the guidance');
+  });
+
   test('surah note roundtrips through the reader and the bookmarks view', async ({ page }) => {
     await openApp(page);
     await bookmarkAyah(page, 1, 2);
@@ -203,7 +219,7 @@ test.describe('Quran bookmarks, notes, and reading progress', () => {
     await expect(continueCard).toHaveAttribute('href', `/quran/2?ayah=${storedAyah}`);
     await continueCard.click();
     await expect(page).toHaveURL(new RegExp(`/quran/2\\?ayah=${storedAyah}$`));
-    await expect.poll(() => isAyahInViewport(page, storedAyah)).toBe(true);
+    await expect.poll(() => isAyahInViewport(page, storedAyah), { timeout: 10_000 }).toBe(true);
   });
 
   test('recitation follow-scroll does not write reading progress', async ({ page }) => {

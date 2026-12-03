@@ -9,13 +9,23 @@ use rafiq_core::storage::{
     QuranBookmark, QuranNotesRepo, QuranProgress, QuranReadingSummaryEntry, QuranSurahNote,
 };
 use rusqlite::Connection;
+use serde::Serialize;
 use tauri::State;
 
-/// All bookmarks in Mushaf order.
-pub fn list_quran_bookmarks_impl(conn: &Connection) -> Result<Vec<QuranBookmark>, String> {
-    QuranNotesRepo::new(conn)
-        .list_bookmarks()
-        .map_err(|err| err.to_string())
+/// The bookmark and surah-note library in one snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct QuranLibrarySnapshot {
+    pub bookmarks: Vec<QuranBookmark>,
+    pub surah_notes: Vec<QuranSurahNote>,
+}
+
+/// All bookmarks in Mushaf order and all surah notes in ascending order.
+pub fn list_quran_bookmarks_impl(conn: &Connection) -> Result<QuranLibrarySnapshot, String> {
+    let repo = QuranNotesRepo::new(conn);
+    Ok(QuranLibrarySnapshot {
+        bookmarks: repo.list_bookmarks().map_err(|err| err.to_string())?,
+        surah_notes: repo.list_surah_notes().map_err(|err| err.to_string())?,
+    })
 }
 
 /// Bookmarks for one surah in ayah order.
@@ -115,7 +125,7 @@ pub fn get_quran_reading_summary_impl(
 }
 
 #[tauri::command]
-pub fn list_quran_bookmarks(state: State<'_, AppState>) -> Result<Vec<QuranBookmark>, String> {
+pub fn list_quran_bookmarks(state: State<'_, AppState>) -> Result<QuranLibrarySnapshot, String> {
     let conn = state
         .conn
         .lock()
@@ -245,7 +255,10 @@ mod tests {
     fn untouched_database_returns_empty_lists_and_none() {
         let conn = conn("cmd-quran-notes-empty");
 
-        assert!(super::list_quran_bookmarks_impl(&conn).unwrap().is_empty());
+        assert!(super::list_quran_bookmarks_impl(&conn)
+            .unwrap()
+            .bookmarks
+            .is_empty());
         assert!(super::get_quran_bookmarks_for_surah_impl(&conn, 1)
             .unwrap()
             .is_empty());
@@ -266,7 +279,13 @@ mod tests {
         assert_eq!((added.surah_id, added.ayah_number), (2, 255));
         assert!(added.note.is_none());
 
-        assert_eq!(super::list_quran_bookmarks_impl(&conn).unwrap().len(), 1);
+        assert_eq!(
+            super::list_quran_bookmarks_impl(&conn)
+                .unwrap()
+                .bookmarks
+                .len(),
+            1
+        );
         let for_surah = super::get_quran_bookmarks_for_surah_impl(&conn, 2).unwrap();
         assert_eq!(for_surah.len(), 1);
         assert_eq!(for_surah[0].ayah_number, 255);
@@ -276,7 +295,28 @@ mod tests {
 
         assert!(super::remove_quran_bookmark_impl(&conn, 2, 255).unwrap());
         assert!(!super::remove_quran_bookmark_impl(&conn, 2, 255).unwrap());
-        assert!(super::list_quran_bookmarks_impl(&conn).unwrap().is_empty());
+        assert!(super::list_quran_bookmarks_impl(&conn)
+            .unwrap()
+            .bookmarks
+            .is_empty());
+    }
+
+    #[test]
+    fn library_snapshot_returns_bookmarks_and_ordered_surah_notes() {
+        let conn = conn("cmd-quran-notes-library");
+
+        super::add_quran_bookmark_impl(&conn, 2, 255, None).unwrap();
+        super::set_quran_surah_note_impl(&conn, 36, "Ya Sin".into()).unwrap();
+        super::set_quran_surah_note_impl(&conn, 2, "The Cow".into()).unwrap();
+
+        let snapshot = super::list_quran_bookmarks_impl(&conn).unwrap();
+        assert_eq!(snapshot.bookmarks.len(), 1);
+        let order: Vec<u8> = snapshot
+            .surah_notes
+            .iter()
+            .map(|note| note.surah_id)
+            .collect();
+        assert_eq!(order, vec![2, 36]);
     }
 
     #[test]
@@ -294,7 +334,13 @@ mod tests {
         let again = super::add_quran_bookmark_impl(&conn, 36, 1, None).unwrap();
         assert_eq!(again.created_at, "2020-01-01T00:00:00Z");
         assert_ne!(again.updated_at, "2020-01-01T00:00:00Z");
-        assert_eq!(super::list_quran_bookmarks_impl(&conn).unwrap().len(), 1);
+        assert_eq!(
+            super::list_quran_bookmarks_impl(&conn)
+                .unwrap()
+                .bookmarks
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -307,7 +353,13 @@ mod tests {
         let cleared = super::set_quran_bookmark_note_impl(&conn, 1, 1, "   ".into()).unwrap();
         assert!(cleared.note.is_none());
         assert_eq!(cleared.created_at, added.created_at);
-        assert_eq!(super::list_quran_bookmarks_impl(&conn).unwrap().len(), 1);
+        assert_eq!(
+            super::list_quran_bookmarks_impl(&conn)
+                .unwrap()
+                .bookmarks
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -319,7 +371,10 @@ mod tests {
             err.contains("no bookmark for surah 1 ayah 1"),
             "unexpected error: {err}"
         );
-        assert!(super::list_quran_bookmarks_impl(&conn).unwrap().is_empty());
+        assert!(super::list_quran_bookmarks_impl(&conn)
+            .unwrap()
+            .bookmarks
+            .is_empty());
     }
 
     #[test]
@@ -428,7 +483,10 @@ mod tests {
             "unexpected error: {err}"
         );
 
-        assert!(super::list_quran_bookmarks_impl(&conn).unwrap().is_empty());
+        assert!(super::list_quran_bookmarks_impl(&conn)
+            .unwrap()
+            .bookmarks
+            .is_empty());
         assert!(super::get_quran_surah_note_impl(&conn, 1)
             .unwrap()
             .is_none());

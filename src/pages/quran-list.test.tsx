@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initI18n } from '@/i18n';
@@ -20,11 +20,17 @@ vi.mock('@/lib/quran-notes', async (importOriginal) => {
   return {
     ...actual,
     getQuranReadingSummary: vi.fn(),
+    getQuranLibrarySnapshot: vi.fn(),
+    setQuranSurahNote: vi.fn(),
   };
 });
 
 import { listSurahs, type Surah, searchSurahs } from '@/lib/quran';
-import { getQuranReadingSummary } from '@/lib/quran-notes';
+import {
+  getQuranLibrarySnapshot,
+  getQuranReadingSummary,
+  setQuranSurahNote,
+} from '@/lib/quran-notes';
 import { QuranList } from './quran-list';
 
 const alFatihah: Surah = {
@@ -81,6 +87,11 @@ beforeEach(() => {
   vi.mocked(listSurahs).mockResolvedValue([alFatihah, alBaqarah]);
   vi.mocked(searchSurahs).mockResolvedValue([]);
   vi.mocked(getQuranReadingSummary).mockResolvedValue([]);
+  vi.mocked(getQuranLibrarySnapshot).mockResolvedValue({
+    bookmarks: [],
+    surah_notes: [],
+  });
+  vi.mocked(setQuranSurahNote).mockResolvedValue(null);
 });
 
 describe('QuranList continue card', () => {
@@ -108,13 +119,14 @@ describe('QuranList continue card', () => {
     expect(screen.queryByTestId('quran-list-continue')).not.toBeInTheDocument();
   });
 
-  it('omits the card when the last read ayah is the first ayah', async () => {
+  it('offers Continue from the first ayah', async () => {
     vi.mocked(getQuranReadingSummary).mockResolvedValue([summaryEntry(2, 1)]);
 
     renderList();
 
-    await screen.findByText('1. Al-Fatihah — The Opening');
-    expect(screen.queryByTestId('quran-list-continue')).not.toBeInTheDocument();
+    const card = await screen.findByTestId('quran-list-continue');
+    expect(card).toHaveTextContent('Ayah 1 of 286');
+    expect(card).toHaveAttribute('href', '/quran/2?ayah=1');
   });
 
   it('keeps the normal list working when the summary fails', async () => {
@@ -134,6 +146,78 @@ describe('QuranList continue card', () => {
 
     await screen.findByText('1. Al-Fatihah — The Opening');
     expect(screen.queryByTestId('quran-list-continue')).not.toBeInTheDocument();
+  });
+});
+
+describe('QuranList surah notes', () => {
+  it('shows no indicator when the library has no notes', async () => {
+    renderList();
+
+    await screen.findByRole('link', { name: /1\. Al-Fatihah/ });
+    expect(screen.queryByTestId('surah-note-indicator-1')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Add note for surah Al-Fatihah' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a note indicator and loads the whole library once', async () => {
+    vi.mocked(getQuranLibrarySnapshot).mockResolvedValue({
+      bookmarks: [],
+      surah_notes: [{ surah_id: 1, note: 'Seven verses', updated_at: '2026-01-02T00:00:00Z' }],
+    });
+
+    renderList();
+
+    const indicator = await screen.findByTestId('surah-note-indicator-1');
+    expect(indicator).toHaveTextContent('Note');
+    expect(screen.queryByTestId('surah-note-indicator-2')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Edit note for surah Al-Fatihah' }),
+    ).toBeInTheDocument();
+    expect(getQuranLibrarySnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it('edits an existing note from the list row', async () => {
+    vi.mocked(getQuranLibrarySnapshot).mockResolvedValue({
+      bookmarks: [],
+      surah_notes: [{ surah_id: 1, note: 'Seven verses', updated_at: '2026-01-02T00:00:00Z' }],
+    });
+
+    renderList();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit note for surah Al-Fatihah' }));
+
+    const textarea = screen.getByRole('textbox', { name: 'Note for Al-Fatihah' });
+    expect(textarea).toHaveValue('Seven verses');
+    fireEvent.change(textarea, { target: { value: '  The opening prayer  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+
+    await waitFor(() => expect(setQuranSurahNote).toHaveBeenCalledWith(1, 'The opening prayer'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('adds a note from the list row', async () => {
+    renderList();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add note for surah Al-Baqarah' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note for Al-Baqarah' }), {
+      target: { value: 'The longest surah' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+
+    await waitFor(() => expect(setQuranSurahNote).toHaveBeenCalledWith(2, 'The longest surah'));
+  });
+
+  it('clears an existing note from the list row', async () => {
+    vi.mocked(getQuranLibrarySnapshot).mockResolvedValue({
+      bookmarks: [],
+      surah_notes: [{ surah_id: 2, note: 'The longest surah', updated_at: '2026-01-02T00:00:00Z' }],
+    });
+
+    renderList();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit note for surah Al-Baqarah' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear note' }));
+
+    await waitFor(() => expect(setQuranSurahNote).toHaveBeenCalledWith(2, ''));
   });
 });
 

@@ -280,6 +280,21 @@ describe('QuranReader reading progress', () => {
     expect(screen.queryByRole('button', { name: 'Continue at ayah 3' })).not.toBeInTheDocument();
   });
 
+  it('offers Continue from the first ayah without auto-scrolling', async () => {
+    vi.mocked(getQuranProgress).mockResolvedValue({
+      surah_id: 1,
+      last_ayah: 1,
+      updated_at: '2026-01-02T00:00:00Z',
+    });
+
+    renderReader();
+
+    const button = await screen.findByRole('button', { name: 'Continue at ayah 1' });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+  });
+
   it('hides Continue when there is no meaningful stored position', async () => {
     renderReader();
     await screen.findByRole('button', { name: /Ayah 1 — play from here/ });

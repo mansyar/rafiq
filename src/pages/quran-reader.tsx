@@ -118,7 +118,7 @@ export function QuranReader() {
 
   const invalidateBookmarks = () => {
     void queryClient.invalidateQueries({ queryKey: quranNotesKeys.bookmarksForSurah(surahId) });
-    void queryClient.invalidateQueries({ queryKey: quranNotesKeys.bookmarks() });
+    void queryClient.invalidateQueries({ queryKey: quranNotesKeys.library() });
   };
 
   const bookmarkMutation = useMutation({
@@ -156,6 +156,7 @@ export function QuranReader() {
     onSuccess: () => {
       setSurahNoteOpen(false);
       void queryClient.invalidateQueries({ queryKey: quranNotesKeys.surahNote(surahId) });
+      void queryClient.invalidateQueries({ queryKey: quranNotesKeys.library() });
     },
   });
 
@@ -332,7 +333,7 @@ export function QuranReader() {
   }, [surah, surahId]);
 
   const storedProgress = progressQuery.data;
-  const continueVisible = !continueDismissed && (storedProgress?.last_ayah ?? 0) > 1;
+  const continueVisible = !continueDismissed && (storedProgress?.last_ayah ?? 0) >= 1;
 
   const continueReading = () => {
     if (!storedProgress) return;

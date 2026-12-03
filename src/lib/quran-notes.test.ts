@@ -12,11 +12,12 @@ import {
   createProgressReporter,
   findBookmark,
   getQuranBookmarksForSurah,
+  getQuranLibrarySnapshot,
   getQuranProgress,
   getQuranReadingSummary,
   getQuranSurahNote,
   groupBookmarksBySurah,
-  listQuranBookmarks,
+  groupQuranLibrary,
   mostRecentlyRead,
   normalizeBookmarkNote,
   normalizeSurahNote,
@@ -62,8 +63,8 @@ afterEach(() => {
 });
 
 describe('invoke wrappers', () => {
-  it('lists all bookmarks without arguments', async () => {
-    await listQuranBookmarks();
+  it('loads the bookmark and surah-note library without arguments', async () => {
+    await getQuranLibrarySnapshot();
     expect(invokeMock).toHaveBeenCalledWith('list_quran_bookmarks');
   });
 
@@ -117,6 +118,7 @@ describe('invoke wrappers', () => {
 describe('query keys', () => {
   it('builds hierarchical keys with bookmarks and all as prefixes', () => {
     expect(quranNotesKeys.all).toEqual(['quran-notes']);
+    expect(quranNotesKeys.library()).toEqual(['quran-notes', 'library']);
     expect(quranNotesKeys.bookmarks()).toEqual(['quran-notes', 'bookmarks']);
     expect(quranNotesKeys.bookmarksForSurah(2)).toEqual(['quran-notes', 'bookmarks', 2]);
     expect(quranNotesKeys.surahNote(2)).toEqual(['quran-notes', 'surah-note', 2]);
@@ -203,7 +205,7 @@ describe('bookmark helpers', () => {
     expect(progressFraction(4, Number.NaN)).toBe(0);
   });
 
-  it('selects the topmost card overlapping the viewport in document order', () => {
+  it('selects the topmost card substantially visible in document order', () => {
     const cards = [
       { ayah: 1, top: -120, bottom: -10 },
       { ayah: 2, top: -5, bottom: 80 },
@@ -213,6 +215,24 @@ describe('bookmark helpers', () => {
     expect(topmostVisibleAyah(cards, 50)).toBe(2);
     expect(topmostVisibleAyah([{ ayah: 1, top: 90, bottom: 200 }], 0)).toBeNull();
     expect(topmostVisibleAyah([], 600)).toBeNull();
+  });
+
+  it('ignores a one-pixel sliver at the viewport edge', () => {
+    const cards = [
+      { ayah: 1, top: -99, bottom: 1 },
+      { ayah: 2, top: 5, bottom: 100 },
+    ];
+    expect(topmostVisibleAyah(cards, 600)).toBe(2);
+    expect(topmostVisibleAyah(cards, 60)).toBe(2);
+  });
+
+  it('requires at least half of the card height to be visible', () => {
+    const cards = [
+      { ayah: 1, top: -60, bottom: 40 },
+      { ayah: 2, top: 42, bottom: 142 },
+    ];
+    expect(topmostVisibleAyah(cards, 600)).toBe(2);
+    expect(topmostVisibleAyah([{ ayah: 1, top: -40, bottom: 60 }], 600)).toBe(1);
   });
 });
 
@@ -246,6 +266,44 @@ describe('bookmark grouping', () => {
 
   it('returns an empty array for no bookmarks', () => {
     expect(groupBookmarksBySurah([])).toEqual([]);
+  });
+});
+
+describe('library grouping', () => {
+  const surahNote = (surahId: number, note: string) => ({
+    surah_id: surahId,
+    note,
+    updated_at: '2026-01-02T00:00:00Z',
+  });
+
+  it('includes note-only surahs in ascending order', () => {
+    const groups = groupQuranLibrary({
+      bookmarks: [{ ...bookmark(3), surah_id: 5 }],
+      surah_notes: [surahNote(36, 'Ya Sin'), surahNote(2, 'The Cow')],
+    });
+
+    expect(groups.map((group) => group.surahId)).toEqual([2, 5, 36]);
+    expect(groups[0]).toMatchObject({ surahId: 2, bookmarks: [], note: { note: 'The Cow' } });
+    expect(groups[1].note).toBeNull();
+    expect(groups[2].bookmarks).toEqual([]);
+  });
+
+  it('attaches a note to an existing bookmark group once', () => {
+    const groups = groupQuranLibrary({
+      bookmarks: [
+        { ...bookmark(1), surah_id: 2 },
+        { ...bookmark(2), surah_id: 2 },
+      ],
+      surah_notes: [surahNote(2, 'Themes')],
+    });
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].bookmarks.map((entry) => entry.ayah_number)).toEqual([1, 2]);
+    expect(groups[0].note?.note).toBe('Themes');
+  });
+
+  it('returns no groups for an empty library', () => {
+    expect(groupQuranLibrary({ bookmarks: [], surah_notes: [] })).toEqual([]);
   });
 });
 

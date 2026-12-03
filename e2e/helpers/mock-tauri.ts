@@ -414,7 +414,7 @@ export async function installMockTauri(page: Page): Promise<void> {
         return found;
       }
       function nowIso() {
-        return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+        return new Date().toISOString();
       }
       /** Mirrors the Rust validation: surah 1..114 from the bundled table. */
       function ensureSurah(surahId: number) {
@@ -433,8 +433,9 @@ export async function installMockTauri(page: Page): Promise<void> {
       }
       function normalizeNote(note: unknown, limit: number) {
         const trimmed = String(note ?? '').trim();
-        if (trimmed.length > limit) {
-          throw new Error(`note is ${trimmed.length} characters; the limit is ${limit}`);
+        const length = [...trimmed].length;
+        if (length > limit) {
+          throw new Error(`note is ${length} characters; the limit is ${limit}`);
         }
         return trimmed;
       }
@@ -789,7 +790,12 @@ export async function installMockTauri(page: Page): Promise<void> {
           case 'search_surahs':
             return searchSurahs(String(args.query ?? ''), args.limit as number | null);
           case 'list_quran_bookmarks':
-            return [...quranBookmarks].sort(compareMushaf).map((b) => ({ ...b }));
+            return {
+              bookmarks: [...quranBookmarks].sort(compareMushaf).map((b) => ({ ...b })),
+              surah_notes: [...quranSurahNotes]
+                .sort((a, b) => a.surah_id - b.surah_id)
+                .map((n) => ({ ...n })),
+            };
           case 'get_quran_bookmarks_for_surah': {
             const surahId = Number(args.surahId);
             ensureSurah(surahId);

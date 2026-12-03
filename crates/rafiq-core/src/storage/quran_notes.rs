@@ -124,6 +124,23 @@ impl<'a> QuranNotesRepo<'a> {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
+    /// All surah study notes, ordered by ascending surah ID.
+    pub fn list_surah_notes(&self) -> Result<Vec<QuranSurahNote>, QuranNotesError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT surah_id, note, updated_at
+             FROM quran_surah_notes
+             ORDER BY surah_id ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(QuranSurahNote {
+                surah_id: row.get::<_, i64>(0)? as u8,
+                note: row.get(1)?,
+                updated_at: row.get(2)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
     /// Bookmarks for one surah, in ayah order.
     pub fn bookmarks_for_surah(&self, surah_id: u8) -> Result<Vec<QuranBookmark>, QuranNotesError> {
         ensure_surah(surah_id)?;
@@ -354,7 +371,7 @@ fn row_to_bookmark(row: &Row<'_>) -> rusqlite::Result<QuranBookmark> {
 }
 
 fn now_iso8601() -> String {
-    Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true)
+    Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
 fn ensure_surah(surah_id: u8) -> Result<(), QuranNotesError> {
@@ -557,6 +574,21 @@ mod tests {
     }
 
     #[test]
+    fn surah_notes_list_in_ascending_surah_order() {
+        let conn = test_memory_db();
+        let repo = QuranNotesRepo::new(&conn);
+
+        repo.set_surah_note(36, "Ya Sin").unwrap();
+        repo.set_surah_note(2, "The Cow").unwrap();
+        repo.set_surah_note(18, "The Cave").unwrap();
+
+        let notes = repo.list_surah_notes().unwrap();
+        let order: Vec<u8> = notes.iter().map(|note| note.surah_id).collect();
+        assert_eq!(order, vec![2, 18, 36]);
+        assert_eq!(notes[1].note, "The Cave");
+    }
+
+    #[test]
     fn progress_is_upserted_and_read_back() {
         let conn = test_memory_db();
         let repo = QuranNotesRepo::new(&conn);
@@ -569,8 +601,29 @@ mod tests {
 
         let second = repo.report_progress(2, 255).unwrap();
         assert_eq!(second.last_ayah, 255);
+        assert!(
+            second.updated_at.contains('.'),
+            "timestamps keep millisecond precision: {}",
+            second.updated_at
+        );
         assert_eq!(repo.get_progress(2).unwrap().unwrap().last_ayah, 255);
         assert_eq!(repo.reading_summary().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn reading_summary_orders_same_second_writes_by_milliseconds() {
+        let conn = test_memory_db();
+        conn.execute_batch(
+            "INSERT INTO quran_progress (surah_id, last_ayah, updated_at) VALUES
+                 (2, 5, '2026-01-01T00:00:00.100Z'),
+                 (1, 7, '2026-01-01T00:00:00.900Z');",
+        )
+        .unwrap();
+
+        let repo = QuranNotesRepo::new(&conn);
+        let summary = repo.reading_summary().unwrap();
+        assert_eq!(summary[0].surah_id, 1, "the later write sorts first");
+        assert_eq!(summary[1].surah_id, 2);
     }
 
     #[test]

@@ -1,21 +1,30 @@
-import { useQuery } from '@tanstack/react-query';
-import { Bookmark, BookOpen } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bookmark, BookOpen, NotebookPen } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { QuranSurahNoteDialog } from '@/components/quran-surah-note-dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { listSurahs, searchSurahs } from '@/lib/quran';
 import {
+  getQuranLibrarySnapshot,
   getQuranReadingSummary,
   mostRecentlyRead,
+  normalizeSurahNote,
   progressFraction,
   quranNotesKeys,
+  setQuranSurahNote,
 } from '@/lib/quran-notes';
 
 export function QuranList() {
   const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
+  const [surahNoteTarget, setSurahNoteTarget] = useState<{
+    surahId: number;
+    surahName: string;
+  } | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => setDebounced(query.trim()), 300);
@@ -42,6 +51,29 @@ export function QuranList() {
     queryFn: getQuranReadingSummary,
   });
 
+  // FR-8: one snapshot backs the note indicator for every listed surah.
+  const libraryQuery = useQuery({
+    queryKey: quranNotesKeys.library(),
+    queryFn: getQuranLibrarySnapshot,
+  });
+
+  const surahNoteMutation = useMutation({
+    mutationFn: ({ surahId, note }: { surahId: number; note: string }) =>
+      setQuranSurahNote(surahId, normalizeSurahNote(note)),
+    onSuccess: () => {
+      setSurahNoteTarget(null);
+      void queryClient.invalidateQueries({ queryKey: quranNotesKeys.library() });
+    },
+  });
+
+  const notesBySurah = useMemo(
+    () => new Map((libraryQuery.data?.surah_notes ?? []).map((note) => [note.surah_id, note])),
+    [libraryQuery.data],
+  );
+  const surahNoteTargetNote = surahNoteTarget
+    ? (notesBySurah.get(surahNoteTarget.surahId)?.note ?? null)
+    : null;
+
   const surahs = useMemo(() => {
     if (debounced.length >= 2) return searchQuery.data ?? [];
     return listQuery.data ?? [];
@@ -63,7 +95,7 @@ export function QuranList() {
     !summaryQuery.isError &&
     !listQuery.isError &&
     recent !== null &&
-    recent.last_ayah > 1 &&
+    recent.last_ayah >= 1 &&
     recentSurah !== null;
   const recentName = recentSurah
     ? locale === 'id'
@@ -180,6 +212,7 @@ export function QuranList() {
           >
             {surahs.map((s) => {
               const name = locale === 'id' ? s.name_id : s.name_en;
+              const note = notesBySurah.get(s.id);
               return (
                 <li
                   key={s.id}
@@ -201,6 +234,33 @@ export function QuranList() {
                       </span>
                     </span>
                   </Link>
+                  {note && (
+                    <span
+                      data-testid={`surah-note-indicator-${s.id}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold-500/10 px-2 py-0.5 text-xs font-medium text-gold-700 dark:text-gold-200"
+                    >
+                      <NotebookPen className="size-3.5" aria-hidden="true" />
+                      {t('quran.notes.present')}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSurahNoteTarget({
+                        surahId: s.id,
+                        surahName: s.name_transliteration,
+                      })
+                    }
+                    aria-label={
+                      note
+                        ? t('quran.bookmarksView.surahEdit', { surah: s.name_transliteration })
+                        : t('quran.bookmarksView.surahAdd', { surah: s.name_transliteration })
+                    }
+                    title={note ? t('quran.notes.surahEdit') : t('quran.notes.surahAdd')}
+                    className="shrink-0 rounded-md border bg-card p-1.5 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
+                  >
+                    <NotebookPen className="size-4" aria-hidden="true" />
+                  </button>
                   <span
                     dir="rtl"
                     lang="ar"
@@ -220,6 +280,26 @@ export function QuranList() {
           )}
         </CardContent>
       </Card>
+
+      {surahNoteTarget && (
+        <QuranSurahNoteDialog
+          open
+          surahName={surahNoteTarget.surahName}
+          note={surahNoteTargetNote}
+          pending={surahNoteMutation.isPending}
+          error={
+            surahNoteMutation.isError
+              ? t('quran.notes.saveError', { message: String(surahNoteMutation.error) })
+              : null
+          }
+          onSave={(note) => surahNoteMutation.mutate({ surahId: surahNoteTarget.surahId, note })}
+          onClear={() => surahNoteMutation.mutate({ surahId: surahNoteTarget.surahId, note: '' })}
+          onCancel={() => {
+            surahNoteMutation.reset();
+            setSurahNoteTarget(null);
+          }}
+        />
+      )}
     </section>
   );
 }

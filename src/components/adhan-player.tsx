@@ -1,9 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import adhanSrc from '@/assets/audio/adhan.mp3';
 import { Button } from '@/components/ui/button';
-import { getAdhanEnabled, getNotificationEnabled } from '@/lib/prayer';
+import { getAdhanEnabled } from '@/lib/prayer';
+import { getPrayerPreferences, PRAYER_PREFERENCES_QUERY_KEY } from '@/lib/prayer-preferences';
 
 type PrayerTimeEvent = {
   payload: {
@@ -13,10 +15,17 @@ type PrayerTimeEvent = {
   };
 };
 
+/** Converts a persisted percentage to the element's `0..1` volume. */
+function audioVolume(percent: number | undefined): number {
+  if (percent === undefined || !Number.isFinite(percent)) return 1;
+  return Math.min(Math.max(percent, 0), 100) / 100;
+}
+
 /**
- * Preloads the CC0 adhan tone and plays it when the Rust scheduler emits
- * a `prayer-time` event (via `app.emit`). Respects persisted toggles
- * `notification_enabled` / `adhan_enabled` (both default enabled).
+ * Preloads the bundled adhan recording and plays it when the Rust scheduler
+ * emits a `prayer-time` event (via `app.emit`). Playback is gated on the
+ * global `adhan_enabled` master only: the scheduler already filters the
+ * per-prayer switches. Volume comes from the persisted prayer preferences.
  * No UI chrome — hidden <audio>.
  */
 export function AdhanPlayer() {
@@ -24,6 +33,12 @@ export function AdhanPlayer() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [canPlay, setCanPlay] = useState(false);
   const [blocked, setBlocked] = useState(false);
+
+  const preferencesQuery = useQuery({
+    queryKey: PRAYER_PREFERENCES_QUERY_KEY,
+    queryFn: getPrayerPreferences,
+  });
+  const volume = preferencesQuery.data?.volume;
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -33,15 +48,33 @@ export function AdhanPlayer() {
     return () => audio.removeEventListener('canplaythrough', onCanPlay);
   }, []);
 
+  // Follow preference changes without touching playback position or state, so
+  // a volume edit during an adhan neither pauses nor restarts it.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = audioVolume(volume);
+  }, [volume]);
+
   useEffect(() => {
     let unlisten: (() => void) | undefined;
 
-    async function attemptPlay() {
+    async function readVolume(): Promise<number> {
+      try {
+        return (await getPrayerPreferences()).volume;
+      } catch {
+        // Settings unavailable (e.g. browser preview) — default to full volume.
+        return 100;
+      }
+    }
+
+    async function attemptPlay(percent: number) {
       const audio = audioRef.current;
       if (!audio) return;
       // Reset and play — WebView autoplay is enabled via
       // additionalBrowserArgs in tauri.conf.json.
       audio.currentTime = 0;
+      audio.volume = audioVolume(percent);
       try {
         await audio.play();
         setBlocked(false);
@@ -56,16 +89,16 @@ export function AdhanPlayer() {
       // Preload is handled by <audio preload="auto">, but also ensure the Tauri
       // event listener is registered for scheduler emissions.
       unlisten = await listen<PrayerTimeEvent['payload']>('prayer-time', async () => {
+        let adhanEnabled = true;
         try {
-          const notificationEnabled = await getNotificationEnabled();
-          const adhanEnabled = await getAdhanEnabled();
-          // Only play when both toggles are enabled (per spec AC-7).
-          if (!notificationEnabled || !adhanEnabled) return;
-          await attemptPlay();
+          adhanEnabled = await getAdhanEnabled();
         } catch {
-          // Settings unavailable (e.g. browser preview) — attempt play anyway.
-          await attemptPlay();
+          // Settings unavailable — keep the previous best-effort behaviour.
         }
+        // The Rust scheduler already filters per-prayer switches and only emits
+        // when the global adhan master is on.
+        if (!adhanEnabled) return;
+        await attemptPlay(await readVolume());
       });
     }
 

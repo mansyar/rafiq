@@ -139,6 +139,11 @@ describe('Settings', () => {
     expect(screen.getByLabelText('Custom IANA timezone')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save timezone' })).toBeInTheDocument();
     expect(screen.getByLabelText('High-latitude rule')).toHaveValue('middle_of_the_night');
+    expect(screen.getByRole('button', { name: 'Preview adhan' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(screen.getByTestId('adhan-preview')).toBeInTheDocument();
   });
 
   it('writes a full prayer toggle payload', async () => {
@@ -217,6 +222,68 @@ describe('Settings', () => {
         high_latitude_rule: 'twilight_angle',
       }),
     );
+  });
+
+  it('plays the bundled preview and stops it on request', async () => {
+    await renderReady();
+    const audio = screen.getByTestId('adhan-preview') as HTMLAudioElement;
+    const play = vi.fn().mockResolvedValue(undefined);
+    const pause = vi.fn();
+    Object.defineProperty(audio, 'play', { value: play, configurable: true });
+    Object.defineProperty(audio, 'pause', { value: pause, configurable: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview adhan' }));
+
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: 'Stop preview' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop preview' }));
+
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Preview adhan' })).toBeInTheDocument();
+  });
+
+  it('follows the slider volume while previewing without restarting', async () => {
+    await renderReady();
+    const audio = screen.getByTestId('adhan-preview') as HTMLAudioElement;
+    const play = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(audio, 'play', { value: play, configurable: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview adhan' }));
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    expect(audio.volume).toBe(1);
+
+    Object.defineProperty(audio, 'currentTime', {
+      value: 8,
+      writable: true,
+      configurable: true,
+    });
+
+    fireEvent.change(screen.getByLabelText('Volume'), { target: { value: '35' } });
+
+    await waitFor(() => expect(audio.volume).toBeCloseTo(0.35));
+    expect(audio.currentTime).toBe(8);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the preview when the settings card unmounts', async () => {
+    const { unmount } = renderSettings();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Fajr' })).toBeEnabled());
+    const audio = screen.getByTestId('adhan-preview') as HTMLAudioElement;
+    const play = vi.fn().mockResolvedValue(undefined);
+    const pause = vi.fn();
+    Object.defineProperty(audio, 'play', { value: play, configurable: true });
+    Object.defineProperty(audio, 'pause', { value: pause, configurable: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview adhan' }));
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+
+    unmount();
+
+    expect(pause).toHaveBeenCalledTimes(1);
   });
 
   it('shows a field-level error when saving fails', async () => {

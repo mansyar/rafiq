@@ -61,6 +61,7 @@ export async function installMockTauri(page: Page): Promise<void> {
           longitude: number | null;
         } | null;
         prayerLog: Array<{ log_date: string; prayer: string; status: string; logged_at: string }>;
+        prayerPreferences: MockPrayerPreferences;
         quranTranslation: string;
         quranBookmarks: Array<{
           surah_id: number;
@@ -71,6 +72,22 @@ export async function installMockTauri(page: Page): Promise<void> {
         }>;
         quranSurahNotes: Array<{ surah_id: number; note: string; updated_at: string }>;
         quranProgress: Array<{ surah_id: number; last_ayah: number; updated_at: string }>;
+      };
+
+      type MockPrayerPreferences = {
+        version: number;
+        prayers: Record<'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha', boolean>;
+        volume: number;
+        timezone: { mode: 'location' } | { mode: 'fixed'; zone: string };
+        high_latitude_rule: 'middle_of_the_night' | 'seventh_of_the_night' | 'twilight_angle';
+      };
+
+      const DEFAULT_PRAYER_PREFERENCES: MockPrayerPreferences = {
+        version: 1,
+        prayers: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true },
+        volume: 100,
+        timezone: { mode: 'location' },
+        high_latitude_rule: 'middle_of_the_night',
       };
 
       const seededPrayerLog: Persisted['prayerLog'] = [
@@ -109,6 +126,7 @@ export async function installMockTauri(page: Page): Promise<void> {
               settings: parsed.settings ?? {},
               location: parsed.location ?? null,
               prayerLog: parsed.prayerLog ?? seededPrayerLog,
+              prayerPreferences: parsed.prayerPreferences ?? DEFAULT_PRAYER_PREFERENCES,
               quranTranslation: parsed.quranTranslation || 'sahih',
               quranBookmarks: parsed.quranBookmarks ?? [],
               quranSurahNotes: parsed.quranSurahNotes ?? [],
@@ -120,6 +138,7 @@ export async function installMockTauri(page: Page): Promise<void> {
           settings: {},
           location: null,
           prayerLog: seededPrayerLog,
+          prayerPreferences: DEFAULT_PRAYER_PREFERENCES,
           quranTranslation: 'sahih',
           quranBookmarks: [],
           quranSurahNotes: [],
@@ -135,6 +154,7 @@ export async function installMockTauri(page: Page): Promise<void> {
       const settings = new Map<string, string>(Object.entries(persisted.settings));
       let location = persisted.location as Persisted['location'];
       const prayerLog: Persisted['prayerLog'] = persisted.prayerLog;
+      let prayerPreferences: MockPrayerPreferences = persisted.prayerPreferences;
       let quranTranslation: string = persisted.quranTranslation || 'sahih';
       const quranBookmarks: Persisted['quranBookmarks'] = persisted.quranBookmarks;
       const quranSurahNotes: Persisted['quranSurahNotes'] = persisted.quranSurahNotes;
@@ -154,6 +174,7 @@ export async function installMockTauri(page: Page): Promise<void> {
           settings: Object.fromEntries(settings.entries()),
           location,
           prayerLog,
+          prayerPreferences,
           quranTranslation,
           quranBookmarks,
           quranSurahNotes,
@@ -247,11 +268,27 @@ export async function installMockTauri(page: Page): Promise<void> {
         scored.sort((a, b) => a.score - b.score || a.city.name.localeCompare(b.city.name));
         return scored.slice(0, capped).map((s) => s.city);
       }
+      function isValidIanaZone(zone: string): boolean {
+        if (!zone) return false;
+        try {
+          new Intl.DateTimeFormat('en-US', { timeZone: zone });
+          return true;
+        } catch {
+          return false;
+        }
+      }
       function resolveLocation() {
+        let base: {
+          city: unknown;
+          latitude: number;
+          longitude: number;
+          timezone: string;
+          timezone_source: string;
+        } | null = null;
         if (location?.city_id) {
           const city = findCityById(location.city_id);
           if (city) {
-            return {
+            base = {
               city,
               latitude: city.latitude,
               longitude: city.longitude,
@@ -259,9 +296,8 @@ export async function installMockTauri(page: Page): Promise<void> {
               timezone_source: 'city',
             };
           }
-        }
-        if (location && location.latitude !== null && location.longitude !== null) {
-          return {
+        } else if (location && location.latitude !== null && location.longitude !== null) {
+          base = {
             city: null,
             latitude: location.latitude,
             longitude: location.longitude,
@@ -269,7 +305,32 @@ export async function installMockTauri(page: Page): Promise<void> {
             timezone_source: 'manual_device',
           };
         }
-        return null;
+        if (!base) return null;
+
+        // Mirrors `rafiq_core::city::apply_timezone_preference`.
+        const locationTimezone = base.timezone;
+        const locationTimezoneSource = base.timezone_source;
+        let timezone = locationTimezone;
+        let timezoneSource = locationTimezoneSource;
+        let fallback = false;
+        const preference = prayerPreferences.timezone;
+        if (preference.mode === 'fixed') {
+          const zone = preference.zone.trim();
+          if (isValidIanaZone(zone)) {
+            timezone = zone;
+            timezoneSource = 'override';
+          } else {
+            fallback = true;
+          }
+        }
+        return {
+          ...base,
+          timezone,
+          timezone_source: timezoneSource,
+          location_timezone: locationTimezone,
+          location_timezone_source: locationTimezoneSource,
+          timezone_fallback: fallback,
+        };
       }
       function prayerTimesFor(date: string, _coords: { latitude: number; longitude: number }) {
         const [y, m, d] = date.split('-').map((n) => Number(n));
@@ -712,6 +773,34 @@ export async function installMockTauri(page: Page): Promise<void> {
           }
           case 'get_resolved_location':
             return resolveLocation();
+          case 'get_prayer_preferences':
+            return prayerPreferences;
+          case 'set_prayer_preferences': {
+            const patch = args.preferences as Partial<MockPrayerPreferences> | undefined;
+            if (patch?.prayers) {
+              prayerPreferences = {
+                ...prayerPreferences,
+                prayers: { ...prayerPreferences.prayers, ...patch.prayers },
+              };
+            }
+            if (typeof patch?.volume === 'number' && Number.isFinite(patch.volume)) {
+              prayerPreferences = {
+                ...prayerPreferences,
+                volume: Math.min(Math.max(Math.trunc(patch.volume), 0), 100),
+              };
+            }
+            if (patch?.timezone) {
+              prayerPreferences = { ...prayerPreferences, timezone: patch.timezone };
+            }
+            if (patch?.high_latitude_rule) {
+              prayerPreferences = {
+                ...prayerPreferences,
+                high_latitude_rule: patch.high_latitude_rule,
+              };
+            }
+            persist();
+            return prayerPreferences;
+          }
           case 'get_next_prayer':
             return null;
           case 'trigger_test_prayer': {

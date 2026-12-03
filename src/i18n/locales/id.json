@@ -127,6 +127,8 @@
       "volume": "Volume",
       "volumeHint": "Hanya berlaku untuk audio azan. Pada 0 azan dibisukan, tetapi notifikasi tetap muncul.",
       "volumeValue": "{{value}}%",
+      "previewPlay": "Dengarkan azan",
+      "previewStop": "Hentikan pratinjau",
       "timezoneTitle": "Zona waktu salat",
       "timezoneUseLocation": "Gunakan zona waktu lokasi",
       "timezoneUseLocationHint": "Ikuti zona waktu kota atau koordinat yang tersimpan.",

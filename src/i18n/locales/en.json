@@ -127,6 +127,8 @@
       "volume": "Volume",
       "volumeHint": "Applies to adhan audio only. At 0 the adhan is muted but notifications still appear.",
       "volumeValue": "{{value}}%",
+      "previewPlay": "Preview adhan",
+      "previewStop": "Stop preview",
       "timezoneTitle": "Prayer timezone",
       "timezoneUseLocation": "Use location timezone",
       "timezoneUseLocationHint": "Follow the timezone of your saved city or coordinates.",

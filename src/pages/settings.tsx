@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import adhanSrc from '@/assets/audio/adhan.mp3';
 import { AttributionSection } from '@/components/attribution-section';
 import { LocationPicker } from '@/components/location-picker';
 import { Button } from '@/components/ui/button';
@@ -120,6 +121,8 @@ export function Settings() {
   const [volumeDraft, setVolumeDraft] = useState<number | null>(null);
   const [timezoneDraft, setTimezoneDraft] = useState<string | null>(null);
   const [timezoneError, setTimezoneError] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const preferences = preferencesQuery.data ?? DEFAULT_PRAYER_PREFERENCES;
   const savedFixedZone = preferences.timezone.mode === 'fixed' ? preferences.timezone.zone : '';
@@ -139,6 +142,19 @@ export function Settings() {
     queryClient.setQueryData(PRAYER_PREFERENCES_QUERY_KEY, data);
     void invalidatePrayerData();
   }
+
+  // A running preview follows the slider without restarting or pausing.
+  useEffect(() => {
+    const audio = previewAudioRef.current;
+    if (!audio) return;
+    audio.volume = Math.min(Math.max(volumeValue, 0), 100) / 100;
+  }, [volumeValue]);
+
+  // Navigating away unmounts the card, so the preview must stop.
+  useEffect(() => {
+    const audio = previewAudioRef.current;
+    return () => audio?.pause();
+  }, []);
 
   const prayersMutation = useMutation({
     mutationFn: (prayers: PrayerToggles) => setPrayerPreferences({ prayers }),
@@ -178,6 +194,28 @@ export function Settings() {
       return;
     }
     volumeMutation.mutate(volumeDraft);
+  }
+
+  async function startPreview() {
+    const audio = previewAudioRef.current;
+    if (!audio) return;
+    audio.volume = Math.min(Math.max(volumeValue, 0), 100) / 100;
+    audio.currentTime = 0;
+    try {
+      await audio.play();
+      setPreviewing(true);
+    } catch {
+      setPreviewing(false);
+    }
+  }
+
+  function togglePreview() {
+    if (!previewing) {
+      void startPreview();
+      return;
+    }
+    previewAudioRef.current?.pause();
+    setPreviewing(false);
   }
 
   function saveTimezone() {
@@ -569,6 +607,16 @@ export function Settings() {
             <p className="text-xs text-muted-foreground">
               {t('settings.prayerPreferences.volumeHint')}
             </p>
+            <audio
+              ref={previewAudioRef}
+              src={adhanSrc}
+              preload="metadata"
+              style={{ display: 'none' }}
+              onEnded={() => setPreviewing(false)}
+              data-testid="adhan-preview"
+            >
+              <track kind="captions" />
+            </audio>
             <div className="flex items-center gap-3">
               <label htmlFor="settings-adhan-volume" className="shrink-0 text-sm">
                 {t('settings.prayerPreferences.volume')}
@@ -595,6 +643,11 @@ export function Settings() {
                 {t('settings.prayerPreferences.volumeValue', { value: volumeValue })}
               </output>
             </div>
+            <Button variant="outline" size="sm" aria-pressed={previewing} onClick={togglePreview}>
+              {previewing
+                ? t('settings.prayerPreferences.previewStop')
+                : t('settings.prayerPreferences.previewPlay')}
+            </Button>
             {volumeMutation.isError && (
               <p className="text-xs text-destructive" role="alert">
                 {t('settings.prayerPreferences.saveError', {

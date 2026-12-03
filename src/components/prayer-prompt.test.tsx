@@ -66,7 +66,10 @@ describe('PrayerPrompt double-submit guard', () => {
       latitude: -6.2088,
       longitude: 106.8456,
       timezone: 'Asia/Jakarta',
+      location_timezone: 'Asia/Jakarta',
       timezone_source: 'manual_device',
+      location_timezone_source: 'manual_device',
+      timezone_fallback: false,
     });
   });
 

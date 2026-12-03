@@ -57,7 +57,10 @@ function cityLocation(): ResolvedLocation {
     latitude: JAKARTA_CITY.latitude,
     longitude: JAKARTA_CITY.longitude,
     timezone: 'Asia/Jakarta',
+    location_timezone: 'Asia/Jakarta',
     timezone_source: 'city',
+    location_timezone_source: 'city',
+    timezone_fallback: false,
   };
 }
 
@@ -67,7 +70,10 @@ function manualLocation(): ResolvedLocation {
     latitude: -6.2088,
     longitude: 106.8456,
     timezone: 'Asia/Jakarta',
+    location_timezone: 'Asia/Jakarta',
     timezone_source: 'manual_device',
+    location_timezone_source: 'manual_device',
+    timezone_fallback: false,
   };
 }
 
@@ -77,7 +83,10 @@ function utcFallbackLocation(): ResolvedLocation {
     latitude: -6.2088,
     longitude: 106.8456,
     timezone: 'UTC',
+    location_timezone: 'UTC',
     timezone_source: 'utc_fallback',
+    location_timezone_source: 'utc_fallback',
+    timezone_fallback: false,
   };
 }
 

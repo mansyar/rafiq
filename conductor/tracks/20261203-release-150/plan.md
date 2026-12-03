@@ -124,12 +124,15 @@
 - **Covers:** F1, F2, F3
 - **Touches:** `.github/workflows/release.yml`, `scripts/release-workflow.test.mjs`, `package.json`, `conductor/tech-stack.md`, `conductor/tracks/20261203-release-150/verification/`
 - **Verification:** `pnpm verify && pnpm audit:ci && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** PASS - all three findings closed; exact gate exit 0.
+- **Checkpoint:** `df8f11f0ff4635f2aff4673147a759dea2fdef3f`
+- **Evidence:** `conductor/tracks/20261203-release-150/verification/phase-R1.md`
 
-- [ ] **R1.T1: Preserve the extracted release notes in the v1 action** - covers: F1
-  - [ ] **R1.T1.1: Export the extracted notes as a step output and pass `releaseBody`**
-  - [ ] **R1.T1.2: Add a workflow guard test and wire it into the audit suite**
-- [ ] **R1.T2: Correct evidence traceability** - covers: F2
-  - [ ] **R1.T2.1: Relabel the integrated and Phase 2 acceptance-criteria rows**
-- [ ] **R1.T3: Correct the tech-stack baseline wording** - covers: F3
-- [ ] **R1.T4: Re-run the exact release gate and record evidence** - covers: F1, F2, F3
+- [x] **R1.T1: Preserve the extracted release notes in the v1 action** - covers: F1
+  - [x] **R1.T1.1: Export the extracted notes as a step output and pass `releaseBody`**
+  - [x] **R1.T1.2: Add a workflow guard test and wire it into the audit suite**
+- [x] **R1.T2: Correct evidence traceability** - covers: F2
+  - [x] **R1.T2.1: Relabel the integrated and Phase 2 acceptance-criteria rows**
+- [x] **R1.T3: Correct the tech-stack baseline wording** - covers: F3
+- [x] **R1.T4: Re-run the exact release gate and record evidence** - covers: F1, F2, F3

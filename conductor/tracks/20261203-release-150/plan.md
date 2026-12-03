@@ -48,25 +48,28 @@
 - **Goal:** The release commit passes the full gate, changed-line coverage, packaging, native smoke, schema compatibility, and the 46-command contract before the PR.
 - **Depends on:** Phase 1
 - **Covers:** FR-7, FR-8, FR-12, FR-14, AC-5, AC-6, AC-11
-- **Touches:** `conductor/tracks/20261203-release-150/verification/`
+- **Touches:** `conductor/tracks/20261203-release-150/verification/`, `src/pages/log.test.tsx`
 - **Verification:** `pnpm verify && pnpm audit:ci && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** PASS - exact gate exit 0; 429 Vitest, 58 Playwright, Rust 154 + 6 + 223, 0 advisories; unsigned 1.5.0 MSI/NSIS; native smoke and v3→v4 compat pass; coverage diff has no relevant changes.
+- **Checkpoint:** `6a138af942c608aa820ae4005366cfc5b5004117`
+- **Evidence:** `conductor/tracks/20261203-release-150/verification/phase-2.md`
 
-- [ ] **P2.T1: Run the full static, unit, audit, and E2E gate** - covers: FR-7
-  - [ ] **P2.T1.1: Run `pnpm verify` and capture the test, audit, and harness totals**
-  - [ ] **P2.T1.2: Run `pnpm audit:ci`, `pnpm build`, and `pnpm e2e`**
-- [ ] **P2.T2: Prove changed-line coverage** - covers: FR-8
-  - [ ] **P2.T2.1: Generate frontend lcov with `pnpm test:coverage`**
-  - [ ] **P2.T2.2: Generate Rust Cobertura with `cargo llvm-cov --workspace --all-features --cobertura --output-path coverage/cobertura.xml`**
-  - [ ] **P2.T2.3: Run `pnpm coverage:diff --base e15b968d5a911c470b4ff602ad7fe8aac538d9ca` and record the percentages**
-- [ ] **P2.T3: Prove packaged and native behavior** - covers: FR-7, FR-12, FR-14
-  - [ ] **P2.T3.1: Build unsigned desktop bundles with the tracked config**
-  - [ ] **P2.T3.2: Run `pnpm native:smoke` and confirm v2→v4 migration, Today rows, real IPC, and restart read-back**
-  - [ ] **P2.T3.3: Confirm the schema remains v4 and the command contract remains exactly 46**
-- [ ] **P2.T4: Prove schema and data compatibility** - covers: FR-14, AC-11
-  - [ ] **P2.T4.1: Run `pnpm native:compat` to prove v3→v4 migration with legacy rows preserved**
-  - [ ] **P2.T4.2: Confirm the native smoke's post-migration restart proves schema-v4 data opens without another migration**
-- [ ] **P2.T5: Record Phase 2 evidence** - covers: AC-5, AC-6, AC-11
+- [x] **P2.T1: Run the full static, unit, audit, and E2E gate** - covers: FR-7
+  - [x] **P2.T1.1: Run `pnpm verify` and capture the test, audit, and harness totals**
+  - [x] **P2.T1.2: Run `pnpm audit:ci`, `pnpm build`, and `pnpm e2e`**
+- [x] **P2.T2: Prove changed-line coverage** - covers: FR-8
+  - [x] **P2.T2.1: Generate frontend lcov with `pnpm test:coverage`**
+  - [x] **P2.T2.2: Generate Rust Cobertura with `cargo llvm-cov --workspace --all-features --cobertura --output-path coverage/cobertura.xml`**
+  - [x] **P2.T2.3: Run `pnpm coverage:diff --base e15b968d5a911c470b4ff602ad7fe8aac538d9ca` and record the percentages**
+- [x] **P2.T3: Prove packaged and native behavior** - covers: FR-7, FR-12, FR-14
+  - [x] **P2.T3.1: Build unsigned desktop bundles with the tracked config**
+  - [x] **P2.T3.2: Run `pnpm native:smoke` and confirm v2→v4 migration, Today rows, real IPC, and restart read-back**
+  - [x] **P2.T3.3: Confirm the schema remains v4 and the command contract remains exactly 46**
+- [x] **P2.T4: Prove schema and data compatibility** - covers: FR-14, AC-11
+  - [x] **P2.T4.1: Run `pnpm native:compat` to prove v3→v4 migration with legacy rows preserved**
+  - [x] **P2.T4.2: Confirm the native smoke's post-migration restart proves schema-v4 data opens without another migration**
+- [x] **P2.T5: Record Phase 2 evidence** - covers: AC-5, AC-6, AC-11
 
 ## Phase 3: Archive and Open the Release PR
 

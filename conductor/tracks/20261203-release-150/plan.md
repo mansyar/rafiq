@@ -136,3 +136,19 @@
   - [x] **R1.T2.1: Relabel the integrated and Phase 2 acceptance-criteria rows**
 - [x] **R1.T3: Correct the tech-stack baseline wording** - covers: F3
 - [x] **R1.T4: Re-run the exact release gate and record evidence** - covers: F1, F2, F3
+
+## Phase R2: Review Fixes (Round 2)
+
+- **Goal:** Close the two Low findings from the round-2 re-review: harden the release-workflow guard against the exact empty-body regression, and refresh integrated evidence to the fixed head.
+- **Depends on:** Phase R1
+- **Covers:** L1, L2
+- **Touches:** `scripts/release-workflow.test.mjs`, `conductor/tracks/20261203-release-150/verification/integrated.md`, `conductor/tracks/20261203-release-150/verification/phase-R2.md`
+- **Verification:** `pnpm verify`
+- **Status:** in_progress
+
+- [ ] **R2.T1: Assert the output redirection and action placement** - covers: L1
+  - [ ] **R2.T1.1: Assert `>> "$GITHUB_OUTPUT"` and that `releaseBody` sits in the tauri-action `with` block**
+  - [ ] **R2.T1.2: Confirm the guard fails if the redirection or `releaseBody` is removed**
+- [ ] **R2.T2: Refresh integrated evidence traceability** - covers: L2
+  - [ ] **R2.T2.1: Point the integrated header and gate line at `df8f11f` and audit 28**
+- [ ] **R2.T3: Run `pnpm verify` and record Phase R2 evidence** - covers: L1, L2

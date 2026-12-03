@@ -5,16 +5,17 @@
 - **Branch:** `chore/20261203-release-150`
 - **Range:** `e15b968d5a911c470b4ff602ad7fe8aac538d9ca..9299d6b`
 - **Date:** `2026-12-03`
-- **Verdict:** `BLOCK`
+- **Verdict:** `PASS WITH FINDINGS`
 
 ## Summary
 
 Versions, changelog content, gate evidence, schema-v4/46-command compatibility,
 and plan/metadata counts are correct. One High defect blocks release: upgrading
-to `tauri-action@v1` changes existing-release handling, and the workflow does not
-supply `releaseBody`, so the action updates the pre-created release with an empty
-body and erases the changelog notes. Two Low traceability findings are also
-recorded.
+to `tauri-action@v1` changes existing-release handling, and the workflow did not
+supply `releaseBody`, so the action would have updated the pre-created release
+with an empty body and erased the changelog notes. Phase R1 closes that defect
+and the two Low traceability findings; round 2 found two remaining Low
+test-rigor/evidence-head gaps, now handled by Phase R2.
 
 ## Verification
 
@@ -126,6 +127,25 @@ local gate cannot execute.
     validates the changed inputs and asset/`latest.json` naming.
   - **Requirement:** none
   - **Test gap:** none
+- **L1 — Guard does not assert the output redirection**
+  - **File:** `scripts/release-workflow.test.mjs:24-32` (round 2)
+  - **What:** The guard asserts the heredoc markers and body expression as free
+    text but not `>> "$GITHUB_OUTPUT"`, or that `releaseBody` is inside the action
+    `with` block.
+  - **Why:** Dropping the redirection or moving the block would recreate F1 while
+    the test still passed.
+  - **Fix:** Assert the redirection and the action-step `with` placement.
+  - **Requirement:** AC-4, FR-5
+  - **Test gap:** Assert the exact regression path, not token presence.
+- **L2 — Integrated evidence cites the pre-fix head**
+  - **File:** `conductor/tracks/20261203-release-150/verification/integrated.md:6-7`
+  - **What:** Header and gate line cite `6a138af`/`6166505`, but FR-5/AC-4 rows
+    claim behavior introduced at `bc8dcb6`/`df8f11f`.
+  - **Why:** The integrated record is not self-traceable for the fix.
+  - **Fix:** Point the header and gate line at `df8f11f`, audit 28, and note the
+    Phase R1 rerun.
+  - **Requirement:** AC-4, FR-5
+  - **Test gap:** none
 
 ## Overrides
 
@@ -133,11 +153,12 @@ local gate cannot execute.
 
 ## Plan compliance
 
-Phases 1 and 2 are verified with results, checkpoints, and evidence. Phase 3
-(archive/PR) and Phase 4 (merge/tag/publish/installer) are intentionally pending
-post-review release operations. Metadata reports 4 phases, 2 verified, 20 tasks,
-11 done, matching the plan. The Phase 2 timeout deviation is documented in
-`plan.md` and `phase-2.md`; it changes only the per-test timeout, not assertions.
+Phases 1, 2, and R1 are verified with results, checkpoints, and evidence. Phase
+R2 is in progress to close round-2 L1/L2. Phase 3 (archive/PR) and Phase 4
+(merge/tag/publish/installer) are intentionally pending post-review release
+operations. Metadata reports 6 phases, 3 verified, 27 tasks, 15 done, matching
+the plan. The Phase 2 timeout deviation is documented in `plan.md` and
+`phase-2.md`; it changes only the per-test timeout, not assertions.
 
 ## Out of scope
 
@@ -157,3 +178,4 @@ post-review release operations. Metadata reports 4 phases, 2 verified, 20 tasks,
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | BLOCK | 0 | 1 | 0 | 2 | 0 |
+| 2 | PASS WITH FINDINGS | 0 | 0 | 0 | 2 (L1, L2) | 3 (F1-F3) |

@@ -130,3 +130,30 @@
 - [x] **P5.T2: Run the integrated gate and record evidence** - covers: AC-11
   - [x] **P5.T2.1:** Run every command in the phase verification exactly as written and write `verification/integrated.md` with the command table, AC matrix, and the manual OS notification/adhan note.
   - [x] **P5.T2.2:** Confirm the working tree contains only intended track files, the old adhan hash is absent, and the new hash matches the attribution note.
+
+## Phase R1: Review Fixes
+
+- **Goal:** Close every finding from the strict review without changing the approved user-facing scope.
+- **Depends on:** Phase 5
+- **Covers:** F1-F7; FR-3, FR-4, FR-6, FR-8, FR-9, FR-10, AC-2, AC-4, AC-5, NFR-4, NFR-9
+- **Touches:** `src-tauri/src/scheduler/mod.rs`, `src-tauri/src/commands/log.rs`, `src-tauri/src/commands/prayer.rs`, `src/pages/settings.tsx`, `src/pages/settings.test.tsx`, `e2e/helpers/mock-tauri.ts`, `e2e/prayer-preferences.spec.ts`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`
+- **Verification:** `pnpm verify && pnpm audit:ci && pnpm build && pnpm e2e && pnpm native:smoke`
+- **Status:** in_progress
+
+- [ ] **R1.T1: Enumerate scheduler dates in the effective timezone** - covers: F1, FR-4, FR-10, AC-4
+  - [ ] **R1.T1.1:** Derive local today/tomorrow from `now` in `loc.timezone` in `compute_next_with`; keep UTC instants and the reminder/display split unchanged.
+  - [ ] **R1.T1.2:** Add a negative-offset regression test (manual Seattle coordinates with an `America/Los_Angeles` override) proving the next target is the current local day's Isha after UTC midnight, not tomorrow's Fajr; cover both display and reminder targets.
+- [ ] **R1.T2: Use the high-latitude rule in prayer-log classification** - covers: F2, FR-6, AC-5
+  - [ ] **R1.T2.1:** Thread `resolve_high_latitude_rule` through `log_prayer_impl` for both the log date and next-day windows.
+  - [ ] **R1.T2.2:** Add a polar classification test under `SeventhOfTheNight` that fails if the default rule is used.
+- [ ] **R1.T3: Handle preference-load failure and preview loading in Settings** - covers: F3, F4, FR-3, FR-8, FR-9, NFR-4
+  - [ ] **R1.T3.1:** Render a visible error and disable every preference control, including preview, when `preferencesQuery.isError`; never build a mutation from fallback defaults.
+  - [ ] **R1.T3.2:** Disable preview until preference data exists (loading or error) so it cannot start at an assumed volume.
+  - [ ] **R1.T3.3:** Add Settings tests for a rejected preference load and for preview disabled while loading; add EN/ID strings and keep parity.
+- [ ] **R1.T4: Freeze the pre-track polar command fixture** - covers: F5, AC-5
+  - [ ] **R1.T4.1:** Replace the tautological comparison with literal pre-track polar `PrayerTimes` values and assert the default command output exactly; keep the non-default rule assertion.
+- [ ] **R1.T5: Mirror the Rust preference/adhan contract in the E2E mock** - covers: F6, NFR-9, AC-2
+  - [ ] **R1.T5.1:** Reject partial `prayers` and unknown fields in `set_prayer_preferences`; gate mocked `prayer-time` on the adhan master.
+  - [ ] **R1.T5.2:** Extend E2E coverage for adhan-master-off triggering so the mock cannot emit a false playback event.
+- [ ] **R1.T6: Test the effective "today" helper deterministically** - covers: F7, FR-4, AC-4
+  - [ ] **R1.T6.1:** Extract a pure `today_in_zone(instant, zone)` helper used by `current_location_today`; test a winter UTC instant that is a different civil date in `Africa/Accra` versus `Pacific/Kiritimati`.

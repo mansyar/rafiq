@@ -36,7 +36,7 @@
 - **Covers:** FR-9, FR-10, NFR-8, AC-9, AC-12
 - **Touches:** `src-tauri/src/commands/quran_notes.rs`, `src-tauri/src/commands.rs`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Add the ten command wrappers** — covers: FR-9
   - [ ] **P2.T1.1: Add `*_impl` functions and thin Tauri wrappers using the shared DB state**

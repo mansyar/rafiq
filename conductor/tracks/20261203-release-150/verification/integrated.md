@@ -3,8 +3,8 @@
 - **Track:** `20261203-release-150`
 - **Branch:** `chore/20261203-release-150`
 - **Base:** `main` @ `e15b968d5a911c470b4ff602ad7fe8aac538d9ca`
-- **Verified code head:** `6a138af942c608aa820ae4005366cfc5b5004117`
-- **State head at verification:** `6166505`
+- **Verified code head:** `df8f11f0ff4635f2aff4673147a759dea2fdef3f`
+- **State head at verification:** `f6aaf10`
 - **Date:** 2026-12-03
 - **Result:** PASS for the pre-release gate; publication criteria remain Phase 4
 
@@ -30,13 +30,13 @@ Exact command:
 
 `pnpm verify && pnpm audit:ci && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke`
 
-Exit `0` on `6a138af`.
+Exit `0` on `df8f11f` after the Phase R1 workflow fix and rerun.
 
 | Layer | Result |
 | --- | --- |
 | Biome / TypeScript | 179 files checked, 0 fixes; TypeScript clean |
 | Vitest | 43 files / 429 tests |
-| Harness suites | audit 25, diff-coverage 21, native-smoke 23, schema-compat 13 |
+| Harness suites | audit 28, diff-coverage 21, native-smoke 23, schema-compat 13 |
 | Rust | fmt/clippy clean; 154 app + 0 main + 6 integration + 223 core |
 | Advisories | 0 Cargo, 0 npm |
 | Frontend build | one adhan asset, 2,465.16 kB |

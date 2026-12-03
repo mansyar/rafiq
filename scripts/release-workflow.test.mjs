@@ -25,8 +25,20 @@ test('extracted changelog notes are exported for the v1 action', () => {
   assert.match(workflow, /id:\s*release_notes/);
   assert.match(workflow, /echo 'body<<RELEASE_NOTES_EOF'/);
   assert.match(workflow, /echo 'RELEASE_NOTES_EOF'/);
+  assert.match(workflow, />>\s*"\$GITHUB_OUTPUT"/);
+
+  const actionIndex = workflow.indexOf('uses: tauri-apps/tauri-action@v1');
+  const withIndex = workflow.indexOf('with:', actionIndex);
+  assert.ok(actionIndex >= 0, 'tauri-action step must exist');
+  assert.ok(withIndex > actionIndex, 'tauri-action step must have a with block');
+
+  const nextStepIndex = workflow.indexOf('\n      - ', withIndex);
+  const actionStep = workflow.slice(
+    withIndex,
+    nextStepIndex === -1 ? undefined : nextStepIndex,
+  );
   assert.match(
-    workflow,
+    actionStep,
     /releaseBody:\s*\$\{\{\s*steps\.release_notes\.outputs\.body\s*\}\}/,
   );
 });

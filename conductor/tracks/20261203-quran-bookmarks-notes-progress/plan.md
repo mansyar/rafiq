@@ -124,7 +124,7 @@
 - **Goal:** Resolve review findings F1–F7 without expanding the frozen command count.
 - **Depends on:** Phase 5
 - **Covers:** F1, F2, F3, F4, F5, F6, F7
-- **Touches:** src/pages/quran-list.tsx, src/pages/quran-list.test.tsx, src/lib/quran-notes.ts, src/lib/quran-notes.test.ts, src-tauri/src/commands/quran_notes.rs, crates/rafiq-core/src/storage/quran_notes.rs, e2e/quran-notes.spec.ts, verification/phase-R1.md
+- **Touches:** src/pages/quran-list.tsx, src/pages/quran-list.test.tsx, src/pages/quran-bookmarks.tsx, src/pages/quran-bookmarks.test.tsx, src/pages/quran-reader.tsx, src/pages/quran-reader.test.tsx, src/lib/quran-notes.ts, src/lib/quran-notes.test.ts, src/components/quran-note-dialog.tsx, src/components/quran-note-dialog.test.tsx, src-tauri/src/commands/quran_notes.rs, crates/rafiq-core/src/storage/quran_notes.rs, e2e/helpers/mock-tauri.ts, e2e/quran-notes.spec.ts, verification/phase-R1.md
 - **Verification:** `pnpm verify && pnpm e2e && git diff --check`
 - **Status:** verified
 - **Evidence:** `verification/phase-R1.md`
@@ -142,7 +142,7 @@
 - **Goal:** Resolve the four round-2 findings without expanding the frozen command count.
 - **Depends on:** Phase R1
 - **Covers:** R2-F1, R2-F2, R2-F3, R2-F4
-- **Touches:** src/pages/quran-list.tsx, src/pages/quran-list.test.tsx, src/lib/quran-notes.ts, src/lib/quran-notes.test.ts, src-tauri/src/commands/quran_notes.rs, crates/rafiq-core/src/storage/quran_notes.rs, e2e/quran-notes.spec.ts, verification/phase-R2.md
+- **Touches:** src/pages/quran-list.tsx, src/pages/quran-list.test.tsx, src/pages/quran-reader.tsx, src/pages/quran-reader.test.tsx, src/lib/quran-notes.ts, src/lib/quran-notes.test.ts, src/components/quran-note-dialog.tsx, src/components/quran-note-dialog.test.tsx, src-tauri/src/commands/quran_notes.rs, crates/rafiq-core/src/storage/quran_notes.rs, e2e/quran-notes.spec.ts, verification/phase-R2.md
 - **Verification:** pnpm verify && pnpm e2e && git diff --check
 - **Status:** verified
 - **Evidence:** `verification/phase-R2.md`

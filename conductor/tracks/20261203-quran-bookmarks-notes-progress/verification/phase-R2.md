@@ -21,9 +21,8 @@
 | ----- | ---- | ------ |
 | R2.T1 | Gate the surah-note action on the library snapshot and protect typed drafts | done |
 | R2.T2 | Make `topmostVisibleAyah()` total for tall cards and fallbacks | done |
-| R2.T3 | Pin the library snapshot's serialized shape | done |
-| R2.T4 | Cover astral note limits and rename the E2E round-trip test | done |
-| R2.T5 | Run the phase gate and record evidence | done |
+| R2.T3 | Pin the library snapshot's serialized shape and cover astral note limits | done |
+| R2.T4 | Run the phase gate and record evidence | done |
 
 ## Files changed
 

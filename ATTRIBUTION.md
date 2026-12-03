@@ -145,8 +145,8 @@ in-app record under Settings.
 
 - **Item:** `src/assets/audio/adhan.mp3` — full adhan, transcoded to MP3 at
   128 kbps from the source OGG recording (154.017959 s, 1,229,032 bytes).
-- **Source:** **Adam-synagda** on Wikimedia Commons —
-  <https://commons.wikimedia.org/wiki/Special:Contributions/Adam-synagda>
+- **Source:** "Beautiful adhan" by **Adam-synagda** on Wikimedia Commons —
+  <https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg>
   (retrieved 2026-12-03).
 - **Licence:** **CC0 1.0 Universal** public-domain dedication —
   <https://creativecommons.org/publicdomain/zero/1.0/>. No attribution is

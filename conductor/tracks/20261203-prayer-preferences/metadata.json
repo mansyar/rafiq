@@ -1,0 +1,31 @@
+{
+  "id": "20261203-prayer-preferences",
+  "title": "Prayer Preferences",
+  "type": "feature",
+  "status": "new",
+  "priority": "high",
+  "depends_on": [],
+  "created_at": "2026-12-03T08:29:47Z",
+  "updated_at": "2026-12-03T08:29:47Z",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "feat/20261203-prayer-preferences",
+  "base_branch": "main",
+  "base_sha": "5b53ea958f4be95fbd7ddcc2cde4bfa759f92ec7",
+  "progress": {
+    "phases_total": 5,
+    "phases_verified": 0,
+    "tasks_total": 15,
+    "tasks_done": 0
+  },
+  "last_checkpoint": null,
+  "review_verdict": null,
+  "review_rounds": 0,
+  "doc_sync": "pending",
+  "pr_url": null,
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null
+}

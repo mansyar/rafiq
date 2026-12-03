@@ -1,0 +1,117 @@
+# Prayer Preferences - Implementation Plan
+
+> **Branch:** `feat/20261203-prayer-preferences`
+> **Base:** `main` @ `5b53ea958f4be95fbd7ddcc2cde4bfa759f92ec7`
+>
+> Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
+> Only the primary agent writes this file. Phase subagents report results and the
+> primary records them.
+
+## Phase 1: Preference Model, Persistence, and Prayer Calculation
+
+- **Goal:** A validated, versioned `PrayerPreferences` value round-trips through the settings store, and prayer-time calculation accepts a high-latitude rule and an effective timezone without any Tauri dependency.
+- **Depends on:** none
+- **Covers:** FR-4 (domain), FR-5, FR-6, FR-9 (storage), NFR-2, NFR-8
+- **Touches:** `crates/rafiq-core/src/prayer/mod.rs`, `crates/rafiq-core/src/prayer/preferences.rs` (new), `crates/rafiq-core/src/city/mod.rs`, `crates/rafiq-core/src/storage/settings.rs`, `crates/rafiq-core/src/lib.rs`
+- **Verification:** `pnpm check:rust && cargo test -p rafiq-core`
+- **Status:** pending
+
+- [ ] **P1.T1: Define the preference value and its defaults** - covers: FR-1, FR-4, FR-6, FR-9
+  - [ ] **P1.T1.1:** Add `PrayerPreferences` with five prayer booleans (all default `true`), `volume` (default 100), `timezone` (`Location` or `Fixed { zone }`), `high_latitude_rule`, and an internal schema version.
+  - [ ] **P1.T1.2:** Implement per-field tolerant deserialization: missing fields take defaults, volume clamps to 0-100, unknown fields are ignored, and an invalid enum/type falls back per field without discarding valid siblings.
+  - [ ] **P1.T1.3:** Add unit tests for defaults, full round-trip, partial objects, out-of-range volume, invalid nested values, and unknown future fields.
+- [ ] **P1.T2: Persist preferences in the settings store** - covers: FR-9, NFR-2
+  - [ ] **P1.T2.1:** Add load/save helpers over `SettingsRepo` using the single key `prayer_preferences`; absent or unreadable JSON returns defaults, and save writes compact JSON atomically through the existing repo.
+  - [ ] **P1.T2.2:** Test absent, empty, corrupt, partial, and valid-sibling cases, plus a save → load round-trip.
+- [ ] **P1.T3: Thread the high-latitude rule into calculation** - covers: FR-6, NFR-8
+  - [ ] **P1.T3.1:** Add a `HighLatitudeRule` enum (`middle_of_the_night`, `seventh_of_the_night`, `twilight_angle`) mapping to `adhan::HighLatitudeRule`.
+  - [ ] **P1.T3.2:** Add `calculate_prayer_times_with_rule`; keep the existing `calculate_prayer_times` delegating to the default so current callers and output are unchanged.
+  - [ ] **P1.T3.3:** Add a polar fixture proving each rule changes Fajr/Isha and the default matches the pre-track result, plus a low-latitude fixture where the rule is a no-op.
+- [ ] **P1.T4: Model the effective timezone without changing the base zone** - covers: FR-4, FR-5
+  - [ ] **P1.T4.1:** Add `TimezoneSource::Override` and `ResolvedLocation.location_timezone` (the city/device/UTC base zone), keeping `timezone` as the effective zone.
+  - [ ] **P1.T4.2:** Add a pure resolver that applies `Location` or validates `Fixed` against `jiff`, returning the override plus the untouched base zone; invalid zones return `Location` behavior with a diagnostic flag.
+  - [ ] **P1.T4.3:** Test city, manual-device, UTC fallback, valid override, invalid override, and a DST-crossing zone.
+
+## Phase 2: Commands, Scheduler, and Effective Timezone
+
+- **Goal:** Two typed commands expose preferences, the scheduler reminders only enabled prayers while display targets stay complete, and the override reaches notifications, the tray, and prayer-log dates through the existing resolver.
+- **Depends on:** Phase 1
+- **Covers:** FR-1, FR-2 (backend), FR-4, FR-5, FR-10, FR-11, NFR-5, NFR-6, NFR-9
+- **Touches:** `src-tauri/src/commands.rs`, `src-tauri/src/commands/prayer.rs`, `src-tauri/src/commands/location.rs`, `src-tauri/src/commands/log.rs`, `src-tauri/src/scheduler/mod.rs`, `src-tauri/src/tray/runtime.rs`, `src-tauri/src/tray/mod.rs`
+- **Verification:** `pnpm check:rust && cargo test --workspace`
+- **Status:** pending
+
+- [ ] **P2.T1: Add and register the preference commands** - covers: FR-9, NFR-5, NFR-9
+  - [ ] **P2.T1.1:** Add `get_prayer_preferences` and `set_prayer_preferences` with Rust-side validation and a normalized return value; `set` triggers `request_reschedule()`.
+  - [ ] **P2.T1.2:** Register both in `commands::register()` and extend the frozen contract to exactly 46 commands in the documented position.
+  - [ ] **P2.T1.3:** Add a `tauri::test` MockRuntime IPC test that round-trips a partial preference change, clamps volume, rejects invalid input, and proves the reschedule side effect is safe.
+- [ ] **P2.T2: Apply the effective timezone at the resolver boundary** - covers: FR-4, FR-5
+  - [ ] **P2.T2.1:** Make `resolve_stored_location` return the effective zone (override when fixed) with `TimezoneSource::Override` and the original `location_timezone`; keep a base-only helper for tests and location selection.
+  - [ ] **P2.T2.2:** Add tests proving the override reaches `notification_body`, the tray row/tooltip, `current_location_today`, and `log_prayer` classification; prove an invalid override falls back to the location zone.
+  - [ ] **P2.T2.3:** Keep `get_resolved_location` backward-compatible for the frontend by adding `location_timezone` and the new source value; update its serialization test.
+- [ ] **P2.T3: Split reminder and display targets** - covers: FR-1, FR-2, FR-10, FR-11
+  - [ ] **P2.T3.1:** Add `compute_next_reminder` that filters the five prayers by the persisted switches while `compute_next_prayer` keeps returning the next prayer for display.
+  - [ ] **P2.T3.2:** Switch the scheduler loop to the reminder target, guard `fire_prayer` against a prayer disabled between scheduling and firing, and handle all-prayers-off without error or spin.
+  - [ ] **P2.T3.3:** Make `get_prayer_times_impl` and the scheduler calculation read the high-latitude rule; keep `get_next_prayer` on the display target.
+  - [ ] **P2.T3.4:** Add tests for one disabled prayer, all disabled, re-enable, global toggles on/off, the in-app prompt, and rescheduling on a preference write.
+
+## Phase 3: Settings Card and Today Indicators
+
+- **Goal:** Users can edit every preference in a keyboard-operable Settings card, and Today marks prayers whose reminders are off without hiding them.
+- **Depends on:** Phase 2
+- **Covers:** FR-2, FR-3 (UI), FR-4 (UI), FR-6 (UI), FR-8, FR-12, NFR-4
+- **Touches:** `src/lib/prayer.ts`, `src/lib/prayer-preferences.ts` (new), `src/pages/settings.tsx`, `src/pages/settings.test.tsx`, `src/pages/today.tsx`, `src/pages/today.test.tsx`, `src/locales/en.json`, `src/locales/id.json`, frontend test fixtures that construct `ResolvedLocation`
+- **Verification:** `pnpm check:ui && pnpm test`
+- **Status:** pending
+
+- [ ] **P3.T1: Add typed frontend preference access** - covers: FR-9
+  - [ ] **P3.T1.1:** Add `src/lib/prayer-preferences.ts` with the mirrored types, defaults, `getPrayerPreferences`, `setPrayerPreferences`, and stable query keys.
+  - [ ] **P3.T1.2:** Extend `ResolvedLocation` with `location_timezone` and the `override` source; update fixtures and the `formatPrayerTime` tests without changing their expected offsets.
+  - [ ] **P3.T1.3:** Unit-test the wrappers' defaults, partial payloads, and query-key stability.
+- [ ] **P3.T2: Build the Prayer reminders card** - covers: FR-1, FR-3, FR-4, FR-6, FR-8, NFR-4
+  - [ ] **P3.T2.1:** Add five labeled switch buttons in prayer order, with the global toggles kept above as masters and helper text explaining that times remain visible when reminders are off.
+  - [ ] **P3.T2.2:** Add a native range input for volume 0-100 with a live numeric output, a timezone control that defaults to the location zone and accepts a validated IANA zone with suggestions, and a high-latitude select with short explanations.
+  - [ ] **P3.T2.3:** Wire mutations through TanStack Query, show field-level errors without dropping the rest of the form, and disable controls only while their own mutation is pending.
+  - [ ] **P3.T2.4:** Component-test the default render, each mutation, invalid timezone feedback, keyboard operation, and the accessible names of every control.
+- [ ] **P3.T3: Mark disabled reminders on Today and finish i18n** - covers: FR-2, FR-12
+  - [ ] **P3.T3.1:** Add a subtle non-color-only muted-bell indicator with an accessible label for each disabled prayer; keep the row, time, and next-prayer state unchanged.
+  - [ ] **P3.T3.2:** Add the override timezone label and keep the location-zone helper honest when an override is active.
+  - [ ] **P3.T3.3:** Add all EN/ID strings under `settings.prayerPreferences.*` and `today.*`, and extend the parity test.
+
+## Phase 4: Adhan Replacement, Volume, and Preview
+
+- **Goal:** The approved CC0 recording ships, adhan playback uses the persisted volume, and the Settings preview plays the same recording without leaking the old asset.
+- **Depends on:** Phase 3
+- **Covers:** FR-3, FR-7, AC-3, AC-6
+- **Touches:** `src/assets/audio/adhan.mp3`, `src/assets/audio/ATTRIBUTION.md`, `ATTRIBUTION.md`, `src/components/adhan-player.tsx`, `src/components/adhan-player.test.tsx`, `src/pages/settings.tsx`, `src/pages/settings.test.tsx`, `e2e/prayer-preferences.spec.ts` (new), `e2e/mock.ts` or the existing mock helper
+- **Verification:** `pnpm check:ui && pnpm test && pnpm build && pnpm e2e`
+- **Status:** pending
+
+- [ ] **P4.T1: Replace the bundled recording and its provenance** - covers: FR-7, NFR-7
+  - [ ] **P4.T1.1:** Replace `adhan.mp3` with the approved Adam-synagda recording (2:34, 128 kbps MP3, SHA-256 `8A81E8761C15836A52853869980374B9671A05FFC352914B5BB60F0FC52D08C5`).
+  - [ ] **P4.T1.2:** Update the root and audio-directory attribution notes with source URL, CC0 1.0, original file size/hash, transcode details, and verification date; remove the Amman entry.
+  - [ ] **P4.T1.3:** Prove the old asset is unreferenced and the build emits only the new file.
+- [ ] **P4.T2: Apply volume and channel semantics in the player** - covers: FR-1, FR-3
+  - [ ] **P4.T2.1:** Read preferences on each `prayer-time` event, set `audio.volume` from 0-100, and refresh the value when preferences change while mounted.
+  - [ ] **P4.T2.2:** Change the player guard to the adhan master only (the backend already filters prayers and notification), preserving the blocked-autoplay notice.
+  - [ ] **P4.T2.3:** Update player tests for volume 0/55/100, global adhan off, blocked playback, and cleanup on unmount.
+- [ ] **P4.T3: Add the Settings preview and E2E coverage** - covers: FR-3, FR-8
+  - [ ] **P4.T3.1:** Add a preview button beside the volume control that plays/pauses the bundled recording at the current volume and stops on unmount or card close.
+  - [ ] **P4.T3.2:** Component-test play, pause, volume application, and cleanup.
+  - [ ] **P4.T3.3:** Add `e2e/prayer-preferences.spec.ts` covering persistence after reload, a disabled prayer staying visible in Today, volume and timezone edits, high-latitude selection, and the preview control.
+
+## Phase 5: Documentation and Integrated Verification
+
+- **Goal:** The product, stack, and release notes describe the new behavior, and the full track gate passes with evidence.
+- **Depends on:** Phase 4
+- **Covers:** AC-11, NFR-1, NFR-5, NFR-7
+- **Touches:** `CHANGELOG.md`, `README.md`, `conductor/tech-stack.md`, `conductor/product.md`, `conductor/tracks/20261203-prayer-preferences/verification/integrated.md`
+- **Verification:** `pnpm verify && pnpm audit:ci && pnpm build && pnpm e2e && pnpm native:smoke`
+- **Status:** pending
+
+- [ ] **P5.T1: Synchronize the documentation** - covers: AC-11
+  - [ ] **P5.T1.1:** Update the product feature text for per-prayer reminders, volume, timezone override, high-latitude rule, and the new recording.
+  - [ ] **P5.T1.2:** Record the 46-command contract, unchanged schema v4, resolver behavior, and audio provenance in `tech-stack.md`; add the `Unreleased` changelog entries and any README feature-list changes.
+- [ ] **P5.T2: Run the integrated gate and record evidence** - covers: AC-11
+  - [ ] **P5.T2.1:** Run every command in the phase verification exactly as written and write `verification/integrated.md` with the command table, AC matrix, and the manual OS notification/adhan note.
+  - [ ] **P5.T2.2:** Confirm the working tree contains only intended track files, the old adhan hash is absent, and the new hash matches the attribution note.

@@ -144,11 +144,14 @@
 - **Covers:** L1, L2
 - **Touches:** `scripts/release-workflow.test.mjs`, `conductor/tracks/20261203-release-150/verification/integrated.md`, `conductor/tracks/20261203-release-150/verification/phase-R2.md`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** PASS - L1/L2 closed; `pnpm verify` exit 0; negative mutation fails as intended.
+- **Checkpoint:** `80269e18ae421a5a0c2a481ea4f54deb68847e4c`
+- **Evidence:** `conductor/tracks/20261203-release-150/verification/phase-R2.md`
 
-- [ ] **R2.T1: Assert the output redirection and action placement** - covers: L1
-  - [ ] **R2.T1.1: Assert `>> "$GITHUB_OUTPUT"` and that `releaseBody` sits in the tauri-action `with` block**
-  - [ ] **R2.T1.2: Confirm the guard fails if the redirection or `releaseBody` is removed**
-- [ ] **R2.T2: Refresh integrated evidence traceability** - covers: L2
-  - [ ] **R2.T2.1: Point the integrated header and gate line at `df8f11f` and audit 28**
-- [ ] **R2.T3: Run `pnpm verify` and record Phase R2 evidence** - covers: L1, L2
+- [x] **R2.T1: Assert the output redirection and action placement** - covers: L1
+  - [x] **R2.T1.1: Assert `>> "$GITHUB_OUTPUT"` and that `releaseBody` sits in the tauri-action `with` block**
+  - [x] **R2.T1.2: Confirm the guard fails if the redirection or `releaseBody` is removed**
+- [x] **R2.T2: Refresh integrated evidence traceability** - covers: L2
+  - [x] **R2.T2.1: Point the integrated header and gate line at `df8f11f` and audit 28**
+- [x] **R2.T3: Run `pnpm verify` and record Phase R2 evidence** - covers: L1, L2

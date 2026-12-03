@@ -13,8 +13,8 @@ Quran and Prayer - Quran bookmarks, notes and reading progress, prayer reminders
 
 - Quran bookmarks: bookmark any ayah in the reader, optionally with a note, and browse saved ayahs grouped by surah at `/quran/bookmarks`, where you can jump back to the reader, edit notes, or delete bookmarks.
 - Quran notes: one editable note per ayah bookmark and one note per surah, stored locally in the app database.
-- Reading resume: the reader tracks the last ayah you reached and shows a **Continue reading** card plus an in-reader **Continue at ayah …** pill; nothing jumps until you click it.
-- Quran note storage: SQLite schema v4 with `quran_bookmarks`, `quran_surah_notes`, and `quran_progress`, migrated in place from v3 with prayer log and settings rows preserved. Ten new Tauri commands bring the contract to 44.
+- Reading resume: the reader tracks the last ayah you reached and shows a **Continue reading** card plus an in-reader **Continue** pill; nothing jumps until you click it.
+- Quran note storage: SQLite schema v4 with `quran_bookmarks`, `quran_surah_notes`, and `quran_progress`, migrated in place from v3 with prayer log and settings rows preserved. Ten Quran-note commands joined the Tauri contract.
 - Prayer reminders: independent switches for Fajr, Dhuhr, Asr, Maghrib, and Isha. Disabled prayers stay visible in Today with a muted-bell marker while their notifications and adhan are suppressed.
 - Adhan playback: a 0-100 volume control with in-Settings preview, and a replacement CC0 recording ("Beautiful adhan" by Adam-synagda, Wikimedia Commons). The previous Amman recording is retired.
 - Prayer time precision: an optional validated IANA timezone override for display, reminders, tray, and prayer-log day boundaries, plus a selectable high-latitude rule (middle of the night, seventh of the night, twilight angle) defaulting to middle of the night.

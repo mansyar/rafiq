@@ -345,12 +345,17 @@ mod tests {
         let conn = conn("cmd-prayer-default-bytes");
         let actual =
             super::get_prayer_times_impl(&conn, "2024-06-21", polar_coordinates(), None).unwrap();
-        let expected = calculate_prayer_times(
-            chrono::NaiveDate::from_ymd_opt(2024, 6, 21).unwrap(),
-            polar_coordinates(),
-            CalculationMethod::MuslimWorldLeague,
-        )
-        .unwrap();
+        // Frozen pre-track expectation, hand-copied from the release that
+        // predates the high-latitude preference work. Comparing against a fresh
+        // `calculate_prayer_times` call would only prove the command wraps it.
+        let expected = rafiq_core::prayer::PrayerTimes {
+            fajr: "2024-06-20T22:45:00Z".to_string(),
+            sunrise: "2024-06-20T23:05:00Z".to_string(),
+            dhuhr: "2024-06-21T10:47:00Z".to_string(),
+            asr: "2024-06-21T15:44:00Z".to_string(),
+            maghrib: "2024-06-21T22:26:00Z".to_string(),
+            isha: "2024-06-21T22:46:00Z".to_string(),
+        };
 
         assert_eq!(
             serde_json::to_vec(&actual).unwrap(),

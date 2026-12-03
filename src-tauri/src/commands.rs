@@ -21,6 +21,7 @@ use std::sync::Mutex;
 // tests now; re-exporting the type keeps its constructors reachable so
 // `dead_code` does not fail the lib build.
 pub use location::{resolve_stored_location, Location};
+pub(crate) use log::date_in_zone;
 pub use prayer::resolve_prayer_method;
 pub use settings::{get_setting_impl, set_setting_impl};
 

@@ -15,7 +15,7 @@ use tauri::State;
 
 /// Converts an instant to its civil calendar date in the given IANA zone.
 /// Host-independent: the device's local zone is never consulted.
-fn date_in_zone(instant: Timestamp, timezone: &str) -> Result<NaiveDate, String> {
+pub(crate) fn date_in_zone(instant: Timestamp, timezone: &str) -> Result<NaiveDate, String> {
     let zone = jiff::tz::TimeZone::get(timezone)
         .map_err(|error| format!("invalid timezone '{timezone}': {error}"))?;
     let date = instant.to_zoned(zone).date();
@@ -23,14 +23,18 @@ fn date_in_zone(instant: Timestamp, timezone: &str) -> Result<NaiveDate, String>
         .ok_or_else(|| format!("could not convert '{date}' to a civil date"))
 }
 
-/// Current calendar date at the resolved location, falling back to the device
-/// date when no location is stored or the stored one is unusable, so legacy
-/// log callers keep working instead of dead-ending (FR-5/FR-7).
-fn current_location_today(conn: &Connection) -> Result<NaiveDate, String> {
+/// Current calendar date at the resolved location for `now`, falling back to
+/// the device date when no location is stored or the stored one is unusable, so
+/// legacy log callers keep working instead of dead-ending (FR-5/FR-7).
+fn current_location_today_at(conn: &Connection, now: Timestamp) -> Result<NaiveDate, String> {
     match resolve_stored_location(conn) {
-        Ok(Some(resolved)) => date_in_zone(Timestamp::now(), &resolved.timezone),
+        Ok(Some(resolved)) => date_in_zone(now, &resolved.timezone),
         Ok(None) | Err(_) => Ok(chrono::Local::now().date_naive()),
     }
+}
+
+fn current_location_today(conn: &Connection) -> Result<NaiveDate, String> {
+    current_location_today_at(conn, Timestamp::now())
 }
 
 /// Logs one prayer for `log_date` (today or one of the previous 7 days).
@@ -65,18 +69,22 @@ pub fn log_prayer_impl(
     }
 
     let method = resolve_prayer_method(conn)?;
+    let rule = crate::commands::prayer::resolve_high_latitude_rule(conn)?;
     let coords = rafiq_core::prayer::Coordinates {
         latitude: resolved.latitude,
         longitude: resolved.longitude,
     };
 
     let date_str = date.format("%Y-%m-%d").to_string();
-    let times = rafiq_core::prayer::calculate_prayer_times(date, coords, method)?;
-    let next = rafiq_core::prayer::calculate_prayer_times(
+    // Classification must use the same persisted rule as display/scheduling,
+    // or an entry can land in the wrong Fajr/Isha window at high latitude.
+    let times = rafiq_core::prayer::calculate_prayer_times_with_rule(date, coords, method, rule)?;
+    let next = rafiq_core::prayer::calculate_prayer_times_with_rule(
         date.succ_opt()
             .ok_or("cannot compute the day after log_date")?,
         coords,
         method,
+        rule,
     )?;
     let windows = DayWindows::from_rfc3339(
         &times.fajr,
@@ -241,7 +249,9 @@ pub fn get_log_analytics(state: State<'_, AppState>) -> Result<LogAnalytics, Str
 #[cfg(test)]
 mod tests {
     use crate::commands::location::{set_location_impl, Location, LOCATION_SETTING_KEY};
-    use crate::commands::test_support::conn;
+    use crate::commands::test_support::{
+        conn, store_city, store_manual_location, store_preferences,
+    };
     use chrono::Datelike;
     use rafiq_core::log::PrayerLogRepo;
     use rafiq_core::storage::SettingsRepo;
@@ -357,6 +367,35 @@ mod tests {
     }
 
     #[test]
+    fn current_location_today_at_honors_the_fixed_timezone_override() {
+        let conn = conn("log-today-at-override");
+        store_city(&conn, "Accra", "Africa/Accra");
+        let instant = "2026-01-01T23:30:00Z".parse::<jiff::Timestamp>().unwrap();
+
+        // 23:30Z is still 1 January in Accra (UTC).
+        assert_eq!(
+            super::current_location_today_at(&conn, instant).unwrap(),
+            chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()
+        );
+
+        store_preferences(
+            &conn,
+            &rafiq_core::prayer::PrayerPreferences {
+                timezone: rafiq_core::prayer::TimezonePreference::Fixed {
+                    zone: "Pacific/Kiritimati".to_string(),
+                },
+                ..Default::default()
+            },
+        );
+
+        // UTC+14 makes the same instant 2 January.
+        assert_eq!(
+            super::current_location_today_at(&conn, instant).unwrap(),
+            chrono::NaiveDate::from_ymd_opt(2026, 1, 2).unwrap()
+        );
+    }
+
+    #[test]
     fn log_prayer_uses_timezone_override_for_lookback_and_stored_date() {
         // `current_location_today` reads the real clock, so it cannot be pinned
         // deterministically. The same resolver path is proven here through
@@ -389,6 +428,103 @@ mod tests {
         // UTC+14 makes the same instant 2 January, so the log is accepted.
         let entry = super::log_prayer_impl(&conn, "dhuhr", "2026-01-02", logged_at).unwrap();
         assert_eq!(entry.log_date, "2026-01-02");
+    }
+
+    #[test]
+    fn log_prayer_classifies_with_the_persisted_high_latitude_rule() {
+        use rafiq_core::log::{classify, DayWindows, Prayer as LogPrayer};
+        use rafiq_core::prayer::{
+            calculate_prayer_times_with_rule, CalculationMethod, Coordinates, HighLatitudeRule,
+            PrayerPreferences, TimezonePreference,
+        };
+
+        let conn = conn("log-polar-rule");
+        store_manual_location(&conn, 69.6492, 18.9553);
+        store_preferences(
+            &conn,
+            &PrayerPreferences {
+                high_latitude_rule: HighLatitudeRule::SeventhOfTheNight,
+                timezone: TimezonePreference::Fixed {
+                    zone: "Europe/Oslo".to_string(),
+                },
+                ..Default::default()
+            },
+        );
+
+        let coordinates = Coordinates {
+            latitude: 69.6492,
+            longitude: 18.9553,
+        };
+        let date = chrono::NaiveDate::from_ymd_opt(2024, 6, 21).unwrap();
+        let next_date = date.succ_opt().unwrap();
+        let times = |date, rule| {
+            calculate_prayer_times_with_rule(
+                date,
+                coordinates,
+                CalculationMethod::MuslimWorldLeague,
+                rule,
+            )
+            .unwrap()
+        };
+        let windows = |today: &rafiq_core::prayer::PrayerTimes,
+                       next: &rafiq_core::prayer::PrayerTimes| {
+            DayWindows::from_rfc3339(
+                &today.fajr,
+                &today.sunrise,
+                &today.dhuhr,
+                &today.asr,
+                &today.maghrib,
+                &today.isha,
+                &next.fajr,
+            )
+            .unwrap()
+        };
+
+        let default_today = times(date, HighLatitudeRule::MiddleOfTheNight);
+        let seventh_today = times(date, HighLatitudeRule::SeventhOfTheNight);
+        let default_windows = windows(
+            &default_today,
+            &times(next_date, HighLatitudeRule::MiddleOfTheNight),
+        );
+        let seventh_windows = windows(
+            &seventh_today,
+            &times(next_date, HighLatitudeRule::SeventhOfTheNight),
+        );
+
+        // Find an instant inside Tromsø's local 21 June where the two rules
+        // disagree, so the assertion cannot pass under the default rule.
+        let local_midnight = "2024-06-20T22:00:00Z".parse::<jiff::Timestamp>().unwrap();
+        let mut differing = None;
+        for minute in 0..(24 * 60) {
+            let instant =
+                jiff::Timestamp::from_second(local_midnight.as_second() + i64::from(minute) * 60)
+                    .unwrap();
+            for &prayer in &LogPrayer::ALL {
+                let seventh = classify(prayer, instant, &seventh_windows);
+                let default = classify(prayer, instant, &default_windows);
+                if seventh != default {
+                    differing = Some((prayer, instant, seventh, default));
+                    break;
+                }
+            }
+            if differing.is_some() {
+                break;
+            }
+        }
+        let (prayer, instant, seventh_status, default_status) = differing.expect(
+            "the seventh-of-the-night and default rules must classify an instant differently",
+        );
+        assert_ne!(seventh_status, default_status);
+
+        let entry = super::log_prayer_impl(
+            &conn,
+            prayer.as_str(),
+            &date.to_string(),
+            &instant.to_string(),
+        )
+        .unwrap();
+        assert_eq!(entry.status, seventh_status);
+        assert_ne!(entry.status, default_status);
     }
 
     #[test]

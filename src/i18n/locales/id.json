@@ -156,7 +156,8 @@
           "description": "Tetap memakai sudut senja standar meski matahari tidak terbenam."
         }
       },
-      "saveError": "Gagal menyimpan preferensi ini: {{message}}"
+      "saveError": "Gagal menyimpan preferensi ini: {{message}}",
+      "loadError": "Gagal memuat preferensi shalat: {{message}}"
     }
   },
   "update": {

@@ -152,8 +152,12 @@ fn compute_next_with(
         longitude: loc.longitude,
     };
 
-    // Compute for today and tomorrow (UTC dates — matches prayer engine's `Date` handling).
-    let today_naive = now.date_naive();
+    // Enumerate the civil dates at the resolved location, not in UTC: a
+    // negative-offset override after UTC midnight is still on the previous
+    // local day, whose Isha is ahead. The calculated instants stay UTC.
+    let timestamp = jiff::Timestamp::from_second(now.timestamp())
+        .expect("chrono instants are representable as jiff timestamps");
+    let today_naive = crate::commands::date_in_zone(timestamp, &loc.timezone)?;
     let tomorrow_naive = today_naive + chrono::Duration::days(1);
     let rule = preferences.high_latitude_rule;
 
@@ -971,6 +975,93 @@ mod tests {
             .unwrap();
         let body = notification_body("dhuhr", dt("2026-01-01T22:00:00Z"), &resolved.timezone);
         assert_eq!(body, "Dhuhr prayer time — 12:00 (Pacific/Kiritimati)");
+    }
+
+    #[test]
+    fn scheduler_enumerates_dates_in_the_effective_timezone_after_utc_midnight() {
+        let conn = conn("sched-negative-offset-dates");
+        store_manual_location(&conn, 47.6062, -122.3321);
+        store_preferences(
+            &conn,
+            &PrayerPreferences {
+                timezone: TimezonePreference::Fixed {
+                    zone: "America/Los_Angeles".to_string(),
+                },
+                ..Default::default()
+            },
+        );
+
+        let coordinates = Coordinates {
+            latitude: 47.6062,
+            longitude: -122.3321,
+        };
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 12, 2).unwrap();
+        let times = calculate_prayer_times_with_rule(
+            date,
+            coordinates,
+            CalculationMethod::MuslimWorldLeague,
+            HighLatitudeRule::default(),
+        )
+        .unwrap();
+        let isha = dt(&times.isha);
+        // One minute after Maghrib in Seattle is already 3 December in UTC,
+        // while the effective local date is still 2 December.
+        let now = dt(&times.maghrib) + chrono::Duration::minutes(1);
+
+        assert_eq!(
+            now.date_naive(),
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 3).unwrap()
+        );
+        assert_eq!(
+            crate::commands::date_in_zone(
+                jiff::Timestamp::from_second(now.timestamp()).unwrap(),
+                "America/Los_Angeles"
+            )
+            .unwrap(),
+            date
+        );
+
+        // Both targets must pick the remaining prayer of the local day, not
+        // tomorrow's Fajr.
+        assert_eq!(
+            compute_next_prayer(&conn, now).unwrap(),
+            Some(("isha".to_string(), isha))
+        );
+        assert_eq!(
+            compute_next_reminder(&conn, now).unwrap(),
+            Some(("isha".to_string(), isha))
+        );
+
+        // A disabled Isha skips the reminder to the next enabled prayer (local
+        // tomorrow's Fajr) without changing the display target.
+        store_preferences(
+            &conn,
+            &PrayerPreferences {
+                prayers: PrayerToggles {
+                    isha: false,
+                    ..Default::default()
+                },
+                timezone: TimezonePreference::Fixed {
+                    zone: "America/Los_Angeles".to_string(),
+                },
+                ..Default::default()
+            },
+        );
+        let tomorrow = calculate_prayer_times_with_rule(
+            date.succ_opt().unwrap(),
+            coordinates,
+            CalculationMethod::MuslimWorldLeague,
+            HighLatitudeRule::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            compute_next_prayer(&conn, now).unwrap(),
+            Some(("isha".to_string(), isha))
+        );
+        assert_eq!(
+            compute_next_reminder(&conn, now).unwrap(),
+            Some(("fajr".to_string(), dt(&tomorrow.fajr)))
+        );
     }
 
     #[test]

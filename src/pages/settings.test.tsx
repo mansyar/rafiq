@@ -296,4 +296,33 @@ describe('Settings', () => {
       'Could not save this preference: Error: offline',
     );
   });
+
+  it('disables preference controls until preferences load', async () => {
+    vi.mocked(getPrayerPreferences).mockReturnValue(new Promise<PrayerPreferences>(() => {}));
+    renderSettings();
+
+    expect(await screen.findByRole('button', { name: 'Preview adhan' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Fajr' })).toBeDisabled();
+    expect(screen.getByLabelText('Volume')).toBeDisabled();
+    expect(screen.getByLabelText('High-latitude rule')).toBeDisabled();
+  });
+
+  it('surfaces a load failure and disables preference writes', async () => {
+    vi.mocked(getPrayerPreferences).mockRejectedValue(new Error('offline'));
+    renderSettings();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load prayer preferences: Error: offline',
+    );
+    expect(screen.getByRole('button', { name: 'Fajr' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Preview adhan' })).toBeDisabled();
+    expect(screen.getByLabelText('Volume')).toBeDisabled();
+    expect(screen.getByLabelText('High-latitude rule')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Use location timezone' })).toBeDisabled();
+    expect(screen.getByLabelText('Custom IANA timezone')).toBeDisabled();
+    // Master switches are independent of the preferences payload.
+    expect(screen.getByRole('button', { name: 'Prayer notifications' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Adhan sound' })).toBeEnabled();
+    expect(setPrayerPreferences).not.toHaveBeenCalled();
+  });
 });

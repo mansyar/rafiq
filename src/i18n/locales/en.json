@@ -156,7 +156,8 @@
           "description": "Uses the standard twilight angle even when the sun does not set."
         }
       },
-      "saveError": "Could not save this preference: {{message}}"
+      "saveError": "Could not save this preference: {{message}}",
+      "loadError": "Could not load prayer preferences: {{message}}"
     }
   },
   "update": {

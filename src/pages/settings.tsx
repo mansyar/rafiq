@@ -128,6 +128,11 @@ export function Settings() {
   const savedFixedZone = preferences.timezone.mode === 'fixed' ? preferences.timezone.zone : '';
   const timezoneInputValue = timezoneDraft ?? savedFixedZone;
   const volumeValue = volumeDraft ?? preferences.volume;
+  // While preferences are loading or failed to load, every card-local control
+  // stays disabled: acting on the fallback would persist defaults over the
+  // user's real stored preferences.
+  const preferencesUnavailable =
+    preferencesQuery.isLoading || preferencesQuery.isError || !preferencesQuery.data;
 
   async function invalidatePrayerData() {
     await Promise.all([
@@ -181,15 +186,17 @@ export function Settings() {
   });
 
   function togglePrayer(key: PrayerKey) {
-    const current = preferencesQuery.data?.prayers ?? DEFAULT_PRAYER_PREFERENCES.prayers;
+    const current = preferencesQuery.data?.prayers;
+    if (!current) return;
     const next: PrayerToggles = { ...current };
     next[key] = !current[key];
     prayersMutation.mutate(next);
   }
 
   function commitVolume() {
+    if (preferencesQuery.data === undefined) return;
     if (volumeDraft === null || volumeMutation.isPending) return;
-    if (volumeDraft === preferences.volume) {
+    if (volumeDraft === preferencesQuery.data.volume) {
       setVolumeDraft(null);
       return;
     }
@@ -219,6 +226,7 @@ export function Settings() {
   }
 
   function saveTimezone() {
+    if (preferencesQuery.data === undefined) return;
     const zone = timezoneInputValue.trim();
     if (!isValidIanaZone(zone)) {
       setTimezoneError(t('settings.prayerPreferences.timezoneInvalid'));
@@ -494,6 +502,13 @@ export function Settings() {
           <p className="text-sm text-muted-foreground">{t('settings.prayerPreferences.hint')}</p>
         </CardHeader>
         <CardContent className="space-y-6">
+          {preferencesQuery.isError && (
+            <p className="text-xs text-destructive" role="alert">
+              {t('settings.prayerPreferences.loadError', {
+                message: String(preferencesQuery.error),
+              })}
+            </p>
+          )}
           {/* Master notification and adhan switches */}
           <div className="space-y-4">
             <div className="space-y-1">
@@ -579,7 +594,7 @@ export function Settings() {
                       size="sm"
                       aria-pressed={enabled}
                       aria-labelledby={`settings-prayer-${key}-label`}
-                      disabled={preferencesQuery.isLoading || prayersMutation.isPending}
+                      disabled={preferencesUnavailable || prayersMutation.isPending}
                       onClick={() => togglePrayer(key)}
                     >
                       {enabled ? t('settings.toggleOn') : t('settings.toggleOff')}
@@ -628,7 +643,7 @@ export function Settings() {
                 max={100}
                 step={1}
                 value={volumeValue}
-                disabled={preferencesQuery.isLoading || volumeMutation.isPending}
+                disabled={preferencesUnavailable || volumeMutation.isPending}
                 className="h-2 w-full cursor-pointer accent-emerald-600 disabled:cursor-not-allowed"
                 onChange={(event) => setVolumeDraft(Number(event.target.value))}
                 onPointerUp={commitVolume}
@@ -643,7 +658,13 @@ export function Settings() {
                 {t('settings.prayerPreferences.volumeValue', { value: volumeValue })}
               </output>
             </div>
-            <Button variant="outline" size="sm" aria-pressed={previewing} onClick={togglePreview}>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-pressed={previewing}
+              disabled={preferencesUnavailable}
+              onClick={togglePreview}
+            >
               {previewing
                 ? t('settings.prayerPreferences.previewStop')
                 : t('settings.prayerPreferences.previewPlay')}
@@ -669,7 +690,7 @@ export function Settings() {
                 variant={preferences.timezone.mode === 'location' ? 'default' : 'outline'}
                 size="sm"
                 aria-pressed={preferences.timezone.mode === 'location'}
-                disabled={preferencesQuery.isLoading || timezoneMutation.isPending}
+                disabled={preferencesUnavailable || timezoneMutation.isPending}
                 onClick={() => {
                   setTimezoneDraft(null);
                   setTimezoneError(null);
@@ -709,7 +730,7 @@ export function Settings() {
                   spellCheck={false}
                   placeholder={t('settings.prayerPreferences.timezoneCustomPlaceholder')}
                   value={timezoneInputValue}
-                  disabled={timezoneMutation.isPending}
+                  disabled={preferencesUnavailable || timezoneMutation.isPending}
                   aria-invalid={timezoneError ? true : undefined}
                   aria-describedby={
                     timezoneError
@@ -732,6 +753,7 @@ export function Settings() {
                   variant="outline"
                   size="sm"
                   disabled={
+                    preferencesUnavailable ||
                     timezoneMutation.isPending ||
                     timezoneDraft === null ||
                     timezoneDraft.trim().length === 0
@@ -785,7 +807,7 @@ export function Settings() {
             <select
               id="settings-high-latitude"
               value={preferences.high_latitude_rule}
-              disabled={preferencesQuery.isLoading || highLatitudeMutation.isPending}
+              disabled={preferencesUnavailable || highLatitudeMutation.isPending}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
               onChange={(event) => {
                 if (isHighLatitudeRule(event.target.value)) {

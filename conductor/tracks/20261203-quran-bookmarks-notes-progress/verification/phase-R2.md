@@ -103,3 +103,10 @@ I reran the exact gate at `f5f10b3`; log
 - `pnpm verify`: exit 0. Biome 174 files; tsc clean; Vitest 42 files / 391 tests.
 - `pnpm e2e`: exit 0, 53 tests.
 - `git diff --check`: exit 0.
+
+The extended release-shaped gate also passed at state HEAD `df419ce` in
+`.conductor/evidence/phase-R2-extended-gate.log`:
+`SUMMARY build=0 tauri=0 native=0 compat=0`. It rebuilt the production bundle,
+produced the unsigned MSI/NSIS pair, re-ran the real v2-to-v4 native smoke
+(bookmark IPC, restart read-back, zero console/page errors), and re-ran the real
+v3-to-v4 compatibility proof with `ok: true` and no failures.

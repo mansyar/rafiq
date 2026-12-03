@@ -136,3 +136,17 @@
 - [x] **R1.T4: Store millisecond timestamps and prove deterministic most-recent ordering** — covers: F6
 - [x] **R1.T5: Align mock note limits with Unicode code points and cover astral text** — covers: F7
 - [x] **R1.T6: Run the phase gate and record evidence** — covers: F1, F2, F3, F4, F5, F6, F7
+
+## Phase R2: Final Review Fixes
+
+- **Goal:** Resolve the four round-2 findings without expanding the frozen command count.
+- **Depends on:** Phase R1
+- **Covers:** R2-F1, R2-F2, R2-F3, R2-F4
+- **Touches:** src/pages/quran-list.tsx, src/pages/quran-list.test.tsx, src/lib/quran-notes.ts, src/lib/quran-notes.test.ts, src-tauri/src/commands/quran_notes.rs, crates/rafiq-core/src/storage/quran_notes.rs, 2e/quran-notes.spec.ts, erification/phase-R2.md
+- **Verification:** pnpm verify && pnpm e2e && git diff --check
+- **Status:** in_progress
+
+- [ ] **R2.T1: Guard list note actions on snapshot state and cover pending/error** — covers: R2-F1
+- [ ] **R2.T2: Make topmost-visible selection total for tall ayahs** — covers: R2-F2
+- [ ] **R2.T3: Assert the real snapshot wire shape and astral limits** — covers: R2-F3, R2-F4
+- [ ] **R2.T4: Run the phase gate and record evidence** — covers: R2-F1, R2-F2, R2-F3, R2-F4

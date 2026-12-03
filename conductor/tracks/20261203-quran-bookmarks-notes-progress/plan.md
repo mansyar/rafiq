@@ -36,17 +36,17 @@
 - **Covers:** FR-9, FR-10, NFR-8, AC-9, AC-12
 - **Touches:** `src-tauri/src/commands/quran_notes.rs`, `src-tauri/src/commands.rs`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Add the ten command wrappers** — covers: FR-9
-  - [ ] **P2.T1.1: Add `*_impl` functions and thin Tauri wrappers using the shared DB state**
-  - [ ] **P2.T1.2: Map invalid inputs and storage errors to friendly command errors**
-- [ ] **P2.T2: Register the module and update the frozen contract** — covers: FR-9, NFR-8
-  - [ ] **P2.T2.1: Register the commands in the existing order-preserving handler**
-  - [ ] **P2.T2.2: Update the 34-command contract test to the new 44-command list**
-- [ ] **P2.T3: Test the command boundary** — covers: FR-10, AC-9
-  - [ ] **P2.T3.1: Test validation failures, idempotent repeats, and successful roundtrips**
-- [ ] **P2.T4: Run the phase gate and record evidence** — covers: FR-9, FR-10
+- [x] **P2.T1: Add the ten command wrappers** — covers: FR-9
+  - [x] **P2.T1.1: Add `*_impl` functions and thin Tauri wrappers using the shared DB state**
+  - [x] **P2.T1.2: Map invalid inputs and storage errors to friendly command errors**
+- [x] **P2.T2: Register the module and update the frozen contract** — covers: FR-9, NFR-8
+  - [x] **P2.T2.1: Register the commands in the existing order-preserving handler**
+  - [x] **P2.T2.2: Update the 34-command contract test to the new 44-command list**
+- [x] **P2.T3: Test the command boundary** — covers: FR-10, AC-9
+  - [x] **P2.T3.1: Test validation failures, idempotent repeats, and successful roundtrips**
+- [x] **P2.T4: Run the phase gate and record evidence** — covers: FR-9, FR-10
 
 ## Phase 3: Reader Bookmarks and Notes
 

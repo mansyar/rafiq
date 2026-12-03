@@ -2,11 +2,11 @@
   "id": "20261203-prayer-preferences",
   "title": "Prayer Preferences",
   "type": "feature",
-  "status": "in_progress",
+  "status": "complete",
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-03T08:29:47Z",
-  "updated_at": "2026-12-03T21:46:00Z",
+  "updated_at": "2026-12-03T22:05:00Z",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261203-prayer-preferences",
@@ -22,10 +22,10 @@
   "review_verdict": "PASS",
   "review_rounds": 2,
   "doc_sync": "updated",
-  "pr_url": null,
+  "pr_url": "https://github.com/mansyar/rafiq/pull/20",
   "reverted_at": null,
   "revert_commit": null,
   "revert_pr_url": null,
-  "archived_at": null,
-  "archive_path": null
+  "archived_at": "2026-12-03T22:05:00Z",
+  "archive_path": "conductor/archive/20261203-prayer-preferences"
 }

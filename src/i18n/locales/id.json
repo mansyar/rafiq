@@ -241,7 +241,37 @@
       "repeatAyah": "Ayat",
       "repeatSurah": "Surah",
       "autoAdvance": "Lanjut ke surah berikutnya"
-    }
+    },
+    "bookmarks": {
+      "add": "Tandai ayat {{ayah}}",
+      "remove": "Hapus tanda ayat {{ayah}}"
+    },
+    "notes": {
+      "addAction": "Tambah catatan untuk ayat {{ayah}}",
+      "editAction": "Sunting catatan untuk ayat {{ayah}}",
+      "present": "Catatan",
+      "ayahTitle": "Catatan untuk ayat {{ayah}}",
+      "ayahDescription": "Disimpan bersama tanda ayat ini.",
+      "surahTitle": "Catatan untuk {{surah}}",
+      "surahDescription": "Catatan belajar untuk seluruh surah.",
+      "surahAdd": "Tambah catatan surah",
+      "surahEdit": "Sunting catatan surah",
+      "surahPresent": "Catatan surah tersimpan",
+      "counter": "{{count}} / {{max}} karakter",
+      "save": "Simpan catatan",
+      "saving": "Menyimpan\u2026",
+      "clear": "Hapus catatan",
+      "loading": "Memuat catatan\u2026",
+      "saveError": "Gagal menyimpan: {{message}}",
+      "loadError": "Gagal memuat catatan: {{message}}",
+      "bookmarkError": "Gagal memperbarui tanda: {{message}}",
+      "bookmarksLoadError": "Gagal memuat tanda: {{message}}",
+      "progressError": "Gagal menyimpan progres bacaan: {{message}}",
+      "retry": "Coba lagi",
+      "retryBookmarks": "Coba lagi memuat tanda",
+      "retryProgress": "Coba lagi menyimpan progres bacaan"
+    },
+    "continueAt": "Lanjutkan di ayat {{ayah}}"
   },
   "log": {
     "empty": "Belum ada catatan salat. Ketuk nama salat di atas setelah Anda salat \u2014 setiap hari adalah awal baru.",

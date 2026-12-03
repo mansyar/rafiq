@@ -1,0 +1,309 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const invokeMock = vi.fn();
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (...args: unknown[]) => invokeMock(...args),
+}));
+
+import {
+  addQuranBookmark,
+  BOOKMARK_NOTE_MAX_CHARS,
+  createProgressReporter,
+  findBookmark,
+  getQuranBookmarksForSurah,
+  getQuranProgress,
+  getQuranReadingSummary,
+  getQuranSurahNote,
+  listQuranBookmarks,
+  mostRecentlyRead,
+  normalizeBookmarkNote,
+  normalizeSurahNote,
+  progressFraction,
+  type QuranBookmark,
+  QuranNoteTooLongError,
+  type QuranReadingSummaryEntry,
+  quranNotesKeys,
+  removeQuranBookmark,
+  reportQuranProgress,
+  SURAH_NOTE_MAX_CHARS,
+  setQuranBookmarkNote,
+  setQuranSurahNote,
+  topmostVisibleAyah,
+} from './quran-notes';
+
+const bookmark = (ayah: number, note: string | null = null): QuranBookmark => ({
+  surah_id: 2,
+  ayah_number: ayah,
+  note,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-02T00:00:00Z',
+});
+
+const summaryEntry = (
+  surah: number,
+  ayah: number,
+  updatedAt: string,
+): QuranReadingSummaryEntry => ({
+  surah_id: surah,
+  last_ayah: ayah,
+  updated_at: updatedAt,
+});
+
+beforeEach(() => {
+  invokeMock.mockReset();
+  invokeMock.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('invoke wrappers', () => {
+  it('lists all bookmarks without arguments', async () => {
+    await listQuranBookmarks();
+    expect(invokeMock).toHaveBeenCalledWith('list_quran_bookmarks');
+  });
+
+  it('maps camelCase arguments for every command', async () => {
+    await getQuranBookmarksForSurah(2);
+    expect(invokeMock).toHaveBeenLastCalledWith('get_quran_bookmarks_for_surah', { surahId: 2 });
+
+    await addQuranBookmark(2, 255, 'note');
+    expect(invokeMock).toHaveBeenLastCalledWith('add_quran_bookmark', {
+      surahId: 2,
+      ayahNumber: 255,
+      note: 'note',
+    });
+
+    await removeQuranBookmark(2, 255);
+    expect(invokeMock).toHaveBeenLastCalledWith('remove_quran_bookmark', {
+      surahId: 2,
+      ayahNumber: 255,
+    });
+
+    await setQuranBookmarkNote(2, 255, 'updated');
+    expect(invokeMock).toHaveBeenLastCalledWith('set_quran_bookmark_note', {
+      surahId: 2,
+      ayahNumber: 255,
+      note: 'updated',
+    });
+
+    await getQuranSurahNote(2);
+    expect(invokeMock).toHaveBeenLastCalledWith('get_quran_surah_note', { surahId: 2 });
+
+    await setQuranSurahNote(2, 'themes');
+    expect(invokeMock).toHaveBeenLastCalledWith('set_quran_surah_note', {
+      surahId: 2,
+      note: 'themes',
+    });
+
+    await reportQuranProgress(2, 255);
+    expect(invokeMock).toHaveBeenLastCalledWith('report_quran_progress', {
+      surahId: 2,
+      lastAyah: 255,
+    });
+
+    await getQuranProgress(2);
+    expect(invokeMock).toHaveBeenLastCalledWith('get_quran_progress', { surahId: 2 });
+
+    await getQuranReadingSummary();
+    expect(invokeMock).toHaveBeenLastCalledWith('get_quran_reading_summary');
+  });
+});
+
+describe('query keys', () => {
+  it('builds hierarchical keys with bookmarks and all as prefixes', () => {
+    expect(quranNotesKeys.all).toEqual(['quran-notes']);
+    expect(quranNotesKeys.bookmarks()).toEqual(['quran-notes', 'bookmarks']);
+    expect(quranNotesKeys.bookmarksForSurah(2)).toEqual(['quran-notes', 'bookmarks', 2]);
+    expect(quranNotesKeys.surahNote(2)).toEqual(['quran-notes', 'surah-note', 2]);
+    expect(quranNotesKeys.progress(2)).toEqual(['quran-notes', 'progress', 2]);
+    expect(quranNotesKeys.readingSummary()).toEqual(['quran-notes', 'reading-summary']);
+  });
+
+  it('keeps the bookmarks key as a prefix of every per-surah key', () => {
+    const prefix = quranNotesKeys.bookmarks();
+    const key = quranNotesKeys.bookmarksForSurah(36);
+    expect(key.slice(0, prefix.length)).toEqual([...prefix]);
+  });
+});
+
+describe('note normalization', () => {
+  it('trims bookmark notes and turns blanks into null', () => {
+    expect(normalizeBookmarkNote('  a reflection  ')).toBe('a reflection');
+    expect(normalizeBookmarkNote('   ')).toBeNull();
+    expect(normalizeBookmarkNote('')).toBeNull();
+    expect(normalizeBookmarkNote(null)).toBeNull();
+    expect(normalizeBookmarkNote(undefined)).toBeNull();
+  });
+
+  it('accepts a bookmark note at exactly the limit', () => {
+    expect(normalizeBookmarkNote('a'.repeat(BOOKMARK_NOTE_MAX_CHARS))).toHaveLength(
+      BOOKMARK_NOTE_MAX_CHARS,
+    );
+    expect(normalizeBookmarkNote(`  ${'a'.repeat(BOOKMARK_NOTE_MAX_CHARS)}  `)).toHaveLength(
+      BOOKMARK_NOTE_MAX_CHARS,
+    );
+  });
+
+  it('rejects one character over the bookmark limit with a stable error', () => {
+    let caught: unknown;
+    try {
+      normalizeBookmarkNote('a'.repeat(BOOKMARK_NOTE_MAX_CHARS + 1));
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(QuranNoteTooLongError);
+    expect(caught).toMatchObject({ code: 'quran-note-too-long', limit: 500, actual: 501 });
+    expect((caught as Error).message).toBe('note is 501 characters; the limit is 500');
+  });
+
+  it('measures Unicode code points like the Rust backend', () => {
+    // 500 Arabic letters are 500 code points even though each is two UTF-16 units.
+    const arabic = '\u0645'.repeat(500);
+    expect(normalizeBookmarkNote(arabic)).toBe(arabic);
+    expect(() => normalizeBookmarkNote(`${arabic}\u0645`)).toThrow(QuranNoteTooLongError);
+  });
+
+  it('trims surah notes, keeps blanks as empty strings, and enforces 2,000', () => {
+    expect(normalizeSurahNote('  Themes  ')).toBe('Themes');
+    expect(normalizeSurahNote('  ')).toBe('');
+    expect(normalizeSurahNote(null)).toBe('');
+    expect(normalizeSurahNote('b'.repeat(SURAH_NOTE_MAX_CHARS))).toHaveLength(SURAH_NOTE_MAX_CHARS);
+    expect(() => normalizeSurahNote('b'.repeat(SURAH_NOTE_MAX_CHARS + 1))).toThrow(
+      QuranNoteTooLongError,
+    );
+  });
+});
+
+describe('bookmark helpers', () => {
+  it('finds bookmarks by ayah and returns null when absent', () => {
+    const bookmarks = [bookmark(1), bookmark(5, 'note')];
+    expect(findBookmark(bookmarks, 5)?.note).toBe('note');
+    expect(findBookmark(bookmarks, 2)).toBeNull();
+    expect(findBookmark([], 1)).toBeNull();
+  });
+
+  it('trusts backend ordering for the most recently read entry', () => {
+    const first = summaryEntry(3, 10, '2026-01-02T00:00:00Z');
+    const second = summaryEntry(1, 7, '2026-01-02T00:00:00Z');
+    expect(mostRecentlyRead([first, second])).toBe(first);
+    expect(mostRecentlyRead([])).toBeNull();
+  });
+
+  it('clamps the progress fraction and handles an empty surah', () => {
+    expect(progressFraction(0, 10)).toBe(0);
+    expect(progressFraction(5, 10)).toBe(0.5);
+    expect(progressFraction(15, 10)).toBe(1);
+    expect(progressFraction(-3, 10)).toBe(0);
+    expect(progressFraction(4, 0)).toBe(0);
+    expect(progressFraction(4, Number.NaN)).toBe(0);
+  });
+
+  it('selects the topmost card overlapping the viewport in document order', () => {
+    const cards = [
+      { ayah: 1, top: -120, bottom: -10 },
+      { ayah: 2, top: -5, bottom: 80 },
+      { ayah: 3, top: 90, bottom: 200 },
+    ];
+    expect(topmostVisibleAyah(cards, 600)).toBe(2);
+    expect(topmostVisibleAyah(cards, 50)).toBe(2);
+    expect(topmostVisibleAyah([{ ayah: 1, top: 90, bottom: 200 }], 0)).toBeNull();
+    expect(topmostVisibleAyah([], 600)).toBeNull();
+  });
+});
+
+describe('createProgressReporter', () => {
+  const deferred = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+
+  it('debounces and replaces the pending write', async () => {
+    vi.useFakeTimers();
+    const save = vi.fn().mockResolvedValue(undefined);
+    const reporter = createProgressReporter({ save, delayMs: 800 });
+
+    reporter.schedule(2, 3);
+    await vi.advanceTimersByTimeAsync(400);
+    reporter.schedule(2, 7);
+    await vi.advanceTimersByTimeAsync(799);
+    expect(save).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith(2, 7);
+  });
+
+  it('flushes the latest pending value immediately and clears the timer', async () => {
+    vi.useFakeTimers();
+    const save = vi.fn().mockResolvedValue(undefined);
+    const reporter = createProgressReporter({ save, delayMs: 800 });
+
+    reporter.schedule(1, 4);
+    await reporter.flush();
+    expect(save).toHaveBeenCalledWith(1, 4);
+
+    await vi.advanceTimersByTimeAsync(800);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a no-op when flushing with nothing pending', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const reporter = createProgressReporter({ save });
+    await reporter.flush();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('drops a pending write on cancel', async () => {
+    vi.useFakeTimers();
+    const save = vi.fn().mockResolvedValue(undefined);
+    const reporter = createProgressReporter({ save, delayMs: 800 });
+
+    reporter.schedule(1, 4);
+    reporter.cancel();
+    await vi.advanceTimersByTimeAsync(1000);
+    await reporter.flush();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('keeps only one save in flight and saves the newer value afterwards', async () => {
+    vi.useFakeTimers();
+    const gate = deferred();
+    const save = vi.fn((_surah: number, ayah: number) =>
+      ayah === 1 ? gate.promise : Promise.resolve(),
+    );
+    const reporter = createProgressReporter({ save, delayMs: 800 });
+
+    reporter.schedule(2, 1);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(save).toHaveBeenCalledTimes(1);
+
+    reporter.schedule(2, 2);
+    const flushed = reporter.flush();
+    expect(save).toHaveBeenCalledTimes(1);
+
+    gate.resolve();
+    await flushed;
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith(2, 2);
+  });
+
+  it('still saves a write scheduled after a flush', async () => {
+    vi.useFakeTimers();
+    const save = vi.fn().mockResolvedValue(undefined);
+    const reporter = createProgressReporter({ save, delayMs: 800 });
+
+    reporter.schedule(2, 1);
+    await reporter.flush();
+    reporter.schedule(2, 2);
+    await vi.advanceTimersByTimeAsync(800);
+
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith(2, 2);
+  });
+});

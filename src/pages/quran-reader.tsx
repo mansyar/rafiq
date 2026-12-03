@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LocateFixed } from 'lucide-react';
-import { type RefObject, useEffect, useReducer, useRef } from 'react';
+import { BookOpen, LocateFixed, NotebookPen } from 'lucide-react';
+import { type RefObject, useEffect, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { QuranBookmarkControl } from '@/components/quran-bookmark-control';
+import { QuranNoteDialog } from '@/components/quran-note-dialog';
+import { QuranSurahNoteDialog } from '@/components/quran-surah-note-dialog';
 import {
   RecitationAudio,
   RecitationFooter,
@@ -20,6 +23,23 @@ import {
   setQuranTranslation,
   shouldShowBismillah,
 } from '@/lib/quran';
+import {
+  addQuranBookmark,
+  createProgressReporter,
+  findBookmark,
+  getQuranBookmarksForSurah,
+  getQuranProgress,
+  getQuranSurahNote,
+  normalizeBookmarkNote,
+  normalizeSurahNote,
+  type ProgressReporter,
+  quranNotesKeys,
+  removeQuranBookmark,
+  reportQuranProgress,
+  setQuranBookmarkNote,
+  setQuranSurahNote,
+  topmostVisibleAyah,
+} from '@/lib/quran-notes';
 import { cn } from '@/lib/utils';
 
 const TRANSLATIONS: QuranTranslation[] = ['sahih', 'clear', 'kemenag'];
@@ -57,6 +77,139 @@ export function QuranReader() {
       queryClient.invalidateQueries({ queryKey: ['quran-translation'] });
     },
   });
+
+  const validSurah = Number.isInteger(surahId) && surahId >= 1 && surahId <= 114;
+
+  // ── Bookmarks, notes, and reading progress (quran-bookmarks-notes track) ──
+  const bookmarksQuery = useQuery({
+    queryKey: quranNotesKeys.bookmarksForSurah(surahId),
+    queryFn: () => getQuranBookmarksForSurah(surahId),
+    enabled: validSurah,
+  });
+
+  const surahNoteQuery = useQuery({
+    queryKey: quranNotesKeys.surahNote(surahId),
+    queryFn: () => getQuranSurahNote(surahId),
+    enabled: validSurah,
+  });
+
+  const progressQuery = useQuery({
+    queryKey: quranNotesKeys.progress(surahId),
+    queryFn: () => getQuranProgress(surahId),
+    enabled: validSurah,
+  });
+
+  const bookmarks = bookmarksQuery.data ?? [];
+  const surahNote = surahNoteQuery.data?.note ?? null;
+  // Never let an unknown bookmark state look like "no bookmarks" (FR-6 safety).
+  const bookmarkActionsDisabled = bookmarksQuery.isLoading || bookmarksQuery.isError;
+
+  const [noteAyah, setNoteAyah] = useState<number | null>(null);
+  const [surahNoteOpen, setSurahNoteOpen] = useState(false);
+  const [continueDismissed, setContinueDismissed] = useState(false);
+  const [progressError, setProgressError] = useState<{
+    surahId: number;
+    ayah: number;
+    message: string;
+  } | null>(null);
+  const lastProgressRef = useRef<{ surahId: number; ayah: number } | null>(null);
+
+  const invalidateBookmarks = () => {
+    void queryClient.invalidateQueries({ queryKey: quranNotesKeys.bookmarksForSurah(surahId) });
+    void queryClient.invalidateQueries({ queryKey: quranNotesKeys.bookmarks() });
+  };
+
+  const bookmarkMutation = useMutation({
+    mutationFn: async (ayah: number) => {
+      if (bookmarkActionsDisabled) return;
+      if (findBookmark(bookmarks, ayah)) {
+        await removeQuranBookmark(surahId, ayah);
+      } else {
+        await addQuranBookmark(surahId, ayah, null);
+      }
+    },
+    onSuccess: invalidateBookmarks,
+  });
+
+  const noteMutation = useMutation({
+    mutationFn: async ({ ayah, note }: { ayah: number; note: string }) => {
+      if (bookmarkActionsDisabled) return;
+      const normalized = normalizeBookmarkNote(note);
+      const existing = findBookmark(bookmarks, ayah);
+      if (!existing) {
+        await addQuranBookmark(surahId, ayah, normalized);
+        return;
+      }
+      // Empty string clears the note but keeps the bookmark (FR-3).
+      await setQuranBookmarkNote(surahId, ayah, normalized ?? '');
+    },
+    onSuccess: () => {
+      setNoteAyah(null);
+      invalidateBookmarks();
+    },
+  });
+
+  const surahNoteMutation = useMutation({
+    mutationFn: (note: string) => setQuranSurahNote(surahId, normalizeSurahNote(note)),
+    onSuccess: () => {
+      setSurahNoteOpen(false);
+      void queryClient.invalidateQueries({ queryKey: quranNotesKeys.surahNote(surahId) });
+    },
+  });
+
+  // ── Debounced reading progress ──
+  // Failures are surfaced with a retry action but never block reading (FR-5).
+  async function saveProgress(savedSurahId: number, ayah: number) {
+    lastProgressRef.current = { surahId: savedSurahId, ayah };
+    try {
+      await reportQuranProgress(savedSurahId, ayah);
+    } catch (error) {
+      setProgressError({ surahId: savedSurahId, ayah, message: String(error) });
+      throw error;
+    }
+    setProgressError((current) =>
+      current?.surahId === savedSurahId && current.ayah === ayah ? null : current,
+    );
+    await queryClient.invalidateQueries({ queryKey: quranNotesKeys.progress(savedSurahId) });
+    await queryClient.invalidateQueries({ queryKey: quranNotesKeys.readingSummary() });
+  }
+
+  const reporterRef = useRef<ProgressReporter | null>(null);
+  if (reporterRef.current === null) {
+    reporterRef.current = createProgressReporter({ save: saveProgress });
+  }
+
+  // Programmatic jumps (Continue, recitation) must not be recorded as a read.
+  const suppressUntilRef = useRef(0);
+  const suppressFollowRef = useRef(false);
+
+  // Flush before a surah switch or unmount; hidden tabs flush too (FR-7).
+  // The dependency is intentional: a surah switch must flush the previous
+  // surah's pending position before resetting the reporter state.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: flush on surah switch
+  useEffect(() => {
+    const reporter = reporterRef.current;
+    if (!reporter) return;
+    const flush = () => {
+      void reporter.flush().catch(() => undefined);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flush();
+      reporter.cancel();
+    };
+  }, [surahId]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset per surah
+  useEffect(() => {
+    setContinueDismissed(false);
+  }, [surahId]);
 
   const translation = translationQuery.data ?? 'sahih';
   const surah = surahQuery.data;
@@ -125,10 +278,64 @@ export function QuranReader() {
     (playerStatus === 'playing' || playerStatus === 'paused') &&
     followPhase === 'suspended';
 
+  // While recitation is driving the viewport, progress tracking stays quiet.
+  suppressFollowRef.current =
+    playerActive && playerStatus === 'playing' && followPhase === 'following';
+
+  // Record the topmost visible ayah on manual scroll, at most once per frame.
+  useEffect(() => {
+    if (!surah) return;
+    let frame: number | null = null;
+    const onScroll = () => {
+      if (frame !== null) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = null;
+        if (suppressFollowRef.current) return;
+        if (Date.now() < suppressUntilRef.current) return;
+        // FR-6: ordinary scrolling is use; dismiss Continue without waiting.
+        setContinueDismissed(true);
+        const cards = surah.ayahs.flatMap((candidate) => {
+          const el = ayahElement(ayahRefs, candidate.number);
+          if (!el) return [];
+          const rect = el.getBoundingClientRect();
+          return [{ ayah: candidate.number, top: rect.top, bottom: rect.bottom }];
+        });
+        const topmost = topmostVisibleAyah(cards, window.innerHeight);
+        if (topmost !== null) reporterRef.current?.schedule(surahId, topmost);
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame !== null) window.cancelAnimationFrame(frame);
+    };
+  }, [surah, surahId]);
+
+  const storedProgress = progressQuery.data;
+  const continueVisible = !continueDismissed && (storedProgress?.last_ayah ?? 0) > 1;
+
+  const continueReading = () => {
+    if (!storedProgress) return;
+    const el = ayahElement(ayahRefs, storedProgress.last_ayah);
+    suppressUntilRef.current = Date.now() + 1000;
+    el?.scrollIntoView({ block: 'center', behavior: preferredScrollBehavior() });
+    setContinueDismissed(true);
+  };
+
   const jumpToRecitation = () => {
     const el = playerCurrent ? ayahElement(ayahRefs, playerCurrent.ayah) : null;
+    suppressUntilRef.current = Date.now() + 1000;
     el?.scrollIntoView({ block: 'center', behavior: preferredScrollBehavior() });
     dispatchFollow({ type: 'jumpRequested' });
+  };
+
+  // Retry re-enters the reporter so its single-in-flight ordering still holds.
+  const retryProgress = () => {
+    const last = lastProgressRef.current;
+    const reporter = reporterRef.current;
+    if (!last || !reporter) return;
+    reporter.schedule(last.surahId, last.ayah);
+    void reporter.flush().catch(() => undefined);
   };
 
   if (!id || !Number.isInteger(surahId) || surahId < 1 || surahId > 114) {
@@ -174,6 +381,39 @@ export function QuranReader() {
         )}
       </div>
 
+      {continueVisible && storedProgress && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={continueReading}
+            data-testid="quran-continue"
+            className="inline-flex items-center gap-2 rounded-full border bg-card px-4 py-2 text-sm font-medium shadow-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
+          >
+            <BookOpen className="size-4 text-gold-700 dark:text-gold-200" aria-hidden="true" />
+            {t('quran.continueAt', { ayah: storedProgress.last_ayah })}
+          </button>
+        </div>
+      )}
+
+      {progressError && (
+        <div
+          className="flex flex-wrap items-center justify-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2"
+          data-testid="progress-error"
+        >
+          <p className="text-sm text-destructive" role="alert">
+            {t('quran.notes.progressError', { message: progressError.message })}
+          </p>
+          <button
+            type="button"
+            onClick={retryProgress}
+            aria-label={t('quran.notes.retryProgress')}
+            className="rounded-md border bg-card px-2.5 py-1 text-xs font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
+          >
+            {t('quran.notes.retry')}
+          </button>
+        </div>
+      )}
+
       <Card>
         <CardHeader className="space-y-3">
           <div className="flex items-start justify-between gap-3">
@@ -193,7 +433,28 @@ export function QuranReader() {
                 {t('quran.loading')}
               </CardTitle>
             )}
-            {surah && <RecitationPlayButton surahId={surah.id} />}
+            {surah && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {surahNote && (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-gold-700 dark:text-gold-200">
+                    <NotebookPen className="size-3.5" aria-hidden="true" />
+                    {t('quran.notes.surahPresent')}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSurahNoteOpen(true)}
+                  aria-label={surahNote ? t('quran.notes.surahEdit') : t('quran.notes.surahAdd')}
+                  className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
+                >
+                  <NotebookPen className="size-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">
+                    {surahNote ? t('quran.notes.surahEdit') : t('quran.notes.surahAdd')}
+                  </span>
+                </button>
+                <RecitationPlayButton surahId={surah.id} />
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -227,6 +488,32 @@ export function QuranReader() {
               </p>
             )}
           </div>
+
+          {bookmarksQuery.isError && (
+            <div className="flex flex-wrap items-center gap-2" data-testid="bookmarks-error">
+              <p className="text-sm text-destructive" role="alert">
+                {t('quran.notes.bookmarksLoadError', {
+                  message: String(bookmarksQuery.error),
+                })}
+              </p>
+              <button
+                type="button"
+                onClick={() => void bookmarksQuery.refetch()}
+                aria-label={t('quran.notes.retryBookmarks')}
+                className="rounded-md border bg-card px-2.5 py-1 text-xs font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
+              >
+                {t('quran.notes.retry')}
+              </button>
+            </div>
+          )}
+
+          {bookmarkMutation.isError && (
+            <p className="text-sm text-destructive" role="alert">
+              {t('quran.notes.bookmarkError', {
+                message: String(bookmarkMutation.error),
+              })}
+            </p>
+          )}
 
           {surahQuery.isLoading && (
             <p className="text-sm text-muted-foreground" role="status">
@@ -266,61 +553,85 @@ export function QuranReader() {
                       ? ayah.kemenag
                       : ayah.sahih;
                 const isCurrent = playerActive && playerCurrent?.ayah === ayah.number;
+                const bookmark = findBookmark(bookmarks, ayah.number);
+                const pending =
+                  (bookmarkMutation.isPending && bookmarkMutation.variables === ayah.number) ||
+                  (noteMutation.isPending && noteMutation.variables?.ayah === ayah.number);
                 const startFromAyah = () => {
                   void playerPlay(surah.id, ayah.number);
                 };
                 return (
-                  <button
+                  <div
                     key={ayah.number}
                     ref={(el) => {
                       if (el) ayahRefs.current.set(ayah.number, el);
                       else ayahRefs.current.delete(ayah.number);
                     }}
-                    type="button"
-                    onClick={startFromAyah}
-                    aria-label={
-                      isCurrent
-                        ? `${t('quran.ayah')} ${ayah.number} — ${t('quran.audio.playingNow')}`
-                        : `${t('quran.ayah')} ${ayah.number} — ${t('quran.audio.playFromAyah')}`
-                    }
+                    data-ayah={ayah.number}
                     className={cn(
-                      'w-full cursor-pointer overflow-hidden rounded-lg border bg-card text-left transition-colors',
-                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500',
+                      'overflow-hidden rounded-lg border bg-card transition-colors',
                       isCurrent && 'border-gold-500 ring-1 ring-gold-500/40',
                     )}
                   >
-                    <div className="grid gap-0 md:grid-cols-2">
-                      {/* Arabic — sacred text high-contrast */}
-                      <div
-                        className={cn(
-                          'relative bg-amber-50/20 p-5 dark:bg-ink-900/20 md:border-r',
-                          isCurrent && 'bg-gold-50/40 dark:bg-gold-950/20',
-                        )}
-                      >
-                        <p
-                          dir="rtl"
-                          lang="ar"
-                          className="font-arabic text-[1.6rem] leading-loose text-ink-900 dark:text-ink-50"
-                          style={{ lineHeight: '2.2' }}
+                    <button
+                      type="button"
+                      onClick={startFromAyah}
+                      aria-label={
+                        isCurrent
+                          ? `${t('quran.ayah')} ${ayah.number} — ${t('quran.audio.playingNow')}`
+                          : `${t('quran.ayah')} ${ayah.number} — ${t('quran.audio.playFromAyah')}`
+                      }
+                      className={cn(
+                        'block w-full cursor-pointer text-left',
+                        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500',
+                      )}
+                    >
+                      <div className="grid gap-0 md:grid-cols-2">
+                        {/* Arabic — sacred text high-contrast */}
+                        <div
+                          className={cn(
+                            'relative bg-amber-50/20 p-5 dark:bg-ink-900/20 md:border-r',
+                            isCurrent && 'bg-gold-50/40 dark:bg-gold-950/20',
+                          )}
                         >
-                          {ayah.arabic}
-                          <span className="mr-2 inline-flex size-7 items-center justify-center rounded-full bg-gold-500/15 align-middle text-sm font-sans font-semibold text-gold-700 tabular-nums ring-1 ring-gold-500/20 dark:text-gold-200">
-                            {ayah.number}
-                          </span>
-                        </p>
-                      </div>
+                          <p
+                            dir="rtl"
+                            lang="ar"
+                            className="font-arabic text-[1.6rem] leading-loose text-ink-900 dark:text-ink-50"
+                            style={{ lineHeight: '2.2' }}
+                          >
+                            {ayah.arabic}
+                            <span className="mr-2 inline-flex size-7 items-center justify-center rounded-full bg-gold-500/15 align-middle text-sm font-sans font-semibold text-gold-700 tabular-nums ring-1 ring-gold-500/20 dark:text-gold-200">
+                              {ayah.number}
+                            </span>
+                          </p>
+                        </div>
 
-                      {/* Translation */}
-                      <div className="p-5">
-                        <p className="text-[0.95rem] leading-relaxed text-ink-800 dark:text-ink-100">
-                          {displayTranslation(translationText)}
-                        </p>
-                        <p className="mt-2 text-xs tabular-nums text-muted-foreground">
-                          {t('quran.ayah')} {ayah.number}
-                        </p>
+                        {/* Translation */}
+                        <div className="p-5">
+                          <p className="text-[0.95rem] leading-relaxed text-ink-800 dark:text-ink-100">
+                            {displayTranslation(translationText)}
+                          </p>
+                          <p className="mt-2 text-xs tabular-nums text-muted-foreground">
+                            {t('quran.ayah')} {ayah.number}
+                          </p>
+                        </div>
                       </div>
+                    </button>
+
+                    {/* Controls sit outside the play button and below the text (NFR-10). */}
+                    <div className="flex items-center justify-end gap-2 border-t bg-muted/20 px-3 py-1.5">
+                      <QuranBookmarkControl
+                        ayah={ayah.number}
+                        bookmarked={bookmark !== null}
+                        hasNote={Boolean(bookmark?.note)}
+                        pending={pending}
+                        disabled={bookmarkActionsDisabled}
+                        onToggleBookmark={() => bookmarkMutation.mutate(ayah.number)}
+                        onEditNote={() => setNoteAyah(ayah.number)}
+                      />
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -370,6 +681,52 @@ export function QuranReader() {
           <LocateFixed className="size-4 text-gold-700 dark:text-gold-200" aria-hidden="true" />
           {t('quran.audio.jumpToAyah')}
         </button>
+      )}
+
+      {noteAyah !== null && (
+        <QuranNoteDialog
+          open
+          ayah={noteAyah}
+          initialNote={findBookmark(bookmarks, noteAyah)?.note ?? null}
+          pending={noteMutation.isPending}
+          error={
+            noteMutation.isError
+              ? t('quran.notes.saveError', { message: String(noteMutation.error) })
+              : null
+          }
+          onSave={(note) => noteMutation.mutate({ ayah: noteAyah, note })}
+          onClear={() => noteMutation.mutate({ ayah: noteAyah, note: '' })}
+          onCancel={() => {
+            noteMutation.reset();
+            setNoteAyah(null);
+          }}
+        />
+      )}
+
+      {surah && (
+        <QuranSurahNoteDialog
+          open={surahNoteOpen}
+          surahName={surah.name_transliteration}
+          note={surahNoteQuery.data?.note ?? null}
+          loading={surahNoteQuery.isLoading}
+          loadError={
+            surahNoteQuery.isError
+              ? t('quran.notes.loadError', { message: String(surahNoteQuery.error) })
+              : null
+          }
+          pending={surahNoteMutation.isPending}
+          error={
+            surahNoteMutation.isError
+              ? t('quran.notes.saveError', { message: String(surahNoteMutation.error) })
+              : null
+          }
+          onSave={(note) => surahNoteMutation.mutate(note)}
+          onClear={() => surahNoteMutation.mutate('')}
+          onCancel={() => {
+            surahNoteMutation.reset();
+            setSurahNoteOpen(false);
+          }}
+        />
       )}
     </section>
   );

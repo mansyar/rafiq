@@ -42,7 +42,7 @@
 - **Covers:** FR-1, FR-2 (backend), FR-4, FR-5, FR-10, FR-11, NFR-5, NFR-6, NFR-9
 - **Touches:** `src-tauri/src/commands.rs`, `src-tauri/src/commands/prayer.rs`, `src-tauri/src/commands/location.rs`, `src-tauri/src/commands/log.rs`, `src-tauri/src/scheduler/mod.rs`, `src-tauri/src/tray/runtime.rs`, `src-tauri/src/tray/mod.rs`
 - **Verification:** `pnpm check:rust && cargo test --workspace`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Add and register the preference commands** - covers: FR-9, NFR-5, NFR-9
   - [ ] **P2.T1.1:** Add `get_prayer_preferences` and `set_prayer_preferences` with Rust-side validation and a normalized return value; `set` triggers `request_reschedule()`.

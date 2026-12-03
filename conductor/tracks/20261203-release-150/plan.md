@@ -14,31 +14,34 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-15, AC-1, AC-2, AC-3, AC-4
 - **Touches:** `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `.github/workflows/release.yml`, `conductor/tech-stack.md`
 - **Verification:** `pnpm verify && pnpm e2e e2e/settings.spec.ts`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** PASS - six versions at 1.5.0; 1.5.0 changelog extracted; `react-i18next` 18.0.3 / `i18next` 27.2.10 with language-switch E2E; `tauri-action@v1`; full gate green.
+- **Checkpoint:** `75ab09f` (code) + `b504950` (tech-stack docs)
+- **Evidence:** `conductor/tracks/20261203-release-150/verification/phase-1.md`
 
-- [ ] **P1.T1: Confirm the merged `react-i18next` 18 baseline** - covers: FR-1, FR-15
-  - [ ] **P1.T1.1: Confirm `react-i18next` resolves to 18.0.3 and `i18next` to at least 27.0.1**
-  - [ ] **P1.T1.2: Confirm the app still has no `<Trans>` or removed `react-i18next` API usage**
-  - [ ] **P1.T1.3: Confirm PR #18 is merged and no duplicate upgrade PR remains open**
-- [ ] **P1.T2: Bump every shipped version to 1.5.0** - covers: FR-2
-  - [ ] **P1.T2.1: Update `package.json` and `src-tauri/tauri.conf.json`**
-  - [ ] **P1.T2.2: Update `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, and both `Cargo.lock` package entries**
-  - [ ] **P1.T2.3: Prove all six values agree with `pnpm check:versions`**
-- [ ] **P1.T3: Finalize the 1.5.0 changelog** - covers: FR-3, FR-4, FR-5
-  - [ ] **P1.T3.1: Replace `Unreleased` with `[1.5.0] - 2026-12-03` and a Quran and Prayer summary**
-  - [ ] **P1.T3.2: Keep the Quran, prayer preference, adhan, timezone, and high-latitude entries**
-  - [ ] **P1.T3.3: Add the `react-i18next` 18 and `tauri-action` v1 changes; state that binaries remain unsigned**
-  - [ ] **P1.T3.4: Prove the release workflow extracts the `[1.5.0]` section**
-- [ ] **P1.T4: Upgrade the release workflow to `tauri-action@v1`** - covers: FR-6
-  - [ ] **P1.T4.1: Change the action reference to `tauri-apps/tauri-action@v1`**
-  - [ ] **P1.T4.2: Remove or replace any input removed in v1; keep the current NSIS and signing behavior**
-  - [ ] **P1.T4.3: Validate the workflow references the tagged version and existing secrets**
-- [ ] **P1.T5: Record the 1.5.0 dependency and release baseline in the tech stack** - covers: FR-1, FR-6
-  - [ ] **P1.T5.1: Add a dated note for `react-i18next` 18.0.3, `i18next` 27.2.10, `tauri-action` v1, schema v4, and 46 commands**
-  - [ ] **P1.T5.2: Remove wording that still defers `tauri-action` v1 to a future release**
-- [ ] **P1.T6: Prove the release metadata and language baseline** - covers: AC-1, AC-2, AC-3, AC-4
-  - [ ] **P1.T6.1: Print the six versions, resolved i18n versions, extracted release notes, and action reference**
-  - [ ] **P1.T6.2: Run the phase verification command**
+- [x] **P1.T1: Confirm the merged `react-i18next` 18 baseline** - covers: FR-1, FR-15
+  - [x] **P1.T1.1: Confirm `react-i18next` resolves to 18.0.3 and `i18next` to at least 27.0.1**
+  - [x] **P1.T1.2: Confirm the app still has no `<Trans>` or removed `react-i18next` API usage**
+  - [x] **P1.T1.3: Confirm PR #18 is merged and no duplicate upgrade PR remains open**
+- [x] **P1.T2: Bump every shipped version to 1.5.0** - covers: FR-2
+  - [x] **P1.T2.1: Update `package.json` and `src-tauri/tauri.conf.json`**
+  - [x] **P1.T2.2: Update `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, and both `Cargo.lock` package entries**
+  - [x] **P1.T2.3: Prove all six values agree with `pnpm check:versions`**
+- [x] **P1.T3: Finalize the 1.5.0 changelog** - covers: FR-3, FR-4, FR-5
+  - [x] **P1.T3.1: Replace `Unreleased` with `[1.5.0] - 2026-12-03` and a Quran and Prayer summary**
+  - [x] **P1.T3.2: Keep the Quran, prayer preference, adhan, timezone, and high-latitude entries**
+  - [x] **P1.T3.3: Add the `react-i18next` 18 and `tauri-action` v1 changes; state that binaries remain unsigned**
+  - [x] **P1.T3.4: Prove the release workflow extracts the `[1.5.0]` section**
+- [x] **P1.T4: Upgrade the release workflow to `tauri-action@v1`** - covers: FR-6
+  - [x] **P1.T4.1: Change the action reference to `tauri-apps/tauri-action@v1`**
+  - [x] **P1.T4.2: Remove or replace any input removed in v1; keep the current NSIS and signing behavior**
+  - [x] **P1.T4.3: Validate the workflow references the tagged version and existing secrets**
+- [x] **P1.T5: Record the 1.5.0 dependency and release baseline in the tech stack** - covers: FR-1, FR-6
+  - [x] **P1.T5.1: Add a dated note for `react-i18next` 18.0.3, `i18next` 27.2.10, `tauri-action` v1, schema v4, and 46 commands**
+  - [x] **P1.T5.2: Remove wording that still defers `tauri-action` v1 to a future release**
+- [x] **P1.T6: Prove the release metadata and language baseline** - covers: AC-1, AC-2, AC-3, AC-4
+  - [x] **P1.T6.1: Print the six versions, resolved i18n versions, extracted release notes, and action reference**
+  - [x] **P1.T6.2: Run the phase verification command**
 
 ## Phase 2: Release Gate and Compatibility
 

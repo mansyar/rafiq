@@ -143,17 +143,17 @@ in-app record under Settings.
 
 ## Adhan audio
 
-- **Item:** `src/assets/audio/adhan.mp3` — full adhan recorded in Amman, Jordan
-  (September 2020).
-- **Source:** "Muslim Adan (Call For Prayer) Amman Jordan" by **HashOil** on
-  Freesound — <https://freesound.org/people/HashOil/sounds/534968/> (retrieved
-  2026-08-20).
+- **Item:** `src/assets/audio/adhan.mp3` — full adhan, transcoded to MP3 at
+  128 kbps from the source OGG recording (154.017959 s, 1,229,032 bytes).
+- **Source:** **Adam-synagda** on Wikimedia Commons —
+  <https://commons.wikimedia.org/wiki/Special:Contributions/Adam-synagda>
+  (retrieved 2026-12-03).
 - **Licence:** **CC0 1.0 Universal** public-domain dedication —
   <https://creativecommons.org/publicdomain/zero/1.0/>. No attribution is
   required; it is provided here as project practice.
-- **File integrity:** SHA-256
-  `A6E7371DCE7E1E05F68349225C9AF47078A39EA79D27DD06D28B8457B08BAA1A`.
-- **Verified:** 2026-12-02 (retrieval and licence recorded 2026-08-20).
+- **File integrity:** 2,465,167 bytes; SHA-256
+  `8A81E8761C15836A52853869980374B9671A05FFC352914B5BB60F0FC52D08C5`.
+- **Verified:** 2026-12-03.
 
 ## Bundled fonts
 
@@ -247,7 +247,7 @@ Use this where space is limited (About screen, store listing, README):
 > Clear Quran translation by Talal Itani, ClearQuran.com (CC BY-ND 4.0).
 > Indonesian translation: Ministry of Religious Affairs of the Republic of
 > Indonesia (Kemenag), version 1.0.1, via QuranEnc.com. Recitation:
-> Mishary Rashid Alafasy via Islamic Network (streamed on demand). Adhan: HashOil
-> (Freesound), CC0 1.0. City data: GeoNames (CC BY 4.0), Natural Earth, and
-> SimpleMaps. Fonts: Geist, Source Serif 4, Amiri, Noto Naskh Arabic (SIL OFL
-> 1.1).
+> Mishary Rashid Alafasy via Islamic Network (streamed on demand). Adhan:
+> Adam-synagda (Wikimedia Commons), CC0 1.0. City data: GeoNames (CC BY 4.0),
+> Natural Earth, and SimpleMaps. Fonts: Geist, Source Serif 4, Amiri, Noto Naskh
+> Arabic (SIL OFL 1.1).

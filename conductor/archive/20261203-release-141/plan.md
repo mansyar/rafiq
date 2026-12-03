@@ -64,7 +64,9 @@
 - **Covers:** FR-6, AC-5
 - **Touches:** `conductor/tracks/20261203-release-141/`, `conductor/archive/20261203-release-141/`, `conductor/tracks.md`, `conductor/archive/20261203-release-141/metadata.json`, `conductor/archive/20261203-release-141/pr.md`
 - **Verification:** `gh pr view <pr> --json state,mergeable,mergeStateStatus,headRefOid` and `gh pr checks <pr> --watch`
-- **Status:** in_progress
+- **Status:** verified
+- **Checkpoint:** 09bd855
+- **Evidence:** conductor/archive/20261203-release-141/verification/phase-3.md
 
 - [x] **P3.T1: Prepare the release PR** - covers: FR-6
   - [x] **P3.T1.1: Write `pr.md` with the 1.4.1 summary, requirements, verification, and rollback**
@@ -73,8 +75,8 @@
   - [x] **P3.T2.1: Move the track to `conductor/archive/20261203-release-141`**
   - [x] **P3.T2.2: Set registry `[x]`, metadata `status: complete`, `pr_url`, and `archive_path`**
   - [x] **P3.T2.3: Commit and push the completion commit as the final code commit**
-- [ ] **P3.T3: Verify the release PR is mergeable and green** - covers: FR-6, AC-5
-- [ ] **P3.T4: Record Phase 3 evidence** - covers: AC-5
+- [x] **P3.T3: Verify the release PR is mergeable and green** - covers: FR-6, AC-5
+- [x] **P3.T4: Record Phase 3 evidence** - covers: AC-5
 
 ## Phase 4: Merge, Publish, and Record Release Evidence
 
@@ -83,22 +85,24 @@
 - **Covers:** FR-4, FR-7, FR-8, FR-9, FR-10, FR-12, AC-3, AC-6, AC-7, AC-8, AC-10
 - **Touches:** `conductor/archive/20261203-release-141/verification/phase-4.md`, `conductor/archive/20261203-release-141/metadata.json`
 - **Verification:** `gh release view v1.4.1 --json tagName,url,assets` plus the published Windows installer smoke
-- **Status:** pending
+- **Status:** verified
+- **Checkpoint:** 1b354c8
+- **Evidence:** conductor/archive/20261203-release-141/verification/phase-4.md
 
-- [ ] **P4.T1: Merge the release PR** - covers: FR-7
-  - [ ] **P4.T1.1: Merge with a merge commit and record the merge SHA**
-  - [ ] **P4.T1.2: Sync `main` and delete the release branch**
-- [ ] **P4.T2: Tag and publish** - covers: FR-7, FR-8, FR-9
-  - [ ] **P4.T2.1: Tag `v1.4.1` on the merge commit and push the tag**
-  - [ ] **P4.T2.2: Watch the release workflow to success on Windows, macOS, and Linux**
-  - [ ] **P4.T2.3: Verify installers, `latest.json`, and `.sig` assets**
-- [ ] **P4.T3: Smoke the published Windows installer** - covers: FR-10, AC-8
-  - [ ] **P4.T3.1: Install from the published NSIS asset**
-  - [ ] **P4.T3.2: Confirm the sidebar reports `Rafiq v1.4.1`**
-- [ ] **P4.T4: Record release evidence in the archive** - covers: FR-12, AC-10
-  - [ ] **P4.T4.1: Record the release URL, merge SHA, tag, assets, and installer proof**
-  - [ ] **P4.T4.2: Update archived metadata and commit the evidence to `main`**
-- [ ] **P4.T5: Verify registry and archive consistency** - covers: AC-10
+- [x] **P4.T1: Merge the release PR** - covers: FR-7
+  - [x] **P4.T1.1: Merge with a merge commit and record the merge SHA**
+  - [x] **P4.T1.2: Sync `main` and delete the release branch**
+- [x] **P4.T2: Tag and publish** - covers: FR-7, FR-8, FR-9
+  - [x] **P4.T2.1: Tag `v1.4.1` on the merge commit and push the tag**
+  - [x] **P4.T2.2: Watch the release workflow to success on Windows, macOS, and Linux**
+  - [x] **P4.T2.3: Verify installers, `latest.json`, and `.sig` assets**
+- [x] **P4.T3: Smoke the published Windows installer** - covers: FR-10, AC-8
+  - [x] **P4.T3.1: Install from the published NSIS asset**
+  - [x] **P4.T3.2: Confirm the sidebar reports `Rafiq v1.4.1`**
+- [x] **P4.T4: Record release evidence in the archive** - covers: FR-12, AC-10
+  - [x] **P4.T4.1: Record the release URL, merge SHA, tag, assets, and installer proof**
+  - [x] **P4.T4.2: Update archived metadata and commit the evidence to `main`**
+- [x] **P4.T5: Verify registry and archive consistency** - covers: AC-10
 
 ## Phase R1: Review Fixes
 

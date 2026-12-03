@@ -68,3 +68,22 @@ Log: `.conductor/evidence/post-review-141.log`.
 Review is PASS with five findings closed across four rounds. No product, schema, command, UI, dependency, or runtime behavior changed after the Phase 2 full chain; only tracked verification tooling and Conductor evidence/state changed, and the affected `pnpm verify` gate was rerun green.
 
 Phases 3-4 remain the approved post-merge release operations: archive and open the PR, then merge, tag `v1.4.1`, verify the three-OS release assets and signatures, smoke the published Windows installer, and record release evidence in the archive.
+
+## Post-release verification
+
+Phases 3 and 4 completed after the user's explicit **Merge now** answer.
+
+| Item | Result |
+| --- | --- |
+| PR #17 | merged at `2026-12-03T00:24:00Z` with merge commit `1b354c8dea0f199b43054a8e07d05f558a6f7b95` |
+| Tag | annotated `v1.4.1` (`8492dd5`) dereferences to `1b354c8` |
+| Release workflow | run `47003089264` succeeded on Ubuntu (5m29s), Windows (8m54s), and macOS (3m9s) |
+| Release URL | https://github.com/mansyar/rafiq/releases/tag/v1.4.1 |
+| Assets | NSIS, DMG, `.app.tar.gz`, AppImage, deb, rpm, `latest.json`, and five updater `.sig` files verified |
+| Updater metadata | `latest.json` version `1.4.1` with eight signed platform entries |
+| Published installer | NSIS SHA-256 `6AE1B109E38A0822F1E86C905C7C95676CEB789C0D590D1167DA0B51C96B7AB5`; silent install exit 0 |
+| Installed app | file/product version `1.4.1`; sidebar `Rafiq v1.4.1`; five prayer rows; 114 surahs; reader and credits loaded; zero console/page errors |
+| OS binary signing | `NotSigned` by design; updater artifacts signed |
+| Archive | registry `[x]`; metadata complete; Phase 3/4 evidence recorded |
+
+Detailed logs are in `verification/phase-3.md`, `verification/phase-4.md`, `.conductor/evidence/release-141-assets.json`, and `.conductor/evidence/release-141-smoke.log`.

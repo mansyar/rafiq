@@ -103,18 +103,18 @@
 - **Covers:** FR-16, NFR-7, NFR-8, NFR-9, AC-6, AC-10, AC-12
 - **Touches:** `scripts/native-smoke.mjs`, `scripts/native-smoke.test.mjs`, `scripts/schema-compat.mjs`, `scripts/schema-compat.test.mjs`, `e2e/*.spec.ts`, `e2e/helpers/*.ts`, `e2e/README.md`, `README.md`, `conductor/tech-stack.md`, `conductor/product.md`, `CHANGELOG.md`
 - **Verification:** `pnpm verify && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke && pnpm native:compat && git diff --check`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P5.T1: Update native smoke for v4** — covers: FR-16, AC-10
-  - [ ] **P5.T1.1: Seed v2 and assert migration to v4 plus the three new tables**
-  - [ ] **P5.T1.2: Keep real IPC, prayer-log write, restart read-back, and startup evidence**
-- [ ] **P5.T2: Convert schema compatibility into a forward-migration proof** — covers: FR-16, AC-10
-  - [ ] **P5.T2.1: Prove a real v3 database becomes v4 and preserves all existing rows**
-  - [ ] **P5.T2.2: Update focused tests and the negative startup control**
-- [ ] **P5.T3: Add E2E coverage for the new flows** — covers: AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7
-  - [ ] **P5.T3.1: Cover bookmark persistence, note roundtrip, resume, and bookmarks-view navigation**
-  - [ ] **P5.T3.2: Assert no progress write occurs during recitation follow-scroll**
-- [ ] **P5.T4: Update documentation and changelog** — covers: NFR-7
-  - [ ] **P5.T4.1: Record the 44-command surface, schema v4, and migration behavior**
-  - [ ] **P5.T4.2: Add an Unreleased changelog entry; do not bump the app version**
-- [ ] **P5.T5: Run the full final gate and record evidence** — covers: FR-16, NFR-7, AC-12
+- [x] **P5.T1: Update native smoke for v4** — covers: FR-16, AC-10
+  - [x] **P5.T1.1: Seed v2 and assert migration to v4 plus the three new tables**
+  - [x] **P5.T1.2: Keep real IPC, prayer-log write, restart read-back, and startup evidence**
+- [x] **P5.T2: Convert schema compatibility into a forward-migration proof** — covers: FR-16, AC-10
+  - [x] **P5.T2.1: Prove a real v3 database becomes v4 and preserves all existing rows**
+  - [x] **P5.T2.2: Update focused tests and the negative startup control**
+- [x] **P5.T3: Add E2E coverage for the new flows** — covers: AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7
+  - [x] **P5.T3.1: Cover bookmark persistence, note roundtrip, resume, and bookmarks-view navigation**
+  - [x] **P5.T3.2: Assert no progress write occurs during recitation follow-scroll**
+- [x] **P5.T4: Update documentation and changelog** — covers: NFR-7
+  - [x] **P5.T4.1: Record the 44-command surface, schema v4, and migration behavior**
+  - [x] **P5.T4.2: Add an Unreleased changelog entry; do not bump the app version**
+- [x] **P5.T5: Run the full final gate and record evidence** — covers: FR-16, NFR-7, AC-12

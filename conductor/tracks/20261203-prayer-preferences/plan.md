@@ -94,20 +94,23 @@
 - **Covers:** FR-3, FR-7, AC-3, AC-6, NFR-3
 - **Touches:** `src/assets/audio/adhan.mp3`, `src/assets/audio/ATTRIBUTION.md`, `ATTRIBUTION.md`, `src/components/adhan-player.tsx`, `src/components/adhan-player.test.tsx`, `src/pages/settings.tsx`, `src/pages/settings.test.tsx`, `e2e/prayer-preferences.spec.ts` (new), `e2e/mock.ts` or the existing mock helper
 - **Verification:** `pnpm check:ui && pnpm test && pnpm build && pnpm e2e`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** PASS - approved CC0 recording bundled (2,465,167 bytes, SHA-256 `8A81E876...08C5`); scheduled playback and preview use persisted volume; adhan master gates audio while notifications stay independent; Settings preview and 4 preference E2E tests pass.
+- **Checkpoint:** `f137053f2e13b0d6d64e53b387a64f4eeaf2fbb5`
+- **Evidence:** `verification/phase-4.md`
 
-- [ ] **P4.T1: Replace the bundled recording and its provenance** - covers: FR-7, NFR-7
-  - [ ] **P4.T1.1:** Replace `adhan.mp3` with the approved Adam-synagda recording (2:34, 128 kbps MP3, SHA-256 `8A81E8761C15836A52853869980374B9671A05FFC352914B5BB60F0FC52D08C5`).
-  - [ ] **P4.T1.2:** Update the root and audio-directory attribution notes with source URL, CC0 1.0, original file size/hash, transcode details, and verification date; remove the Amman entry.
-  - [ ] **P4.T1.3:** Prove the old asset is unreferenced and the build emits only the new file.
-- [ ] **P4.T2: Apply volume and channel semantics in the player** - covers: FR-1, FR-3
-  - [ ] **P4.T2.1:** Read preferences on each `prayer-time` event, set `audio.volume` from 0-100, and refresh the value when preferences change while mounted.
-  - [ ] **P4.T2.2:** Change the player guard to the adhan master only (the backend already filters prayers and notification), preserving the blocked-autoplay notice.
-  - [ ] **P4.T2.3:** Update player tests for volume 0/55/100, global adhan off, blocked playback, cleanup on unmount, and a preference change during playback that does not pause or restart the current adhan.
-- [ ] **P4.T3: Add the Settings preview and E2E coverage** - covers: FR-3, FR-8
-  - [ ] **P4.T3.1:** Add a preview button beside the volume control that plays/pauses the bundled recording at the current volume and stops on unmount or card close.
-  - [ ] **P4.T3.2:** Component-test play, pause, volume application, and cleanup.
-  - [ ] **P4.T3.3:** Add `e2e/prayer-preferences.spec.ts` covering persistence after reload, a disabled prayer staying visible in Today, volume and timezone edits, high-latitude selection, and the preview control.
+- [x] **P4.T1: Replace the bundled recording and its provenance** - covers: FR-7, NFR-7
+  - [x] **P4.T1.1:** Replace `adhan.mp3` with the approved Adam-synagda recording (2:34, 128 kbps MP3, SHA-256 `8A81E8761C15836A52853869980374B9671A05FFC352914B5BB60F0FC52D08C5`).
+  - [x] **P4.T1.2:** Update the root and audio-directory attribution notes with source URL, CC0 1.0, original file size/hash, transcode details, and verification date; remove the Amman entry.
+  - [x] **P4.T1.3:** Prove the old asset is unreferenced and the build emits only the new file.
+- [x] **P4.T2: Apply volume and channel semantics in the player** - covers: FR-1, FR-3
+  - [x] **P4.T2.1:** Read preferences on each `prayer-time` event, set `audio.volume` from 0-100, and refresh the value when preferences change while mounted.
+  - [x] **P4.T2.2:** Change the player guard to the adhan master only (the backend already filters prayers and notification), preserving the blocked-autoplay notice.
+  - [x] **P4.T2.3:** Update player tests for volume 0/55/100, global adhan off, blocked playback, cleanup on unmount, and a preference change during playback that does not pause or restart the current adhan.
+- [x] **P4.T3: Add the Settings preview and E2E coverage** - covers: FR-3, FR-8
+  - [x] **P4.T3.1:** Add a preview button beside the volume control that plays/pauses the bundled recording at the current volume and stops on unmount or card close.
+  - [x] **P4.T3.2:** Component-test play, pause, volume application, and cleanup.
+  - [x] **P4.T3.3:** Add `e2e/prayer-preferences.spec.ts` covering persistence after reload, a disabled prayer staying visible in Today, volume and timezone edits, high-latitude selection, and the preview control.
 
 ## Phase 5: Documentation and Integrated Verification
 

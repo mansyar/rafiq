@@ -116,3 +116,20 @@
   - [ ] **P4.T5.1: Record the release URL, merge SHA, tag, PR #18 status, and assets**
   - [ ] **P4.T5.2: Update archived metadata and commit the evidence to `main`**
   - [ ] **P4.T5.3: Verify registry and archive consistency**
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1, F2, and F3.
+- **Depends on:** Phase 2
+- **Covers:** F1, F2, F3
+- **Touches:** `.github/workflows/release.yml`, `scripts/release-workflow.test.mjs`, `package.json`, `conductor/tech-stack.md`, `conductor/tracks/20261203-release-150/verification/`
+- **Verification:** `pnpm verify && pnpm audit:ci && pnpm build && pnpm e2e && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke`
+- **Status:** in_progress
+
+- [ ] **R1.T1: Preserve the extracted release notes in the v1 action** - covers: F1
+  - [ ] **R1.T1.1: Export the extracted notes as a step output and pass `releaseBody`**
+  - [ ] **R1.T1.2: Add a workflow guard test and wire it into the audit suite**
+- [ ] **R1.T2: Correct evidence traceability** - covers: F2
+  - [ ] **R1.T2.1: Relabel the integrated and Phase 2 acceptance-criteria rows**
+- [ ] **R1.T3: Correct the tech-stack baseline wording** - covers: F3
+- [ ] **R1.T4: Re-run the exact release gate and record evidence** - covers: F1, F2, F3

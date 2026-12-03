@@ -1,0 +1,159 @@
+# Review: Release 1.5.0 - Quran and Prayer
+
+- **Track:** `20261203-release-150`
+- **Type:** `chore`
+- **Branch:** `chore/20261203-release-150`
+- **Range:** `e15b968d5a911c470b4ff602ad7fe8aac538d9ca..9299d6b`
+- **Date:** `2026-12-03`
+- **Verdict:** `BLOCK`
+
+## Summary
+
+Versions, changelog content, gate evidence, schema-v4/46-command compatibility,
+and plan/metadata counts are correct. One High defect blocks release: upgrading
+to `tauri-action@v1` changes existing-release handling, and the workflow does not
+supply `releaseBody`, so the action updates the pre-created release with an empty
+body and erases the changelog notes. Two Low traceability findings are also
+recorded.
+
+## Verification
+
+| Layer | Command | Result | Evidence |
+| --- | --- | --- | --- |
+| versions | `pnpm check:versions` | pass | six 1.5.0 values, `ok:true` |
+| test | `pnpm test` | pass | 43 files / 429 tests |
+| coverage | `pnpm coverage:diff --base e15b968...` | pass | no coverage-relevant changes |
+| lint | `pnpm check` | pass | Biome 179 files |
+| typecheck | `pnpm exec tsc --noEmit` | pass | clean |
+| build | `pnpm build` | pass | one adhan asset |
+| E2E | `pnpm e2e` | pass | 58/58 |
+| native | `pnpm native:smoke` | pass | `Rafiq v1.5.0`, v2->v4, restart read-back |
+| workflow | v1 `create-release.ts` and `action.yml` inspected | **fail** | existing release updated with empty body (F1) |
+
+The primary exact gate at `6a138af` exited 0; `9299d6b` changes documentation
+only. The failing workflow check is a source-level release-path defect that the
+local gate cannot execute.
+
+## Requirements
+
+| ID | Implemented by | Verified by | Status |
+| --- | --- | --- | --- |
+| FR-1 | P1.T1 | `react-i18next@18.0.3`, `i18next@27.2.10`, settings E2E | covered |
+| FR-2 | P1.T2 | `pnpm check:versions` six values | covered |
+| FR-3 | P1.T3 | `CHANGELOG.md` dated section | covered |
+| FR-4 | P1.T3 | changelog feature/dependency/unsigned notes | covered |
+| FR-5 | P1.T3.4, P1.T4 | extraction step; published body at risk (F1) | partial |
+| FR-6 | P1.T4 | `tauri-action@v1`, valid inputs | covered |
+| FR-7 | P2.T1, P2.T3 | exact gate, packaging, native smoke | covered |
+| FR-8 | P2.T2 | coverage reports and diff gate | covered |
+| FR-9 | P3.T1, P3.T2 | Phase 3 pending | deferred |
+| FR-10 | P4.T1, P4.T2 | Phase 4 pending approval | deferred |
+| FR-11 | P4.T3 | Phase 4 pending | deferred |
+| FR-12 | P2.T3.1, P4.T3.3 | unsigned local proven; signed assets Phase 4 | partial |
+| FR-13 | P4.T4 | Phase 4 pending | deferred |
+| FR-14 | P2.T3.3, P2.T4 | schema 4, contract 46, compat | covered |
+| FR-15 | P1.T1.3 | PR #18 merged at `e15b968`; no duplicate PR | covered |
+| FR-16 | P4.T5 | Phase 4 pending | deferred |
+| NFR-1 | P2.T1 | exact gate and zero advisories | covered |
+| NFR-2 | P1.T2, P2.T1 | tracked commands and scripts | covered |
+| NFR-3 | P1.T4 | secrets only in workflow env | covered |
+| NFR-4 | P1.T3 | changelog reviewed | covered |
+| NFR-5 | P2.T1 | no production source changes | covered |
+| NFR-6 | P4.T1 | tag-driven rollback documented | covered |
+| NFR-7 | P1.T6.1 | locale parity and E2E | covered |
+| NFR-8 | P1.T4, P4.T2 | tag-only workflow trigger | covered |
+| NFR-9 | P3.T2, P4.T1, P4.T2 | archive -> merge -> tag order | deferred |
+| AC-1 | P1.T2.3 | six 1.5.0 values | covered |
+| AC-2 | P1.T3 | dated notes, unsigned disclosure | covered |
+| AC-3 | P1.T1 | i18n versions and language-switch E2E | covered |
+| AC-4 | P1.T4 | v1 inputs; notes body at risk (F1) | partial |
+| AC-5 | P2.T1 | full gate and packaging | covered |
+| AC-6 | P2.T2 | changed-line coverage | covered |
+| AC-7 | P3.T2, P3.T3 | Phase 3 pending | deferred |
+| AC-8 | P4.T2.2 | Phase 4 pending | deferred |
+| AC-9 | P4.T3 | Phase 4 pending | deferred |
+| AC-10 | P4.T4 | Phase 4 pending | deferred |
+| AC-11 | P2.T4 | schema v4, 46 commands, native smoke | covered |
+| AC-12 | P4.T5 | Phase 4 pending | deferred |
+
+## Findings
+
+### Critical
+
+- None.
+
+### High
+
+- **F1 — v1 action blanks the pre-created release body**
+  - **File:** `.github/workflows/release.yml:101-117`
+  - **What:** v1 updates an existing published release with
+    `body: bodyFileContent || body`. The workflow pre-creates the release with
+    changelog notes at lines 85-99, then supplies neither `releaseBody` nor
+    `body_path`, so every matrix job replaces the notes with an empty body.
+  - **Why:** The published 1.5.0 release loses its feature notes, defeating
+    FR-5 and the published-notes intent of FR-4/AC-4. Reruns cannot restore them
+    because the idempotent `gh release view` branch only echoes.
+  - **Fix:** Export the extracted notes as a step output and pass
+    `releaseBody: ${{ steps.release_notes.outputs.body }}` to the action; add a
+    workflow guard test that asserts the body is supplied.
+  - **Requirement:** FR-5, AC-4
+  - **Test gap:** No test asserts that the v1 action step supplies the release
+    body.
+
+### Medium
+
+- None.
+
+### Low
+
+- **F2 — Evidence rows cite shifted acceptance criteria**
+  - **File:** `conductor/tracks/20261203-release-150/verification/integrated.md:71-94`
+  - **What:** FR-5, AC-3, AC-4, AC-6, AC-7, AC-8, and AC-10 rows are attached
+    to the wrong spec definitions, and `phase-2.md:76` mislabels AC-6.
+  - **Why:** PR and archive evidence would be cited under the wrong criteria.
+  - **Fix:** Relabel each row to the spec: AC-3 i18n, AC-4 workflow/notes,
+    AC-6 coverage, AC-7 registry/archive/PR merge, AC-8 three-OS workflow,
+    AC-9 assets, AC-10 installer smoke; fix the AC-6 label in phase 2.
+  - **Requirement:** none
+  - **Test gap:** none
+- **F3 — Tech-stack note claims unperformed validation**
+  - **File:** `conductor/tech-stack.md:220-222`
+  - **What:** The note says the tagged 1.5.0 release validated v1 inputs and
+    asset naming before moving to v1, but no tag exists and the move precedes
+    the validation.
+  - **Why:** The baseline record asserts a check that has not happened.
+  - **Fix:** Reword to state that 1.5.0 moves to v1 and its first tagged release
+    validates the changed inputs and asset/`latest.json` naming.
+  - **Requirement:** none
+  - **Test gap:** none
+
+## Overrides
+
+- None.
+
+## Plan compliance
+
+Phases 1 and 2 are verified with results, checkpoints, and evidence. Phase 3
+(archive/PR) and Phase 4 (merge/tag/publish/installer) are intentionally pending
+post-review release operations. Metadata reports 4 phases, 2 verified, 20 tasks,
+11 done, matching the plan. The Phase 2 timeout deviation is documented in
+`plan.md` and `phase-2.md`; it changes only the per-test timeout, not assertions.
+
+## Out of scope
+
+- Test-stack majors, backup/restore, accessibility, command palette, macOS/Linux
+  packaged smoke, and OS code signing.
+
+## Debt
+
+- None. All findings are fixable in Phase R1.
+
+## Doc sync
+
+`pending` — the post-review sync will update this after Phase R1.
+
+## History
+
+| Round | Verdict | Critical | High | Medium | Low | Fixed |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | BLOCK | 0 | 1 | 0 | 2 | 0 |

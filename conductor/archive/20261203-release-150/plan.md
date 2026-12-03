@@ -78,17 +78,20 @@
 - **Covers:** FR-9, AC-7
 - **Touches:** `conductor/tracks/20261203-release-150/`, `conductor/archive/20261203-release-150/`, `conductor/tracks.md`, `conductor/archive/20261203-release-150/metadata.json`, `conductor/archive/20261203-release-150/pr.md`
 - **Verification:** `gh pr view <release-pr> --json state,mergeable,mergeStateStatus,headRefOid` and `gh pr checks <release-pr> --watch`
-- **Status:** pending
+- **Status:** verified
+- **Result:** PASS - archived with a real `pr_url`, registry `[x]`, PR #21 open and green (8/8 checks), mergeable and clean at head `ea28f14`.
+- **Checkpoint:** `ea28f143221845b81294945b9431bfab8ff71e27`
+- **Evidence:** `conductor/archive/20261203-release-150/verification/phase-3.md`
 
-- [ ] **P3.T1: Prepare the release PR** - covers: FR-9
-  - [ ] **P3.T1.1: Write `pr.md` with the 1.5.0 summary, requirements, verification, and rollback**
-  - [ ] **P3.T1.2: Push the branch and open the PR against `main`**
-- [ ] **P3.T2: Archive the track and record completion state** - covers: FR-9
-  - [ ] **P3.T2.1: Move the track to `conductor/archive/20261203-release-150`**
-  - [ ] **P3.T2.2: Set registry `[x]`, metadata `status: complete`, `pr_url`, and `archive_path`**
-  - [ ] **P3.T2.3: Commit and push the completion commit as the final code commit**
-- [ ] **P3.T3: Verify the release PR is mergeable and green** - covers: AC-7
-- [ ] **P3.T4: Record Phase 3 evidence** - covers: AC-7
+- [x] **P3.T1: Prepare the release PR** - covers: FR-9
+  - [x] **P3.T1.1: Write `pr.md` with the 1.5.0 summary, requirements, verification, and rollback**
+  - [x] **P3.T1.2: Push the branch and open the PR against `main`**
+- [x] **P3.T2: Archive the track and record completion state** - covers: FR-9
+  - [x] **P3.T2.1: Move the track to `conductor/archive/20261203-release-150`**
+  - [x] **P3.T2.2: Set registry `[x]`, metadata `status: complete`, `pr_url`, and `archive_path`**
+  - [x] **P3.T2.3: Commit and push the completion commit as the final code commit**
+- [x] **P3.T3: Verify the release PR is mergeable and green** - covers: AC-7
+- [x] **P3.T4: Record Phase 3 evidence** - covers: AC-7
 
 ## Phase 4: Merge, Publish, and Record Release Evidence
 
@@ -97,25 +100,28 @@
 - **Covers:** FR-10, FR-11, FR-12, FR-13, FR-16, AC-8, AC-9, AC-10, AC-12
 - **Touches:** `conductor/archive/20261203-release-150/verification/phase-4.md`, `conductor/archive/20261203-release-150/metadata.json`
 - **Verification:** `gh release view v1.5.0 --json tagName,url,assets` plus the published Windows installer smoke
-- **Status:** pending
+- **Status:** verified
+- **Result:** PASS - PR #21 merged as `d459782`; `v1.5.0` published NSIS, DMG, AppImage, deb, rpm, `latest.json`, and updater signatures; published Windows installer reports `Rafiq v1.5.0` and reopened schema-v4 data without migration.
+- **Checkpoint:** `d459782ffb8de8c3c9470226d1a2088d05d9fb99`
+- **Evidence:** `conductor/archive/20261203-release-150/verification/phase-4.md`
 
-- [ ] **P4.T1: Merge the release PR after approval** - covers: FR-10
-  - [ ] **P4.T1.1: Merge with a merge commit and record the merge SHA**
-  - [ ] **P4.T1.2: Sync `main` and delete the release branch**
-- [ ] **P4.T2: Tag and publish** - covers: FR-10
-  - [ ] **P4.T2.1: Tag `v1.5.0` on the merge commit and push the tag**
-  - [ ] **P4.T2.2: Watch the release workflow to success on Windows, macOS, and Linux**
-- [ ] **P4.T3: Verify published assets** - covers: FR-11, FR-12
-  - [ ] **P4.T3.1: Confirm NSIS, DMG, AppImage, deb, and rpm assets**
-  - [ ] **P4.T3.2: Confirm `latest.json` and per-platform `.sig` assets**
-  - [ ] **P4.T3.3: Confirm `latest.json` points at the `v1.5.0` release and binaries remain unsigned**
-- [ ] **P4.T4: Smoke the published Windows installer** - covers: FR-13
-  - [ ] **P4.T4.1: Install from the published NSIS asset and confirm `Rafiq v1.5.0`**
-  - [ ] **P4.T4.2: Confirm existing schema-v4 data opens without migration**
-- [ ] **P4.T5: Record release evidence in the archive** - covers: FR-16
-  - [ ] **P4.T5.1: Record the release URL, merge SHA, tag, PR #18 status, and assets**
-  - [ ] **P4.T5.2: Update archived metadata and commit the evidence to `main`**
-  - [ ] **P4.T5.3: Verify registry and archive consistency**
+- [x] **P4.T1: Merge the release PR after approval** - covers: FR-10
+  - [x] **P4.T1.1: Merge with a merge commit and record the merge SHA**
+  - [x] **P4.T1.2: Sync `main` and delete the release branch**
+- [x] **P4.T2: Tag and publish** - covers: FR-10
+  - [x] **P4.T2.1: Tag `v1.5.0` on the merge commit and push the tag**
+  - [x] **P4.T2.2: Watch the release workflow to success on Windows, macOS, and Linux**
+- [x] **P4.T3: Verify published assets** - covers: FR-11, FR-12
+  - [x] **P4.T3.1: Confirm NSIS, DMG, AppImage, deb, and rpm assets**
+  - [x] **P4.T3.2: Confirm `latest.json` and per-platform `.sig` assets**
+  - [x] **P4.T3.3: Confirm `latest.json` points at the `v1.5.0` release and binaries remain unsigned**
+- [x] **P4.T4: Smoke the published Windows installer** - covers: FR-13
+  - [x] **P4.T4.1: Install from the published NSIS asset and confirm `Rafiq v1.5.0`**
+  - [x] **P4.T4.2: Confirm existing schema-v4 data opens without migration**
+- [x] **P4.T5: Record release evidence in the archive** - covers: FR-16
+  - [x] **P4.T5.1: Record the release URL, merge SHA, tag, PR #18 status, and assets**
+  - [x] **P4.T5.2: Update archived metadata and commit the evidence to `main`**
+  - [x] **P4.T5.3: Verify registry and archive consistency**
 
 ## Phase R1: Review Fixes
 

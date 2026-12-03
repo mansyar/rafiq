@@ -88,6 +88,12 @@ phases were R1 and R2; the round-3 Lows were completed as an R2 follow-up.
   row per bookmarked ayah or noted surah and avoids a per-surah query fan-out.
 - OS binaries remain unsigned; this track does not touch packaging or updater
   signing.
+- The first PR CI run failed changed-line coverage on Rust (`324/454`, 71.4%)
+  because the ten new Tauri wrappers were never invoked by unit tests. Fix
+  `63b1368` adds a `tauri::test` MockRuntime IPC test covering all ten wrappers;
+  the reproduced local result is `430/449` Rust covered (95.8%) and TypeScript
+  remains 96.1%. No threshold, exclusion, or ignore was added. Evidence:
+  `verification/ci-fix.md`.
 
 ## Follow-ups
 

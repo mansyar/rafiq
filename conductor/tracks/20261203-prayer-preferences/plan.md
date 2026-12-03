@@ -119,7 +119,7 @@
 - **Covers:** AC-11, NFR-1, NFR-5, NFR-7
 - **Touches:** `CHANGELOG.md`, `README.md`, `conductor/tech-stack.md`, `conductor/product.md`, `conductor/tracks/20261203-prayer-preferences/verification/integrated.md`
 - **Verification:** `pnpm verify && pnpm audit:ci && pnpm build && pnpm e2e && pnpm native:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P5.T1: Synchronize the documentation** - covers: AC-11
   - [ ] **P5.T1.1:** Update the product feature text for per-prayer reminders, volume, timezone override, high-latitude rule, and the new recording.

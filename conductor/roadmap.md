@@ -16,7 +16,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-8 | Ship 1.5.0 with Quran bookmarks and prayer preferences | chore | high | RM-7 | — | user |
+| RM-8 | Ship 1.5.0 with Quran bookmarks and prayer preferences | chore | high | RM-7 | [20261203-release-150](./tracks/20261203-release-150/index.md) | user |
 
 ## Next
 

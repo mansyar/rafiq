@@ -94,7 +94,7 @@
 - **Covers:** FR-3, FR-7, AC-3, AC-6, NFR-3
 - **Touches:** `src/assets/audio/adhan.mp3`, `src/assets/audio/ATTRIBUTION.md`, `ATTRIBUTION.md`, `src/components/adhan-player.tsx`, `src/components/adhan-player.test.tsx`, `src/pages/settings.tsx`, `src/pages/settings.test.tsx`, `e2e/prayer-preferences.spec.ts` (new), `e2e/mock.ts` or the existing mock helper
 - **Verification:** `pnpm check:ui && pnpm test && pnpm build && pnpm e2e`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Replace the bundled recording and its provenance** - covers: FR-7, NFR-7
   - [ ] **P4.T1.1:** Replace `adhan.mp3` with the approved Adam-synagda recording (2:34, 128 kbps MP3, SHA-256 `8A81E8761C15836A52853869980374B9671A05FFC352914B5BB60F0FC52D08C5`).

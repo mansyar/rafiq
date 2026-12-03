@@ -15,4 +15,4 @@
 - [x] **Track: Release 1.4.1 - Security Baseline** - [20261203-release-141](./archive/20261203-release-141/index.md) - chore - high
 - [x] **Track: Quran Bookmarks, Notes, and Reading Progress** - [20261203-quran-bookmarks-notes-progress](./archive/20261203-quran-bookmarks-notes-progress/index.md) - feature - high
 - [x] **Track: Prayer Preferences** - [20261203-prayer-preferences](./archive/20261203-prayer-preferences/index.md) - feature - high
-- [ ] **Track: Release 1.5.0 - Quran and Prayer** - [20261203-release-150](./tracks/20261203-release-150/index.md) - chore - high
+- [~] **Track: Release 1.5.0 - Quran and Prayer** - [20261203-release-150](./tracks/20261203-release-150/index.md) - chore - high

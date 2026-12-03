@@ -14,23 +14,26 @@
 - **Covers:** FR-4 (domain), FR-5, FR-6, FR-9 (storage), NFR-2, NFR-8
 - **Touches:** `crates/rafiq-core/src/prayer/mod.rs`, `crates/rafiq-core/src/prayer/preferences.rs` (new), `crates/rafiq-core/src/city/mod.rs`, `crates/rafiq-core/src/storage/settings.rs`, `crates/rafiq-core/src/lib.rs`
 - **Verification:** `pnpm check:rust && cargo test -p rafiq-core`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** `calculate_prayer_times_with_rule` and `apply_timezone_preference` implemented; 223 core tests pass; schema remains v4.
+- **Checkpoint:** `fe4647e5e555ebf4190dd4b7575ddabcc53e0c51`
+- **Evidence:** `conductor/tracks/20261203-prayer-preferences/verification/phase-1.md`
 
-- [ ] **P1.T1: Define the preference value and its defaults** - covers: FR-1, FR-4, FR-6, FR-9
-  - [ ] **P1.T1.1:** Add `PrayerPreferences` with five prayer booleans (all default `true`), `volume` (default 100), `timezone` (`Location` or `Fixed { zone }`), `high_latitude_rule`, and an internal schema version.
-  - [ ] **P1.T1.2:** Implement per-field tolerant deserialization: missing fields take defaults, volume clamps to 0-100, unknown fields are ignored, and an invalid enum/type falls back per field without discarding valid siblings.
-  - [ ] **P1.T1.3:** Add unit tests for defaults, full round-trip, partial objects, out-of-range volume, invalid nested values, and unknown future fields.
-- [ ] **P1.T2: Persist preferences in the settings store** - covers: FR-9, NFR-2
-  - [ ] **P1.T2.1:** Add load/save helpers over `SettingsRepo` using the single key `prayer_preferences`; absent or unreadable JSON returns defaults, and save writes compact JSON atomically through the existing repo.
-  - [ ] **P1.T2.2:** Test absent, empty, corrupt, partial, and valid-sibling cases, plus a save → load round-trip; prove `SCHEMA_VERSION` stays 4 and a v4 database opens without migration.
-- [ ] **P1.T3: Thread the high-latitude rule into calculation** - covers: FR-6, NFR-8
-  - [ ] **P1.T3.1:** Add a `HighLatitudeRule` enum (`middle_of_the_night`, `seventh_of_the_night`, `twilight_angle`) mapping to `adhan::HighLatitudeRule`.
-  - [ ] **P1.T3.2:** Add `calculate_prayer_times_with_rule`; keep the existing `calculate_prayer_times` delegating to the default so current callers and output are unchanged.
-  - [ ] **P1.T3.3:** Add a polar fixture proving each rule changes Fajr/Isha and the default matches the pre-track result, plus a low-latitude fixture where the rule is a no-op.
-- [ ] **P1.T4: Model the effective timezone without changing the base zone** - covers: FR-4, FR-5
-  - [ ] **P1.T4.1:** Add `TimezoneSource::Override` and `ResolvedLocation.location_timezone` (the city/device/UTC base zone), keeping `timezone` as the effective zone.
-  - [ ] **P1.T4.2:** Add a pure resolver that applies `Location` or validates `Fixed` against `jiff`, returning the override plus the untouched base zone; invalid zones return `Location` behavior with a diagnostic flag.
-  - [ ] **P1.T4.3:** Test city, manual-device, UTC fallback, valid override, invalid override, and a DST-crossing zone.
+- [x] **P1.T1: Define the preference value and its defaults** - covers: FR-1, FR-4, FR-6, FR-9
+  - [x] **P1.T1.1:** Add `PrayerPreferences` with five prayer booleans (all default `true`), `volume` (default 100), `timezone` (`Location` or `Fixed { zone }`), `high_latitude_rule`, and an internal schema version.
+  - [x] **P1.T1.2:** Implement per-field tolerant deserialization: missing fields take defaults, volume clamps to 0-100, unknown fields are ignored, and an invalid enum/type falls back per field without discarding valid siblings.
+  - [x] **P1.T1.3:** Add unit tests for defaults, full round-trip, partial objects, out-of-range volume, invalid nested values, and unknown future fields.
+- [x] **P1.T2: Persist preferences in the settings store** - covers: FR-9, NFR-2
+  - [x] **P1.T2.1:** Add load/save helpers over `SettingsRepo` using the single key `prayer_preferences`; absent or unreadable JSON returns defaults, and save writes compact JSON atomically through the existing repo.
+  - [x] **P1.T2.2:** Test absent, empty, corrupt, partial, and valid-sibling cases, plus a save → load round-trip; prove `SCHEMA_VERSION` stays 4 and a v4 database opens without migration.
+- [x] **P1.T3: Thread the high-latitude rule into calculation** - covers: FR-6, NFR-8
+  - [x] **P1.T3.1:** Add a `HighLatitudeRule` enum (`middle_of_the_night`, `seventh_of_the_night`, `twilight_angle`) mapping to `adhan::HighLatitudeRule`.
+  - [x] **P1.T3.2:** Add `calculate_prayer_times_with_rule`; keep the existing `calculate_prayer_times` delegating to the default so current callers and output are unchanged.
+  - [x] **P1.T3.3:** Add a polar fixture proving each rule changes Fajr/Isha and the default matches the pre-track result, plus a low-latitude fixture where the rule is a no-op.
+- [x] **P1.T4: Model the effective timezone without changing the base zone** - covers: FR-4, FR-5
+  - [x] **P1.T4.1:** Add `TimezoneSource::Override` and `ResolvedLocation.location_timezone` (the city/device/UTC base zone), keeping `timezone` as the effective zone.
+  - [x] **P1.T4.2:** Add a pure resolver that applies `Location` or validates `Fixed` against `jiff`, returning the override plus the untouched base zone; invalid zones return `Location` behavior with a diagnostic flag.
+  - [x] **P1.T4.3:** Test city, manual-device, UTC fallback, valid override, invalid override, and a DST-crossing zone.
 
 ## Phase 2: Commands, Scheduler, and Effective Timezone
 

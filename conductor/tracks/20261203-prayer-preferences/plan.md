@@ -68,21 +68,24 @@
 - **Covers:** FR-2, FR-3 (UI), FR-4 (UI), FR-6 (UI), FR-8, FR-12, NFR-4
 - **Touches:** `src/lib/prayer.ts`, `src/lib/prayer-preferences.ts` (new), `src/pages/settings.tsx`, `src/pages/settings.test.tsx`, `src/pages/today.tsx`, `src/pages/today.test.tsx`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, frontend test fixtures that construct `ResolvedLocation`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** Typed frontend preference contract, Prayer Reminders Settings card with five per-prayer switches, master toggles, volume, validated timezone override, and high-latitude select, plus a non-color Today bell marker. Biome, TypeScript, and 417 Vitest tests pass.
+- **Checkpoint:** `a60523faf191761f0fcefdde1135026a490028bc`
+- **Evidence:** `conductor/tracks/20261203-prayer-preferences/verification/phase-3.md`
 
-- [ ] **P3.T1: Add typed frontend preference access** - covers: FR-9
-  - [ ] **P3.T1.1:** Add `src/lib/prayer-preferences.ts` with the mirrored types, defaults, `getPrayerPreferences`, `setPrayerPreferences`, and stable query keys.
-  - [ ] **P3.T1.2:** Extend `ResolvedLocation` with `location_timezone` and the `override` source; update fixtures and the `formatPrayerTime` tests without changing their expected offsets.
-  - [ ] **P3.T1.3:** Unit-test the wrappers' defaults, partial payloads, and query-key stability.
-- [ ] **P3.T2: Build the Prayer reminders card** - covers: FR-1, FR-3, FR-4, FR-6, FR-8, NFR-4
-  - [ ] **P3.T2.1:** Add five labeled switch buttons in prayer order, with the global toggles kept above as masters and helper text explaining that times remain visible when reminders are off.
-  - [ ] **P3.T2.2:** Add a native range input for volume 0-100 with a live numeric output, a timezone control that defaults to the location zone and accepts a validated IANA zone with suggestions, and a high-latitude select with short explanations.
-  - [ ] **P3.T2.3:** Wire mutations through TanStack Query, show field-level errors without dropping the rest of the form, and disable controls only while their own mutation is pending.
-  - [ ] **P3.T2.4:** Component-test the default render, each mutation, invalid timezone feedback, keyboard operation, and the accessible names of every control.
-- [ ] **P3.T3: Mark disabled reminders on Today and finish i18n** - covers: FR-2, FR-12
-  - [ ] **P3.T3.1:** Add a subtle non-color-only muted-bell indicator with an accessible label for each disabled prayer; keep the row, time, and next-prayer state unchanged.
-  - [ ] **P3.T3.2:** Add the override timezone label and keep the location-zone helper honest when an override is active.
-  - [ ] **P3.T3.3:** Add all EN/ID strings under `settings.prayerPreferences.*` and `today.*`, and extend the parity test.
+- [x] **P3.T1: Add typed frontend preference access** - covers: FR-9
+  - [x] **P3.T1.1:** Add `src/lib/prayer-preferences.ts` with the mirrored types, defaults, `getPrayerPreferences`, `setPrayerPreferences`, and stable query keys.
+  - [x] **P3.T1.2:** Extend `ResolvedLocation` with `location_timezone` and the `override` source; update fixtures and the `formatPrayerTime` tests without changing their expected offsets.
+  - [x] **P3.T1.3:** Unit-test the wrappers' defaults, partial payloads, and query-key stability.
+- [x] **P3.T2: Build the Prayer reminders card** - covers: FR-1, FR-3, FR-4, FR-6, FR-8, NFR-4
+  - [x] **P3.T2.1:** Add five labeled switch buttons in prayer order, with the global toggles kept above as masters and helper text explaining that times remain visible when reminders are off.
+  - [x] **P3.T2.2:** Add a native range input for volume 0-100 with a live numeric output, a timezone control that defaults to the location zone and accepts a validated IANA zone with suggestions, and a high-latitude select with short explanations.
+  - [x] **P3.T2.3:** Wire mutations through TanStack Query, show field-level errors without dropping the rest of the form, and disable controls only while their own mutation is pending.
+  - [x] **P3.T2.4:** Component-test the default render, each mutation, invalid timezone feedback, keyboard operation, and the accessible names of every control.
+- [x] **P3.T3: Mark disabled reminders on Today and finish i18n** - covers: FR-2, FR-12
+  - [x] **P3.T3.1:** Add a subtle non-color-only muted-bell indicator with an accessible label for each disabled prayer; keep the row, time, and next-prayer state unchanged.
+  - [x] **P3.T3.2:** Add the override timezone label and keep the location-zone helper honest when an override is active.
+  - [x] **P3.T3.3:** Add all EN/ID strings under `settings.prayerPreferences.*` and `today.*`, and extend the parity test.
 
 ## Phase 4: Adhan Replacement, Volume, and Preview
 

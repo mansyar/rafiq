@@ -500,6 +500,119 @@ mod tests {
     }
 
     #[test]
+    fn tauri_wrappers_roundtrip_over_mock_ipc() {
+        use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets};
+        use tauri::webview::InvokeRequest;
+        use tauri::{ipc::CallbackFn, ipc::InvokeBody, WebviewWindow};
+
+        let app = mock_builder()
+            .manage(crate::commands::AppState {
+                conn: std::sync::Mutex::new(conn("cmd-quran-notes-ipc")),
+                data_dir: crate::commands::test_support::test_dir("cmd-quran-notes-ipc"),
+            })
+            .invoke_handler(tauri::generate_handler![
+                super::list_quran_bookmarks,
+                super::get_quran_bookmarks_for_surah,
+                super::add_quran_bookmark,
+                super::remove_quran_bookmark,
+                super::set_quran_bookmark_note,
+                super::get_quran_surah_note,
+                super::set_quran_surah_note,
+                super::report_quran_progress,
+                super::get_quran_progress,
+                super::get_quran_reading_summary
+            ])
+            .build(mock_context(noop_assets()))
+            .expect("build mock app");
+
+        let webview = WebviewWindow::builder(&app, "main", Default::default())
+            .build()
+            .expect("build mock webview");
+
+        let invoke = |cmd: &str, body: serde_json::Value| -> serde_json::Value {
+            let response = get_ipc_response(
+                &webview,
+                InvokeRequest {
+                    cmd: cmd.into(),
+                    callback: CallbackFn(0),
+                    error: CallbackFn(1),
+                    url: "http://tauri.localhost".parse().unwrap(),
+                    body: InvokeBody::Json(body),
+                    headers: Default::default(),
+                    invoke_key: tauri::test::INVOKE_KEY.to_string(),
+                },
+            )
+            .unwrap_or_else(|err| panic!("{cmd} failed over mock IPC: {err}"));
+            response
+                .deserialize::<serde_json::Value>()
+                .unwrap_or_else(|err| panic!("{cmd} returned non-JSON body: {err}"))
+        };
+
+        assert_eq!(
+            invoke("list_quran_bookmarks", serde_json::json!({})),
+            serde_json::json!({ "bookmarks": [], "surah_notes": [] })
+        );
+
+        let added = invoke(
+            "add_quran_bookmark",
+            serde_json::json!({ "surahId": 1, "ayahNumber": 1, "note": "first" }),
+        );
+        assert_eq!(added["surah_id"], 1);
+        assert_eq!(added["ayah_number"], 1);
+        assert_eq!(added["note"], "first");
+
+        let for_surah = invoke(
+            "get_quran_bookmarks_for_surah",
+            serde_json::json!({ "surahId": 1 }),
+        );
+        assert_eq!(for_surah.as_array().map(Vec::len), Some(1));
+        assert_eq!(for_surah[0]["ayah_number"], 1);
+
+        let noted = invoke(
+            "set_quran_bookmark_note",
+            serde_json::json!({ "surahId": 1, "ayahNumber": 1, "note": "updated" }),
+        );
+        assert_eq!(noted["note"], "updated");
+
+        assert_eq!(
+            invoke("get_quran_surah_note", serde_json::json!({ "surahId": 1 })),
+            serde_json::Value::Null
+        );
+
+        let saved = invoke(
+            "set_quran_surah_note",
+            serde_json::json!({ "surahId": 1, "note": "The Opening" }),
+        );
+        assert_eq!(saved["surah_id"], 1);
+        assert_eq!(saved["note"], "The Opening");
+
+        let loaded = invoke("get_quran_surah_note", serde_json::json!({ "surahId": 1 }));
+        assert_eq!(loaded["note"], "The Opening");
+
+        let reported = invoke(
+            "report_quran_progress",
+            serde_json::json!({ "surahId": 2, "lastAyah": 5 }),
+        );
+        assert_eq!(reported["surah_id"], 2);
+        assert_eq!(reported["last_ayah"], 5);
+
+        let progress = invoke("get_quran_progress", serde_json::json!({ "surahId": 2 }));
+        assert_eq!(progress["last_ayah"], 5);
+
+        let summary = invoke("get_quran_reading_summary", serde_json::json!({}));
+        assert_eq!(summary.as_array().map(Vec::len), Some(1));
+        assert_eq!(summary[0]["surah_id"], 2);
+
+        assert_eq!(
+            invoke(
+                "remove_quran_bookmark",
+                serde_json::json!({ "surahId": 1, "ayahNumber": 1 })
+            ),
+            serde_json::json!(true)
+        );
+    }
+
+    #[test]
     fn invalid_ids_and_over_limit_notes_return_friendly_errors() {
         let conn = conn("cmd-quran-notes-invalid");
 

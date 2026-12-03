@@ -3,39 +3,44 @@
 - **Track:** `20261203-prayer-preferences`
 - **Type:** `feature`
 - **Branch:** `feat/20261203-prayer-preferences`
-- **Range:** `5b53ea958f4be95fbd7ddcc2cde4bfa759f92ec7..c2dab260cca5c75a19ddc02bada415d251a64399`
-- **Date:** `2026-12-03T21:19:19Z`
-- **Verdict:** `BLOCK`
+- **Range:** `5b53ea958f4be95fbd7ddcc2cde4bfa759f92ec7..68fd347e68e7fd02d0e59fa11b62b9c39acdfce5`
+- **Date:** `2026-12-03T21:50:00Z`
+- **Verdict:** `PASS`
 
 ## Summary
 
-The feature is functionally broad and well tested: per-prayer reminders, the
-display/reminder split, global masters, volume, the audio replacement, the
-timezone override, high-latitude selection, accessibility, EN/ID parity, and
-the 46-command/schema-v4 contract all have direct coverage. Two High correctness
-gaps remain. The scheduler still enumerates prayer dates in UTC, so a
-negative-offset timezone override can skip the rest of the local day. Prayer-log
-classification still uses the default high-latitude rule instead of the
-selected rule. Two Medium Settings loading-state gaps and three Low test/scope
-gaps are also recorded and will be fixed in Phase R1.
+Round 2 confirms the feature is complete. The round-1 findings F1-F7 are
+closed by Phase R1 with regression tests: the scheduler enumerates dates in the
+effective timezone, prayer-log classification uses the persisted high-latitude
+rule, Settings handles load failure and preview loading safely, the pre-track
+polar fixture is frozen, the E2E mock mirrors the Rust contract, and the
+effective-today path is deterministic. The delta review found no remaining or
+new Critical, High, or Medium defect.
+
+The full track covers per-prayer reminders, the display/reminder split, global
+masters, volume and preview, the CC0 audio replacement, the timezone override,
+high-latitude selection, accessibility, EN/ID parity, and the 46-command /
+schema-v4 contract. All 21 tasks across 6 phases are checked and verified.
 
 ## Verification
 
 | Layer | Command | Result | Evidence |
 | --- | --- | --- | --- |
-| test | `pnpm verify` | pass | Biome 178 files; tsc clean; Vitest 43 files / 427 tests; Rust 151 app + 6 integration + 223 core; audit/diff-coverage/native-smoke/schema-compat harness tests pass |
-| coverage | `pnpm coverage:diff --base 5b53ea958f4be95fbd7ddcc2cde4bfa759f92ec7` | pass | TypeScript 117/124 (94.4%); Rust 336/367 (91.6%); threshold 80% |
+| test | `pnpm verify` | pass | Biome 178 files; tsc clean; Vitest 43 files / 429 tests; Rust 154 app + 6 integration + 223 core; audit/diff-coverage/native-smoke/schema-compat harness tests pass |
+| coverage | `pnpm coverage:diff --base 5b53ea958f4be95fbd7ddcc2cde4bfa759f92ec7` | pass | TypeScript 121/128 (94.5%); Rust 349/380 (91.8%); threshold 80% |
 | audit | `pnpm audit:ci` | pass | 0 Cargo advisories; 0 npm advisories |
-| lint | `pnpm check` | pass | Biome clean |
+| lint | `pnpm check` | pass | Biome 178 files clean |
 | typecheck | `pnpm exec tsc --noEmit` | pass | clean |
 | build | `pnpm build` | pass | one adhan asset, 2,465.16 kB |
-| e2e | `pnpm e2e` | pass | 57/57 across 11 specs |
+| e2e | `pnpm e2e` | pass | 58/58 across 11 specs |
 | native | `pnpm native:smoke` | pass | packaged `rafiq.exe`, v2 -> v4 migration, IPC log/bookmark, restart read-back |
+| review delta | R1 focused reruns | pass | 14/14 Settings tests; 47/47 scheduler tests; 18/18 log tests; frozen command fixture; Biome and tsc |
 
-The reviewer's sandbox could not rerun the pnpm/cargo commands or hash the
-binary. The primary independently verified them at code head `c2dab26`:
-`adhan.mp3` SHA-256 is `8A81E8761C15836A52853869980374B9671A05FFC352914B5BB60F0FC52D08C5`
-and size is `2,465,167` bytes.
+The primary independently verified the full gate and coverage at code head
+`68fd347`: `adhan.mp3` SHA-256 is
+`8A81E8761C15836A52853869980374B9671A05FFC352914B5BB60F0FC52D08C5` and size is
+`2,465,167` bytes. The reviewer's sandbox reran the focused checks above; the
+remaining unrun commands are covered by the primary's gate.
 
 ## Requirements
 
@@ -43,12 +48,12 @@ and size is `2,465,167` bytes.
 | --- | --- | --- | --- |
 | FR-1 | P1.T1.1, P2.T3.1-2, P3.T2.1, P4.T2.2 | scheduler reminder/display/fire-guard/global-master tests; AdhanPlayer tests; E2E | covered |
 | FR-2 | P3.T3.1 | `today.test.tsx` BellOff/aria-label; E2E disabled Fajr | covered |
-| FR-3 | P1.T1.1, P3.T2.2, P4.T2.1, P4.T3.1 | volume 0/55/100 tests; preview tests; E2E volume 0 | partial (F4) |
-| FR-4 | P1.T4, P2.T2, P3.T2.2, P3.T3.2 | notification/tray/log/Today override tests | partial (F1, F7) |
+| FR-3 | P1.T1.1, P3.T2.2, P4.T2.1, P4.T3.1, R1.T3 | volume 0/55/100 tests; preview tests; preview-disabled-until-loaded; E2E volume 0 | covered |
+| FR-4 | P1.T4, P2.T2, P3.T2.2, P3.T3.2, R1.T1, R1.T6 | notification/tray/log/Today override tests; negative-offset scheduler test; deterministic today test | covered |
 | FR-5 | P1.T4.2, P2.T2.2 | invalid-fixed override; Today/Settings fallback | covered |
-| FR-6 | P1.T3, P2.T3.3 | polar rule tests; default wrapper; command rule test | partial (F2) |
+| FR-6 | P1.T3, P2.T3.3, R1.T2, R1.T4 | polar rule tests; frozen pre-track literal; log rule-classification test | covered |
 | FR-7 | P4.T1 | attribution notes; build emits one adhan asset; hash verified | covered |
-| FR-8 | P3.T2, P4.T3.1 | Settings tests; E2E preview | covered (F3/F4 edge cases) |
+| FR-8 | P3.T2, P4.T3.1, R1.T3 | Settings tests; load-error and loading guards; E2E preview | covered |
 | FR-9 | P1.T1-2, P2.T1, P3.T1 | preference unit/storage tests; MockRuntime IPC; v4 round-trip | covered |
 | FR-10 | P2.T3.1-2 | all-off, re-enable, fire-guard tests | covered |
 | FR-11 | P2.T3.2 | `global_masters...` test | covered |
@@ -61,12 +66,12 @@ and size is `2,465,167` bytes.
 | NFR-6 | P2.T2.1, P2.T3 | scheduler loads on reschedule/wake; bounded extra read | covered |
 | NFR-7 | P4.T1.2 | attribution SHA/size; single emitted asset | covered |
 | NFR-8 | P1.T3, P1.T4.3 | jiff/Intl DST tests; no platform branches | covered |
-| NFR-9 | P2.T1.3, P4.T3 | changed-line coverage 94.4% TS / 91.6% Rust; MockRuntime IPC | covered |
+| NFR-9 | P2.T1.3, P4.T3, R1.T5 | changed-line coverage 94.5% TS / 91.8% Rust; MockRuntime IPC; mock parity | covered |
 | AC-1 | P2.T3.2 | scheduler + Today/E2E | covered |
 | AC-2 | P2.T3.2, P4.T2.2 | global-masters + AdhanPlayer tests | covered |
 | AC-3 | P2.T1.3, P4.T2.1 | volume/clamp/mute tests; E2E | covered |
-| AC-4 | P2.T2, P1.T4 | override + fallback tests | partial (F1, F7) |
-| AC-5 | P1.T3.3, P2.T3.3 | polar divergence + default wrapper | covered (F5 caveat) |
+| AC-4 | P2.T2, P1.T4, R1.T1, R1.T6 | override + fallback tests; negative-offset scheduler; deterministic today | covered |
+| AC-5 | P1.T3.3, P2.T3.3, R1.T4 | polar divergence; frozen pre-track literal; non-default rule | covered |
 | AC-6 | P4.T1 | attribution + build + primary hash | covered |
 | AC-7 | P3.T2.4, P3.T3.3 | a11y tests; E2E preview stop | covered |
 | AC-8 | P1.T1.2, P1.T2.2 | missing/corrupt/partial/future JSON tests | covered |
@@ -75,6 +80,10 @@ and size is `2,465,167` bytes.
 | AC-11 | P5.T2 | full gate above; manual OS/audio exception documented | covered |
 
 ## Findings
+
+All seven findings below were fixed in Phase R1 at `68fd347` and confirmed by
+the round-2 delta review. The findings remain recorded for history; no finding
+is open.
 
 ### Critical
 
@@ -148,9 +157,14 @@ and size is `2,465,167` bytes.
 
 ## Plan compliance
 
-All 15 tasks are checked and all five phases are `verified`; checkpoints
-`fe4647e`, `2b012e6`, `a60523f`, `f137053`, and `bee6b41` match the evidence
-files. The Phase 1 storage implementation lives in
+All 21 tasks are checked and all six phases are `verified`; checkpoints
+`fe4647e`, `2b012e6`, `a60523f`, `f137053`, `bee6b41`, and `68fd347` match the
+evidence files. Phase R1's `Touches` omits the one-line `pub(crate)` re-export
+in `src-tauri/src/commands.rs`, which the production-line budget test required
+and which adds no functional scope. R1.T6 injects `now` through
+`current_location_today_at` rather than adding a separate wrapper; production
+behavior is unchanged and the deterministic override test is present. The
+Phase 1 storage implementation lives in
 `crates/rafiq-core/src/storage/{mod.rs,prayer_preferences.rs}` instead of the
 planned `storage/settings.rs`/`lib.rs`; this is recorded as an accepted
 minimal deviation because it is cohesive with the existing storage module.
@@ -180,4 +194,5 @@ fixes do not introduce new user-facing behavior.
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | BLOCK | 0 | 2 | 2 | 3 | 0 |
+| 1 | BLOCK | 0 | 2 | 2 | 3 | 7 |
+| 2 | PASS | 0 | 0 | 0 | 0 | 0 |

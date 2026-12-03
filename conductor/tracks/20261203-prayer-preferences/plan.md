@@ -119,11 +119,14 @@
 - **Covers:** AC-11, NFR-1, NFR-5, NFR-7
 - **Touches:** `CHANGELOG.md`, `README.md`, `conductor/tech-stack.md`, `conductor/product.md`, `conductor/tracks/20261203-prayer-preferences/verification/integrated.md`
 - **Verification:** `pnpm verify && pnpm audit:ci && pnpm build && pnpm e2e && pnpm native:smoke`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** PASS - docs synchronized (product, tech stack, README, changelog); full gate passed: 427 Vitest, 57 Playwright, native smoke on the packaged exe, 0 advisories, and changed-line coverage 94.4% TS / 91.6% Rust.
+- **Checkpoint:** `bee6b4178b8c753a567dcbd9984da8651cbe16cd`
+- **Evidence:** `verification/integrated.md`
 
-- [ ] **P5.T1: Synchronize the documentation** - covers: AC-11
-  - [ ] **P5.T1.1:** Update the product feature text for per-prayer reminders, volume, timezone override, high-latitude rule, and the new recording.
-  - [ ] **P5.T1.2:** Record the 46-command contract, unchanged schema v4, resolver behavior, and audio provenance in `tech-stack.md`; add the `Unreleased` changelog entries and any README feature-list changes.
-- [ ] **P5.T2: Run the integrated gate and record evidence** - covers: AC-11
-  - [ ] **P5.T2.1:** Run every command in the phase verification exactly as written and write `verification/integrated.md` with the command table, AC matrix, and the manual OS notification/adhan note.
-  - [ ] **P5.T2.2:** Confirm the working tree contains only intended track files, the old adhan hash is absent, and the new hash matches the attribution note.
+- [x] **P5.T1: Synchronize the documentation** - covers: AC-11
+  - [x] **P5.T1.1:** Update the product feature text for per-prayer reminders, volume, timezone override, high-latitude rule, and the new recording.
+  - [x] **P5.T1.2:** Record the 46-command contract, unchanged schema v4, resolver behavior, and audio provenance in `tech-stack.md`; add the `Unreleased` changelog entries and any README feature-list changes.
+- [x] **P5.T2: Run the integrated gate and record evidence** - covers: AC-11
+  - [x] **P5.T2.1:** Run every command in the phase verification exactly as written and write `verification/integrated.md` with the command table, AC matrix, and the manual OS notification/adhan note.
+  - [x] **P5.T2.2:** Confirm the working tree contains only intended track files, the old adhan hash is absent, and the new hash matches the attribution note.

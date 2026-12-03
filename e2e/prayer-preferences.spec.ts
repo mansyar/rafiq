@@ -21,6 +21,9 @@ test.describe('Prayer preferences', () => {
     await page.goto('/onboarding');
     await page.getByRole('button', { name: /skip/i }).click();
     await expect(page).toHaveURL('/');
+    await invoke(page, 'set_location', {
+      location: { city_id: 'jakarta-id-1', latitude: null, longitude: null },
+    });
   });
 
   test('per-prayer switch persists and marks the reminder off on Today', async ({ page }) => {
@@ -41,6 +44,35 @@ test.describe('Prayer preferences', () => {
     const row = page.locator('li', { hasText: 'Fajr' });
     await expect(row.getByLabel('Fajr reminder is off')).toBeVisible();
     await expect(row.locator('time')).toBeVisible();
+  });
+
+  test('volume, custom timezone, and high-latitude rule persist across reload', async ({
+    page,
+  }) => {
+    await page.goto('/settings');
+    const slider = page.locator('#settings-adhan-volume');
+    await slider.fill('37');
+    await slider.blur();
+
+    const timezone = page.getByLabel('Custom IANA timezone');
+    await timezone.fill('Asia/Tokyo');
+    await page.getByRole('button', { name: 'Save timezone' }).click();
+    await expect(page.getByText('Prayer times and reminders use Asia/Tokyo.')).toBeVisible();
+
+    await page.getByLabel('High-latitude rule').selectOption('twilight_angle');
+    await expect(page.getByLabel('High-latitude rule')).toHaveValue('twilight_angle');
+
+    await page.reload();
+    await expect(page.locator('#settings-adhan-volume')).toHaveValue('37');
+    await expect(page.getByLabel('Custom IANA timezone')).toHaveValue('Asia/Tokyo');
+    await expect(page.getByLabel('High-latitude rule')).toHaveValue('twilight_angle');
+    await expect
+      .poll(() => invoke<Record<string, unknown>>(page, 'get_prayer_preferences'))
+      .toMatchObject({
+        volume: 37,
+        timezone: { mode: 'fixed', zone: 'Asia/Tokyo' },
+        high_latitude_rule: 'twilight_angle',
+      });
   });
 
   test('volume 0 is persisted, mutes the adhan, and keeps the notification', async ({ page }) => {

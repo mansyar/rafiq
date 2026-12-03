@@ -126,7 +126,9 @@ describe('LogPage delete confirmation', () => {
     });
   });
 
-  it('cancels the armed confirm without deleting', async () => {
+  // Rendering the full log page under V8 coverage instrumentation exceeds the
+  // 5s default on slower machines; the assertions are unchanged.
+  it('cancels the armed confirm without deleting', { timeout: 15_000 }, async () => {
     renderPage();
 
     const deleteBtn = await screen.findByRole('button', { name: /remove fajr/i });

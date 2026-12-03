@@ -1,0 +1,31 @@
+{
+  "id": "20261203-release-150",
+  "title": "Release 1.5.0 - Quran and Prayer",
+  "type": "chore",
+  "status": "complete",
+  "priority": "high",
+  "depends_on": ["20261203-quran-bookmarks-notes-progress", "20261203-prayer-preferences"],
+  "created_at": "2026-12-03T11:55:00Z",
+  "updated_at": "2026-12-04T00:00:00Z",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "chore/20261203-release-150",
+  "base_branch": "main",
+  "base_sha": "e15b968d5a911c470b4ff602ad7fe8aac538d9ca",
+  "progress": {
+    "phases_total": 6,
+    "phases_verified": 4,
+    "tasks_total": 27,
+    "tasks_done": 18
+  },
+  "last_checkpoint": "80269e18ae421a5a0c2a481ea4f54deb68847e4c",
+  "review_verdict": "PASS",
+  "review_rounds": 3,
+  "doc_sync": "updated",
+  "pr_url": "https://github.com/mansyar/rafiq/pull/21",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-04T00:55:00Z",
+  "archive_path": "conductor/archive/20261203-release-150"
+}

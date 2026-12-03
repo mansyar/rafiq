@@ -5,24 +5,33 @@ All notable changes to Rafiq will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-03
+
+Quran and Prayer - Quran bookmarks, notes and reading progress, prayer reminders, adhan controls, timezone override, and high-latitude rules.
 
 ### Added
 
 - Quran bookmarks: bookmark any ayah in the reader, optionally with a note, and browse saved ayahs grouped by surah at `/quran/bookmarks`, where you can jump back to the reader, edit notes, or delete bookmarks.
 - Quran notes: one editable note per ayah bookmark and one note per surah, stored locally in the app database.
-- Reading resume: the reader tracks the last ayah you reached and shows a **Continue reading** card plus an in-reader **Continue at ayah …** pill; nothing jumps until you click it.
-- Quran note storage: SQLite schema v4 with `quran_bookmarks`, `quran_surah_notes`, and `quran_progress`, migrated in place from v3 with prayer log and settings rows preserved. Ten new Tauri commands bring the contract to 44.
+- Reading resume: the reader tracks the last ayah you reached and shows a **Continue reading** card plus an in-reader **Continue** pill; nothing jumps until you click it.
+- Quran note storage: SQLite schema v4 with `quran_bookmarks`, `quran_surah_notes`, and `quran_progress`, migrated in place from v3 with prayer log and settings rows preserved. Ten Quran-note commands joined the Tauri contract.
 - Prayer reminders: independent switches for Fajr, Dhuhr, Asr, Maghrib, and Isha. Disabled prayers stay visible in Today with a muted-bell marker while their notifications and adhan are suppressed.
 - Adhan playback: a 0-100 volume control with in-Settings preview, and a replacement CC0 recording ("Beautiful adhan" by Adam-synagda, Wikimedia Commons). The previous Amman recording is retired.
 - Prayer time precision: an optional validated IANA timezone override for display, reminders, tray, and prayer-log day boundaries, plus a selectable high-latitude rule (middle of the night, seventh of the night, twilight angle) defaulting to middle of the night.
 - Prayer preference storage: one versioned settings row with no schema migration (SQLite stays v4). Typed `get_prayer_preferences` / `set_prayer_preferences` commands bring the Tauri contract to 46.
+
+### Changed
+
+- Upgraded to `react-i18next` 18.0.3 with `i18next` 27.2.10. The app uses only `useTranslation` and `initReactI18next`, so no `<Trans>` or removed-API migration was required.
+- Release automation now uses `tauri-apps/tauri-action` v1 for tag-driven publishing.
 
 ### Fixed
 
 - Prayer reminders now enumerate the current civil day in the selected timezone, so a negative-offset override no longer skips the remaining prayers of the local day.
 - Prayer-log classification now honors the selected high-latitude rule instead of always using the default rule.
 - The Prayer Reminders settings card now reports a preference load failure and keeps its controls and preview disabled until saved preferences are available.
+
+The SQLite schema stays v4 and the Tauri command contract is 46 commands. OS binaries remain unsigned (SmartScreen and Gatekeeper may warn on first run), while updater artifacts are signed with the existing release key.
 
 ## [1.4.1] - 2026-12-03
 

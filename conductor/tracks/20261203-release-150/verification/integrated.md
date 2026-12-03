@@ -68,7 +68,7 @@ render-heavy log test, documented in Phase 2 evidence.
 | FR-2 | `pnpm check:versions` reports six 1.5.0 values | PASS |
 | FR-3 | Changelog `[1.5.0] - 2026-12-03` section | PASS |
 | FR-4 | Quran and prayer entries retained | PASS |
-| FR-5 | Dependency and unsigned-binary notes present | PASS |
+| FR-5 | Extraction proof; notes exported as `releaseBody` and unsigned-binary notes present | PASS |
 | FR-6 | `tauri-action@v1`; no removed inputs; signing/secrets intact | PASS |
 | FR-7 | Exact full gate exit 0 | PASS |
 | FR-8 | Changed-line coverage PASS | PASS |
@@ -82,14 +82,14 @@ render-heavy log test, documented in Phase 2 evidence.
 | FR-16 | Archived release evidence | Pending Phase 4 |
 | AC-1 | Six versions and `ok:true` | PASS |
 | AC-2 | Dated changelog and extraction proof | PASS |
-| AC-3 | v1 workflow with valid inputs | PASS |
-| AC-4 | EN/ID language-switch E2E | PASS |
-| AC-5 | Full gate, audit, unit, E2E totals | PASS |
-| AC-6 | Unsigned MSI/NSIS plus native smoke | PASS |
-| AC-7 | PR open, mergeable, green | Pending Phase 3 |
-| AC-8 | Merge commit and branch cleanup | Pending Phase 4 |
-| AC-9 | Three-OS release assets | Pending Phase 4 |
-| AC-10 | `latest.json` and `.sig` point at v1.5.0 | Pending Phase 4 |
+| AC-3 | `react-i18next` 18.0.3 / `i18next` 27.2.10; EN/ID language-switch E2E | PASS |
+| AC-4 | v1 workflow with valid inputs; extracted `[1.5.0]` notes passed as `releaseBody` | PASS |
+| AC-5 | Full gate, packaging, audit, unit, and E2E totals | PASS |
+| AC-6 | Changed-line coverage reports and 80% diff gate | PASS |
+| AC-7 | Registry `[x]`, archived metadata, PR URL, merge commit | Pending Phase 3 |
+| AC-8 | Release workflow green on Windows, macOS, and Linux | Pending Phase 4 |
+| AC-9 | Installers, `latest.json`, and `.sig` assets | Pending Phase 4 |
+| AC-10 | Published Windows installer smoke on schema-v4 data | Pending Phase 4 |
 | AC-11 | v3 -> v4 migration with rows preserved | PASS |
 | AC-12 | Archived release evidence | Pending Phase 4 |
 

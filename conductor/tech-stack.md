@@ -217,9 +217,9 @@ the coverage/target layout aligned.
   > 9.5.1, jsdom 31.0.1, rusqlite 0.43.0 (libsqlite3-sys 0.40.0), and
   > `actions/download-artifact@v8` in `ci.yml`. `jiff` stays 0.2.46 because
   > `adhaan` 0.3.0 requires jiff 0.2 and jiff 1.x removed `jiff::Zoned`, which
-  > the app uses; `tauri-apps/tauri-action` stayed on `v0` through that track;
-  > the tagged 1.5.0 release validated its release-input and asset/`latest.json`
-  > naming changes before moving to `v1`. Dependabot
+  > the app uses; `tauri-apps/tauri-action` stayed on `v0` through that track.
+  > Release track `20261203-release-150` moves to `v1`, whose first tag validates
+  > the changed inputs and asset/`latest.json` naming. Dependabot
   > ignores major updates for both (added in Phase 2). At the time of that
   > track the app stayed 1.4.0; release track `20261203-release-141` bumps it to
   > 1.4.1. The SQLite schema stays 3, and the command contract stays 34

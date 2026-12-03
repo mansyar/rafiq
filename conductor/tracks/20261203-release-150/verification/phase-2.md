@@ -72,8 +72,8 @@ WebView2 seen, `ok: true`.
 
 | AC | Evidence | Status |
 | --- | --- | --- |
-| AC-5 | Exact gate exit 0; 429 Vitest, 58 Playwright, Rust 154 + 6 + 223, 0 advisories. | PASS |
-| AC-6 | Unsigned MSI and NSIS bundles for 1.5.0 built; native smoke launched the packaged 1.5.0 app and passed all assertions. | PASS |
+| AC-5 | Exact gate exit 0; 429 Vitest, 58 Playwright, Rust 154 + 6 + 223, 0 advisories; unsigned MSI/NSIS built; native smoke passed on the packaged 1.5.0 app. | PASS |
+| AC-6 | lcov 74.46% lines and Cobertura 383 tests; diff gate PASS with no coverage-relevant changes. | PASS |
 | AC-11 | v3 -> v4 compat preserved 4 prayers and 11 settings; native smoke migrated v2 -> v4, read data directly, and survived restart; schema stays 4 and contract stays 46. | PASS |
 
 ## Deviations

@@ -16,18 +16,17 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-6 | Add Quran bookmarks, ayah and surah notes, reading progress, and Continue | feature | high | - | 20261203-quran-bookmarks-notes-progress | user |
-| RM-7 | Add prayer preferences: per-prayer toggles, adhan sound and volume, timezone override, high-latitude rule | feature | high | RM-6 | — | user |
-| RM-8 | Ship 1.5.0 with Quran bookmarks and prayer preferences | chore | high | RM-6, RM-7 | — | user |
+| RM-7 | Add prayer preferences: per-prayer toggles, adhan sound and volume, timezone override, high-latitude rule | feature | high | - | — | user |
+| RM-8 | Ship 1.5.0 with Quran bookmarks and prayer preferences | chore | high | RM-7 | — | user |
 
 ## Next
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-9 | Add local JSON backup and restore with checksums, atomic import, pre-migration snapshots, and integrity checks | feature | high | RM-6, RM-7 | — | user |
+| RM-9 | Add local JSON backup and restore with checksums, atomic import, pre-migration snapshots, and integrity checks | feature | high | RM-7 | — | user |
 | RM-13 | Ship 1.6.0 with backup, accessibility, palette, and cross-platform verification | chore | high | RM-9, RM-10, RM-11, RM-12 | — | user |
-| RM-10 | Run an accessibility pass across onboarding, reading, logging, and Arabic text semantics | chore | medium | RM-6, RM-7 | — | user |
-| RM-11 | Add a command palette and keyboard-shortcut sheet | feature | medium | RM-6, RM-7 | — | user |
+| RM-10 | Run an accessibility pass across onboarding, reading, logging, and Arabic text semantics | chore | medium | RM-7 | — | user |
+| RM-11 | Add a command palette and keyboard-shortcut sheet | feature | medium | RM-7 | — | user |
 | RM-12 | Add macOS and Linux packaged smoke coverage, keeping tray checks manual | chore | medium | - | — | user |
 
 ## Later

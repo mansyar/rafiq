@@ -13,4 +13,4 @@
 - [x] **Track: Release 1.4.0 - Foundation** - [20261202-release-140](./archive/20261202-release-140/index.md) - chore - high
 - [x] **Track: Triage the Dependabot Queue and Pin the Dependency Baseline** - [20261203-dependency-baseline](./archive/20261203-dependency-baseline/index.md) - chore - high
 - [x] **Track: Release 1.4.1 - Security Baseline** - [20261203-release-141](./archive/20261203-release-141/index.md) - chore - high
-- [~] **Track: Quran Bookmarks, Notes, and Reading Progress** - [20261203-quran-bookmarks-notes-progress](./tracks/20261203-quran-bookmarks-notes-progress/index.md) - feature - high
+- [x] **Track: Quran Bookmarks, Notes, and Reading Progress** - [20261203-quran-bookmarks-notes-progress](./archive/20261203-quran-bookmarks-notes-progress/index.md) - feature - high

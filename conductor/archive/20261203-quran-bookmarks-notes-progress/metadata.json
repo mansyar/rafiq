@@ -2,11 +2,11 @@
   "id": "20261203-quran-bookmarks-notes-progress",
   "title": "Quran Bookmarks, Notes, and Reading Progress",
   "type": "feature",
-  "status": "in_progress",
+  "status": "complete",
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-03T13:14:10+11:00",
-  "updated_at": "2026-12-03T16:55:00+11:00",
+  "updated_at": "2026-12-03T17:00:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261203-quran-bookmarks-notes-progress",
@@ -18,14 +18,14 @@
     "tasks_total": 33,
     "tasks_done": 33
   },
-  "last_checkpoint": "d688c9d",
+  "last_checkpoint": "bd06bfd",
   "review_verdict": "PASS",
   "review_rounds": 4,
   "doc_sync": "updated",
-  "pr_url": null,
+  "pr_url": "https://github.com/mansyar/rafiq/pull/19",
   "reverted_at": null,
   "revert_commit": null,
   "revert_pr_url": null,
-  "archived_at": null,
-  "archive_path": null
+  "archived_at": "2026-12-03T17:00:00+11:00",
+  "archive_path": "conductor/archive/20261203-quran-bookmarks-notes-progress"
 }

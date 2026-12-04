@@ -494,6 +494,44 @@ mod tests {
     }
 
     #[test]
+    fn exporting_ten_thousand_prayer_log_rows_stays_under_one_second() {
+        use std::time::{Duration, Instant};
+
+        let conn = crate::storage::test_memory_db();
+        // `prayer_log` is unique per (log_date, prayer), so spread 10,000 rows
+        // over 2,000 days and the five prayers.
+        let prayers = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+        let first_day = chrono::NaiveDate::from_ymd_opt(2000, 1, 1).unwrap();
+        let tx = conn.unchecked_transaction().unwrap();
+        for index in 0..10_000 {
+            let day = first_day + chrono::Duration::days((index / 5) as i64);
+            tx.execute(
+                "INSERT INTO prayer_log (log_date, prayer, logged_at, status)
+                 VALUES (?1, ?2, '2026-12-04T04:30:00Z', 'on_time')",
+                rusqlite::params![day.format("%Y-%m-%d").to_string(), prayers[index % 5]],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+
+        let started = Instant::now();
+        let envelope = export_envelope(&conn).unwrap();
+        let elapsed = started.elapsed();
+
+        // NFR-3 sets the budget at one second; print the measurement so a slow
+        // CI machine can be compared against it without guessing.
+        eprintln!(
+            "exported {} prayer_log rows in {elapsed:?}",
+            envelope.counts.prayer_log
+        );
+        assert_eq!(envelope.counts.prayer_log, 10_000);
+        assert!(
+            elapsed < Duration::from_secs(1),
+            "exporting 10,000 prayer_log rows took {elapsed:?}, over the one-second budget"
+        );
+    }
+
+    #[test]
     fn one_flipped_byte_in_data_fails_the_checksum() {
         let conn = seeded_conn();
         let envelope = export_envelope(&conn).unwrap();

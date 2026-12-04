@@ -5,8 +5,10 @@
  * Seeds a schema-v2 database, builds and launches the real packaged app
  * (WebView2), lets it migrate to v4, drives the Today UI and real Tauri IPC
  * through CDP, logs a prayer, writes a Quran bookmark, restarts the app, and
- * proves both writes persisted. No mocks: the packaged exe, its SQLite file,
- * and the WebView2 bridge are the ones under test.
+ * proves both writes persisted. It then exports the live database, checks the
+ * envelope's counts against SQLite, wipes every user table, restores, and
+ * asserts the seven table counts came back. No mocks: the packaged exe, its
+ * SQLite file, and the WebView2 bridge are the ones under test.
  *
  * Usage:
  *   node --experimental-sqlite scripts/native-smoke.mjs [--skip-build]
@@ -59,6 +61,18 @@ export const MIGRATED_SCHEMA_VERSION = 4;
 export const QURAN_TABLES = ['quran_bookmarks', 'quran_surah_notes', 'quran_progress'];
 /** Real IPC bookmark written by the first run and read back after restart. */
 export const SMOKE_BOOKMARK = { surahId: 2, ayahNumber: 255, note: 'native smoke bookmark' };
+/** Tables the backup envelope carries; counts are compared to the live file. */
+export const BACKUP_TABLES = [
+  'meta',
+  'settings',
+  'prayer_log',
+  'recitation',
+  'quran_bookmarks',
+  'quran_surah_notes',
+  'quran_progress',
+];
+/** Export file the round trip writes into the artifacts directory. */
+export const SMOKE_BACKUP_FILENAME = 'native-smoke-backup.json';
 
 /**
  * Parses CLI flags. Unknown flags are rejected so a typo cannot silently skip
@@ -129,6 +143,46 @@ export function readQuranBookmarkRows(dbPath) {
 
 function isIsoTimestamp(value) {
   return typeof value === 'string' && value.includes('T') && !Number.isNaN(Date.parse(value));
+}
+
+/**
+ * Per-table `COUNT(*)` read straight from SQLite. Used to prove the exported
+ * envelope matches the live database (AC-1) and that a restore put every row
+ * back (AC-2).
+ *
+ * @param {string} dbPath
+ * @returns {Record<string, number>}
+ */
+function readTableCounts(dbPath) {
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    return Object.fromEntries(
+      BACKUP_TABLES.map((table) => [
+        table,
+        db.prepare(`SELECT COUNT(*) AS total FROM ${table}`).get().total,
+      ]),
+    );
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Deletes every user table's rows while keeping the `meta` schema row, so the
+ * app still boots at v4 and the restore has to repopulate all seven tables.
+ *
+ * @param {string} dbPath
+ */
+function wipeUserTables(dbPath) {
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    for (const table of BACKUP_TABLES.filter((name) => name !== 'meta')) {
+      db.exec(`DELETE FROM ${table};`);
+    }
+  } finally {
+    db.close();
+  }
 }
 
 /**
@@ -286,6 +340,8 @@ function createEmptyResult() {
     seed: null,
     firstRun: null,
     restart: null,
+    backup: null,
+    restore: null,
     errors: { console: [], pageErrors: [] },
     cleanup: { killed: false, dataDirDeleted: false },
     startupAttempts: [],
@@ -490,22 +546,23 @@ export function startupAttemptOutcome(attempts, logPaths = []) {
 const STARTUP_LOGS = {
   first: ['app.log', 'app-retry.log'],
   restart: ['app-restart.log', 'app-restart-retry.log'],
+  restore: ['app-restore.log', 'app-restore-retry.log'],
 };
 
 /**
  * Prepares the data directory for a retry. A failed first launch may already
  * have migrated the v2 seed to v4, so the first phase restores the post-seed
  * backup (and drops stale `-wal`/`-shm` files) and asserts schema 2 before the
- * relaunch. The restart phase keeps the migrated database: the prayer and
- * bookmark rows written by the first run are exactly what the restart
- * read-back verifies.
+ * relaunch. The restart and restore phases keep the database on disk: the
+ * restart read-back verifies the first run's writes, and the restore retry must
+ * still face the wiped tables so the restore itself is exercised.
  *
- * @param {{phase: 'first'|'restart', dataDir: string, seedBackupPath: string}} options
+ * @param {{phase: 'first'|'restart'|'restore', dataDir: string, seedBackupPath: string}} options
  * @returns {{restored: boolean, schemaVersion: number}}
  */
 export function prepareRetryDatabase({ phase, dataDir, seedBackupPath }) {
   const dbPath = path.join(dataDir, DATABASE_FILENAME);
-  if (phase === 'restart') {
+  if (phase !== 'first') {
     return { restored: false, schemaVersion: readDatabaseSnapshot(dbPath).schemaVersion };
   }
 
@@ -905,6 +962,39 @@ async function main() {
     );
     log('Restart read-back found the logged prayer and Quran bookmark');
 
+    // ---- Export the real database through the app's own IPC path ----
+    const backupPath = path.join(artifactsDir, SMOKE_BACKUP_FILENAME);
+    await invoke(restartPage, 'export_backup', { path: backupPath });
+    assert.ok(existsSync(backupPath), 'export_backup must write the backup file');
+    const envelope = JSON.parse(readFileSync(backupPath, 'utf8'));
+    assert.equal(envelope.format, 'rafiq.backup', 'backup format is not rafiq.backup');
+    assert.equal(envelope.format_version, 1, 'backup format version is not 1');
+    assert.equal(
+      envelope.schema_version,
+      MIGRATED_SCHEMA_VERSION,
+      `backup schema_version is ${envelope.schema_version}, expected ${MIGRATED_SCHEMA_VERSION}`,
+    );
+    for (const table of BACKUP_TABLES) {
+      assert.ok(
+        Array.isArray(envelope.data?.[table]),
+        `backup payload is missing the ${table} table`,
+      );
+      assert.equal(
+        envelope.data[table].length,
+        envelope.counts?.[table],
+        `${table} payload length must match its declared count`,
+      );
+    }
+    result.backup = {
+      path: backupPath,
+      format: envelope.format,
+      formatVersion: envelope.format_version,
+      schemaVersion: envelope.schema_version,
+      exportedAt: envelope.exported_at,
+      counts: envelope.counts,
+    };
+    log(`export_backup wrote ${backupPath} (${JSON.stringify(envelope.counts)})`);
+
     await stopApp(child, log);
     await browser.close().catch(() => {});
     browser = null;
@@ -919,6 +1009,91 @@ async function main() {
       },
       db: restarted,
     };
+
+    // AC-1: the envelope's declared counts equal the live file on disk.
+    const dbPath = path.join(dataDir, DATABASE_FILENAME);
+    const liveCounts = readTableCounts(dbPath);
+    assert.deepEqual(
+      envelope.counts,
+      liveCounts,
+      'backup counts must match the live database',
+    );
+    log(`Backup counts match the live database (${JSON.stringify(liveCounts)})`);
+
+    // ---- Wipe every user table, then restore over the empty database ----
+    wipeUserTables(dbPath);
+    const wipedCounts = readTableCounts(dbPath);
+    for (const table of BACKUP_TABLES.filter((name) => name !== 'meta')) {
+      assert.equal(wipedCounts[table], 0, `${table} must be empty after the wipe`);
+    }
+    result.backup.wipedCounts = wipedCounts;
+    log(`Wiped the database (${JSON.stringify(wipedCounts)})`);
+
+    const restoreApp = await startApp({
+      dataDir,
+      artifactsDir,
+      log,
+      phase: 'restore',
+      errors: result.errors,
+      port,
+    });
+    result.startupAttempts.push(...restoreApp.attempts);
+    child = restoreApp.child;
+    browser = restoreApp.browser;
+    const restorePage = restoreApp.page;
+
+    const restoredSummary = await invoke(restorePage, 'restore_backup', { path: backupPath });
+    assert.equal(
+      restoredSummary?.source_schema_version,
+      MIGRATED_SCHEMA_VERSION,
+      `restore reported source schema ${restoredSummary?.source_schema_version}`,
+    );
+    assert.deepEqual(
+      restoredSummary?.counts,
+      envelope.counts,
+      'restore summary must report the backup counts',
+    );
+    const restoredPrayerLog = await invoke(restorePage, 'get_prayer_log', {
+      from: SEED_BASELINE.logDate,
+      to: localDate,
+    });
+    assert.ok(
+      hasPrayerRow(restoredPrayerLog, SEED_BASELINE.logDate, SEED_BASELINE.prayer),
+      'restore must bring the seeded baseline row back',
+    );
+    assert.ok(
+      hasPrayerRow(restoredPrayerLog, localDate, 'fajr'),
+      'restore must bring the logged prayer row back',
+    );
+    const restoredBookmarks = await invoke(restorePage, 'get_quran_bookmarks_for_surah', {
+      surahId: SMOKE_BOOKMARK.surahId,
+    });
+    assert.ok(
+      hasBookmark(restoredBookmarks, SMOKE_BOOKMARK),
+      'restore must bring the Quran bookmark back',
+    );
+    log('restore_backup read-back found the wiped prayer and bookmark rows');
+
+    await stopApp(child, log);
+    await browser.close().catch(() => {});
+    child = null;
+    browser = null;
+
+    const restoredCounts = readTableCounts(dbPath);
+    assert.deepEqual(
+      restoredCounts,
+      envelope.counts,
+      'restored database counts must match the backup',
+    );
+    result.restore = {
+      ipc: {
+        summary: restoredSummary,
+        prayerLog: restoredPrayerLog,
+        quranBookmarks: restoredBookmarks,
+      },
+      counts: restoredCounts,
+    };
+    log(`restore_backup reproduced all seven tables (${JSON.stringify(restoredCounts)})`);
 
     const problems = validateSmokeResult(result);
     if (problems.length > 0) {

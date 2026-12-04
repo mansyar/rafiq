@@ -93,6 +93,25 @@ the coverage/target layout aligned.
   > Commons, 2,465,167-byte 128 kbps MP3, SHA-256 `8A81E876…08C5`), gated by the
   > global adhan master only; playback applies the persisted 0-100 volume, and
   > Settings previews the same recording.
+  > **Note (2026-12-04):** Track `20261204-backup-restore` adds local backup and
+  > restore and grows the Tauri contract to **51 commands** (five in a new
+  > `src-tauri/src/commands/backup.rs`: `export_backup`, `inspect_backup`,
+  > `restore_backup`, `list_snapshots`, `restore_snapshot`). The backup file is
+  > the `rafiq.backup` **format v1** envelope: `format`, `format_version`,
+  > `app_version`, `schema_version`, `exported_at`, per-table `counts`,
+  > `payload_sha256` (lowercase-hex SHA-256 over the canonical serialized
+  > `data`), and `data`. It is **plaintext JSON by decision** — the file is the
+  > user's own copy of private worship data, held under the OS save dialog, so
+  > no passphrase or key management is introduced. Snapshots live in
+  > `<app_data_dir>/snapshots` as `rafiq-<UTC timestamp>-<reason>.db` created
+  > with `VACUUM INTO`, retained to the **newest five**, and taken before every
+  > restore and before every schema-changing migration. Import accepts a
+  > `schema_version` at or below the current one (migrated forward through the
+  > same staging path) and refuses newer. Restore validates format, checksum,
+  > counts, and `PRAGMA integrity_check`, builds a staging database, then swaps
+  > it in atomically behind a process-wide backup mutex, reopening the
+  > connection on both success and failure. The 10,000-row export budget
+  > (NFR-3) is a real timing test and measured ~108 ms.
 - **Networking:** `reqwest` for on-demand audio downloads; local cache directory
 - **System integration:** `tauri-plugin-notification` (prayer/adhan alerts);
   `tauri-plugin-autostart`, `tauri-plugin-single-instance`,

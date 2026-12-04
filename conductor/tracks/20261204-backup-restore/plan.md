@@ -120,21 +120,25 @@
 - **Covers:** FR-1, FR-3, FR-7, FR-8, FR-9, NFR-6, AC-8, AC-9, AC-10
 - **Touches:** `src/pages/settings.tsx`, `src/components/backup/`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, `src/test/`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P5.T1: Section component** — covers: FR-8
-  - [ ] **P5.T1.1:** Extract `DataBackupSection` into its own component so `settings.tsx` does not keep growing.
-  - [ ] **P5.T1.2:** Privacy note stating backups contain private worship data.
-- [ ] **P5.T2: Export flow** — covers: FR-1
-  - [ ] **P5.T2.1:** Save dialog with default `rafiq-backup-YYYYMMDD-HHmm.json`; success and failure states.
-- [ ] **P5.T3: Restore flow** — covers: FR-3, AC-8
-  - [ ] **P5.T3.1:** Open file → `inspect_backup` → summary dialog (date, versions, counts) → explicit confirm.
-  - [ ] **P5.T3.2:** Cancel leaves state untouched; success reloads the app.
-- [ ] **P5.T4: Snapshot list** — covers: FR-7, AC-10
-  - [ ] **P5.T4.1:** Timestamp, reason, and restore with its own confirm.
-- [ ] **P5.T5: Localization and tests** — covers: FR-8, AC-9, NFR-6
-  - [ ] **P5.T5.1:** Add matching keys to both locales; assert parity.
-  - [ ] **P5.T5.2:** Unit tests for each flow including cancel and error-code rendering.
+**Result:** verified
+**Checkpoint:** 8e17012
+**Evidence:** conductor/tracks/20261204-backup-restore/verification/phase-5.md
+
+- [x] **P5.T1: Section component** — covers: FR-8
+  - [x] **P5.T1.1:** Extract `DataBackupSection` into its own component so `settings.tsx` does not keep growing.
+  - [x] **P5.T1.2:** Privacy note stating backups contain private worship data.
+- [x] **P5.T2: Export flow** — covers: FR-1
+  - [x] **P5.T2.1:** Save dialog with default `rafiq-backup-YYYYMMDD-HHmm.json`; success and failure states.
+- [x] **P5.T3: Restore flow** — covers: FR-3, AC-8
+  - [x] **P5.T3.1:** Open file → `inspect_backup` → summary dialog (date, versions, counts) → explicit confirm.
+  - [x] **P5.T3.2:** Cancel leaves state untouched; success reloads the app.
+- [x] **P5.T4: Snapshot list** — covers: FR-7, AC-10
+  - [x] **P5.T4.1:** Timestamp, reason, and restore with its own confirm.
+- [x] **P5.T5: Localization and tests** — covers: FR-8, AC-9, NFR-6
+  - [x] **P5.T5.1:** Add matching keys to both locales; assert parity.
+  - [x] **P5.T5.2:** Unit tests for each flow including cancel and error-code rendering.
 
 ## Phase 6: End-to-end and documentation
 

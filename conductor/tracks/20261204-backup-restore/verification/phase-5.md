@@ -77,3 +77,32 @@ marked verified.
   handlers, so tests mock it without side effects at import time.
 - Restore reload is injectable (`onReload` prop) so jsdom tests assert the call
   instead of reloading; production uses `window.location.reload`.
+
+## Primary verification
+
+The subagent could not run any `pnpm` command (the sandbox denied `pnpm check:ui`,
+`pnpm test`, and even `pnpm -v`), so it committed the implementation and left the
+gate unrun. The primary ran the configured command:
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `pnpm check:ui` | 0 | biome 185 files clean, `tsc --noEmit` clean |
+| `pnpm test` | 0 | 44 files, 439 tests |
+
+The first gate run had one genuine failure, not a sandbox issue: the snapshot
+restore test matched two buttons because the test harness renders the
+`{{time}}` interpolated `aria-label` without interpolation. Fixed by targeting
+the first match (`getAllByRole(...)[0]`); the production label includes the
+formatted time, so rows stay distinguishable to a screen reader. Committed as
+`test(backup): disambiguate the snapshot restore trigger`.
+
+Review notes: `messages.ts` maps all nine codes including `E_IO`, and
+`backupErrorMessage` strips a `CODE:` prefix so a raw code never reaches the
+user; a test asserts `E_IO` is not rendered. `confirm-dialog.tsx` traps Tab,
+closes on Escape, focuses the dialog on open and returns focus to the trigger.
+The section subscribes to `backup:restored` with cleanup and takes an injectable
+`onReload`. Locale parity is exact: 450 keys in both `en` and `id`.
+`settings.tsx` grew only by the import and one mount line (843 lines).
+
+Deviations accepted: component tests are colocated per repo convention rather
+than under `src/test/`; `settings.test.tsx` gained mocks for the new providers.

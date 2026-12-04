@@ -45,7 +45,30 @@ green. The unit leg ran as its own command.
 | P1.T3.2 | `two_exports_of_the_same_database_are_byte_identical` with a fixed timestamp. |
 | P1.T3.3 | `one_flipped_byte_in_data_fails_the_checksum`. |
 
-## Evidence paths
+## Primary verification
+
+Re-run by the primary agent on the squashed checkpoint `08b1214`:
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `cargo test -p rafiq-core backup && pnpm check:rust` | 0 | 4 passed (223 filtered); `cargo fmt --all --check` clean; `cargo clippy --workspace --all-targets --all-features -- -D warnings` clean |
+
+The subagent's sandbox denied `pnpm check:rust`, so its run used the two
+underlying cargo commands. The primary ran the exact configured string and it
+passed, so the phase verification is satisfied as written.
+
+Code review of `crates/rafiq-core/src/storage/backup.rs` confirms the checksum
+covers the same `serde_json::Value` that is embedded, counts derive from the read
+row vectors inside one `unchecked_transaction`, and no file I/O leaks into the
+types used by later phases.
+
+Accepted deviation: `Cargo.lock` gained the `rafiq-core → sha2` edge; cargo
+wrote it, and `sha2 0.11.3` was already in the lock graph.
+
+Open item carried to review: NFR-3's 10,000-row under-1s bound is argued, not
+measured, in this phase. Phase 6's native smoke is the intended place to assert
+it.
+
 
 - `crates/rafiq-core/src/storage/backup.rs`
 - `crates/rafiq-core/src/storage/mod.rs`

@@ -19,18 +19,22 @@
 - **Covers:** FR-1, FR-2, NFR-3, NFR-4, AC-1
 - **Touches:** `crates/rafiq-core/src/storage/backup.rs`, `crates/rafiq-core/src/storage/mod.rs`, `crates/rafiq-core/Cargo.toml`
 - **Verification:** `cargo test -p rafiq-core backup && pnpm check:rust`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Envelope types** — covers: FR-2
-  - [ ] **P1.T1.1:** Add `sha2` to `rafiq-core`; define `Envelope`/`Counts` with `serde`, plus `format` and `format_version` constants.
-  - [ ] **P1.T1.2:** Compute `payload_sha256` over the serialized `data` value; `serde_json` map ordering keeps it deterministic.
-- [ ] **P1.T2: Table export** — covers: FR-1
-  - [ ] **P1.T2.1:** Read all seven tables in one read transaction into typed row vectors.
-  - [ ] **P1.T2.2:** Populate `counts`, `app_version`, `schema_version`, `exported_at`.
-- [ ] **P1.T3: Export tests** — covers: AC-1, NFR-3, NFR-4
-  - [ ] **P1.T3.1:** Envelope counts equal `SELECT COUNT(*)` per table; an empty database yields a valid zero-row backup.
-  - [ ] **P1.T3.2:** Two exports of the same database are byte-identical.
-  - [ ] **P1.T3.3:** One flipped byte in `data` fails the checksum.
+**Result:** verified
+**Checkpoint:** 08b1214
+**Evidence:** conductor/tracks/20261204-backup-restore/verification/phase-1.md
+
+- [x] **P1.T1: Envelope types** — covers: FR-2
+  - [x] **P1.T1.1:** Add `sha2` to `rafiq-core`; define `Envelope`/`Counts` with `serde`, plus `format` and `format_version` constants.
+  - [x] **P1.T1.2:** Compute `payload_sha256` over the serialized `data` value; `serde_json` map ordering keeps it deterministic.
+- [x] **P1.T2: Table export** — covers: FR-1
+  - [x] **P1.T2.1:** Read all seven tables in one read transaction into typed row vectors.
+  - [x] **P1.T2.2:** Populate `counts`, `app_version`, `schema_version`, `exported_at`.
+- [x] **P1.T3: Export tests** — covers: AC-1, NFR-3, NFR-4
+  - [x] **P1.T3.1:** Envelope counts equal `SELECT COUNT(*)` per table; an empty database yields a valid zero-row backup.
+  - [x] **P1.T3.2:** Two exports of the same database are byte-identical.
+  - [x] **P1.T3.3:** One flipped byte in `data` fails the checksum.
 
 ## Phase 2: Snapshots and the migration hook
 

@@ -130,7 +130,7 @@ track with the full suite green.
 `conductor/tech-stack.md`, `conductor/product-guidelines.md`,
 `.github/workflows/ci.yml`.
 **Verification:** `pnpm verify && pnpm exec playwright test && pnpm test:a11y`
-**Status:** not started
+**Status:** in_progress
 
 - [ ] **P5.T1: Guard the gate** — covers: FR-9
   - [ ] P5.T1.1 `guard.spec.ts` injects a violation (an unnamed button and a low-contrast text block), asserts the scan reports it, then removes it and asserts a clean scan.

@@ -4,6 +4,8 @@ use rusqlite::{Connection, OptionalExtension};
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
+use super::snapshot::SnapshotStore;
+
 /// Latest schema version understood by this build.
 pub const SCHEMA_VERSION: i64 = 4;
 
@@ -110,18 +112,45 @@ fn restore_env(original: Option<String>) {
 }
 
 /// Opens (or creates) the SQLite database at `app_data_dir/rafiq.db` and
-/// applies any pending migrations. Idempotent on an existing database.
+/// applies any pending migrations, snapshotting first when a schema change is
+/// pending. Idempotent on an existing database.
 pub fn init_db(app_data_dir: &Path) -> Result<Connection> {
     std::fs::create_dir_all(app_data_dir)?;
     let mut conn = Connection::open(app_data_dir.join("rafiq.db"))?;
-    run_migrations(&mut conn)?;
+    run_migrations_with_store(&mut conn, &SnapshotStore::under_app_data(app_data_dir))?;
     Ok(conn)
+}
+
+/// Applies all pending migrations without taking a snapshot. Test-only: unit
+/// tests open in-memory databases that have no snapshot directory.
+#[cfg(test)]
+pub(crate) fn run_migrations(conn: &mut Connection) -> Result<()> {
+    migrate(conn, None)
+}
+
+/// `run_migrations` with a pre-migration snapshot (FR-6, AC-7).
+pub(crate) fn run_migrations_with_store(
+    conn: &mut Connection,
+    store: &SnapshotStore,
+) -> Result<()> {
+    migrate(conn, Some(store))
 }
 
 /// Applies all pending migrations in order, tracking the current version in
 /// `meta.schema_version`. Safe to call repeatedly.
-pub(crate) fn run_migrations(conn: &mut Connection) -> Result<()> {
+fn migrate(conn: &mut Connection, store: Option<&SnapshotStore>) -> Result<()> {
     let current = schema_version(conn)?;
+
+    // A brand-new database has nothing worth protecting; any other version
+    // behind the current one is snapshotted before the first statement runs,
+    // and a snapshot that cannot be written aborts the migration.
+    if current > 0 && current < SCHEMA_VERSION {
+        if let Some(store) = store {
+            let reason = format!("pre-migration v{current}-to-v{SCHEMA_VERSION}");
+            store.create(conn, &reason)?;
+        }
+    }
+
     for (index, migration) in MIGRATIONS.iter().enumerate() {
         let version = (index + 1) as i64;
         if version > current {
@@ -340,6 +369,118 @@ mod tests {
         run_migrations(&mut conn).unwrap();
 
         assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
+    }
+
+    /// A unique directory outside any app-data path, removed by the test.
+    fn temp_dir(tag: &str) -> PathBuf {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("rafiq-db-{tag}-{unique}"))
+    }
+
+    /// Seeds an in-memory database at schema v2, as a 1.4-era install would be.
+    fn v2_conn() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(MIGRATION_001).unwrap();
+        conn.execute_batch(MIGRATION_002).unwrap();
+        conn.execute("INSERT INTO meta (id, schema_version) VALUES (1, 2)", [])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('locale', 'en')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO prayer_log (log_date, prayer, logged_at, status)
+             VALUES ('2026-12-01', 'fajr', '2026-12-01T04:30:00Z', 'on_time')",
+            [],
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn migration_takes_a_snapshot_that_opens_at_the_previous_version() {
+        let root = temp_dir("snapshot-migrate");
+        let store = SnapshotStore::new(root.join("snapshots"));
+        let mut conn = v2_conn();
+
+        run_migrations_with_store(&mut conn, &store).unwrap();
+
+        assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
+        let snapshots = store.list().unwrap();
+        assert_eq!(snapshots.len(), 1, "one pre-migration snapshot");
+        assert_eq!(
+            snapshots[0].reason,
+            format!("pre-migration-v2-to-v{SCHEMA_VERSION}")
+        );
+
+        let snapshot = Connection::open(&snapshots[0].path).unwrap();
+        assert_eq!(schema_version(&snapshot).unwrap(), 2);
+        assert_eq!(
+            snapshot
+                .query_row("SELECT COUNT(*) FROM prayer_log", [], |row| row
+                    .get::<_, i64>(0))
+                .unwrap(),
+            1,
+            "the snapshot keeps the rows the migration will upgrade"
+        );
+        let recitation: i64 = snapshot
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name = 'recitation'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(recitation, 0, "the snapshot predates migration 3");
+
+        drop(snapshot);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn fresh_database_needs_no_snapshot() {
+        let root = temp_dir("snapshot-fresh");
+        let store = SnapshotStore::new(root.join("snapshots"));
+        let mut conn = Connection::open_in_memory().unwrap();
+
+        run_migrations_with_store(&mut conn, &store).unwrap();
+
+        assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
+        assert!(store.list().unwrap().is_empty(), "nothing to protect yet");
+        assert!(!store.dir().exists(), "a fresh database writes no snapshot");
+    }
+
+    #[test]
+    fn migration_fails_closed_when_the_snapshot_cannot_be_written() {
+        let root = temp_dir("snapshot-blocked");
+        std::fs::create_dir_all(&root).unwrap();
+        // A file where the snapshot directory belongs makes it unwritable.
+        let blocker = root.join("snapshots");
+        std::fs::write(&blocker, b"not a directory").unwrap();
+        let store = SnapshotStore::new(&blocker);
+        let mut conn = v2_conn();
+
+        let error = run_migrations_with_store(&mut conn, &store).unwrap_err();
+
+        assert!(!error.to_string().is_empty());
+        assert_eq!(
+            schema_version(&conn).unwrap(),
+            2,
+            "no migration may run without a snapshot"
+        );
+        let recitation: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name = 'recitation'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(recitation, 0, "migration 3 must not have applied");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

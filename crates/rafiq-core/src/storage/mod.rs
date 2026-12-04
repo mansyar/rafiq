@@ -6,6 +6,7 @@ mod prayer_preferences;
 mod quran_notes;
 mod recitation;
 mod settings;
+mod snapshot;
 
 pub use backup::{
     export_envelope, export_envelope_at, payload_checksum, BackupData, Counts, Envelope, MetaRow,
@@ -22,6 +23,7 @@ pub use quran_notes::{
 };
 pub use recitation::{cache_summary, CachedAudio, RecitationCacheSummary, RecitationRepo};
 pub use settings::SettingsRepo;
+pub use snapshot::{Snapshot, SnapshotStore, SNAPSHOT_RETENTION};
 
 /// Opens an in-memory database with all migrations applied. Test-only helper
 /// so feature modules can test against the real schema without a temp file.

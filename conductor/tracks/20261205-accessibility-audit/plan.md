@@ -19,7 +19,7 @@ single-OS CI job, proving the wiring on the onboarding surface.
 `e2e/helpers/a11y.ts`, `e2e/a11y/onboarding.a11y.spec.ts`,
 `.github/workflows/ci.yml`.
 **Verification:** `pnpm test:a11y`
-**Status:** not started
+**Status:** in_progress
 
 - [ ] **P1.T1: Add the axe dev dependencies and the scan helper** — covers: FR-1, NFR-2, NFR-5
   - [ ] P1.T1.1 Pin `@axe-core/playwright` and `axe-core` as dev dependencies; confirm the production bundle graph is untouched (`pnpm build` output size unchanged, no new entry in `src-tauri/Cargo.lock`).

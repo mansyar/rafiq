@@ -97,3 +97,26 @@ successful reopen; the UI subscribes, reloads, and unsubscribes on unmount.
 - Snapshot retention and restore are reasoned-about under a single process; a
   second app instance holding the database is reported as `E_BUSY` rather than
   coordinated.
+
+## Changed-line coverage gate
+
+The first CI run of PR #24 failed `Changed-line coverage (80%)` with Rust at
+781/1043 (74.9%). The gap was closed with behavioural tests, not exclusions:
+
+- `crates/rafiq-core/src/storage/restore.rs`: every stable error code, unreadable
+  and symlinked inputs, a non-snapshot path, a missing schema version, a swap that
+  cannot clear its old copy, and staging siblings beside the database.
+- `crates/rafiq-core/src/storage/snapshot.rs`: a reason with no alphanumerics.
+- `src-tauri/src/commands/backup.rs`: the command bodies moved into
+  `export_to` / `apply_backup_file` / `apply_snapshot` so they can be exercised
+  without an `AppHandle`; tests cover a readable export, an unwritable
+  destination, a replace-all restore with counts, a checksum refusal that leaves
+  the live database usable, a snapshot restore, a poisoned connection lock, and a
+  reopen failure.
+- `src/lib/ipc.test.ts` and `src/components/backup/messages.test.ts` cover the
+  typed wrappers and every localized error code.
+
+Local measurement (`cargo llvm-cov --workspace --all-features --cobertura` plus
+`pnpm test:coverage`, then `node scripts/diff-coverage.mjs --base origin/main`):
+TypeScript 131/144 (91.0%), Rust 887/1030 (86.1%) — PASS. CI then reported
+`Changed-line coverage (80%) — pass`. Commit `4c69926`.

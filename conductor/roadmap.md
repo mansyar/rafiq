@@ -21,8 +21,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-9 | Add local JSON backup and restore with checksums, atomic import, pre-migration snapshots, and integrity checks | feature | high | RM-7 | — | user |
-| RM-13 | Ship 1.6.0 with backup, accessibility, palette, and cross-platform verification | chore | high | RM-9, RM-10, RM-11, RM-12 | — | user |
+| RM-13 | Ship 1.6.0 with backup, accessibility, palette, and cross-platform verification | chore | high | RM-10, RM-11, RM-12 | — | user |
 | RM-10 | Run an accessibility pass across onboarding, reading, logging, and Arabic text semantics | chore | medium | RM-7 | — | user |
 | RM-11 | Add a command palette and keyboard-shortcut sheet | feature | medium | RM-7 | — | user |
 | RM-12 | Add macOS and Linux packaged smoke coverage, keeping tray checks manual | chore | medium | - | — | user |
@@ -31,7 +30,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-14 | Move Quran and city data into content packs with signed manifests and rollback | refactor | low | RM-9, RM-13 | — | user |
+| RM-14 | Move Quran and city data into content packs with signed manifests and rollback | refactor | low | RM-13 | — | user |
 | RM-15 | Close residual location-cache, log-range, and tray-label freshness gaps | bug | low | RM-7 | — | user |
 | RM-16 | Run a recurring dependency and toolchain review cadence | chore | low | - | - | user |
 

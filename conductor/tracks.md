@@ -17,3 +17,4 @@
 - [x] **Track: Prayer Preferences** - [20261203-prayer-preferences](./archive/20261203-prayer-preferences/index.md) - feature - high
 - [x] **Track: Release 1.5.0 - Quran and Prayer** - [20261203-release-150](./archive/20261203-release-150/index.md) - chore - high
 - [x] **Track: Backup & Restore** - [20261204-backup-restore](./archive/20261204-backup-restore/index.md) - feature - high
+- [ ] **Track: Accessibility Audit and Gate** - [20261205-accessibility-audit](./tracks/20261205-accessibility-audit/index.md) - chore - medium

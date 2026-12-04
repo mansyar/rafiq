@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -153,6 +153,30 @@ function readDb(path) {
   }
 }
 
+/** `rafiq-YYYYMMDDTHHMMSSZ-<reason>.db`, the core's snapshot filename. */
+const SNAPSHOT_FILENAME = /^rafiq-\d{8}T\d{6}Z-(.+)\.db$/;
+
+/**
+ * Reads the snapshot directory beside the database. Each snapshot is opened
+ * read-only so the run can prove the pre-migration copy is the old schema.
+ *
+ * @param {string} dir
+ * @returns {Array<{name: string, reason: string, schemaVersion: number | null}>}
+ */
+function readSnapshots(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => SNAPSHOT_FILENAME.test(name))
+    .sort()
+    .map((name) => {
+      let schemaVersion = null;
+      try {
+        schemaVersion = readDb(join(dir, name)).schemaVersion;
+      } catch {}
+      return { name, reason: SNAPSHOT_FILENAME.exec(name)?.[1] ?? '', schemaVersion };
+    });
+}
+
 function productVersion(path) {
   const escaped = path.replaceAll("'", "''");
   return execFileSync(
@@ -271,6 +295,7 @@ async function main() {
     binaryVersion: null,
     before: null,
     after: null,
+    snapshots: [],
     startup: { childAlive: false, webview2Seen: false, waitedMs: 0 },
     ok: false,
     failures: [],
@@ -311,8 +336,26 @@ async function main() {
       extraFailures.push(`after read failed: ${error?.message ?? error}`);
     }
     try {
+      result.snapshots = readSnapshots(join(data, 'snapshots'));
+    } catch (error) {
+      extraFailures.push(`snapshot read failed: ${error?.message ?? error}`);
+    }
+    try {
       rmSync(work, { recursive: true, force: true });
     } catch {}
+  }
+
+  const migrationSnapshot = (result.snapshots ?? []).find((snapshot) =>
+    /^rafiq-\d{8}T\d{6}Z-pre-migration-v3-to-v4\.db$/.test(snapshot.name),
+  );
+  if (!migrationSnapshot) {
+    extraFailures.push(
+      'no rafiq-<timestamp>-pre-migration-v3-to-v4.db snapshot was created beside the database',
+    );
+  } else if (migrationSnapshot.schemaVersion !== BEFORE_SCHEMA_VERSION) {
+    extraFailures.push(
+      `pre-migration snapshot schema version is ${migrationSnapshot.schemaVersion}, expected ${BEFORE_SCHEMA_VERSION}`,
+    );
   }
 
   const evaluation = evaluateCompatibility(result);

@@ -1,0 +1,31 @@
+{
+  "id": "20261204-backup-restore",
+  "title": "Backup & Restore",
+  "type": "feature",
+  "status": "complete",
+  "priority": "high",
+  "depends_on": ["20261203-prayer-preferences"],
+  "created_at": "2026-12-04T19:07:21+11:00",
+  "updated_at": "2026-12-04T22:05:00+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "feat/20261204-backup-restore",
+  "base_branch": "main",
+  "base_sha": "902b19baf2690d65b2f4b39c75304faba21d34e9",
+  "progress": {
+    "phases_total": 6,
+    "phases_verified": 6,
+    "tasks_total": 27,
+    "tasks_done": 27
+  },
+  "last_checkpoint": "57d7488",
+  "review_verdict": "PASS",
+  "review_rounds": 2,
+  "doc_sync": "done",
+  "pr_url": "https://github.com/mansyar/rafiq/pull/24",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-04T22:05:00+11:00",
+  "archive_path": "conductor/archive/20261204-backup-restore"
+}

@@ -196,6 +196,236 @@ export async function installMockTauri(page: Page): Promise<void> {
         });
       }
 
+      // ── backup & restore (FR-1..FR-9) ────────────────────────────────────
+      // A backup is the same seven-table envelope the Rust core writes, built
+      // from the live mock rows. Exported files and snapshots persist in
+      // localStorage so a restore survives the `onReload()` navigation.
+      const BACKUP_STORAGE_KEY = 'rafiq:e2e:mock-backups';
+      const DEFAULT_BACKUP_PATH = '/tmp/mock/backup/rafiq-backup-20261204-1200.json';
+      const DEFAULT_SNAPSHOT_DIR = '/tmp/mock/snapshots';
+      const SCHEMA_VERSION = 4;
+
+      type MockBackupData = {
+        meta: Array<{ id: number; schema_version: number }>;
+        settings: Array<{ key: string; value: string }>;
+        prayer_log: Array<{
+          id: number;
+          log_date: string;
+          prayer: string;
+          logged_at: string;
+          status: string;
+        }>;
+        recitation: Array<{
+          global_ayah: number;
+          file_path: string;
+          size_bytes: number;
+          fetched_at: string;
+        }>;
+        quran_bookmarks: Array<{
+          surah_id: number;
+          ayah_number: number;
+          note: string | null;
+          created_at: string;
+          updated_at: string;
+        }>;
+        quran_surah_notes: Array<{ surah_id: number; note: string; updated_at: string }>;
+        quran_progress: Array<{ surah_id: number; last_ayah: number; updated_at: string }>;
+      };
+      type MockBackupCounts = Record<keyof MockBackupData, number>;
+      type MockBackupEnvelope = {
+        format: 'rafiq.backup';
+        format_version: number;
+        app_version: string;
+        schema_version: number;
+        exported_at: string;
+        counts: MockBackupCounts;
+        payload_sha256: string;
+        data: MockBackupData;
+      };
+      type MockSnapshot = {
+        path: string;
+        timestamp: string;
+        reason: string;
+        data: MockBackupData | null;
+      };
+      type MockBackupStore = {
+        files: Record<string, MockBackupEnvelope>;
+        snapshots: MockSnapshot[];
+        seeded: boolean;
+      };
+
+      const FIXTURE_SNAPSHOTS: MockSnapshot[] = [
+        {
+          path: `${DEFAULT_SNAPSHOT_DIR}/rafiq-20261203T090000Z-pre-migration-v3-to-v4.db`,
+          timestamp: '20261203T090000Z',
+          reason: 'pre-migration-v3-to-v4',
+          data: null,
+        },
+        {
+          path: `${DEFAULT_SNAPSHOT_DIR}/rafiq-20261204T080000Z-pre-restore.db`,
+          timestamp: '20261204T080000Z',
+          reason: 'pre-restore',
+          data: null,
+        },
+      ];
+
+      function loadBackupStore(): MockBackupStore {
+        try {
+          const raw = localStorage.getItem(BACKUP_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as Partial<MockBackupStore>;
+            return {
+              files: parsed.files ?? {},
+              snapshots: parsed.snapshots ?? [],
+              seeded: true,
+            };
+          }
+        } catch {}
+        return { files: {}, snapshots: [...FIXTURE_SNAPSHOTS], seeded: true };
+      }
+      const backupStore = loadBackupStore();
+      function saveBackupStore() {
+        try {
+          localStorage.setItem(BACKUP_STORAGE_KEY, JSON.stringify(backupStore));
+        } catch {}
+      }
+
+      function snapshotTimestamp(date = new Date()): string {
+        return date
+          .toISOString()
+          .replace(/[-:]/g, '')
+          .replace(/\.\d{3}Z$/, 'Z');
+      }
+
+      function currentBackupData(): MockBackupData {
+        return {
+          meta: [{ id: 1, schema_version: SCHEMA_VERSION }],
+          settings: [...settings.entries()].map(([key, value]) => ({ key, value })),
+          prayer_log: prayerLog.map((row, index) => ({
+            id: index + 1,
+            log_date: row.log_date,
+            prayer: row.prayer,
+            logged_at: row.logged_at,
+            status: row.status,
+          })),
+          recitation: [...recitationIndex.values()].map((row) => ({
+            global_ayah: row.global_ayah,
+            file_path: row.file_path,
+            size_bytes: row.size_bytes,
+            fetched_at: '2026-12-04T00:00:00Z',
+          })),
+          quran_bookmarks: quranBookmarks.map((row) => ({ ...row })),
+          quran_surah_notes: quranSurahNotes.map((row) => ({ ...row })),
+          quran_progress: quranProgress.map((row) => ({ ...row })),
+        };
+      }
+
+      function countsOf(data: MockBackupData): MockBackupCounts {
+        return {
+          meta: data.meta.length,
+          settings: data.settings.length,
+          prayer_log: data.prayer_log.length,
+          recitation: data.recitation.length,
+          quran_bookmarks: data.quran_bookmarks.length,
+          quran_surah_notes: data.quran_surah_notes.length,
+          quran_progress: data.quran_progress.length,
+        };
+      }
+
+      function exportTo(path: string) {
+        const data = currentBackupData();
+        const envelope: MockBackupEnvelope = {
+          format: 'rafiq.backup',
+          format_version: 1,
+          app_version: '1.5.0',
+          schema_version: SCHEMA_VERSION,
+          exported_at: new Date().toISOString(),
+          counts: countsOf(data),
+          payload_sha256: 'mock-sha256',
+          data,
+        };
+        backupStore.files[path] = envelope;
+        saveBackupStore();
+        return envelope;
+      }
+
+      /** Mirrors the Rust error contract: a `{ code, message }` rejection. */
+      function backupError(code: string, detail: string): never {
+        throw { code, message: `${code}: ${detail}` };
+      }
+
+      function readBackupFile(path: string): MockBackupEnvelope {
+        // A path containing `corrupt` stands in for a file whose payload no
+        // longer matches its checksum (AC-3).
+        if (path.includes('corrupt')) {
+          backupError('E_CHECKSUM', 'the payload does not match its checksum');
+        }
+        const file = backupStore.files[path];
+        if (!file) backupError('E_PARSE', 'not a Rafiq backup');
+        return file;
+      }
+
+      function applyBackupData(data: MockBackupData) {
+        settings.clear();
+        for (const row of data.settings) settings.set(row.key, row.value);
+        prayerLog.splice(
+          0,
+          prayerLog.length,
+          ...data.prayer_log.map((row) => ({
+            log_date: row.log_date,
+            prayer: row.prayer,
+            status: row.status,
+            logged_at: row.logged_at,
+          })),
+        );
+        quranBookmarks.splice(
+          0,
+          quranBookmarks.length,
+          ...data.quran_bookmarks.map((row) => ({ ...row })),
+        );
+        quranSurahNotes.splice(
+          0,
+          quranSurahNotes.length,
+          ...data.quran_surah_notes.map((row) => ({ ...row })),
+        );
+        quranProgress.splice(
+          0,
+          quranProgress.length,
+          ...data.quran_progress.map((row) => ({ ...row })),
+        );
+        recitationIndex.clear();
+        for (const row of data.recitation) {
+          recitationIndex.set(row.global_ayah, {
+            global_ayah: row.global_ayah,
+            file_path: row.file_path,
+            size_bytes: row.size_bytes,
+          });
+        }
+        persist();
+      }
+
+      function restoreFrom(data: MockBackupData, sourceSchemaVersion: number, reason: string) {
+        const timestamp = snapshotTimestamp();
+        const snapshot: MockSnapshot = {
+          path: `${DEFAULT_SNAPSHOT_DIR}/rafiq-${timestamp}-${reason}.db`,
+          timestamp,
+          reason,
+          data: currentBackupData(),
+        };
+        applyBackupData(data);
+        backupStore.snapshots.push(snapshot);
+        // Retention mirrors the core: keep the five newest snapshots.
+        backupStore.snapshots.sort((left, right) => right.path.localeCompare(left.path));
+        backupStore.snapshots.splice(5);
+        saveBackupStore();
+        emitTauriEvent('backup:restored', {});
+        return {
+          source_schema_version: sourceSchemaVersion,
+          counts: countsOf(data),
+          pre_restore_snapshot: snapshot.path,
+        };
+      }
+
       const QURAN_DATA = quranJson ? JSON.parse(quranJson as string) : null;
       const CITIES_DATA: Array<{
         id: string;
@@ -718,6 +948,20 @@ export async function installMockTauri(page: Page): Promise<void> {
         // Generic plugin handlers — prevent "mock missing" for event/notification/window plugins.
         // NOTE: Hijri mock below is TEST-ONLY 30/29 alternation — not canonical ICU4X; anchors verified only.
         if (cmd.startsWith('plugin:')) {
+          if (cmd.startsWith('plugin:dialog')) {
+            // `@tauri-apps/plugin-dialog` save/open: record the call so a spec
+            // can assert the FR-1 default filename, then return a fixed path.
+            const w = window as unknown as {
+              __RAFIQ_DIALOG_CALLS__?: Array<{ command: string; args: unknown }>;
+              __RAFIQ_MOCK_SAVE_PATH__?: string;
+              __RAFIQ_MOCK_OPEN_PATH__?: string;
+            };
+            w.__RAFIQ_DIALOG_CALLS__ ??= [];
+            w.__RAFIQ_DIALOG_CALLS__.push({ command: cmd, args });
+            if (cmd.endsWith('|save')) return w.__RAFIQ_MOCK_SAVE_PATH__ ?? DEFAULT_BACKUP_PATH;
+            if (cmd.endsWith('|open')) return w.__RAFIQ_MOCK_OPEN_PATH__ ?? DEFAULT_BACKUP_PATH;
+            return null;
+          }
           if (cmd.includes('event')) {
             // Real listen/unlisten wiring so emitted events reach JS handlers
             // (AdhanPlayer / PrayerPrompt register via @tauri-apps/api/event).
@@ -1166,6 +1410,36 @@ export async function installMockTauri(page: Page): Promise<void> {
           case 'report_played_position':
             lastPlayed = { surahId: Number(args.surahId), ayah: Number(args.ayah) };
             return null;
+          case 'export_backup':
+            exportTo(String(args.path));
+            return null;
+          case 'inspect_backup': {
+            const envelope = readBackupFile(String(args.path));
+            return {
+              exported_at: envelope.exported_at,
+              app_version: envelope.app_version,
+              schema_version: envelope.schema_version,
+              counts: envelope.counts,
+            };
+          }
+          case 'restore_backup': {
+            const envelope = readBackupFile(String(args.path));
+            return restoreFrom(envelope.data, envelope.schema_version, 'pre-restore');
+          }
+          case 'list_snapshots':
+            return backupStore.snapshots.map(({ path, timestamp, reason }) => ({
+              path,
+              timestamp,
+              reason,
+            }));
+          case 'restore_snapshot': {
+            const snapshot = backupStore.snapshots.find(
+              (entry) => entry.path === String(args.path),
+            );
+            if (!snapshot) backupError('E_IO', 'snapshot not found');
+            if (!snapshot.data) backupError('E_IO', 'snapshot is not restorable in the mock');
+            return restoreFrom(snapshot.data, SCHEMA_VERSION, 'pre-restore');
+          }
           default:
             throw new Error(`mock missing for Tauri command: ${cmd}`);
         }
@@ -1232,6 +1506,13 @@ export async function installMockTauri(page: Page): Promise<void> {
       window.__TAURI__ = mockTauri as unknown as Window['__TAURI__'];
       // @ts-expect-error
       window.__TAURI_INTERNALS__ = internals as unknown as never;
+      // `@tauri-apps/api/event`'s unlisten calls this global directly (not
+      // through internals); without it every cleanup after `listen()` throws.
+      (window as unknown as Record<string, unknown>).__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+        unregisterListener: (_event: string, eventId: number) => {
+          eventListeners.delete(eventId);
+        },
+      };
       try {
         // @ts-expect-error
         window.__TAURI_IPC__ = (message: unknown) =>

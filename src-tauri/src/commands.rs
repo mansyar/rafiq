@@ -3,6 +3,7 @@
 //! Rust 2018 module layout: this file is the command root and the family
 //! modules under `commands/` extend it (no `commands/mod.rs`).
 
+mod backup;
 mod hijri;
 mod location;
 mod log;
@@ -79,7 +80,12 @@ pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
         recitation::report_played_position,
         recitation::get_recitation_cache_summary,
         recitation::delete_recitation_cache,
-        tray::set_tray_labels
+        tray::set_tray_labels,
+        backup::export_backup,
+        backup::inspect_backup,
+        backup::restore_backup,
+        backup::list_snapshots,
+        backup::restore_snapshot
     ])
 }
 
@@ -147,7 +153,7 @@ pub(crate) mod test_support {
 /// fails these tests (FR-4, FR-6, AC-1).
 #[cfg(test)]
 mod contract_tests {
-    const EXPECTED_COMMANDS: [&str; 46] = [
+    const EXPECTED_COMMANDS: [&str; 51] = [
         "get_setting",
         "set_setting",
         "db_status",
@@ -194,6 +200,11 @@ mod contract_tests {
         "get_recitation_cache_summary",
         "delete_recitation_cache",
         "set_tray_labels",
+        "export_backup",
+        "inspect_backup",
+        "restore_backup",
+        "list_snapshots",
+        "restore_snapshot",
     ];
 
     /// Extracts the command names from the production `generate_handler!` list.
@@ -252,8 +263,9 @@ mod contract_tests {
 mod size_tests {
     const MAX_PRODUCTION_LINES: usize = 400;
 
-    const SOURCES: [(&str, &str); 10] = [
+    const SOURCES: [(&str, &str); 11] = [
         ("commands.rs", include_str!("commands.rs")),
+        ("commands/backup.rs", include_str!("commands/backup.rs")),
         ("commands/settings.rs", include_str!("commands/settings.rs")),
         ("commands/location.rs", include_str!("commands/location.rs")),
         ("commands/prayer.rs", include_str!("commands/prayer.rs")),

@@ -102,15 +102,11 @@ function BookmarkGroup({
           <button
             type="button"
             onClick={onEditSurahNote}
-            aria-label={
-              note
-                ? t('quran.bookmarksView.surahEdit', { surah: surahName })
-                : t('quran.bookmarksView.surahAdd', { surah: surahName })
-            }
             className="inline-flex shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
           >
             <NotebookPen className="size-4" aria-hidden="true" />
-            {note ? t('quran.bookmarksView.editNoteShort') : t('quran.notes.surahAdd')}
+            {note ? t('quran.bookmarksView.editNoteShort') : t('quran.notes.surahAdd')}{' '}
+            <span className="sr-only">{surahName}</span>
           </button>
         </div>
       </div>

@@ -140,7 +140,7 @@ export function RecitationPlayButton({ surahId }: { surahId: number }) {
       aria-label={playing ? t('quran.audio.pause') : t('quran.audio.playFrom', { ayah: startAyah })}
       className={cn(
         'inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
-        'bg-emerald-600 text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50',
+        'bg-emerald-700 text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50',
       )}
     >
       {playing ? (
@@ -198,7 +198,7 @@ function RecitationPreferenceControls() {
             className={cn(
               'px-2 py-1 text-xs font-medium transition-colors',
               repeatMode === mode
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-700 text-white'
                 : 'text-ink-900 hover:bg-muted dark:text-ink-50',
             )}
           >

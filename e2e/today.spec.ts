@@ -50,8 +50,12 @@ test.describe('Today + Daily Reflection', () => {
     await page.waitForLoadState('networkidle');
     // Daily card labelled "Daily Reflection"
     await expect(page.getByText(/daily reflection/i).first()).toBeVisible({ timeout: 10_000 });
-    // The card contains a link to the Quran reader — aria-label "Open <Surah> <ref> in Quran reader"
-    const ayahLink = page.getByRole('link', { name: /Open.*Quran/i }).first();
+    // WCAG 2.5.3: the ayah link is named by its visible content (surah,
+    // reference and ayah text), so scope the lookup to the Ayah section.
+    const ayahLink = page
+      .getByRole('region', { name: /ayah of the day/i })
+      .getByRole('link')
+      .first();
     await expect(ayahLink).toBeVisible({ timeout: 5_000 });
     await expect(ayahLink).toHaveAttribute('href', /\/quran\/\d+/);
     await ayahLink.click();

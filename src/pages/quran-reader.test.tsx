@@ -183,7 +183,7 @@ describe('QuranReader bookmarks and notes', () => {
   it('keeps the recitation button free of nested controls', async () => {
     renderReader();
 
-    const play = await screen.findByRole('button', { name: /Ayah 1 — play from here/ });
+    const play = await screen.findByRole('button', { name: /Ayah 1.*play from here/ });
     expect(play.querySelector('button')).toBeNull();
 
     const controls = screen.getByTestId('ayah-bookmark-controls-1');
@@ -297,7 +297,7 @@ describe('QuranReader reading progress', () => {
 
   it('hides Continue when there is no meaningful stored position', async () => {
     renderReader();
-    await screen.findByRole('button', { name: /Ayah 1 — play from here/ });
+    await screen.findByRole('button', { name: /Ayah 1.*play from here/ });
     expect(screen.queryByTestId('quran-continue')).not.toBeInTheDocument();
   });
 
@@ -318,7 +318,7 @@ describe('QuranReader reading progress', () => {
 
   it('records the topmost visible ayah on manual scroll once the debounce flushes', async () => {
     const view = renderReader();
-    await screen.findByRole('button', { name: /Ayah 1 — play from here/ });
+    await screen.findByRole('button', { name: /Ayah 1.*play from here/ });
 
     fireEvent.scroll(window);
     view.unmount();
@@ -331,7 +331,7 @@ describe('QuranReader reading progress', () => {
     playerState.current = { surahId: 1, ayah: 2 };
 
     const view = renderReader();
-    await screen.findByRole('button', { name: /Ayah 1 — play from here/ });
+    await screen.findByRole('button', { name: /Ayah 1.*play from here/ });
 
     fireEvent.scroll(window);
     view.unmount();
@@ -360,7 +360,7 @@ describe('QuranReader reading progress', () => {
     vi.mocked(reportQuranProgress).mockRejectedValueOnce(new Error('disk full'));
 
     renderReader();
-    await screen.findByRole('button', { name: /Ayah 1 — play from here/ });
+    await screen.findByRole('button', { name: /Ayah 1.*play from here/ });
 
     fireEvent.scroll(window);
     fireEvent(window, new Event('pagehide'));
@@ -385,7 +385,7 @@ describe('QuranReader deep link', () => {
 
     const view = renderReader('/quran/1?ayah=2');
 
-    await screen.findByRole('button', { name: /Ayah 1 — play from here/ });
+    await screen.findByRole('button', { name: /Ayah 1.*play from here/ });
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
     expect(screen.queryByTestId('quran-continue')).not.toBeInTheDocument();
@@ -400,7 +400,7 @@ describe('QuranReader deep link', () => {
   it.each(['abc', '0', '-1', '99'])('ignores the invalid ayah value %s', async (value) => {
     renderReader(`/quran/1?ayah=${value}`);
 
-    await screen.findByRole('button', { name: /Ayah 1 — play from here/ });
+    await screen.findByRole('button', { name: /Ayah 1.*play from here/ });
     expect(scrollIntoView).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Play recitation' })).toBeInTheDocument();
   });

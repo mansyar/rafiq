@@ -139,9 +139,7 @@ test.describe('Quran bookmarks, notes, and reading progress', () => {
     await page.goto('/quran/bookmarks');
     await expect(page.locator('#page-quran-bookmarks')).toHaveText('Bookmarks');
     await expect(page.getByText('Opening surah study note', { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Edit note for surah Al-Faatiha', exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Edit note Al-Faatiha$/ })).toBeVisible();
   });
 
   test('bookmarks view navigates, groups, jumps, and deletes', async ({ page }) => {
@@ -169,18 +167,14 @@ test.describe('Quran bookmarks, notes, and reading progress', () => {
     await expect.poll(() => isAyahInViewport(page, 255)).toBe(true);
 
     await page.goto('/quran/bookmarks');
-    await expect(
-      page.getByRole('button', { name: 'Add note for surah Al-Faatiha', exact: true }),
-    ).toBeVisible();
-    await page.getByRole('button', { name: 'Add note for surah Al-Faatiha', exact: true }).click();
+    await expect(page.getByRole('button', { name: /^Add surah note Al-Faatiha$/ })).toBeVisible();
+    await page.getByRole('button', { name: /^Add surah note Al-Faatiha$/ }).click();
     const surahDialog = page.getByTestId('quran-surah-note-dialog');
     await surahDialog.getByRole('textbox').fill('Saved on the bookmarks page');
     await surahDialog.getByRole('button', { name: 'Save note', exact: true }).click();
     await expect(surahDialog).toBeHidden();
     await expect(page.getByText('Saved on the bookmarks page', { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Edit note for surah Al-Faatiha', exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Edit note Al-Faatiha$/ })).toBeVisible();
 
     await page
       .getByRole('button', { name: 'Delete bookmark for Al-Baqara ayah 255', exact: true })

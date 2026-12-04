@@ -5,14 +5,15 @@ import {
   scanPage,
   waitForSettled,
 } from '../helpers/a11y';
+import { type AuditLocale, runLocaleMatrix } from '../helpers/locale';
 import { installMockTauri } from '../helpers/mock-tauri';
 
 /**
- * Onboarding axe gate — default `en` locale only (the `id` matrix is Phase 3).
- * Drives the same mocked Tauri flow as e2e/onboarding.spec.ts and scans each
- * step. Full findings (including non-blocking ones) are attached as the
- * Phase 2 before/after baseline. All steps are scanned before the single gate
- * assertion, so a failure reports every step instead of stopping at the first.
+ * Onboarding axe gate, run in both supported locales (spec FR-3). Drives the
+ * same mocked Tauri flow as e2e/onboarding.spec.ts and scans each step. Full
+ * findings (including non-blocking ones) are attached per step. All steps are
+ * scanned before the single gate assertion, so a failure reports every step
+ * instead of stopping at the first.
  */
 async function auditStep(page: Page, step: string): Promise<A11yViolation[]> {
   const violations = await scanPage(page);
@@ -36,42 +37,50 @@ async function expectNamedActions(page: Page): Promise<void> {
   }
 }
 
-test.describe('Onboarding accessibility (en)', () => {
-  test.beforeEach(async ({ page }) => {
-    await installMockTauri(page);
-  });
+/** Step headings come from the locale files; no copy is added by the gate. */
+function stepHeadings(locale: AuditLocale): Array<{ name: string; heading: RegExp }> {
+  return locale === 'en'
+    ? [
+        { name: 'language', heading: /language/i },
+        { name: 'location', heading: /location/i },
+        { name: 'method', heading: /method/i },
+      ]
+    : [
+        { name: 'language', heading: /bahasa/i },
+        { name: 'location', heading: /lokasi/i },
+        { name: 'method', heading: /metode/i },
+      ];
+}
 
-  test('welcome, language, location and method steps have no blocking WCAG 2.2 A/AA violations', async ({
-    page,
-  }) => {
-    await page.goto('/onboarding');
-    await waitForSettled(page, page.getByRole('heading', { level: 1 }).first());
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+test.describe('Onboarding accessibility', () => {
+  test('welcome, language, location and method steps pass in en and id', async ({ browser }) => {
+    await runLocaleMatrix(browser, async (page, locale) => {
+      await installMockTauri(page);
 
-    const allViolations = await auditStep(page, 'welcome');
-    await expectNamedActions(page);
+      await page.goto('/onboarding');
+      await waitForSettled(page, page.getByRole('heading', { level: 1 }).first());
+      await expect(page.locator('html')).toHaveAttribute('lang', locale);
 
-    const next = page.getByRole('button', { name: /^next$/i });
-    const steps = [
-      { name: 'language', heading: /language/i },
-      { name: 'location', heading: /location/i },
-      { name: 'method', heading: /method/i },
-    ];
-    for (const step of steps) {
-      await next.click();
-      await waitForSettled(page, page.getByRole('heading', { name: step.heading }));
-      if (step.name === 'method') {
-        // The method query initially renders disabled buttons; scanning that
-        // loading state produced transient contrast noise. Wait for the real,
-        // interactive state with a bounded Playwright assertion.
-        const methodButtons = page.locator('button[aria-pressed]');
-        await expect(methodButtons.first()).toBeVisible();
-        await expect(page.locator('button[aria-pressed]:disabled')).toHaveCount(0);
-      }
-      allViolations.push(...(await auditStep(page, step.name)));
+      const allViolations = await auditStep(page, `${locale}-welcome`);
       await expectNamedActions(page);
-    }
 
-    expectNoBlockingViolations(allViolations);
+      const next = page.getByRole('button', { name: locale === 'en' ? /^next$/i : /^lanjut$/i });
+      for (const step of stepHeadings(locale)) {
+        await next.click();
+        await waitForSettled(page, page.getByRole('heading', { name: step.heading }));
+        if (step.name === 'method') {
+          // The method query initially renders disabled buttons; scanning that
+          // loading state produced transient contrast noise. Wait for the real,
+          // interactive state with a bounded Playwright assertion.
+          const methodButtons = page.locator('button[aria-pressed]');
+          await expect(methodButtons.first()).toBeVisible();
+          await expect(page.locator('button[aria-pressed]:disabled')).toHaveCount(0);
+        }
+        allViolations.push(...(await auditStep(page, `${locale}-${step.name}`)));
+        await expectNamedActions(page);
+      }
+
+      expectNoBlockingViolations(allViolations, locale);
+    });
   });
 });

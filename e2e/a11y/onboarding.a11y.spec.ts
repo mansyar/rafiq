@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   type A11yViolation,
   expectNoBlockingViolations,
+  expectNoViolationsOfAnyImpact,
   scanPage,
   waitForSettled,
 } from '../helpers/a11y';
@@ -81,6 +82,7 @@ test.describe('Onboarding accessibility', () => {
       }
 
       expectNoBlockingViolations(allViolations, locale);
+      expectNoViolationsOfAnyImpact(allViolations, locale);
     });
   });
 });

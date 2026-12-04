@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   type A11yViolation,
   expectNoBlockingViolations,
+  expectNoViolationsOfAnyImpact,
   scanPage,
   waitForSettled,
 } from '../helpers/a11y';
@@ -91,6 +92,7 @@ test.describe('Quran reader accessibility', () => {
       const loadedViolations = await auditStep(page, `${locale}-quran-loaded`);
 
       expectNoBlockingViolations([...loadingViolations, ...loadedViolations]);
+      expectNoViolationsOfAnyImpact([...loadingViolations, ...loadedViolations]);
     });
   });
 });

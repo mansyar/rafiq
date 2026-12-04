@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   type A11yViolation,
   expectNoBlockingViolations,
+  expectNoViolationsOfAnyImpact,
   scanPage,
   waitForSettled,
 } from '../helpers/a11y';
@@ -66,7 +67,9 @@ test.describe('Arabic semantics accessibility', () => {
       ]) {
         const step = `${locale}-${surface.name}`;
         await expectArabicSemantics(page, step, surface.path, locale);
-        expectNoBlockingViolations(await auditStep(page, step), step);
+        const violations = await auditStep(page, step);
+        expectNoBlockingViolations(violations, step);
+        expectNoViolationsOfAnyImpact(violations, step);
       }
 
       // Bookmarks start empty in the mock, so seed one to exercise the Arabic
@@ -82,7 +85,9 @@ test.describe('Arabic semantics accessibility', () => {
       });
       const step = `${locale}-quran-bookmarks`;
       await expectArabicSemantics(page, step, '/quran/bookmarks', locale);
-      expectNoBlockingViolations(await auditStep(page, step), step);
+      const bookmarkViolations = await auditStep(page, step);
+      expectNoBlockingViolations(bookmarkViolations, step);
+      expectNoViolationsOfAnyImpact(bookmarkViolations, step);
     });
   });
 });

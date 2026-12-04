@@ -11,7 +11,7 @@ export interface A11yViolation {
 }
 
 /** WCAG 2.2 A/AA coverage for the gate (FR-1). */
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
 
 /**
  * Wait for the caller's content to be visible and for any in-flight async
@@ -52,17 +52,35 @@ export async function scanPage(page: Page): Promise<A11yViolation[]> {
 }
 
 /** Fail the gate on serious/critical findings, naming each rule and target. */
-export function expectNoBlockingViolations(violations: A11yViolation[]): void {
+export function expectNoBlockingViolations(violations: A11yViolation[], context?: string): void {
   const blocking = violations.filter(
     (violation) => violation.impact === 'serious' || violation.impact === 'critical',
   );
+  const where = context ? `${context}: ` : '';
   const detail = blocking
     .map((violation) => {
       const step = violation.step ? `${violation.step}: ` : '';
       return `${step}${violation.impact}: ${violation.id} -> ${violation.targets.join(', ')}`;
     })
     .join('\n');
-  expect(blocking, `Blocking accessibility violations:\n${detail}`).toEqual([]);
+  expect(blocking, `${where}Blocking accessibility violations:\n${detail}`).toEqual([]);
+}
+
+/**
+ * Fail on a finding of any impact. The audited surfaces must reach zero
+ * violations of every severity (FR-4, AC-1), not merely zero blocking ones;
+ * the blocking filter exists so the guard spec can prove which impacts stop a
+ * build.
+ */
+export function expectNoViolationsOfAnyImpact(violations: A11yViolation[], context?: string): void {
+  const where = context ? `${context}: ` : '';
+  const detail = violations
+    .map((violation) => {
+      const step = violation.step ? `${violation.step}: ` : '';
+      return `${step}${violation.impact ?? 'unknown'}: ${violation.id} -> ${violation.targets.join(', ')}`;
+    })
+    .join('\n');
+  expect(violations, `${where}Accessibility violations of any impact:\n${detail}`).toEqual([]);
 }
 
 // ── Keyboard / focus helpers (FR-5, NFR-4) ─────────────────────────────────

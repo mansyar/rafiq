@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   type A11yViolation,
   expectNoBlockingViolations,
+  expectNoViolationsOfAnyImpact,
   scanPage,
   waitForSettled,
 } from '../helpers/a11y';
@@ -79,6 +80,7 @@ test.describe('Prayer log accessibility', () => {
       await expect(page.getByRole('button', { name: copy(locale).removeFajr })).toBeVisible();
       const violations = await auditStep(page, `${locale}-log-with-entries`);
       expectNoBlockingViolations(violations, `${locale}-log-with-entries`);
+      expectNoViolationsOfAnyImpact(violations, `${locale}-log-with-entries`);
     });
   });
 
@@ -88,6 +90,7 @@ test.describe('Prayer log accessibility', () => {
       await expect(page.getByText(copy(locale).empty)).toBeVisible();
       const violations = await auditStep(page, `${locale}-log-empty`);
       expectNoBlockingViolations(violations, `${locale}-log-empty`);
+      expectNoViolationsOfAnyImpact(violations, `${locale}-log-empty`);
     });
   });
 });

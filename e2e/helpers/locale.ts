@@ -1,8 +1,13 @@
 import { type Browser, expect, type Page } from '@playwright/test';
 
-/** The locales the accessibility gate must cover (spec FR-3). */
-export const AUDIT_LOCALES = ['en', 'id'] as const;
-export type AuditLocale = (typeof AUDIT_LOCALES)[number];
+/**
+ * The locales the accessibility gate must cover (spec FR-3). Frozen separately
+ * from `AUDIT_LOCALES` so the matrix cannot be shrunk by editing one list: the
+ * gate asserts both the audited list and the completed runs against this.
+ */
+export const REQUIRED_LOCALES = ['en', 'id'] as const;
+export type AuditLocale = (typeof REQUIRED_LOCALES)[number];
+export const AUDIT_LOCALES: readonly AuditLocale[] = REQUIRED_LOCALES;
 
 const STORAGE_KEY = 'rafiq:e2e:mock';
 
@@ -42,19 +47,27 @@ export async function seedLocale(page: Page, locale: AuditLocale): Promise<void>
 
 /**
  * Runs an audit once per supported locale in an isolated browser context and
- * fails unless every entry of AUDIT_LOCALES actually completed. A locale can
- * therefore never be silently dropped from the matrix: removing its case from
- * the list shrinks `completed` and the final assertion fails.
+ * fails unless every required locale actually completed. A locale can
+ * therefore never be silently dropped from the matrix: removing it from
+ * AUDIT_LOCALES fails the first assertion, and a run that silently skips it
+ * fails the second.
  */
 export async function runLocaleMatrix(
   browser: Browser,
   audit: (page: Page, locale: AuditLocale) => Promise<void>,
 ): Promise<void> {
+  expect([...AUDIT_LOCALES], 'the audit list must contain every required locale').toEqual([
+    ...REQUIRED_LOCALES,
+  ]);
   const completed: AuditLocale[] = [];
   for (const locale of AUDIT_LOCALES) {
     const context = await browser.newContext();
     try {
       const page = await context.newPage();
+      // Before the first navigation: components that read matchMedia at mount
+      // (the onboarding carousel) must already see reduced motion, otherwise
+      // they keep auto-advancing during the scan (NFR-3).
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       await seedLocale(page, locale);
       await audit(page, locale);
       completed.push(locale);
@@ -62,7 +75,7 @@ export async function runLocaleMatrix(
       await context.close();
     }
   }
-  expect(completed, 'the accessibility gate must audit every supported locale').toEqual([
-    ...AUDIT_LOCALES,
+  expect(completed, 'the accessibility gate must audit every required locale').toEqual([
+    ...REQUIRED_LOCALES,
   ]);
 }

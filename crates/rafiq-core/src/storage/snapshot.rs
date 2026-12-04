@@ -444,6 +444,7 @@ mod tests {
 
         let corrupt = store.dir().join("rafiq-20261204T090000Z-pre-restore.db");
         std::fs::write(&corrupt, b"this is not a sqlite database").unwrap();
+        std::fs::create_dir_all(store.dir().join("rafiq-20261204T100000Z-pre-restore.db")).unwrap();
         std::fs::write(store.dir().join("rafiq-notes.db"), b"ignored").unwrap();
         std::fs::write(store.dir().join("notes.txt"), b"ignored").unwrap();
 
@@ -452,6 +453,24 @@ mod tests {
         assert_eq!(listed.len(), 1, "only the readable snapshot is offered");
         assert_eq!(listed[0].path, good);
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_reason_with_no_letters_is_refused_without_writing_anything() {
+        let (store, root) = temp_store("bad-reason");
+        let conn = seeded_conn();
+        std::fs::create_dir_all(store.dir()).unwrap();
+
+        let error = store.create_at(&conn, at(0), " -- !! ", &[]).unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .contains("needs at least one alphanumeric"),
+            "unexpected error: {error}"
+        );
+        assert_eq!(files(&store), 0, "a rejected reason writes no snapshot");
         let _ = std::fs::remove_dir_all(&root);
     }
 

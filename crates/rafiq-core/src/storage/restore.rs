@@ -1343,4 +1343,202 @@ mod tests {
         assert_no_staging_files(&root);
         let _ = fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn every_error_reports_a_stable_code_and_a_readable_message() {
+        let cases = [
+            (
+                BackupError::parse("broken"),
+                "E_PARSE",
+                "broken".to_string(),
+            ),
+            (
+                BackupError::Checksum,
+                "E_CHECKSUM",
+                "does not match its data".to_string(),
+            ),
+            (
+                BackupError::FormatTooNew {
+                    format: "someone.else".to_string(),
+                    format_version: 9,
+                },
+                "E_FORMAT_TOO_NEW",
+                "someone.else".to_string(),
+            ),
+            (
+                BackupError::SchemaTooNew {
+                    found: 9,
+                    supported: 4,
+                },
+                "E_SCHEMA_TOO_NEW",
+                "v9".to_string(),
+            ),
+            (
+                BackupError::CountMismatch {
+                    table: "settings",
+                    declared: 2,
+                    actual: 1,
+                },
+                "E_COUNT_MISMATCH",
+                "declares 2 settings rows but carries 1".to_string(),
+            ),
+            (
+                BackupError::integrity("torn"),
+                "E_INTEGRITY",
+                "torn".to_string(),
+            ),
+            (
+                BackupError::TooLarge {
+                    size: 70_000_000,
+                    limit: MAX_BACKUP_BYTES,
+                },
+                "E_TOO_LARGE",
+                "the limit is".to_string(),
+            ),
+            (BackupError::busy("locked"), "E_BUSY", "locked".to_string()),
+        ];
+
+        for (error, code, expected) in cases {
+            assert_eq!(error.code(), code);
+            let message = error.to_string();
+            assert!(
+                message.starts_with(&format!("{code}: ")),
+                "message must start with its code: {message}"
+            );
+            assert!(
+                message.contains(&expected),
+                "{code} message must mention {expected:?}: {message}"
+            );
+        }
+    }
+
+    #[test]
+    fn read_backup_file_reports_unreadable_paths_as_e_parse() {
+        let root = temp_root("read-missing");
+        fs::create_dir_all(&root).unwrap();
+
+        let missing = read_backup_file(&root.join("absent.json")).unwrap_err();
+        assert_eq!(missing.code(), "E_PARSE");
+        assert!(missing.to_string().contains("cannot read"));
+
+        // A directory is not a backup, and must not be opened as one.
+        let directory = read_backup_file(&root).unwrap_err();
+        assert_eq!(directory.code(), "E_PARSE");
+        assert!(directory.to_string().contains("not a regular file"));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_backup_file_refuses_to_follow_a_symlink() {
+        let root = temp_root("read-symlink");
+        fs::create_dir_all(&root).unwrap();
+        let envelope = backup::export_envelope(&crate::storage::test_memory_db()).unwrap();
+        let real = root.join("real.json");
+        fs::write(&real, serde_json::to_vec(&envelope).unwrap()).unwrap();
+        let link = root.join("link.json");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let error = read_backup_file(&link).unwrap_err();
+
+        assert_eq!(error.code(), "E_PARSE");
+        assert!(error.to_string().contains("not a regular file"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn restore_snapshot_rejects_a_path_that_is_not_a_snapshot() {
+        let root = temp_root("snapshot-paths");
+        let store = SnapshotStore::new(root.join("snapshots"));
+        drop(seeded(&root));
+        let before_bytes = fs::read(db_path(&root)).unwrap();
+
+        let missing = restore_snapshot(&db_path(&root), &store, &root.join("nope.db")).unwrap_err();
+        assert_eq!(missing.code(), "E_PARSE");
+        assert!(missing.to_string().contains("cannot read snapshot"));
+
+        let directory = restore_snapshot(&db_path(&root), &store, &root).unwrap_err();
+        assert_eq!(directory.code(), "E_PARSE");
+        assert!(directory.to_string().contains("not a regular file"));
+
+        assert_eq!(fs::read(db_path(&root)).unwrap(), before_bytes);
+        assert_no_staging_files(&root);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn restore_snapshot_rejects_a_file_without_a_schema_version() {
+        let root = temp_root("snapshot-versionless");
+        let store = SnapshotStore::new(root.join("snapshots"));
+        drop(seeded(&root));
+        fs::create_dir_all(store.dir()).unwrap();
+        let snapshot = store.dir().join("rafiq-20261204T120000Z-pre-restore.db");
+        Connection::open(&snapshot)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE meta (
+                     id INTEGER PRIMARY KEY CHECK (id = 1),
+                     schema_version INTEGER NOT NULL
+                 );
+                 INSERT INTO meta (id, schema_version) VALUES (1, 0);",
+            )
+            .unwrap();
+        let before_bytes = fs::read(db_path(&root)).unwrap();
+
+        let error = restore_snapshot(&db_path(&root), &store, &snapshot).unwrap_err();
+
+        assert_eq!(error.code(), "E_INTEGRITY");
+        assert!(error.to_string().contains("has no schema version"));
+        assert_eq!(fs::read(db_path(&root)).unwrap(), before_bytes);
+        assert_no_staging_files(&root);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_swap_that_cannot_clear_its_old_copy_leaves_the_database_untouched() {
+        let root = temp_root("swap-blocked");
+        let store = SnapshotStore::new(root.join("snapshots"));
+        let conn = seeded(&root);
+        let envelope = backup::export_envelope(&conn).unwrap();
+        drop(conn);
+        // A directory where the swap wants to move the live file aside makes
+        // the sidecar cleanup fail before anything is renamed.
+        fs::create_dir_all(sidecar(&db_path(&root), ".restore-old")).unwrap();
+        let before_bytes = fs::read(db_path(&root)).unwrap();
+        let before_snapshots = snapshot_set(&store);
+
+        let error = restore_envelope(&db_path(&root), &store, &envelope).unwrap_err();
+
+        assert_eq!(error.code(), "E_BUSY");
+        assert!(error.to_string().contains("cannot remove"));
+        assert_eq!(fs::read(db_path(&root)).unwrap(), before_bytes);
+        assert_eq!(snapshot_set(&store), before_snapshots);
+        fs::remove_dir_all(sidecar(&db_path(&root), ".restore-old")).unwrap();
+        assert_no_staging_files(&root);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn staging_documents_sit_beside_the_database_they_replace() {
+        let root = temp_root("staging-name");
+        let db = db_path(&root);
+
+        let staged = staging_path(&db);
+
+        assert_eq!(staged.parent(), Some(root.as_path()));
+        let name = staged.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with("rafiq.db.restore-"), "{name}");
+        assert!(name.ends_with(".tmp"), "{name}");
+        // A path with no file name still gets a usable name beside its parent.
+        let fallback = staging_path(Path::new("/"));
+        assert!(
+            fallback
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("rafiq.db.restore-"),
+            "{fallback:?}"
+        );
+    }
 }

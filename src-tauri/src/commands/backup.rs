@@ -275,8 +275,7 @@ where
 
 /// Writes a validated envelope to `path` by renaming a sibling temp file over
 /// the destination, so an existing backup is never truncated.
-#[tauri::command]
-pub fn export_backup(state: State<'_, AppState>, path: String) -> Result<(), CommandError> {
+fn export_to(state: &AppState, path: &Path) -> Result<(), CommandError> {
     let _guard = lock_backup()?;
     let envelope = {
         let conn = state
@@ -287,7 +286,32 @@ pub fn export_backup(state: State<'_, AppState>, path: String) -> Result<(), Com
             CommandError::new("E_IO", format!("cannot read the database: {error}"))
         })?
     };
-    write_envelope(Path::new(&path), &envelope)
+    write_envelope(path, &envelope)
+}
+
+/// Replaces every table with the backup at `path` (FR-4).
+fn apply_backup_file(state: &AppState, path: &Path) -> Result<RestoredBackup, CommandError> {
+    let _guard = lock_backup()?;
+    let envelope = read_backup_file(path)?;
+    validate(&envelope)?;
+    let summary = swap_database(state, |db_path, store| {
+        restore_envelope(db_path, store, &envelope)
+    })?;
+    Ok(RestoredBackup::from(summary))
+}
+
+/// Replaces every table with one of the listed snapshots (FR-7).
+fn apply_snapshot(state: &AppState, snapshot: &Path) -> Result<RestoredBackup, CommandError> {
+    let _guard = lock_backup()?;
+    let summary = swap_database(state, |db_path, store| {
+        restore_from_snapshot(db_path, store, snapshot)
+    })?;
+    Ok(RestoredBackup::from(summary))
+}
+
+#[tauri::command]
+pub fn export_backup(state: State<'_, AppState>, path: String) -> Result<(), CommandError> {
+    export_to(state.inner(), Path::new(&path))
 }
 
 /// Returns the summary shown before a restore, without writing anything (FR-3).
@@ -304,13 +328,7 @@ pub fn restore_backup(
     state: State<'_, AppState>,
     path: String,
 ) -> Result<RestoredBackup, CommandError> {
-    let _guard = lock_backup()?;
-    let envelope = read_backup_file(Path::new(&path))?;
-    validate(&envelope)?;
-    let summary = swap_database(&state, |db_path, store| {
-        restore_envelope(db_path, store, &envelope)
-    })?;
-    let restored = RestoredBackup::from(summary);
+    let restored = apply_backup_file(state.inner(), Path::new(&path))?;
     let _ = app.emit("backup:restored", &restored);
     Ok(restored)
 }
@@ -318,7 +336,7 @@ pub fn restore_backup(
 /// Lists the newest pre-restore snapshots first (FR-7).
 #[tauri::command]
 pub fn list_snapshots(state: State<'_, AppState>) -> Result<Vec<SnapshotEntry>, CommandError> {
-    snapshot_rows(&snapshot_store(&state))
+    snapshot_rows(&snapshot_store(state.inner()))
 }
 
 /// Restores one of the snapshots listed by [`list_snapshots`] (FR-7).
@@ -328,12 +346,7 @@ pub fn restore_snapshot(
     state: State<'_, AppState>,
     path: String,
 ) -> Result<RestoredBackup, CommandError> {
-    let _guard = lock_backup()?;
-    let snapshot = PathBuf::from(&path);
-    let summary = swap_database(&state, |db_path, store| {
-        restore_from_snapshot(db_path, store, &snapshot)
-    })?;
-    let restored = RestoredBackup::from(summary);
+    let restored = apply_snapshot(state.inner(), Path::new(&path))?;
     let _ = app.emit("backup:restored", &restored);
     Ok(restored)
 }
@@ -527,5 +540,177 @@ mod tests {
         let error = CommandError::from(BackupError::Checksum);
         assert_eq!(error.code, "E_CHECKSUM");
         assert!(error.message.starts_with("E_CHECKSUM:"));
+    }
+
+    fn summary() -> RestoreSummary {
+        RestoreSummary {
+            source_schema_version: 4,
+            counts: Counts::default(),
+            pre_restore_snapshot: None,
+        }
+    }
+
+    #[test]
+    fn export_to_writes_a_backup_the_preview_can_read() {
+        let state = state("backup-export-to");
+        let target = test_dir("backup-export-to-file").join("chosen.json");
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+
+        export_to(&state, &target).expect("export");
+
+        let written = read_backup_file(&target).expect("readable backup");
+        assert_eq!(written.schema_version, 4);
+        assert_eq!(preview(&target).unwrap().counts, written.counts);
+        assert!(!temp_path(&target, 0).exists(), "temp file left behind");
+    }
+
+    #[test]
+    fn export_to_reports_an_unwritable_destination_as_e_io() {
+        let state = state("backup-export-denied");
+        let missing_dir = test_dir("backup-export-denied-target").join("absent/chosen.json");
+
+        let error = export_to(&state, &missing_dir).unwrap_err();
+
+        assert_eq!(error.code, "E_IO");
+        assert!(
+            error.message.contains("cannot write"),
+            "unexpected message: {}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn apply_backup_file_replaces_every_row_and_reports_the_counts() {
+        let state = state("backup-apply-file");
+        let envelope = {
+            let conn = state.conn.lock().unwrap();
+            conn.execute(
+                "insert into settings (key, value) values ('theme', 'night')",
+                [],
+            )
+            .unwrap();
+            export_envelope(&conn).unwrap()
+        };
+        let path = test_dir("backup-apply-file-source").join("backup.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, serde_json::to_vec(&envelope).unwrap()).unwrap();
+        state
+            .conn
+            .lock()
+            .unwrap()
+            .execute(
+                "insert into settings (key, value) values ('added_later', 'gone')",
+                [],
+            )
+            .unwrap();
+
+        let restored = apply_backup_file(&state, &path).expect("restore");
+
+        assert_eq!(restored.counts, envelope.counts);
+        assert!(restored.pre_restore_snapshot.is_some());
+        let conn = state.conn.lock().unwrap();
+        let keys: Vec<String> = conn
+            .prepare("select key from settings order by key")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(keys, vec!["theme".to_string()]);
+    }
+
+    #[test]
+    fn apply_backup_file_refuses_a_bad_backup_without_changing_anything() {
+        let state = state("backup-apply-bad");
+        let path = test_dir("backup-apply-bad-file").join("edited.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut document = serde_json::to_value({
+            let conn = state.conn.lock().unwrap();
+            export_envelope(&conn).unwrap()
+        })
+        .unwrap();
+        document["payload_sha256"] = serde_json::json!("0".repeat(64));
+        fs::write(&path, serde_json::to_vec(&document).unwrap()).unwrap();
+
+        let error = apply_backup_file(&state, &path).unwrap_err();
+
+        assert_eq!(error.code, "E_CHECKSUM");
+        let conn = state.conn.lock().unwrap();
+        let meta: i64 = conn
+            .query_row("select count(*) from meta", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(meta, 1, "the live database is still usable");
+    }
+
+    #[test]
+    fn apply_snapshot_restores_the_rows_the_snapshot_holds() {
+        let state = state("backup-apply-snapshot");
+        {
+            let conn = state.conn.lock().unwrap();
+            conn.execute(
+                "insert into settings (key, value) values ('snapshotted', 'yes')",
+                [],
+            )
+            .unwrap();
+        }
+        let store = snapshot_store(&state);
+        let snapshot = store
+            .create(&state.conn.lock().unwrap(), "manual")
+            .expect("snapshot");
+        state
+            .conn
+            .lock()
+            .unwrap()
+            .execute("delete from settings", [])
+            .unwrap();
+
+        let restored = apply_snapshot(&state, &snapshot).expect("restore snapshot");
+
+        assert_eq!(restored.counts.settings, 1);
+        let conn = state.conn.lock().unwrap();
+        let value: String = conn
+            .query_row(
+                "select value from settings where key = 'snapshotted'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(value, "yes");
+    }
+
+    #[test]
+    fn swap_database_reports_a_poisoned_connection_lock() {
+        let state = state("backup-swap-poisoned");
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = state.conn.lock().unwrap();
+            panic!("poison the connection mutex");
+        }));
+        assert!(outcome.is_err());
+
+        let error = swap_database(&state, |_, _| Ok(summary())).unwrap_err();
+
+        assert_eq!(error.code, "E_BUSY");
+        assert!(error.message.contains("poisoned"));
+    }
+
+    #[test]
+    fn swap_database_reports_a_reopen_failure_after_restoring() {
+        let dir = test_dir("backup-swap-reopen");
+        fs::create_dir_all(&dir).unwrap();
+        let blocker = dir.join("not-a-directory");
+        fs::write(&blocker, b"a file where the data directory should be").unwrap();
+        let state = AppState {
+            conn: Mutex::new(Connection::open_in_memory().unwrap()),
+            data_dir: blocker,
+        };
+
+        let error = swap_database(&state, |_, _| Ok(summary())).unwrap_err();
+
+        assert_eq!(error.code, "E_INTEGRITY");
+        assert!(
+            error.message.contains("could not be reopened"),
+            "unexpected message: {}",
+            error.message
+        );
     }
 }

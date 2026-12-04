@@ -130,14 +130,17 @@ track with the full suite green.
 `conductor/tech-stack.md`, `conductor/product-guidelines.md`,
 `.github/workflows/ci.yml`.
 **Verification:** `pnpm verify && pnpm exec playwright test && pnpm test:a11y`
-**Status:** in_progress
+**Status:** verified
+**Result:** verified
+**Checkpoint:** 1cd690b
+**Evidence:** conductor/tracks/20261205-accessibility-audit/verification/phase-5.md
 
-- [ ] **P5.T1: Guard the gate** — covers: FR-9
-  - [ ] P5.T1.1 `guard.spec.ts` injects a violation (an unnamed button and a low-contrast text block), asserts the scan reports it, then removes it and asserts a clean scan.
-  - [ ] P5.T1.2 Assert the blocking filter: a `moderate` violation is reported but does not fail `expectNoBlockingViolations()`, while the same violation at `serious` does.
-- [ ] **P5.T2: Document the gate** — covers: FR-10
-  - [ ] P5.T2.1 `conductor/tech-stack.md`: dated note with the rule set, threshold, locale matrix, job name, and the exact steps to add a new screen.
-  - [ ] P5.T2.2 `conductor/product-guidelines.md`: the accessibility expectations a new feature must meet (labels, focus, Arabic attributes, keyboard reachability) and what the gate does not cover (screen readers, native chrome).
-- [ ] **P5.T3: Prove no collateral damage** — covers: NFR-3, NFR-7
-  - [ ] P5.T3.1 Full `pnpm verify`, full Playwright suite on all existing specs, and a green "Accessibility (axe)" job on the branch.
-  - [ ] P5.T3.2 Confirm no runtime dependency, no Rust change, and the IPC contract still at 51 commands.
+- [x] **P5.T1: Guard the gate** - covers: FR-9
+  - [x] P5.T1.1 `guard.spec.ts` injects a violation (an unnamed button and a low-contrast text block), asserts the scan reports it, then removes it and asserts a clean scan.
+  - [x] P5.T1.2 Assert the blocking filter: a `moderate` violation is reported but does not fail `expectNoBlockingViolations()`, while the same violation at `serious` does.
+- [x] **P5.T2: Document the gate** - covers: FR-10
+  - [x] P5.T2.1 `conductor/tech-stack.md`: dated note with the rule set, threshold, locale matrix, job name, and the exact steps to add a new screen.
+  - [x] P5.T2.2 `conductor/product-guidelines.md`: the accessibility expectations a new feature must meet (labels, focus, Arabic attributes, keyboard reachability) and what the gate does not cover (screen readers, native chrome).
+- [x] **P5.T3: Prove no collateral damage** - covers: NFR-3, NFR-7
+  - [x] P5.T3.1 Full `pnpm verify`, full Playwright suite on all existing specs, and a green "Accessibility (axe)" job on the branch.
+  - [x] P5.T3.2 Confirm no runtime dependency, no Rust change, and the IPC contract still at 51 commands.

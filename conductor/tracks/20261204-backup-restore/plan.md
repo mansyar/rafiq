@@ -43,7 +43,7 @@
 - **Covers:** FR-6, NFR-2, NFR-4, AC-6, AC-7
 - **Touches:** `crates/rafiq-core/src/storage/snapshot.rs`, `crates/rafiq-core/src/storage/db.rs`, `crates/rafiq-core/src/storage/mod.rs`
 - **Verification:** `cargo test -p rafiq-core snapshot && cargo test -p rafiq-core db && pnpm check:rust`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Snapshot store** — covers: FR-6
   - [ ] **P2.T1.1:** Resolve the snapshot directory under app data; filename `rafiq-<timestamp>-<reason>.db`.

@@ -46,6 +46,12 @@ export function ConfirmDialog({
     return () => previous?.focus();
   }, [open]);
 
+  useEffect(() => {
+    // Both controls are disabled while the work runs, so focus would otherwise
+    // fall back to the page behind the modal. The container can hold focus.
+    if (open && pending) dialogRef.current?.focus();
+  }, [open, pending]);
+
   if (!open) return null;
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {

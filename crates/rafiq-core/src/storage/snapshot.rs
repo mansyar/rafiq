@@ -143,7 +143,9 @@ impl SnapshotStore {
     /// Deletes the oldest snapshots until [`SNAPSHOT_RETENTION`] remain.
     ///
     /// Paths in `protected` are never deleted. Only files matching the snapshot
-    /// naming pattern count toward retention.
+    /// naming pattern count toward retention. A file that cannot be deleted is
+    /// skipped rather than stopping the sweep, so one locked snapshot cannot
+    /// silently disable retention for everything newer.
     pub fn prune(&self, protected: &[PathBuf]) -> Result<()> {
         let mut snapshots = self.snapshot_files()?;
         snapshots.sort_by(|left, right| left.path.cmp(&right.path));
@@ -155,8 +157,11 @@ impl SnapshotStore {
             if protected.contains(&snapshot.path) {
                 continue;
             }
-            std::fs::remove_file(&snapshot.path)?;
-            remaining -= 1;
+            match std::fs::remove_file(&snapshot.path) {
+                Ok(()) => remaining -= 1,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => remaining -= 1,
+                Err(_) => continue,
+            }
         }
         Ok(())
     }

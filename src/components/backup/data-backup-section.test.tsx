@@ -210,6 +210,51 @@ describe('DataBackupSection restore', () => {
   });
 });
 
+describe('ConfirmDialog focus management', () => {
+  async function openRestoreDialog() {
+    vi.mocked(open).mockResolvedValue('/tmp/rafiq.json');
+    vi.mocked(inspectBackup).mockResolvedValue(preview);
+    renderSection();
+    await waitFor(() => expect(listSnapshots).toHaveBeenCalled());
+    await click('Restore from backup');
+    return screen.findByRole('dialog');
+  }
+
+  it('focuses the first control when the dialog opens', async () => {
+    const dialog = await openRestoreDialog();
+
+    const first = dialog.querySelector<HTMLElement>('button:not([disabled])');
+
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('wraps backwards from the first control to the last', async () => {
+    const dialog = await openRestoreDialog();
+    const buttons = within(dialog).getAllByRole('button');
+    const last = buttons[buttons.length - 1];
+
+    buttons[0].focus();
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+
+    expect(document.activeElement).toBe(last);
+  });
+
+  it('keeps focus inside the dialog while the restore is pending', async () => {
+    vi.mocked(restoreBackup).mockReturnValue(new Promise<never>(() => {}));
+    const dialog = await openRestoreDialog();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore and replace' }));
+    await waitFor(() => {
+      const buttons = within(dialog).queryAllByRole('button');
+      expect(buttons.every((button) => button.hasAttribute('disabled'))).toBe(true);
+    });
+
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+});
+
 describe('DataBackupSection snapshots', () => {
   it('lists snapshots newest-first with localized reasons', async () => {
     vi.mocked(listSnapshots).mockResolvedValue(snapshots);

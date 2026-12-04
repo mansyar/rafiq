@@ -43,14 +43,14 @@ passes (observed ~107.5 ms against a 1000 ms budget).
 | --- | --- | --- |
 | AC-1 | met | `envelope_counts_match_select_count_star_for_every_table`; `empty_database_exports_a_valid_zero_row_backup` |
 | AC-2 | met | `export_clear_restore_reproduces_every_row` (all seven tables, value-level) |
-| AC-3 | met | `a_truncated_edited_or_non_json_file_never_reaches_the_database`, `read_backup_file_reports_parse_failures_as_e_parse`, `validate_rejects_an_edited_payload_with_e_checksum`; DB byte-identical after each |
+| AC-3 | partial | `a_truncated_edited_or_non_json_file_never_reaches_the_database`, `read_backup_file_reports_parse_failures_as_e_parse`, `validate_rejects_an_edited_payload_with_e_checksum`; DB byte-identical after each. Truncated and non-JSON share `E_PARSE` — see the recorded override in `review.md` |
 | AC-4 | met | `validate_rejects_foreign_formats_and_newer_schemas`; `a_pre_migration_snapshot_restores_and_reopens_at_the_current_schema` |
 | AC-5 | met | `a_rows_that_violate_the_schema_leave_the_database_and_snapshots_untouched` |
 | AC-6 | met | `retention_keeps_the_five_newest_snapshots` |
 | AC-7 | met | `a_pre_migration_snapshot_restores_and_reopens_at_the_current_schema`; `scripts/schema-compat.mjs` asserts the written `pre-migration-v3-to-v4` slug |
 | AC-8 | met | `data-backup-section.test.tsx` summary/confirm tests; `confirm-dialog` cancel path |
 | AC-9 | met | 450 keys in both `en.json` and `id.json`, zero drift |
-| AC-10 | met | `restore_snapshot_returns_the_database_to_the_snapshotted_state`; UI snapshot restore spec |
+| AC-10 | partial | `restore_snapshot_returns_the_database_to_the_snapshotted_state` and the component test that the Settings list calls `restoreSnapshot` and reloads; no packaged-UI or E2E snapshot restore — see the recorded override in `review.md` |
 
 FR-9 refresh: `restore_backup`/`restore_snapshot` reopen the database through
 `init_db` on success and on error, and emit `backup:restored` only after a

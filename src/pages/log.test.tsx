@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { i18n, initI18n } from '@/i18n';
@@ -76,7 +77,9 @@ function renderPage(
 ) {
   return render(
     <QueryClientProvider client={client}>
-      <LogPage />
+      <MemoryRouter>
+        <LogPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -312,6 +315,32 @@ describe('LogPage monthly history', () => {
     expect(
       client.getQueryCache().find({ queryKey: ['prayer-log', 'month', 2026, 9, '2026-09-02'] }),
     ).toBeDefined();
+  });
+
+  it('labels the page, the weekly grid columns and the scrollable history table', async () => {
+    renderPage();
+    await screen.findByRole('region', { name: 'Prayer history' });
+
+    // The page title is a real level-one heading in both log states.
+    expect(screen.getByRole('heading', { level: 1, name: 'Log' })).toBeInTheDocument();
+
+    // The weekly status toggles now sit under named column headers; their
+    // accessible names and disabled behaviour are unchanged.
+    const week = screen.getByRole('table', { name: 'Last 7 days' });
+    expect(within(week).getByRole('columnheader', { name: 'Fajr' })).toBeInTheDocument();
+    expect(within(week).getByRole('button', { name: /fajr — on time/i })).toBeDisabled();
+
+    const history = await screen.findByRole('table', { name: /Prayer history for/ });
+    expect(within(history).getAllByRole('columnheader')).toHaveLength(6);
+    expect(within(history).getByRole('rowheader', { name: /25/ })).toBeInTheDocument();
+  });
+
+  it('keeps a level-one heading when no location is set', async () => {
+    vi.mocked(getResolvedLocation).mockResolvedValueOnce(null);
+    renderPage();
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Log' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Open settings' })).toBeInTheDocument();
   });
 
   it('navigates to a previous month and returns to Today', async () => {

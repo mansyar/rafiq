@@ -1,0 +1,74 @@
+import { expect, type Page, test } from '@playwright/test';
+import {
+  type A11yViolation,
+  expectNoBlockingViolations,
+  scanPage,
+  waitForSettled,
+} from '../helpers/a11y';
+import { installMockTauri } from '../helpers/mock-tauri';
+
+/**
+ * Prayer-log axe gate — default `en` locale only (the `id` matrix is Phase 3).
+ * Uses the same mocked Tauri flow as e2e/log.spec.ts and scans both the
+ * populated and empty states. Full findings (including non-blocking ones) are
+ * attached per state as the Phase 2 before/after baseline.
+ */
+async function auditStep(page: Page, step: string): Promise<A11yViolation[]> {
+  const violations = await scanPage(page);
+  await test.info().attach(`${step}-violations`, {
+    body: JSON.stringify(violations, null, 2),
+    contentType: 'application/json',
+  });
+  return violations.map((violation) => ({ ...violation, step }));
+}
+
+/**
+ * Opens the log with a deterministic clock and a resolved location. The mock
+ * seeds July 2026 entries, so a July "today" yields the populated state and an
+ * August "today" yields the empty one.
+ */
+async function openLog(page: Page, today: string): Promise<void> {
+  await installMockTauri(page);
+  await page.addInitScript((mockToday) => {
+    (window as unknown as Record<string, unknown>).__RAFIQ_MOCK_TODAY__ = mockToday;
+  }, today);
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
+
+  await page.goto('/onboarding');
+  await page.getByRole('button', { name: /skip/i }).click();
+  await expect(page).toHaveURL('/');
+  await page.evaluate(async () => {
+    const w = window as unknown as {
+      __TAURI__?: { core: { invoke: (command: string, args?: unknown) => Promise<unknown> } };
+    };
+    await w.__TAURI__!.core.invoke('set_location', {
+      location: { city_id: 'jakarta-id-1', latitude: null, longitude: null },
+    });
+  });
+
+  await page.goto('/log');
+  await waitForSettled(page, page.getByRole('heading', { name: 'Today', level: 2 }));
+  // Every log query renders a `role=status` placeholder while loading. None
+  // remain once the page is interactive, so no loading frame is ever scanned.
+  await expect(page.locator('[role="status"]')).toHaveCount(0);
+}
+
+test.describe('Prayer log accessibility (en)', () => {
+  test('populated log has no blocking WCAG 2.2 A/AA violations', async ({ page }) => {
+    await openLog(page, '2026-07-03');
+    // Confirm the state under test before scanning: the seeded Fajr entry is
+    // present, so the status toggle and weekly cells have real data.
+    await expect(page.getByRole('button', { name: /remove fajr/i })).toBeVisible();
+
+    const violations = await auditStep(page, 'log-with-entries');
+    expectNoBlockingViolations(violations);
+  });
+
+  test('empty log has no blocking WCAG 2.2 A/AA violations', async ({ page }) => {
+    await openLog(page, '2026-08-25');
+    await expect(page.getByText(/no prayers logged yet/i)).toBeVisible();
+
+    const violations = await auditStep(page, 'log-empty');
+    expectNoBlockingViolations(violations);
+  });
+});

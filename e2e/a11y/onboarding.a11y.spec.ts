@@ -23,6 +23,19 @@ async function auditStep(page: Page, step: string): Promise<A11yViolation[]> {
   return violations.map((violation) => ({ ...violation, step }));
 }
 
+/**
+ * P2.T2.2: the header Skip and footer Back/Next/Finish buttons are the
+ * primary/secondary action on every step, so each must expose a non-empty
+ * accessible name (visible text counts) to a screen reader.
+ */
+async function expectNamedActions(page: Page): Promise<void> {
+  const actions = page.locator('header button, footer button');
+  await expect(actions.first()).toBeVisible();
+  for (const action of await actions.all()) {
+    await expect(action).toHaveAccessibleName(/\S/);
+  }
+}
+
 test.describe('Onboarding accessibility (en)', () => {
   test.beforeEach(async ({ page }) => {
     await installMockTauri(page);
@@ -36,6 +49,7 @@ test.describe('Onboarding accessibility (en)', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
     const allViolations = await auditStep(page, 'welcome');
+    await expectNamedActions(page);
 
     const next = page.getByRole('button', { name: /^next$/i });
     const steps = [
@@ -55,6 +69,7 @@ test.describe('Onboarding accessibility (en)', () => {
         await expect(page.locator('button[aria-pressed]:disabled')).toHaveCount(0);
       }
       allViolations.push(...(await auditStep(page, step.name)));
+      await expectNamedActions(page);
     }
 
     expectNoBlockingViolations(allViolations);

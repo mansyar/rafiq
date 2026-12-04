@@ -61,10 +61,3 @@ updates:
           - patch
         patterns:
           - "*"
-    # tauri-apps/tauri-action v1 is deferred to the 1.5.0 release track: it
-    # renames inputs and changes release asset naming and `latest.json` URLs,
-    # which only a real tagged release can validate.
-    ignore:
-      - dependency-name: "tauri-apps/tauri-action"
-        versions:
-          - ">=1"

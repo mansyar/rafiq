@@ -106,16 +106,19 @@ visible focus, and dialog escape with focus return.
 `src/pages/onboarding.tsx`, `src/pages/log.tsx`,
 `src/pages/quran-reader.tsx`.
 **Verification:** `pnpm test:a11y && pnpm test`
-**Status:** in_progress
+**Status:** verified
+**Result:** verified
+**Checkpoint:** 2457d8b
+**Evidence:** conductor/tracks/20261205-accessibility-audit/verification/phase-4.md
 
-- [ ] **P4.T1: Tab traversal** - covers: FR-5
-  - [ ] P4.T1.1 For each surface, Tab from the top of the page to each primary action and assert it becomes focused within a bounded number of presses; fail on focus entering a hidden or inert subtree.
-- [ ] **P4.T2: Visible focus** — covers: FR-5
-  - [ ] P4.T2.1 For every reachable control, assert a visible focus indicator (outline, ring or equivalent) is rendered while focused; skip nothing silently.
-- [ ] **P4.T3: Dialog escape and focus return** — covers: FR-5
-  - [ ] P4.T3.1 Open each dialog on the four surfaces, press Escape, and assert it closes exactly once and focus returns to the opener; include a case where the dialog is mid-action.
-- [ ] **P4.T4: Fix keyboard findings** — covers: FR-4
-  - [ ] P4.T4.1 Fix any focus trap, missing indicator, or non-focusable control the specs expose, reusing the `ConfirmDialog` pattern already proven in the backup section.
+- [x] **P4.T1: Tab traversal** - covers: FR-5
+  - [x] P4.T1.1 For each surface, Tab from the top of the page to each primary action and assert it becomes focused within a bounded number of presses; fail on focus entering a hidden or inert subtree.
+- [x] **P4.T2: Visible focus** — covers: FR-5
+  - [x] P4.T2.1 For every reachable control, assert a visible focus indicator (outline, ring or equivalent) is rendered while focused; skip nothing silently.
+- [x] **P4.T3: Dialog escape and focus return** — covers: FR-5
+  - [x] P4.T3.1 Open each dialog on the four surfaces, press Escape, and assert it closes exactly once and focus returns to the opener; include a case where the dialog is mid-action.
+- [x] **P4.T4: Fix keyboard findings** — covers: FR-4
+  - [x] P4.T4.1 Fix any focus trap, missing indicator, or non-focusable control the specs expose, reusing the `ConfirmDialog` pattern already proven in the backup section.
 
 ## Phase 5: Regression guard, documentation, and full verification
 

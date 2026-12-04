@@ -204,15 +204,7 @@ pub fn export_envelope_at(conn: &Connection, exported_at: &str) -> Result<Envelo
     let schema_version = db::schema_version(&tx)?;
     tx.commit()?;
 
-    let counts = Counts {
-        meta: data.meta.len() as u64,
-        prayer_log: data.prayer_log.len() as u64,
-        quran_bookmarks: data.quran_bookmarks.len() as u64,
-        quran_progress: data.quran_progress.len() as u64,
-        quran_surah_notes: data.quran_surah_notes.len() as u64,
-        recitation: data.recitation.len() as u64,
-        settings: data.settings.len() as u64,
-    };
+    let counts = Counts::of(&data);
 
     // Convert to the canonical value once, then hash exactly what is embedded.
     let data = serde_json::to_value(&data)?;

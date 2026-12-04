@@ -101,6 +101,8 @@ impl SnapshotStore {
             .into());
         }
         std::fs::create_dir_all(&self.dir)?;
+        #[cfg(unix)]
+        restrict_permissions(&self.dir, 0o700)?;
 
         let path = loop {
             let candidate = self.dir.join(file_name(&at, &slug));
@@ -116,8 +118,14 @@ impl SnapshotStore {
             io::Error::new(io::ErrorKind::InvalidInput, "snapshot path is not UTF-8")
         })?;
         conn.execute("VACUUM INTO ?1", [target])?;
+        // `VACUUM INTO` creates the file itself, so restrict it immediately after
+        // it exists; snapshots hold the same private data as the live database.
+        #[cfg(unix)]
+        restrict_permissions(&path, 0o600)?;
 
-        self.prune(protected)?;
+        // Retention is best effort: an undeletable old snapshot must not abort the
+        // migration or restore that asked for this one.
+        let _ = self.prune(protected);
         Ok(path)
     }
 
@@ -236,6 +244,16 @@ fn integrity_ok(path: &Path) -> bool {
         .is_ok_and(|verdict| verdict == "ok")
 }
 
+/// Tightens a file or directory to owner-only access.
+///
+/// The app data is personal (prayer history, notes, bookmarks), so backups and
+/// snapshots must not be readable by other local users.
+#[cfg(unix)]
+fn restrict_permissions(path: &Path, mode: u32) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,6 +285,32 @@ mod tests {
 
     fn files(store: &SnapshotStore) -> usize {
         store.snapshot_files().unwrap().len()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn snapshots_and_their_directory_are_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let (store, root) = temp_store("perms");
+        let conn = seeded_conn();
+
+        let path = store.create_protecting(&conn, "pre-restore", &[]).unwrap();
+
+        let file_mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        let dir_mode = std::fs::metadata(&store.dir).unwrap().permissions().mode();
+        assert_eq!(
+            file_mode & 0o077,
+            0,
+            "snapshot is readable by other users: {file_mode:o}"
+        );
+        assert_eq!(
+            dir_mode & 0o077,
+            0,
+            "snapshot directory is readable by other users: {dir_mode:o}"
+        );
+
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

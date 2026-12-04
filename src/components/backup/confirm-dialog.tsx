@@ -38,7 +38,11 @@ export function ConfirmDialog({
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialogRef.current?.focus();
+    const dialog = dialogRef.current;
+    // Focus the first control, not the container: from the container a
+    // Shift+Tab would otherwise walk out of the dialog before the trap runs.
+    const first = dialog?.querySelector<HTMLElement>(FOCUSABLE);
+    (first ?? dialog)?.focus();
     return () => previous?.focus();
   }, [open]);
 
@@ -52,13 +56,19 @@ export function ConfirmDialog({
     }
     if (event.key !== 'Tab' || !dialogRef.current) return;
     const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
-    if (focusable.length === 0) return;
+    // While the confirm is pending both buttons are disabled: keep focus in the
+    // dialog rather than letting Tab walk into the page behind it.
+    if (focusable.length === 0) {
+      event.preventDefault();
+      return;
+    }
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || active === dialogRef.current)) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!event.shiftKey && (active === last || active === dialogRef.current)) {
       event.preventDefault();
       first.focus();
     }

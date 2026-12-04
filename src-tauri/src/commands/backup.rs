@@ -6,6 +6,7 @@
 //! `list_snapshots`) stay lock-free.
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
@@ -134,26 +135,81 @@ fn preview(path: &Path) -> Result<BackupPreview, CommandError> {
 }
 
 /// Sibling temp file, so a crash mid-write leaves the destination untouched.
-fn temp_path(path: &Path) -> PathBuf {
+///
+/// The name is deterministic per attempt, but `write_private` opens with
+/// `create_new`, so a pre-planted file or symlink is never written through.
+fn temp_path(path: &Path, attempt: u32) -> PathBuf {
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("backup");
-    path.with_file_name(format!(".{name}.tmp"))
+    let suffix = if attempt == 0 {
+        String::new()
+    } else {
+        format!("-{attempt}")
+    };
+    path.with_file_name(format!(".{name}.tmp{suffix}"))
+}
+
+/// Creates a new file only its owner can read, then writes `bytes` to it.
+///
+/// `create_new` keeps a symlink at the same path from redirecting the write,
+/// and the Unix mode keeps a backup of the user's data out of other accounts'
+/// reach.
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(())
 }
 
 fn write_envelope(path: &Path, envelope: &Envelope) -> Result<(), CommandError> {
     let bytes = serde_json::to_vec_pretty(envelope).map_err(|error| {
         CommandError::new("E_IO", format!("cannot serialize the backup: {error}"))
     })?;
-    let temp = temp_path(path);
-    if let Err(error) = fs::write(&temp, bytes) {
-        let _ = fs::remove_file(&temp);
-        return Err(CommandError::new(
-            "E_IO",
-            format!("cannot write {}: {error}", temp.display()),
-        ));
+    let mut written = None;
+    for attempt in 0..8 {
+        let temp = temp_path(path, attempt);
+        match write_private(&temp, &bytes) {
+            Ok(()) => {
+                written = Some(Ok(temp));
+                break;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                written = Some(Err((temp, error)));
+                break;
+            }
+        }
     }
+    let temp = match written {
+        Some(Ok(temp)) => temp,
+        Some(Err((temp, error))) => {
+            let _ = fs::remove_file(&temp);
+            return Err(CommandError::new(
+                "E_IO",
+                format!("cannot write {}: {error}", temp.display()),
+            ));
+        }
+        None => {
+            return Err(CommandError::new(
+                "E_IO",
+                format!("cannot find a free temporary name for {}", path.display()),
+            ));
+        }
+    };
     if let Err(error) = fs::rename(&temp, path) {
         let _ = fs::remove_file(&temp);
         return Err(CommandError::new(
@@ -178,29 +234,15 @@ fn snapshot_rows(store: &SnapshotStore) -> Result<Vec<SnapshotEntry>, CommandErr
         .collect())
 }
 
-/// Reopens the database and installs it, so a restore never leaves the app
-/// running against the placeholder connection.
-fn reopen_database(state: &AppState) -> Result<(), CommandError> {
-    let mut conn = state
-        .conn
-        .lock()
-        .map_err(|_| CommandError::new("E_BUSY", "app state lock poisoned"))?;
-    let reopened = init_db(&state.data_dir).map_err(|error| {
-        CommandError::new(
-            "E_INTEGRITY",
-            format!("the database could not be reopened after the restore: {error}"),
-        )
-    })?;
-    *conn = reopened;
-    Ok(())
-}
-
-/// Takes the connection out of `AppState`, runs a path-based restore with no
-/// connection held, then always reopens and installs a fresh connection.
+/// Runs a path-based restore while the `conn` mutex is held, so every other
+/// database user waits for the finished database instead of observing the
+/// placeholder (NFR-5).
 ///
-/// The connection is replaced by an in-memory placeholder and dropped so the
-/// live file's handle closes before the swap (required on Windows). The `conn`
-/// mutex is only held while taking and while installing, never across `restore`.
+/// The live connection is replaced by an in-memory placeholder and dropped, so
+/// the file handle closes before the swap (required on Windows). The guard is
+/// then held across the restore and the reopen: the reopened connection is
+/// installed on success and on failure, and no command can query the empty
+/// placeholder in between.
 fn swap_database<F>(state: &AppState, restore: F) -> Result<RestoreSummary, CommandError>
 where
     F: FnOnce(&Path, &SnapshotStore) -> Result<RestoreSummary, BackupError>,
@@ -211,24 +253,24 @@ where
             format!("cannot prepare the restore: {error}"),
         )
     })?;
-    let previous = {
-        let mut conn = state
-            .conn
-            .lock()
-            .map_err(|_| CommandError::new("E_BUSY", "app state lock poisoned"))?;
-        std::mem::replace(&mut *conn, placeholder)
-    };
+    let mut conn = state
+        .conn
+        .lock()
+        .map_err(|_| CommandError::new("E_BUSY", "app state lock poisoned"))?;
+    let previous = std::mem::replace(&mut *conn, placeholder);
     drop(previous);
 
     let outcome = restore(&db_path(state), &snapshot_store(state));
-    let reopened = reopen_database(state);
+    // A failed reopen is the more serious failure: the app has no database.
+    let reopened = init_db(&state.data_dir).map_err(|error| {
+        CommandError::new(
+            "E_INTEGRITY",
+            format!("the database could not be reopened after the restore: {error}"),
+        )
+    })?;
+    *conn = reopened;
 
-    match (outcome, reopened) {
-        (Ok(summary), Ok(())) => Ok(summary),
-        // A failed reopen is the more serious failure: the app has no database.
-        (_, Err(error)) => Err(error),
-        (Err(error), Ok(())) => Err(error.into()),
-    }
+    outcome.map_err(Into::into)
 }
 
 /// Writes a validated envelope to `path` by renaming a sibling temp file over
@@ -359,7 +401,41 @@ mod tests {
         write_envelope(&path, &envelope).unwrap();
 
         assert_eq!(read_backup_file(&path).unwrap(), envelope);
-        assert!(!temp_path(&path).exists(), "temp file was not cleaned up");
+        assert!(
+            !temp_path(&path, 0).exists(),
+            "temp file was not cleaned up"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_envelope_creates_an_owner_only_file() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let (path, _) = envelope_on_disk("backup-perms");
+        let envelope = export_envelope(&conn("backup-perms-source")).unwrap();
+
+        write_envelope(&path, &envelope).unwrap();
+
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(
+            mode & 0o077,
+            0,
+            "backup is readable by other users: {mode:o}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_envelope_never_writes_through_a_planted_symlink() {
+        let (path, envelope) = envelope_on_disk("backup-symlink");
+        let victim = path.with_file_name("victim.txt");
+        fs::write(&victim, b"do not touch").unwrap();
+        std::os::unix::fs::symlink(&victim, temp_path(&path, 0)).unwrap();
+
+        write_envelope(&path, &envelope).unwrap();
+
+        assert_eq!(fs::read(&victim).unwrap(), b"do not touch");
     }
 
     #[test]
@@ -377,6 +453,27 @@ mod tests {
         let json = serde_json::to_value(&rows[0]).unwrap();
         assert!(json.get("path").is_some());
         assert!(json.get("timestamp").is_some());
+    }
+
+    #[test]
+    fn swap_database_holds_the_connection_lock_while_restoring() {
+        let state = state("backup-swap-locked");
+        let probe = &state;
+
+        swap_database(&state, |_, _| {
+            // Another command must wait for the finished database instead of
+            // querying the empty in-memory placeholder.
+            assert!(
+                probe.conn.try_lock().is_err(),
+                "the connection lock was released during the restore"
+            );
+            Ok(RestoreSummary {
+                source_schema_version: 4,
+                counts: Counts::default(),
+                pre_restore_snapshot: None,
+            })
+        })
+        .expect("swap");
     }
 
     #[test]

@@ -43,18 +43,22 @@
 - **Covers:** FR-6, NFR-2, NFR-4, AC-6, AC-7
 - **Touches:** `crates/rafiq-core/src/storage/snapshot.rs`, `crates/rafiq-core/src/storage/db.rs`, `crates/rafiq-core/src/storage/mod.rs`
 - **Verification:** `cargo test -p rafiq-core snapshot && cargo test -p rafiq-core db && pnpm check:rust`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Snapshot store** — covers: FR-6
-  - [ ] **P2.T1.1:** Resolve the snapshot directory under app data; filename `rafiq-<timestamp>-<reason>.db`.
-  - [ ] **P2.T1.2:** Create with `VACUUM INTO` so the copy is consistent with an open WAL.
-- [ ] **P2.T2: Retention** — covers: AC-6
-  - [ ] **P2.T2.1:** Prune to the newest five by timestamp; never delete the snapshot currently being restored.
-- [ ] **P2.T3: Migration hook** — covers: AC-7
-  - [ ] **P2.T3.1:** In `run_migrations`, snapshot when `current < SCHEMA_VERSION` before applying, reason `pre-migration v{from}-to-v{to}`.
-  - [ ] **P2.T3.2:** Test seeds a v2 database, migrates, asserts the snapshot exists and opens at v2.
-- [ ] **P2.T4: Integrity gate** — covers: NFR-4
-  - [ ] **P2.T4.1:** `PRAGMA integrity_check` before a snapshot is listed or offered for restore; corrupt files are excluded.
+**Result:** verified
+**Checkpoint:** a9914b1
+**Evidence:** conductor/tracks/20261204-backup-restore/verification/phase-2.md
+
+- [x] **P2.T1: Snapshot store** — covers: FR-6
+  - [x] **P2.T1.1:** Resolve the snapshot directory under app data; filename `rafiq-<timestamp>-<reason>.db`.
+  - [x] **P2.T1.2:** Create with `VACUUM INTO` so the copy is consistent with an open WAL.
+- [x] **P2.T2: Retention** — covers: AC-6
+  - [x] **P2.T2.1:** Prune to the newest five by timestamp; never delete the snapshot currently being restored.
+- [x] **P2.T3: Migration hook** — covers: AC-7
+  - [x] **P2.T3.1:** In `run_migrations`, snapshot when `current < SCHEMA_VERSION` before applying, reason `pre-migration v{from}-to-v{to}`.
+  - [x] **P2.T3.2:** Test seeds a v2 database, migrates, asserts the snapshot exists and opens at v2.
+- [x] **P2.T4: Integrity gate** — covers: NFR-4
+  - [x] **P2.T4.1:** `PRAGMA integrity_check` before a snapshot is listed or offered for restore; corrupt files are excluded.
 
 ## Phase 3: Restore pipeline
 

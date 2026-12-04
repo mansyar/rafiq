@@ -83,3 +83,28 @@ above and green.
 - `init_db` on a fresh install (`schema_version == 0`) creates no snapshot
   directory and does not fail; on v2/v3 it writes the snapshot before migration 1
   runs.
+
+## Primary verification
+
+Re-run by the primary agent on the squashed checkpoint `a9914b1`:
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `cargo test -p rafiq-core snapshot` | 0 | 10 passed |
+| `cargo test -p rafiq-core storage::db` | 0 | 13 passed |
+| `pnpm check:rust` | 0 | rustfmt and clippy `-D warnings` clean workspace-wide |
+
+The subagent's sandbox denies `pnpm`, so its run substituted the two cargo
+commands `check:rust` wraps; the primary ran the configured leg itself.
+
+Review of `snapshot.rs` and the `db.rs` diff: `VACUUM INTO` writes the copy from
+the live connection so an open WAL is included; pruning sorts ascending and
+skips protected paths without decrementing the remaining count; the integrity
+gate opens read-only and treats any non-`ok` verdict as unlistable; symlinks and
+non-pattern names never enter retention. `migrate()` snapshots before the first
+statement and propagates the write error so no migration runs unsnapshotted.
+
+Accepted deviation: `run_migrations(&mut Connection)` is now `#[cfg(test)]`,
+because `init_db` always supplies a store and an unguarded snapshot-less
+production path became dead code under `-D warnings`. All pre-existing unit
+tests still call it unchanged.

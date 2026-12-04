@@ -6,6 +6,10 @@ import { useRecitationPlayer, useRecitationState } from '@/lib/player-store';
 import { availabilityForStart, type RepeatMode } from '@/lib/recitation';
 import { cn } from '@/lib/utils';
 
+/** Keyboard focus indicator for the player's plain buttons (FR-5). */
+const FOCUS_RING =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500';
+
 /**
  * Hidden `<audio>` element driving the recitation player store.
  * Mount once per reader view; pauses itself on unmount (FR-4.2).
@@ -140,6 +144,7 @@ export function RecitationPlayButton({ surahId }: { surahId: number }) {
       aria-label={playing ? t('quran.audio.pause') : t('quran.audio.playFrom', { ayah: startAyah })}
       className={cn(
         'inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+        FOCUS_RING,
         'bg-emerald-700 text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50',
       )}
     >
@@ -180,7 +185,10 @@ function RecitationPreferenceControls() {
         type="button"
         onClick={cycleSpeed}
         aria-label={t('quran.audio.speed', { speed })}
-        className="rounded-md border px-2 py-1 text-xs font-medium tabular-nums text-ink-900 transition-colors hover:bg-muted dark:text-ink-50"
+        className={cn(
+          'rounded-md border px-2 py-1 text-xs font-medium tabular-nums text-ink-900 transition-colors hover:bg-muted dark:text-ink-50',
+          FOCUS_RING,
+        )}
       >
         {speed}×
       </button>
@@ -197,6 +205,7 @@ function RecitationPreferenceControls() {
             aria-pressed={repeatMode === mode}
             className={cn(
               'px-2 py-1 text-xs font-medium transition-colors',
+              FOCUS_RING,
               repeatMode === mode
                 ? 'bg-emerald-700 text-white'
                 : 'text-ink-900 hover:bg-muted dark:text-ink-50',
@@ -213,6 +222,7 @@ function RecitationPreferenceControls() {
         aria-pressed={autoAdvance}
         className={cn(
           'rounded-md border px-2 py-1 text-xs font-medium transition-colors',
+          FOCUS_RING,
           autoAdvance
             ? 'border-emerald-600 bg-emerald-600/10 text-emerald-700 dark:text-emerald-300'
             : 'text-ink-900 hover:bg-muted dark:text-ink-50',
@@ -259,7 +269,10 @@ export function RecitationFooter({ surahId }: { surahId: number }) {
           disabled={!ready}
           onClick={toggle}
           aria-label={playing ? t('quran.audio.pause') : t('quran.audio.play')}
-          className="rounded-md p-2 text-ink-900 transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 dark:text-ink-50"
+          className={cn(
+            'rounded-md p-2 text-ink-900 transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 dark:text-ink-50',
+            FOCUS_RING,
+          )}
         >
           {playing ? (
             <Pause className="size-4" aria-hidden />
@@ -272,7 +285,10 @@ export function RecitationFooter({ surahId }: { surahId: number }) {
           disabled={!active}
           onClick={stop}
           aria-label={t('quran.audio.stop')}
-          className="rounded-md p-2 text-ink-900 transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 dark:text-ink-50"
+          className={cn(
+            'rounded-md p-2 text-ink-900 transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 dark:text-ink-50',
+            FOCUS_RING,
+          )}
         >
           <Square className="size-4" aria-hidden />
         </button>
@@ -296,7 +312,10 @@ export function RecitationFooter({ surahId }: { surahId: number }) {
             <button
               type="button"
               onClick={retry}
-              className="font-medium text-gold-700 underline-offset-4 hover:underline dark:text-gold-200"
+              className={cn(
+                'font-medium text-gold-700 underline-offset-4 hover:underline dark:text-gold-200',
+                FOCUS_RING,
+              )}
             >
               {t('quran.audio.retry')}
             </button>

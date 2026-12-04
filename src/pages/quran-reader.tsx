@@ -369,7 +369,7 @@ export function QuranReader() {
             </p>
             <Link
               to="/quran"
-              className="mt-4 inline-flex text-sm text-gold-700 underline-offset-4 hover:underline"
+              className="mt-4 inline-flex text-sm text-gold-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
             >
               ← {t('quran.title')}
             </Link>
@@ -388,7 +388,7 @@ export function QuranReader() {
       <div className="flex items-center justify-between">
         <Link
           to="/quran"
-          className="inline-flex items-center text-sm font-medium text-gold-700 hover:underline dark:text-gold-200"
+          className="inline-flex items-center text-sm font-medium text-gold-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500 dark:text-gold-200"
         >
           ← {t('quran.title')}
         </Link>
@@ -493,6 +493,7 @@ export function QuranReader() {
                     onClick={() => translationMutation.mutate(tr)}
                     className={cn(
                       'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500',
                       'disabled:cursor-not-allowed disabled:opacity-50',
                       active
                         ? 'bg-gold-500 text-ink-900 shadow-sm'
@@ -675,7 +676,7 @@ export function QuranReader() {
           {surah.id > 1 ? (
             <Link
               to={`/quran/${surah.id - 1}`}
-              className="rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-muted"
+              className="rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
             >
               ← {surah.id - 1}
             </Link>
@@ -685,7 +686,7 @@ export function QuranReader() {
           {surah.id < 114 ? (
             <Link
               to={`/quran/${surah.id + 1}`}
-              className="rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-muted"
+              className="rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
             >
               {surah.id + 1} →
             </Link>

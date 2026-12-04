@@ -1,0 +1,257 @@
+import { expect, type Page, test } from '@playwright/test';
+import {
+  auditFocusTraversal,
+  describeFocus,
+  expectEscapeRestoresFocus,
+  readFocus,
+  tabToNamedControl,
+  waitForSettled,
+} from '../helpers/a11y';
+import { type AuditLocale, runLocaleMatrix, skipLabel } from '../helpers/locale';
+import { installMockTauri } from '../helpers/mock-tauri';
+
+test.describe.configure({ timeout: 180_000 });
+
+/** Accessible names differ per locale; every regex is anchored to the label. */
+const LABELS = {
+  en: {
+    today: /^today$/i,
+    next: /^next$/i,
+    finish: /^finish$/i,
+    removeFajr: /^remove fajr$/i,
+    cancel: /^cancel$/i,
+    surahNote: /^add surah note$/i,
+    ayahNote: /^add note for ayah 1$/i,
+    saveNote: /^save note$/i,
+    savingNote: /^saving/i,
+    quranNav: /^quran$/i,
+  },
+  id: {
+    today: /^hari ini$/i,
+    next: /^lanjut$/i,
+    finish: /^selesai$/i,
+    removeFajr: /^hapus subuh$/i,
+    cancel: /^batal$/i,
+    surahNote: /^tambah catatan surah$/i,
+    ayahNote: /^tambah catatan untuk ayat 1$/i,
+    saveNote: /^simpan catatan$/i,
+    savingNote: /^menyimpan/i,
+    quranNav: /^al-qur/i,
+  },
+} satisfies Record<AuditLocale, Record<string, RegExp>>;
+
+type Invoke = (command: string, args?: unknown) => Promise<unknown>;
+
+interface TauriWindow {
+  __TAURI__: { core: { invoke: Invoke } };
+  __TAURI_INTERNALS__: { invoke: Invoke };
+  __A11Y_RELEASE_SAVE__?: boolean;
+  __RAFIQ_MOCK_TODAY__?: string;
+}
+
+/** Reach the app's real entry point via onboarding Skip, with the mock installed. */
+async function enterApp(page: Page, locale: AuditLocale): Promise<void> {
+  await installMockTauri(page);
+  await page.goto('/onboarding');
+  await expect(page).toHaveURL(/\/onboarding$/);
+  await page.getByRole('button', { name: skipLabel(locale) }).click();
+  await expect(page).toHaveURL(/\/$/);
+}
+
+/** Fix the date before the app boots so the log shows its populated fixture. */
+async function fixLogDate(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    (window as unknown as TauriWindow).__RAFIQ_MOCK_TODAY__ = '2026-07-03';
+  });
+  await page.clock.setFixedTime(new Date('2026-07-03T12:00:00Z'));
+}
+
+/** Seed the resolved location so the no-location branch is not in the tab order. */
+async function seedLocation(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const w = window as unknown as TauriWindow;
+    await w.__TAURI__.core.invoke('set_location', {
+      location: { city_id: 'jakarta-id-1', latitude: null, longitude: null },
+    });
+  });
+}
+
+/**
+ * Hold the note-save commands so the dialog can be inspected mid-action.
+ * Released explicitly after the Escape assertions so no mutation stays stuck.
+ */
+async function holdNoteSave(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as TauriWindow;
+    const original = w.__TAURI_INTERNALS__.invoke;
+    const held: Invoke = (command, args) => {
+      if (command !== 'set_quran_bookmark_note' && command !== 'add_quran_bookmark') {
+        return original(command, args);
+      }
+      return new Promise<unknown>((resolve) => {
+        const poll = () => {
+          if (w.__A11Y_RELEASE_SAVE__) resolve(original(command, args));
+          else requestAnimationFrame(poll);
+        };
+        poll();
+      });
+    };
+    w.__TAURI__.core.invoke = held;
+    w.__TAURI_INTERNALS__.invoke = held;
+  });
+}
+
+async function releaseNoteSave(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    (window as unknown as TauriWindow).__A11Y_RELEASE_SAVE__ = true;
+  });
+}
+
+test('P4.T1/P4.T2 onboarding is fully traversable with visible focus', async ({ browser }) => {
+  await runLocaleMatrix(browser, async (page, locale) => {
+    const labels = LABELS[locale];
+    await installMockTauri(page);
+    await page.goto('/onboarding');
+    await expect(page).toHaveURL(/\/onboarding$/);
+
+    for (const step of ['welcome', 'language', 'location', 'method']) {
+      await waitForSettled(page, page.getByRole('heading', { level: 1 }).first());
+      if (step === 'method') {
+        await expect
+          .poll(async () => page.locator('button[aria-pressed]:disabled').count())
+          .toBe(0);
+      }
+      const name = `${locale}/onboarding/${step}`;
+      await auditFocusTraversal(page, name);
+      // Skip is the documented entry contract: reachable and keyboard-activatable.
+      await tabToNamedControl(page, skipLabel(locale), `${name}/skip`);
+
+      if (step !== 'method') {
+        const before = await page.getByRole('heading', { level: 1 }).first().textContent();
+        await tabToNamedControl(page, labels.next, `${name}/next`);
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('heading', { level: 1 }).first()).not.toHaveText(before ?? '');
+      } else {
+        await tabToNamedControl(page, labels.finish, `${name}/finish`);
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(/\/$/);
+      }
+    }
+  });
+});
+
+test('P4.T1/P4.T2/P4.T3 prayer log keyboard traversal and inline confirm', async ({ browser }) => {
+  await runLocaleMatrix(browser, async (page, locale) => {
+    const labels = LABELS[locale];
+    await fixLogDate(page);
+    await enterApp(page, locale);
+    await seedLocation(page);
+    await page.goto('/log');
+    await waitForSettled(page, page.getByRole('heading', { level: 1 }).first());
+    await expect(page.getByRole('heading', { name: labels.today })).toBeVisible();
+    await expect(page.locator('[role="status"]')).toHaveCount(0);
+
+    const controls = await auditFocusTraversal(page, `${locale}/log`);
+    // The today actions and week-grid buttons must all be in the tab order.
+    expect(controls.some((control) => labels.removeFajr.test(control.name))).toBe(true);
+    expect(controls.filter((control) => control.tag === 'button').length).toBeGreaterThan(5);
+
+    await tabToNamedControl(page, labels.removeFajr, `${locale}/log/remove-fajr`);
+    await page.keyboard.press('Enter');
+    const cancel = page.getByRole('button', { name: labels.cancel });
+    const opener = page.getByRole('button', { name: labels.removeFajr });
+    await expectEscapeRestoresFocus(page, cancel, opener, `${locale}/log/confirm`);
+    await expect(page.getByRole('button', { name: labels.removeFajr })).toBeVisible();
+  });
+});
+
+test('P4.T1/P4.T2/P4.T3 Quran reader traversal, dialogs and mid-action Escape', async ({
+  browser,
+}) => {
+  await runLocaleMatrix(browser, async (page, locale) => {
+    const labels = LABELS[locale];
+    await enterApp(page, locale);
+    await page.goto('/quran/1');
+    await waitForSettled(page, page.locator('[data-ayah="1"] p[lang="ar"]').first());
+    await expect(page.locator('[data-ayah="1"] p[lang="ar"]').first()).toBeVisible();
+
+    const controls = await auditFocusTraversal(page, `${locale}/quran-reader`);
+    expect(controls.some((control) => labels.surahNote.test(control.name))).toBe(true);
+    expect(controls.some((control) => labels.ayahNote.test(control.name))).toBe(true);
+
+    // Surah note dialog: open from the keyboard, Escape once, focus back on opener.
+    const surahDialog = page.getByTestId('quran-surah-note-dialog');
+    await tabToNamedControl(page, labels.surahNote, `${locale}/quran-reader/surah-note`);
+    await page.keyboard.press('Enter');
+    await waitForSettled(page, surahDialog.getByRole('textbox'));
+    await expectEscapeRestoresFocus(
+      page,
+      surahDialog,
+      page.getByRole('button', { name: labels.surahNote }),
+      `${locale}/quran-reader/surah-note/escape`,
+    );
+
+    // Ayah note dialog: same contract, plus Escape while the save is in flight.
+    const noteDialog = page.getByTestId('quran-note-dialog');
+    await tabToNamedControl(page, labels.ayahNote, `${locale}/quran-reader/ayah-note`);
+    await page.keyboard.press('Enter');
+    await waitForSettled(page, noteDialog.getByRole('textbox'));
+    await expectEscapeRestoresFocus(
+      page,
+      noteDialog,
+      page.getByRole('button', { name: labels.ayahNote }),
+      `${locale}/quran-reader/ayah-note/escape`,
+    );
+
+    await holdNoteSave(page);
+    try {
+      await tabToNamedControl(page, labels.ayahNote, `${locale}/quran-reader/ayah-note/pending`);
+      await page.keyboard.press('Enter');
+      await waitForSettled(page, noteDialog.getByRole('textbox'));
+      await page.keyboard.type('a11y focus');
+      await page.keyboard.press('Tab'); // Cancel
+      await page.keyboard.press('Tab'); // Save note
+      await expect(noteDialog.getByRole('button', { name: labels.saveNote })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(noteDialog.getByText(labels.savingNote)).toBeVisible();
+      // Focus must stay inside the modal while the buttons are disabled.
+      await expect
+        .poll(async () => noteDialog.evaluate((node) => node.contains(document.activeElement)))
+        .toBe(true);
+      const focused = await readFocus(page);
+      expect(focused.tag, `pending dialog lost focus (${describeFocus(focused)})`).not.toBe('body');
+      await expectEscapeRestoresFocus(
+        page,
+        noteDialog,
+        page.getByRole('button', { name: labels.ayahNote }),
+        `${locale}/quran-reader/ayah-note/mid-action`,
+      );
+    } finally {
+      await releaseNoteSave(page);
+    }
+  });
+});
+
+test('P4.T1/P4.T2 Arabic-bearing home surface traversal and semantics', async ({ browser }) => {
+  await runLocaleMatrix(browser, async (page, locale) => {
+    const labels = LABELS[locale];
+    await enterApp(page, locale);
+    await seedLocation(page);
+    await page.goto('/');
+    await waitForSettled(page, page.locator('[lang="ar"]').first());
+
+    await auditFocusTraversal(page, `${locale}/arabic-home`);
+    await tabToNamedControl(page, labels.quranNav, `${locale}/arabic-home/quran-nav`);
+
+    const arabic = await page.locator('[lang="ar"]').evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        dir: node.getAttribute('dir'),
+        text: node.textContent?.trim() ?? '',
+      })),
+    );
+    expect(arabic.length).toBeGreaterThan(0);
+    expect(arabic.every((node) => node.dir === 'rtl' && /[\u0600-\u06FF]/.test(node.text))).toBe(
+      true,
+    );
+  });
+});

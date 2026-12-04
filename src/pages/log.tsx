@@ -211,7 +211,7 @@ export function LogPage() {
               {t('log.noLocation.hint')}{' '}
               <Link
                 to="/settings"
-                className="font-medium text-gold-700 underline-offset-4 hover:underline dark:text-gold-300"
+                className="font-medium text-gold-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500 dark:text-gold-300"
               >
                 {t('log.noLocation.openSettings')}
               </Link>
@@ -389,7 +389,7 @@ export function LogPage() {
                                     busy !== null ||
                                     (date === today && !windowOpen)
                                   }
-                                  className={`h-8 w-full ${
+                                  className={`h-8 w-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500 ${
                                     status === 'on_time'
                                       ? 'bg-emerald-500/70'
                                       : status === 'qada'

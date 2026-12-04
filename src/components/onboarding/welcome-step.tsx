@@ -84,7 +84,7 @@ export function WelcomeStep() {
                 setSlide(s);
                 setAuto(false);
               }}
-              className="flex h-6 min-w-6 items-center justify-center"
+              className="flex h-6 min-w-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
             >
               <span
                 aria-hidden="true"

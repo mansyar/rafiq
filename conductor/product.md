@@ -69,12 +69,17 @@ never monetized or surveilled.
    hint on first hide-to-tray; tray menu with next-prayer countdown, Show and
    Quit; monochrome template icon adapting to light/dark trays; optional
    launch-at-login toggle in Settings (off by default).
+9. **Data & Backup** — export every local table plus settings to one plaintext JSON
+   file carrying a SHA-256 payload checksum; restore only after an at-a-glance
+   summary (export time, versions, row counts) and a single explicit confirmation,
+   applied atomically so a failure leaves the database untouched; automatic
+   snapshots taken before every restore and every schema-changing migration,
+   newest five kept and restorable from Settings.
 
 ## Non-Goals (V1)
 - Mobile application
 - Cloud sync / user accounts
 - Tafsir (exegesis)
-- Data export
 - Paid / premium content
 
 ## Success Metrics

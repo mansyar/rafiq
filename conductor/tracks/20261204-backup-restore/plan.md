@@ -19,7 +19,7 @@
 - **Covers:** FR-1, FR-2, NFR-3, NFR-4, AC-1
 - **Touches:** `crates/rafiq-core/src/storage/backup.rs`, `crates/rafiq-core/src/storage/mod.rs`, `crates/rafiq-core/Cargo.toml`
 - **Verification:** `cargo test -p rafiq-core backup && pnpm check:rust`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Envelope types** — covers: FR-2
   - [ ] **P1.T1.1:** Add `sha2` to `rafiq-core`; define `Envelope`/`Counts` with `serde`, plus `format` and `format_version` constants.

@@ -78,20 +78,23 @@ locales.
 `e2e/a11y/arabic.a11y.spec.ts`, `src/test/arabic-semantics.test.tsx`,
 `src/i18n/locales/en.json`, `src/i18n/locales/id.json`.
 **Verification:** `pnpm test:a11y && pnpm test`
-**Status:** in_progress
+**Status:** verified
+**Result:** verified
+**Checkpoint:** cd89e7a
+**Evidence:** conductor/tracks/20261205-accessibility-audit/verification/phase-3.md
 
-- [ ] **P3.T1: Complete the Arabic attribute contract** — covers: FR-6, FR-7
-  - [ ] P3.T1.1 Audit every Arabic render path and add the missing `lang="ar"` / `dir="rtl"`; isolate embedded Latin (transliteration, ayah numbers) with `dir="ltr"` wrappers or `bdi`.
-  - [ ] P3.T1.2 Add `src/test/arabic-semantics.test.tsx` that renders each Arabic-bearing component and fails if any Arabic text node lacks both attributes, so a new unlabelled run cannot land.
-  - [ ] P3.T1.3 Ensure the document `lang` follows the active locale and assert it in the audit.
-- [ ] **P3.T2: Audit the Quran reader** — covers: FR-2
-  - [ ] P3.T2.1 Scan the reader with a surah loaded and with the loading state, waiting on Arabic content rather than timers.
-  - [ ] P3.T2.2 Fix reported violations in the reader (heading structure, reading order, scroll region semantics, contrast of Arabic typography).
-- [ ] **P3.T3: Run the whole gate in both locales** — covers: FR-3
-  - [ ] P3.T3.1 Parameterise the four surface specs over `en` and `id`, and make the gate fail if a locale is skipped.
-  - [ ] P3.T3.2 Fix locale-specific findings (truncated labels, overflowed controls, direction-sensitive layout).
-- [ ] **P3.T4: Keep locale parity** — covers: NFR-6
-  - [ ] P3.T4.1 Any copy added or changed in a fix exists in both locale files with identical keys.
+- [x] **P3.T1: Complete the Arabic attribute contract** - covers: FR-6, FR-7
+  - [x] P3.T1.1 Audit every Arabic render path and add the missing `lang="ar"` / `dir="rtl"`; isolate embedded Latin (transliteration, ayah numbers) with `dir="ltr"` wrappers or `bdi`.
+  - [x] P3.T1.2 Add `src/test/arabic-semantics.test.tsx` that renders each Arabic-bearing component and fails if any Arabic text node lacks both attributes, so a new unlabelled run cannot land.
+  - [x] P3.T1.3 Ensure the document `lang` follows the active locale and assert it in the audit.
+- [x] **P3.T2: Audit the Quran reader** - covers: FR-2
+  - [x] P3.T2.1 Scan the reader with a surah loaded and with the loading state, waiting on Arabic content rather than timers.
+  - [x] P3.T2.2 Fix reported violations in the reader (heading structure, reading order, scroll region semantics, contrast of Arabic typography).
+- [x] **P3.T3: Run the whole gate in both locales** - covers: FR-3
+  - [x] P3.T3.1 Parameterise the four surface specs over `en` and `id`, and make the gate fail if a locale is skipped.
+  - [x] P3.T3.2 Fix locale-specific findings (truncated labels, overflowed controls, direction-sensitive layout).
+- [x] **P3.T4: Keep locale parity** - covers: NFR-6
+  - [x] P3.T4.1 Any copy added or changed in a fix exists in both locale files with identical keys.
 
 ## Phase 4: Keyboard and focus specs
 

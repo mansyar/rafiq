@@ -67,7 +67,7 @@
 - **Covers:** FR-4, FR-5, FR-10, NFR-2, AC-2, AC-3, AC-4, AC-5
 - **Touches:** `crates/rafiq-core/src/storage/restore.rs`, `crates/rafiq-core/src/storage/backup.rs`, `crates/rafiq-core/src/storage/db.rs`, `crates/rafiq-core/src/storage/mod.rs`
 - **Verification:** `cargo test -p rafiq-core restore && pnpm check:rust`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Parse and validate** — covers: FR-5, FR-10
   - [ ] **P3.T1.1:** Typed `BackupError` with stable codes: `E_PARSE`, `E_CHECKSUM`, `E_FORMAT_TOO_NEW`, `E_SCHEMA_TOO_NEW`, `E_COUNT_MISMATCH`, `E_INTEGRITY`, `E_TOO_LARGE`, `E_BUSY`.

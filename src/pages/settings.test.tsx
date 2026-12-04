@@ -38,7 +38,21 @@ vi.mock('@/lib/recitation-cache', () => ({
   getRecitationCacheSummary: async () => ({ total_bytes: 0, surahs: [] }),
 }));
 
-vi.mock('@/lib/tauri', () => ({ setSetting: async () => {} }));
+vi.mock('@/lib/tauri', () => ({ isTauri: () => false, setSetting: async () => {} }));
+
+vi.mock('@/lib/ipc', () => ({
+  exportBackup: vi.fn(),
+  inspectBackup: vi.fn(),
+  listSnapshots: vi.fn(async () => []),
+  restoreBackup: vi.fn(),
+  restoreSnapshot: vi.fn(),
+}));
+
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn() }));
+
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(async () => () => {}),
+}));
 
 vi.mock('@/lib/player-store', () => {
   const store = { getState: () => ({ stop: vi.fn() }) };

@@ -41,6 +41,29 @@ describe('QuranNoteDialog', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it('holds focus in the editor and swallows Tab while a save is pending', () => {
+    const onCancel = vi.fn();
+    render(
+      <QuranNoteDialog
+        open
+        ayah={7}
+        initialNote="Themes"
+        pending
+        onSave={vi.fn()}
+        onClear={vi.fn()}
+        onCancel={onCancel}
+      />,
+    );
+    const textarea = screen.getByRole('textbox', { name: 'Note for ayah 7' });
+    // The confirming controls are disabled while saving, so focus must stay put.
+    expect(textarea).toHaveFocus();
+    fireEvent.keyDown(textarea, { key: 'Tab' });
+    expect(textarea).toHaveFocus();
+    // Escape still cancels mid-save.
+    fireEvent.keyDown(textarea, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps Save disabled until the trimmed note changes', () => {
     const { onSave } = open();
     const textarea = screen.getByRole('textbox', { name: 'Note for ayah 7' });

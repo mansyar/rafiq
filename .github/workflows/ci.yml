@@ -90,6 +90,43 @@ jobs:
           path: coverage/frontend/lcov.info
           retention-days: 7
 
+  # Single-OS axe gate. The 3-OS `e2e` job keeps running only the pre-existing
+  # E2E specs; this job is the sole runner of the `a11y` Playwright project.
+  accessibility:
+    name: Accessibility (axe, Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run axe gate
+        run: pnpm test:a11y
+        env:
+          CI: "true"
+          TAURI_E2E: "1"
+      - name: Upload Playwright report (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: accessibility-playwright-report
+          path: playwright-report/
+          retention-days: 7
+      - name: Upload test results (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: accessibility-test-results
+          path: test-results/
+          retention-days: 7
+
   audit:
     name: Dependency audit (Cargo, npm)
     runs-on: ubuntu-latest

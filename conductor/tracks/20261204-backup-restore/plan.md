@@ -120,7 +120,7 @@
 - **Covers:** FR-1, FR-3, FR-7, FR-8, FR-9, NFR-6, AC-8, AC-9, AC-10
 - **Touches:** `src/pages/settings.tsx`, `src/components/backup/`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, `src/test/`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P5.T1: Section component** — covers: FR-8
   - [ ] **P5.T1.1:** Extract `DataBackupSection` into its own component so `settings.tsx` does not keep growing.

@@ -66,3 +66,31 @@
 - `cargo test --workspace` now runs 161 `rafiq_lib` tests (two new backup tests), 6 storage integration tests, and 252 `rafiq_core` tests.
 - The contract tests prove production registration order and names match the 51-entry array, with no duplicates.
 - The primary should run the exact composite verification string once, since the sandbox only allowed its constituents here.
+
+## Primary verification
+
+Re-run by the primary agent on the squashed checkpoint `594c952`:
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `pnpm check:ui` | 0 | biome 181 files clean, `tsc --noEmit` clean |
+| `pnpm check:rust` | 0 | rustfmt and clippy `-D warnings` clean |
+| `cargo test --workspace` | 0 | 252 + 6 + 161 passed |
+| `pnpm test` | 0 | 43 files, 429 tests |
+
+Review notes on `commands/backup.rs`: `swap_database` replaces the connection
+with an in-memory placeholder, drops the real handle, releases the `conn` lock
+across the path-based core call, then always reinstalls a fresh `init_db`
+connection and reports the reopen failure as the more serious error; two tests
+cover the success and failure reconnect paths. Lock order is always
+backup-mutex then connection-mutex, so export and restore cannot deadlock.
+`lock_backup` recovers a poisoned guard and bounds contention to 2 s before
+`E_BUSY`, matching NFR-5.
+
+Recorded deviation worth review attention: the command layer introduces an
+`E_IO` code for export/preview filesystem failures that is not in the eight
+codes listed in the plan. The UI must localize it in Phase 5. `ipc.ts` did not
+exist and was created; the dialog plugin is pinned to `=2.8.4` with
+`xdg-portal` because 2.9 needs rustc 1.94 while the toolchain is 1.92.
+The size test counts production lines before `#[cfg(test)] mod tests`, so
+`backup.rs` at 434 total lines still satisfies the 400-line production cap.

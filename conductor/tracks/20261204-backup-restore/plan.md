@@ -95,19 +95,23 @@
 - **Covers:** FR-1, FR-3, FR-7, FR-9, NFR-5, AC-10
 - **Touches:** `src-tauri/src/commands/backup.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`, `src-tauri/Cargo.toml`, `src-tauri/capabilities/`, `package.json`, `src/lib/ipc.ts`
 - **Verification:** `pnpm check:ui && pnpm check:rust && cargo test --workspace && pnpm test`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P4.T1: Dialog plugin** — covers: FR-1
-  - [ ] **P4.T1.1:** Add `tauri-plugin-dialog` (Rust + JS), register in `lib.rs`, add the capability entry.
-- [ ] **P4.T2: Commands** — covers: FR-1, FR-3, FR-7
-  - [ ] **P4.T2.1:** `export_backup`, `inspect_backup`, `restore_backup`, `list_snapshots`, `restore_snapshot`.
-  - [ ] **P4.T2.2:** Map `BackupError` to `{ code, message }` IPC payloads.
-- [ ] **P4.T3: Serialization and refresh** — covers: NFR-5, FR-9
-  - [ ] **P4.T3.1:** A `Mutex` guards export/restore/snapshot mutations; contention returns `E_BUSY` after the configured wait.
-  - [ ] **P4.T3.2:** Emit `backup:restored` after a successful swap.
-- [ ] **P4.T4: Contract bookkeeping** — covers: FR-1
-  - [ ] **P4.T4.1:** `ipc.ts` typed wrappers.
-  - [ ] **P4.T4.2:** Update every command-count assertion and the "46 commands" references to 51.
+**Result:** verified
+**Checkpoint:** 594c952
+**Evidence:** conductor/tracks/20261204-backup-restore/verification/phase-4.md
+
+- [x] **P4.T1: Dialog plugin** - covers: FR-1
+  - [x] **P4.T1.1:** Add `tauri-plugin-dialog` (Rust + JS), register in `lib.rs`, add the capability entry.
+- [x] **P4.T2: Commands** - covers: FR-1, FR-3, FR-7
+  - [x] **P4.T2.1:** `export_backup`, `inspect_backup`, `restore_backup`, `list_snapshots`, `restore_snapshot`.
+  - [x] **P4.T2.2:** Map `BackupError` to `{ code, message }` IPC payloads.
+- [x] **P4.T3: Serialization and refresh** - covers: NFR-5, FR-9
+  - [x] **P4.T3.1:** A `Mutex` guards export/restore/snapshot mutations; contention returns `E_BUSY` after the configured wait.
+  - [x] **P4.T3.2:** Emit `backup:restored` after a successful swap.
+- [x] **P4.T4: Contract bookkeeping** - covers: FR-1
+  - [x] **P4.T4.1:** `ipc.ts` typed wrappers.
+  - [x] **P4.T4.2:** Update every command-count assertion and the "46 commands" references to 51.
 
 ## Phase 5: Settings UI and localization
 

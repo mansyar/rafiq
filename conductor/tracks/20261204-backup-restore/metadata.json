@@ -1,0 +1,31 @@
+{
+  "id": "20261204-backup-restore",
+  "title": "Backup & Restore",
+  "type": "feature",
+  "status": "new",
+  "priority": "high",
+  "depends_on": ["20261203-prayer-preferences"],
+  "created_at": "2026-12-04T19:07:21+11:00",
+  "updated_at": "2026-12-04T19:07:21+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "feat/20261204-backup-restore",
+  "base_branch": "main",
+  "base_sha": "902b19baf2690d65b2f4b39c75304faba21d34e9",
+  "progress": {
+    "phases_total": 6,
+    "phases_verified": 0,
+    "tasks_total": 25,
+    "tasks_done": 0
+  },
+  "last_checkpoint": null,
+  "review_verdict": null,
+  "review_rounds": 0,
+  "doc_sync": "pending",
+  "pr_url": null,
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null
+}

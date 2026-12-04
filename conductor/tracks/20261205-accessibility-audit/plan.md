@@ -19,23 +19,27 @@ single-OS CI job, proving the wiring on the onboarding surface.
 `e2e/helpers/a11y.ts`, `e2e/a11y/onboarding.a11y.spec.ts`,
 `.github/workflows/ci.yml`.
 **Verification:** `pnpm test:a11y`
-**Status:** in_progress
+**Status:** verified
 
-- [ ] **P1.T1: Add the axe dev dependencies and the scan helper** — covers: FR-1, NFR-2, NFR-5
-  - [ ] P1.T1.1 Pin `@axe-core/playwright` and `axe-core` as dev dependencies; confirm the production bundle graph is untouched (`pnpm build` output size unchanged, no new entry in `src-tauri/Cargo.lock`).
-  - [ ] P1.T1.2 Implement `scanPage(page)` in `e2e/helpers/a11y.ts`: run axe with tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, return violations as `{ id, impact, targets }`, and expose `expectNoBlockingViolations()` that fails on `serious` or `critical`.
-  - [ ] P1.T1.3 Wait for content without sleeps: helper waits for `aria-busy` to clear and for a caller-supplied locator before scanning.
-- [ ] **P1.T2: Isolate the a11y project in Playwright** — covers: FR-8
-  - [ ] P1.T2.1 Add a Playwright project `a11y` with `testDir: './e2e/a11y'` and exclude that directory from the default project's `testMatch` so the 3-OS E2E job is unaffected.
-  - [ ] P1.T2.2 Add `"test:a11y": "playwright test --project=a11y"` and make it run the audit plus the guard project-wide.
-- [ ] **P1.T3: Prove the wiring on onboarding** — covers: FR-2
-  - [ ] P1.T3.1 `e2e/a11y/onboarding.a11y.spec.ts` drives onboarding with the existing mocked invoke harness and asserts no blocking violations.
-  - [ ] P1.T3.2 Record the initial violation inventory for onboarding, at every impact level, in the phase evidence file so Phase 2 has a baseline.
-- [ ] **P1.T4: Add the CI job** — covers: FR-8, NFR-1
-  - [ ] P1.T4.1 New job `accessibility` on `ubuntu-latest` running `pnpm test:a11y`, with the same dependency caching and browser install the E2E job uses.
-  - [ ] P1.T4.2 Confirm the job's wall-clock time is under three minutes, and that it runs only on pull requests and `main` pushes like the other checks.
+**Result:** verified
+**Checkpoint:** 7527b39
+**Evidence:** conductor/tracks/20261205-accessibility-audit/verification/phase-1.md
 
-## Phase 2: Onboarding and prayer log audit
+- [x] **P1.T1: Add the axe dev dependencies and the scan helper** — covers: FR-1, NFR-2, NFR-5
+  - [x] P1.T1.1 Pin `@axe-core/playwright` and `axe-core` as dev dependencies; confirm the production bundle graph is untouched (`pnpm build` output size unchanged, no new entry in `src-tauri/Cargo.lock`).
+  - [x] P1.T1.2 Implement `scanPage(page)` in `e2e/helpers/a11y.ts`: run axe with tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, return violations as `{ id, impact, targets }`, and expose `expectNoBlockingViolations()` that fails on `serious` or `critical`.
+  - [x] P1.T1.3 Wait for content without sleeps: helper waits for `aria-busy` to clear and for a caller-supplied locator before scanning.
+- [x] **P1.T2: Isolate the a11y project in Playwright** — covers: FR-8
+  - [x] P1.T2.1 Add a Playwright project `a11y` with `testDir: './e2e/a11y'` and exclude that directory from the default project's `testMatch` so the 3-OS E2E job is unaffected.
+  - [x] P1.T2.2 Add `"test:a11y": "playwright test --project=a11y"` and make it run the audit plus the guard project-wide.
+- [x] **P1.T3: Prove the wiring on onboarding** — covers: FR-2
+  - [x] P1.T3.1 `e2e/a11y/onboarding.a11y.spec.ts` drives onboarding with the existing mocked invoke harness and asserts no blocking violations.
+  - [x] P1.T3.2 Record the initial violation inventory for onboarding, at every impact level, in the phase evidence file so Phase 2 has a baseline.
+- [x] **P1.T4: Add the CI job** — covers: FR-8, NFR-1
+  - [x] P1.T4.1 New job `accessibility` on `ubuntu-latest` running `pnpm test:a11y`, with the same dependency caching and browser install the E2E job uses.
+  - [x] P1.T4.2 Confirm the job's wall-clock time is under three minutes, and that it runs only on pull requests and `main` pushes like the other checks.
+
+
 
 **Goal:** Fix every violation in onboarding and the prayer log, at every impact
 level, and leave both surfaces scanning clean.

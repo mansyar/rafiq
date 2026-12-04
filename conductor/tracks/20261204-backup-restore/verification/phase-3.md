@@ -101,3 +101,27 @@ alone are reported as blockers for the primary to run.
   "this backup is corrupt" before the confirm step.
 - Both the envelope path and the snapshot path persist `journal_mode = WAL` in
   the restored file; the app's `init_db` finds the journal mode it expects.
+
+## Primary verification
+
+The subagent reported `blocked` only because its sandbox denies `&&` chains and
+`pnpm`; all five tasks were committed. The primary ran the configured legs:
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `cargo test -p rafiq-core restore` | 0 | 18 passed |
+| `pnpm check:rust` | 0 | rustfmt and clippy `-D warnings` clean |
+
+So the phase gate passes and the report status is treated as verified, with the
+sandbox denial noted as the only blocker.
+
+Review notes on `restore.rs`: `validate` runs before any filesystem mutation;
+`read_backup_file` refuses symlinks and checks the 64 MiB bound from metadata
+before reading; staging is built at the backup's own schema version and migrated
+forward, with a count gate before and after; `swap_into_place` renames the live
+file aside and puts it back if the staging rename fails; `install_staging`
+protects every pre-existing snapshot while taking the pre-restore copy, so a
+failed restore leaves the snapshot set exactly as it was, and retention runs
+only after a successful swap. Recorded deviation: the restore API is
+path-based (`&Path`), since Rust cannot close a caller-owned connection; the
+Tauri layer must drop its handle and reopen with `init_db`.

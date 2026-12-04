@@ -67,22 +67,26 @@
 - **Covers:** FR-4, FR-5, FR-10, NFR-2, AC-2, AC-3, AC-4, AC-5
 - **Touches:** `crates/rafiq-core/src/storage/restore.rs`, `crates/rafiq-core/src/storage/backup.rs`, `crates/rafiq-core/src/storage/db.rs`, `crates/rafiq-core/src/storage/mod.rs`
 - **Verification:** `cargo test -p rafiq-core restore && pnpm check:rust`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Parse and validate** — covers: FR-5, FR-10
-  - [ ] **P3.T1.1:** Typed `BackupError` with stable codes: `E_PARSE`, `E_CHECKSUM`, `E_FORMAT_TOO_NEW`, `E_SCHEMA_TOO_NEW`, `E_COUNT_MISMATCH`, `E_INTEGRITY`, `E_TOO_LARGE`, `E_BUSY`.
-  - [ ] **P3.T1.2:** Reject files over 64 MiB; verify format, checksum, counts, and `schema_version <= SCHEMA_VERSION`.
-- [ ] **P3.T2: Staging database** — covers: FR-4
-  - [ ] **P3.T2.1:** Create a temp DB, migrate to current, insert all rows in one transaction with foreign keys enforced.
-  - [ ] **P3.T2.2:** Verify counts and `PRAGMA integrity_check` on staging before any swap.
-- [ ] **P3.T3: Atomic swap** — covers: NFR-2, AC-5
-  - [ ] **P3.T3.1:** Take the pre-restore snapshot, close the connection, rename staging over `rafiq.db`, reopen.
-  - [ ] **P3.T3.2:** Injected mid-insert failure leaves the original DB and snapshot count untouched.
-- [ ] **P3.T4: Snapshot restore** — covers: FR-7
-  - [ ] **P3.T4.1:** Reuse the swap path for a snapshot file, with its own pre-restore snapshot.
-- [ ] **P3.T5: Round trip** — covers: AC-2, AC-4
-  - [ ] **P3.T5.1:** Export → clear tables → restore → compare every row of every table.
-  - [ ] **P3.T5.2:** A v2 backup restores with all rows preserved.
+**Result:** verified
+**Checkpoint:** 247063b
+**Evidence:** conductor/tracks/20261204-backup-restore/verification/phase-3.md
+
+- [x] **P3.T1: Parse and validate** - covers: FR-5, FR-10
+  - [x] **P3.T1.1:** Typed `BackupError` with stable codes: `E_PARSE`, `E_CHECKSUM`, `E_FORMAT_TOO_NEW`, `E_SCHEMA_TOO_NEW`, `E_COUNT_MISMATCH`, `E_INTEGRITY`, `E_TOO_LARGE`, `E_BUSY`.
+  - [x] **P3.T1.2:** Reject files over 64 MiB; verify format, checksum, counts, and `schema_version <= SCHEMA_VERSION`.
+- [x] **P3.T2: Staging database** - covers: FR-4
+  - [x] **P3.T2.1:** Create a temp DB, migrate to current, insert all rows in one transaction with foreign keys enforced.
+  - [x] **P3.T2.2:** Verify counts and `PRAGMA integrity_check` on staging before any swap.
+- [x] **P3.T3: Atomic swap** - covers: NFR-2, AC-5
+  - [x] **P3.T3.1:** Take the pre-restore snapshot, close the connection, rename staging over `rafiq.db`, reopen.
+  - [x] **P3.T3.2:** Injected mid-insert failure leaves the original DB and snapshot count untouched.
+- [x] **P3.T4: Snapshot restore** - covers: FR-7
+  - [x] **P3.T4.1:** Reuse the swap path for a snapshot file, with its own pre-restore snapshot.
+- [x] **P3.T5: Round trip** - covers: AC-2, AC-4
+  - [x] **P3.T5.1:** Export → clear tables → restore → compare every row of every table.
+  - [x] **P3.T5.2:** A v2 backup restores with all rows preserved.
 
 ## Phase 4: Tauri commands and IPC contract
 

@@ -49,18 +49,21 @@ level, and leave both surfaces scanning clean.
 `e2e/a11y/onboarding.a11y.spec.ts`, `e2e/a11y/prayer-log.a11y.spec.ts`,
 `src/i18n/locales/en.json`, `src/i18n/locales/id.json`.
 **Verification:** `pnpm test:a11y && pnpm test`
-**Status:** in_progress
+**Status:** verified
+**Result:** verified
+**Checkpoint:** 8323de8
+**Evidence:** conductor/tracks/20261205-accessibility-audit/verification/phase-2.md
 
-- [ ] **P2.T1: Add the prayer-log audit spec** — covers: FR-2
-  - [ ] P2.T1.1 Scan the log with entries and with no entries (empty state), asserting no blocking violations in each.
-- [ ] **P2.T2: Fix onboarding findings** — covers: FR-4
-  - [ ] P2.T2.1 Fix roles, names, labels, heading order and contrast reported for onboarding; prefer existing tokens and semantics over new styles.
-  - [ ] P2.T2.2 Confirm screen-reader-visible labels exist for every step's primary and secondary action.
-- [ ] **P2.T3: Fix prayer-log findings** — covers: FR-4
-  - [ ] P2.T3.1 Fix the reported log violations (status toggles, list semantics, date headings, tap targets).
-  - [ ] P2.T3.2 Re-run both scans until the phase reports zero violations of any impact, and record the before/after counts.
-- [ ] **P2.T4: Regressions in the existing unit tests** — covers: NFR-4
-  - [ ] P2.T4.1 Update `src/pages/log.test.tsx` and any onboarding test affected by role or label changes; no behaviour change is allowed to slip in under a semantic fix.
+- [x] **P2.T1: Add the prayer-log audit spec** — covers: FR-2
+  - [x] P2.T1.1 Scan the log with entries and with no entries (empty state), asserting no blocking violations in each.
+- [x] **P2.T2: Fix onboarding findings** — covers: FR-4
+  - [x] P2.T2.1 Fix roles, names, labels, heading order and contrast reported for onboarding; prefer existing tokens and semantics over new styles.
+  - [x] P2.T2.2 Confirm screen-reader-visible labels exist for every step's primary and secondary action.
+- [x] **P2.T3: Fix prayer-log findings** — covers: FR-4
+  - [x] P2.T3.1 Fix the reported log violations (status toggles, list semantics, date headings, tap targets).
+  - [x] P2.T3.2 Re-run both scans until the phase reports zero violations of any impact, and record the before/after counts.
+- [x] **P2.T4: Regressions in the existing unit tests** — covers: NFR-4
+  - [x] P2.T4.1 Update `src/pages/log.test.tsx` and any onboarding test affected by role or label changes; no behaviour change is allowed to slip in under a semantic fix.
 
 ## Phase 3: Quran reader, Arabic semantics, locale matrix
 

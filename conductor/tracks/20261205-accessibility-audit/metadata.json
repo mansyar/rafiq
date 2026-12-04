@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": ["20261203-prayer-preferences"],
   "created_at": "2026-12-05T10:15:00+11:00",
-  "updated_at": "2026-12-05T07:04:07+11:00",
+  "updated_at": "2026-12-05T07:45:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261205-accessibility-audit",
@@ -14,11 +14,11 @@
   "base_sha": "5fb7fe2f7d588574bacac855d420bf2dfeed38af",
   "progress": {
     "phases_total": 5,
-    "phases_verified": 1,
+    "phases_verified": 2,
     "tasks_total": 19,
-    "tasks_done": 4
+    "tasks_done": 8
   },
-  "last_checkpoint": "7527b39",
+  "last_checkpoint": "8323de8",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

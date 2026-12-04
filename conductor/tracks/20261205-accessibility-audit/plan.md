@@ -49,7 +49,7 @@ level, and leave both surfaces scanning clean.
 `e2e/a11y/onboarding.a11y.spec.ts`, `e2e/a11y/prayer-log.a11y.spec.ts`,
 `src/i18n/locales/en.json`, `src/i18n/locales/id.json`.
 **Verification:** `pnpm test:a11y && pnpm test`
-**Status:** not started
+**Status:** in_progress
 
 - [ ] **P2.T1: Add the prayer-log audit spec** — covers: FR-2
   - [ ] P2.T1.1 Scan the log with entries and with no entries (empty state), asserting no blocking violations in each.

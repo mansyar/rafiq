@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   type A11yViolation,
   expectNoBlockingViolations,
+  expectNoViolationsOfAnyImpact,
   scanPage,
   waitForSettled,
 } from '../helpers/a11y';
@@ -121,8 +122,13 @@ test.describe('Axe gate guard', () => {
 
     const moderate = requireViolation(findings, 'meta-viewport');
     expect(moderate.impact, 'axe 4.14 reports meta-viewport at moderate impact').toBe('moderate');
-    // Non-blocking: a plain await, not a rejected-expect assertion.
+    // Non-blocking: a plain await, not a rejected-expect assertion. The
+    // any-impact assertion, which the surface specs rely on, must still reject.
     await expectNoBlockingViolations([moderate]);
+    expectNoViolationsOfAnyImpact([]);
+    await expect(async () => expectNoViolationsOfAnyImpact([moderate])).rejects.toThrow(
+      /of any impact/,
+    );
 
     // Same rule, same target - only the impact changes to a blocking one.
     const serious = { ...moderate, impact: 'serious' };

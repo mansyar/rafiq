@@ -310,24 +310,32 @@ the coverage/target layout aligned.
   > assertion and mirrors the Rust preference validation in the mock.
 
   > **Note (2026-12-05):** Track `20261205-accessibility-audit` adds a blocking
-  > **axe gate**: `pnpm test:a11y` runs the `a11y` Playwright project (isolated —
+  > **axe gate**: `pnpm test:a11y` runs the `a11y` Playwright project (isolated -
   > the default `chromium` project ignores `e2e/a11y/**`, so the 3-OS E2E suite
   > keeps its existing specs) on `axe-core` 4.14.1 via `@axe-core/playwright`
-  > 4.14.1 with the default rule set and the WCAG tag filter (no `disableRules`
-  > anywhere). Threshold: `serious` and `critical` **block**; `moderate` and
-  > `minor` are reported in the `*-violations` attachments only. Every audited
-  > surface is scanned in **both locales** (`en` + `id`) through
-  > `runLocaleMatrix`. CI job `accessibility` / **Accessibility (axe, Chromium)**
-  > on `ubuntu-latest` runs `pnpm test:a11y` (10-minute budget, artifacts on
-  > failure). Helpers in `e2e/helpers/a11y.ts`: `scanPage`,
-  > `expectNoBlockingViolations`, `waitForSettled` (emulates reduced motion and
-  > disables transitions before scanning), `auditFocusTraversal`,
-  > `tabToNamedControl`, `expectEscapeRestoresFocus`. **To add a new screen:**
-  > create `e2e/a11y/<screen>.a11y.spec.ts` using `installMockTauri` +
-  > `waitForSettled` + `scanPage`, attach each scan's JSON, assert once at the end
-  > with `expectNoBlockingViolations(allViolations, step)`, and if the screen has
-  > interactive controls add a keyboard case to `e2e/a11y/keyboard.spec.ts`;
-  > `e2e/a11y/guard.spec.ts` proves the gate still fails on injected violations.
+  > 4.14.1 with the default rule set and the WCAG 2.2 A/AA tag filter (no
+  > `disableRules` anywhere). Threshold: **zero violations of any impact** on an
+  > audited surface - `expectNoViolationsOfAnyImpact` asserts the whole result
+  > list, not only the blocking severities; `expectNoBlockingViolations` exists
+  > so `guard.spec.ts` can still prove that `serious`/`critical` stop a build
+  > while `moderate`/`minor` are attached for triage. Every audited surface is
+  > scanned in **both locales** (`en` + `id`) through `runLocaleMatrix`, which
+  > asserts the locale list against a hand-written literal so coverage cannot be
+  > shrunk by editing the list. CI job `accessibility` /
+  > **Accessibility (axe, Chromium)** on `ubuntu-latest` runs `pnpm test:a11y`
+  > (10-minute budget, artifacts on failure). Helpers in `e2e/helpers/a11y.ts`:
+  > `scanPage`, `expectNoViolationsOfAnyImpact`, `expectNoBlockingViolations`,
+  > `waitForSettled` (emulates reduced motion - including before first
+  > navigation via `runLocaleMatrix` - and disables transitions before
+  > scanning), `auditFocusTraversal`, `tabToNamedControl`,
+  > `expectEscapeRestoresFocus`. **To add a new screen:** create
+  > `e2e/a11y/<screen>.a11y.spec.ts` using `installMockTauri` +
+  > `waitForSettled` + `scanPage`, attach each scan's JSON, and assert the
+  > aggregate with `expectNoViolationsOfAnyImpact(allViolations, step)`; if the
+  > screen has interactive controls add a keyboard case to
+  > `e2e/a11y/keyboard.spec.ts`. `e2e/a11y/guard.spec.ts` proves the gate still
+  > fails on injected violations and that the any-impact assertion rejects a
+  > moderate finding.
 
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),

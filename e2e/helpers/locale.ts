@@ -1,13 +1,16 @@
 import { type Browser, expect, type Page } from '@playwright/test';
 
+/** The locales the accessibility gate must cover (spec FR-3). */
+export const AUDIT_LOCALES = ['en', 'id'] as const;
+export type AuditLocale = (typeof AUDIT_LOCALES)[number];
+
 /**
- * The locales the accessibility gate must cover (spec FR-3). Frozen separately
- * from `AUDIT_LOCALES` so the matrix cannot be shrunk by editing one list: the
- * gate asserts both the audited list and the completed runs against this.
+ * Second, independent copy of the required coverage, written out by hand so it
+ * cannot be shrunk by the same edit that changes `AUDIT_LOCALES`. A locale
+ * dropped from the list above therefore fails here instead of quietly
+ * halving the matrix.
  */
-export const REQUIRED_LOCALES = ['en', 'id'] as const;
-export type AuditLocale = (typeof REQUIRED_LOCALES)[number];
-export const AUDIT_LOCALES: readonly AuditLocale[] = REQUIRED_LOCALES;
+const EXPECTED_COVERAGE = ['en', 'id'] as const;
 
 const STORAGE_KEY = 'rafiq:e2e:mock';
 
@@ -47,17 +50,18 @@ export async function seedLocale(page: Page, locale: AuditLocale): Promise<void>
 
 /**
  * Runs an audit once per supported locale in an isolated browser context and
- * fails unless every required locale actually completed. A locale can
- * therefore never be silently dropped from the matrix: removing it from
- * AUDIT_LOCALES fails the first assertion, and a run that silently skips it
- * fails the second.
+ * fails unless the list still covers every required locale and every one of
+ * them actually completed. Two independent assertions guard the matrix: the
+ * list itself (against the hand-written literal above) and the completed runs
+ * (against the list), so neither an edited list nor a silently skipped locale
+ * can leave the gate green.
  */
 export async function runLocaleMatrix(
   browser: Browser,
   audit: (page: Page, locale: AuditLocale) => Promise<void>,
 ): Promise<void> {
   expect([...AUDIT_LOCALES], 'the audit list must contain every required locale').toEqual([
-    ...REQUIRED_LOCALES,
+    ...EXPECTED_COVERAGE,
   ]);
   const completed: AuditLocale[] = [];
   for (const locale of AUDIT_LOCALES) {
@@ -76,6 +80,6 @@ export async function runLocaleMatrix(
     }
   }
   expect(completed, 'the accessibility gate must audit every required locale').toEqual([
-    ...REQUIRED_LOCALES,
+    ...AUDIT_LOCALES,
   ]);
 }

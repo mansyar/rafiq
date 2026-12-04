@@ -113,6 +113,46 @@ pub struct Counts {
     pub settings: u64,
 }
 
+impl Counts {
+    /// Counts derived from the rows actually present in `data`.
+    pub fn of(data: &BackupData) -> Self {
+        Self {
+            meta: data.meta.len() as u64,
+            prayer_log: data.prayer_log.len() as u64,
+            quran_bookmarks: data.quran_bookmarks.len() as u64,
+            quran_progress: data.quran_progress.len() as u64,
+            quran_surah_notes: data.quran_surah_notes.len() as u64,
+            recitation: data.recitation.len() as u64,
+            settings: data.settings.len() as u64,
+        }
+    }
+
+    /// The first table whose count differs from `actual`, with `self` treated
+    /// as the declared counts and `actual` as the observed ones.
+    pub fn first_mismatch(&self, actual: &Self) -> Option<(&'static str, u64, u64)> {
+        let tables = [
+            ("meta", self.meta, actual.meta),
+            ("prayer_log", self.prayer_log, actual.prayer_log),
+            (
+                "quran_bookmarks",
+                self.quran_bookmarks,
+                actual.quran_bookmarks,
+            ),
+            ("quran_progress", self.quran_progress, actual.quran_progress),
+            (
+                "quran_surah_notes",
+                self.quran_surah_notes,
+                actual.quran_surah_notes,
+            ),
+            ("recitation", self.recitation, actual.recitation),
+            ("settings", self.settings, actual.settings),
+        ];
+        tables
+            .into_iter()
+            .find(|(_table, declared, observed)| declared != observed)
+    }
+}
+
 /// A format-v1 backup document (FR-2).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Envelope {

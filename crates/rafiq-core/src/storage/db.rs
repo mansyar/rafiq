@@ -151,9 +151,21 @@ fn migrate(conn: &mut Connection, store: Option<&SnapshotStore>) -> Result<()> {
         }
     }
 
+    apply_migrations_through(conn, SCHEMA_VERSION)
+}
+
+/// Applies every migration after the current version up to and including
+/// `target`, updating `meta.schema_version` as it goes.
+///
+/// Restore uses this twice: once to build a staging database at the backup's
+/// schema version before inserting its rows, and once to migrate those rows
+/// forward to [`SCHEMA_VERSION`]. No snapshot is taken; the staging database
+/// has no previous state worth protecting.
+pub(crate) fn apply_migrations_through(conn: &mut Connection, target: i64) -> Result<()> {
+    let current = schema_version(conn)?;
     for (index, migration) in MIGRATIONS.iter().enumerate() {
         let version = (index + 1) as i64;
-        if version > current {
+        if version > current && version <= target {
             let tx = conn.transaction()?;
             tx.execute_batch(migration)?;
             tx.execute(

@@ -5,6 +5,7 @@ mod db;
 mod prayer_preferences;
 mod quran_notes;
 mod recitation;
+mod restore;
 mod settings;
 mod snapshot;
 
@@ -22,6 +23,10 @@ pub use quran_notes::{
     QuranSurahNote, BOOKMARK_NOTE_MAX_CHARS, SURAH_NOTE_MAX_CHARS,
 };
 pub use recitation::{cache_summary, CachedAudio, RecitationCacheSummary, RecitationRepo};
+pub use restore::{
+    read_backup_file, restore_envelope, restore_snapshot, validate, BackupError, RestoreSummary,
+    MAX_BACKUP_BYTES,
+};
 pub use settings::SettingsRepo;
 pub use snapshot::{Snapshot, SnapshotStore, SNAPSHOT_RETENTION};
 

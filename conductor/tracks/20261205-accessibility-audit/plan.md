@@ -78,7 +78,7 @@ locales.
 `e2e/a11y/arabic.a11y.spec.ts`, `src/test/arabic-semantics.test.tsx`,
 `src/i18n/locales/en.json`, `src/i18n/locales/id.json`.
 **Verification:** `pnpm test:a11y && pnpm test`
-**Status:** not started
+**Status:** in_progress
 
 - [ ] **P3.T1: Complete the Arabic attribute contract** — covers: FR-6, FR-7
   - [ ] P3.T1.1 Audit every Arabic render path and add the missing `lang="ar"` / `dir="rtl"`; isolate embedded Latin (transliteration, ayah numbers) with `dir="ltr"` wrappers or `bdi`.

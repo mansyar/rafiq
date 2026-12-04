@@ -147,17 +147,21 @@
 - **Covers:** AC-1, AC-2, AC-3, AC-4, AC-7, NFR-1
 - **Touches:** `e2e/backup-restore.spec.ts`, `e2e/support/`, `scripts/native-smoke.mjs`, `scripts/schema-compat.mjs`, `conductor/tech-stack.md`
 - **Verification:** `pnpm verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P6.T1: Mock extension** - covers: FR-1
-  - [ ] **P6.T1.1:** Add the five commands and the event to the IPC mock.
-- [ ] **P6.T2: E2E** - covers: AC-2, AC-3
-  - [ ] **P6.T2.1:** Export → restore → data intact.
-  - [ ] **P6.T2.2:** A corrupt file surfaces its code; cancel changes nothing.
-- [ ] **P6.T3: Native smoke** - covers: AC-1, AC-4
-  - [ ] **P6.T3.1:** Seed → export → wipe → restore → assert row counts with `node --experimental-sqlite`.
-  - [ ] **P6.T3.2:** Extend schema-compat to assert the pre-migration snapshot appears.
-- [ ] **P6.T4: Docs** - covers: NFR-1
-  - [ ] **P6.T4.1:** `tech-stack.md`: 51 commands, backup format v1, snapshot retention 5, plaintext decision.
-- [ ] **P6.T5: Export budget** - covers: NFR-3
-  - [ ] **P6.T5.1:** Measure a 10,000-row `prayer_log` export and assert it completes in under one second.
+**Result:** verified
+**Checkpoint:** 57d7488
+**Evidence:** conductor/tracks/20261204-backup-restore/verification/phase-6.md
+
+- [x] **P6.T1: Mock extension** - covers: FR-1
+  - [x] **P6.T1.1:** Add the five commands and the event to the IPC mock.
+- [x] **P6.T2: E2E** - covers: AC-2, AC-3
+  - [x] **P6.T2.1:** Export → restore → data intact.
+  - [x] **P6.T2.2:** A corrupt file surfaces its code; cancel changes nothing.
+- [x] **P6.T3: Native smoke** - covers: AC-1, AC-4
+  - [x] **P6.T3.1:** Seed → export → wipe → restore → assert row counts with `node --experimental-sqlite`.
+  - [x] **P6.T3.2:** Extend schema-compat to assert the pre-migration snapshot appears.
+- [x] **P6.T4: Docs** - covers: NFR-1
+  - [x] **P6.T4.1:** `tech-stack.md`: 51 commands, backup format v1, snapshot retention 5, plaintext decision.
+- [x] **P6.T5: Export budget** - covers: NFR-3
+  - [x] **P6.T5.1:** Measure a 10,000-row `prayer_log` export and assert it completes in under one second.

@@ -82,3 +82,34 @@
 - The mock's `restore_snapshot` restores snapshots created during the session;
   the two fixture rows render in the list but deliberately cannot be restored by
   the mock (they represent files the core would own).
+
+## Primary verification
+
+The subagent's `pnpm verify` passed (exit 0, including the new NFR-3 budget test at
+107.5 ms), but two actions were denied by its sandbox: the `tech-stack.md` note
+and running the Playwright spec. The primary completed both.
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `pnpm verify` | 0 | versions, biome/tsc, 439 Vitest, audit, diff-coverage, native-smoke unit, rustfmt/clippy, full workspace tests, schema-compat |
+| `pnpm exec playwright test e2e/backup-restore.spec.ts` | 0 | 3 passed |
+| `pnpm exec playwright test` | 0 | 61 passed (full suite) |
+| `cargo test -p rafiq-core exporting_ten_thousand_prayer_log_rows_stays_under_one_second` | 0 | 1 passed |
+
+The docs deliverable was written by the primary as a dated 2026-12-04 note in
+`conductor/tech-stack.md` covering 51 commands, `rafiq.backup` v1 with the
+SHA-256 payload checksum, snapshot location and retention of five, the
+plaintext-by-decision rationale, the atomic staging swap, and the measured
+export budget.
+
+One real defect surfaced while running the spec: every `listen()` cleanup threw
+`Cannot read properties of undefined (reading 'unregisterListener')` because the
+E2E mock never installed `window.__TAURI_EVENT_PLUGIN_INTERNALS__`. Fixed in
+`e2e/helpers/mock-tauri.ts` by registering `unregisterListener` so unlisten
+prunes the mock listener map. The production path is unaffected; the mock was
+incomplete. Re-ran the full Playwright suite afterwards: 61 passed, no unhandled
+rejections.
+
+Accepted deviations: the mock lives at `e2e/helpers/mock-tauri.ts` (every
+existing spec imports it there) rather than `e2e/support/`; the schema-compat
+fixture is v3→v4, so the asserted slug is `pre-migration-v3-to-v4`.

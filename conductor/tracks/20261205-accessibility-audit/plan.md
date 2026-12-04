@@ -106,9 +106,9 @@ visible focus, and dialog escape with focus return.
 `src/pages/onboarding.tsx`, `src/pages/log.tsx`,
 `src/pages/quran-reader.tsx`.
 **Verification:** `pnpm test:a11y && pnpm test`
-**Status:** not started
+**Status:** in_progress
 
-- [ ] **P4.T1: Tab traversal** — covers: FR-5
+- [ ] **P4.T1: Tab traversal** - covers: FR-5
   - [ ] P4.T1.1 For each surface, Tab from the top of the page to each primary action and assert it becomes focused within a bounded number of presses; fail on focus entering a hidden or inert subtree.
 - [ ] **P4.T2: Visible focus** — covers: FR-5
   - [ ] P4.T2.1 For every reachable control, assert a visible focus indicator (outline, ring or equivalent) is rendered while focused; skip nothing silently.

@@ -95,7 +95,7 @@
 - **Covers:** FR-1, FR-3, FR-7, FR-9, NFR-5, AC-10
 - **Touches:** `src-tauri/src/commands/backup.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`, `src-tauri/Cargo.toml`, `src-tauri/capabilities/`, `package.json`, `src/lib/ipc.ts`
 - **Verification:** `pnpm check:ui && pnpm check:rust && cargo test --workspace && pnpm test`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Dialog plugin** — covers: FR-1
   - [ ] **P4.T1.1:** Add `tauri-plugin-dialog` (Rust + JS), register in `lib.rs`, add the capability entry.

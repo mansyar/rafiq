@@ -11,7 +11,7 @@
     "20261205-packaged-smoke-macos-linux"
   ],
   "created_at": "2026-12-06T02:06:00+11:00",
-  "updated_at": "2026-12-06T03:02:00+11:00",
+  "updated_at": "2026-12-06T09:24:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261206-release-160",
@@ -19,11 +19,11 @@
   "base_sha": "af51954807f4c2ab68cdd1b9842cc3e515890a0c",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 2,
+    "phases_verified": 4,
     "tasks_total": 14,
-    "tasks_done": 8
+    "tasks_done": 14
   },
-  "last_checkpoint": "b21ef99",
+  "last_checkpoint": "26c4d49ff1f97053545d04c3a8daf4ba0346c733",
   "review_verdict": "PASS",
   "review_rounds": 2,
   "doc_sync": "none",

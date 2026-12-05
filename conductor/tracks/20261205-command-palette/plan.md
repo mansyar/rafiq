@@ -101,7 +101,7 @@
 - **Covers:** NFR-2, NFR-5
 - **Touches:** `conductor/tech-stack.md`, `conductor/product-guidelines.md`
 - **Verification:** `pnpm verify && pnpm exec playwright test && pnpm test:a11y`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P5.T1: Tech-stack note** — covers: NFR-2
   - [ ] **P5.T1.1:** dated note covering the palette, the registry and matcher, the shortcut sheet, and that no runtime dependency or IPC command was added.

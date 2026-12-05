@@ -88,6 +88,20 @@ export function requireDisplay(env = process.env) {
   );
 }
 
+/**
+ * Splits a prayer row's text into its name and time.
+ *
+ * WebDriver's `getText` joins the row's inline children without adding a space,
+ * so the packaged UI reports `Fajr03:59`. The time is the first run of digits, so
+ * splitting there keeps `Fajr 03:59`, `Fajr03:59` and a bare `Fajr` all correct.
+ */
+export function splitPrayerRowText(text) {
+  const trimmed = String(text ?? '').trim();
+  const match = trimmed.match(/^(.+?)\s*(\d{1,2}[:.]\d{2}.*)$/);
+  if (!match) return { name: trimmed, time: '' };
+  return { name: match[1].trim(), time: match[2].trim() };
+}
+
 /** Parses `Fajr — Missed (4 Dec)` (both hyphen and em dash are accepted). */
 export function statusFromGridLabel(label) {
   const match = /^(\S+)\s+[—–-]\s+(.+?)\s+\(([^)]+)\)$/.exec(label ?? '');
@@ -347,8 +361,7 @@ async function readTodayUi(driver, log) {
   const prayerRows = [];
   for (const element of elements) {
     const text = ((await driver.getText(element)) ?? '').trim();
-    const [name, ...timeParts] = text.split(/\s+/);
-    prayerRows.push({ name: name ?? '', time: timeParts.join(' ') });
+    prayerRows.push(splitPrayerRowText(text));
   }
   log(`Today UI prayers: ${prayerRows.map((row) => `${row.name} ${row.time}`).join(', ')}`);
   return { prayerRows };

@@ -10,6 +10,7 @@ import {
   resolveDriverPath,
   resolveDriverPort,
   requireDisplay,
+  splitPrayerRowText,
   statusFromGridLabel,
   validateLinuxResult,
 } from '../native-smoke-linux.mjs';
@@ -225,4 +226,16 @@ test('stopApp keeps signalling the single pid when no group is requested', async
   });
   assert.deepEqual(child.signals, ['SIGTERM']);
   assert.equal(outcome.stopped, true);
+});
+
+test('splitPrayerRowText separates the name from the time the way WebKitWebDriver joins them', () => {
+  // getText returns the row's inline children with no separator, so the packaged
+  // Today list reads "Fajr03:59". The first CI run that reached this step failed
+  // here with every row's name carrying its own time.
+  assert.deepEqual(splitPrayerRowText('Fajr03:59'), { name: 'Fajr', time: '03:59' });
+  assert.deepEqual(splitPrayerRowText('Fajr 03:59'), { name: 'Fajr', time: '03:59' });
+  assert.deepEqual(splitPrayerRowText('  Subuh04:12 '), { name: 'Subuh', time: '04:12' });
+  assert.deepEqual(splitPrayerRowText('Maghrib20:30'), { name: 'Maghrib', time: '20:30' });
+  assert.deepEqual(splitPrayerRowText('Isha'), { name: 'Isha', time: '' });
+  assert.deepEqual(splitPrayerRowText(''), { name: '', time: '' });
 });

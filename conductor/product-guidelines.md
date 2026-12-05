@@ -82,6 +82,24 @@ three automatically and the rest is reviewed by hand.
 native window chrome and the system tray, and OS-level high-contrast or zoom settings.
 Those stay manual checks and belong in the release checklist, not in a passing CI run.
 
+## Keyboard Model
+
+Rafiq is usable without a mouse, and the palette is the fast path rather than a
+power-user extra.
+
+1. **Every screen is reachable through the palette.** Each route has a navigation
+   command, so `Cmd/Ctrl+K` plus a few letters replaces hunting the sidebar.
+2. **Actions live beside the screens they belong to.** The palette logs today's
+   prayers and jumps to a surah or ayah; it does not silently perform destructive or
+   irreversible work (restores, deletions) — those stay behind their own explicit
+   confirmations.
+3. **Bindings are documented in the app.** `?` opens the shortcut sheet, which lists
+   the global keys, the palette's own keys and the Escape convention. A new binding
+   ships with its row in that sheet and a keyboard case in the accessibility suite.
+4. **Keys never fight text entry.** A shortcut that would open a surface is ignored
+   while the user is typing in an input, textarea, select or contenteditable element,
+   and during IME composition.
+
 ## What We Won't Do
 - No dark patterns, no data collection, no ads, no premium gates.
 - No decorative clutter in the mushaf view — the Quran text is sacred and

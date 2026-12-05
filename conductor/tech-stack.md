@@ -337,6 +337,33 @@ the coverage/target layout aligned.
   > fails on injected violations and that the any-impact assertion rejects a
   > moderate finding.
 
+> **Note (2026-12-05):** Track `20261205-command-palette` adds a **global
+> command palette** (`Cmd/Ctrl+K`) and a **shortcut sheet** (`?`), both mounted in
+> the authenticated `Layout` (`src/components/layout.tsx`) and never on
+> onboarding. Commands come from one dependency-free registry,
+> `src/lib/commands.ts`: `buildCommands({ translate, loggedPrayers })` returns the
+> seven navigation commands (Today, Quran, Bookmarks, Reader, Log, Calendar,
+> Settings), one `help-shortcuts` command, and one `log <prayer>` command per
+> prayer not already logged today; `filterCommands` is a case-insensitive fuzzy
+> **subsequence** match over label + keywords, ordered by
+> `COMMAND_GROUP_ORDER` then an explicit-locale `localeCompare`.
+> `parseQuranAyah` / `resolveQuranTarget` turn `2:255` (also `2 255`, `2.255`,
+> `surah 2:255`) into `/quran/2?ayah=255`, collapsing a missing or out-of-range
+> ayah to the surah top. Prayer commands call the existing `logPrayer(today)` and
+> invalidate the log query keys; nothing is persisted by opening the palette
+> (NFR-7). The listbox is `listbox > group[aria-label] > option` with the visual
+> group caption `aria-hidden` - an earlier `<h3>` inside each group failed axe's
+> `aria-required-children`. Global keys are handled by
+> `use-global-shortcuts.ts`: a `[role="dialog"][aria-modal="true"]` blocks
+> `Cmd/Ctrl+K`, `?` is ignored in inputs/textareas/selects/contenteditable, and
+> `event.isComposing` is always ignored. **No runtime dependency and no IPC
+> command were added** - the contract stays at 51 commands. Coverage:
+> `e2e/a11y/command-palette.a11y.spec.ts` scans the closed page, palette default,
+> filtered and empty states, and the sheet in `en` and `id` at zero violations of
+> any impact; `e2e/a11y/keyboard.spec.ts` owns the keyboard model, including a
+> retry around the first `Cmd/Ctrl+K` because the window listener attaches in an
+> effect after first paint.
+
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),
   Linux (AppImage/.deb/.rpm)

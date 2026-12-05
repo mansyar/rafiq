@@ -12,9 +12,50 @@
   "nav": {
     "today": "Today",
     "quran": "Quran",
+    "bookmarks": "Bookmarks",
+    "reader": "Reader",
     "log": "Log",
     "calendar": "Calendar",
     "settings": "Settings"
+  },
+  "commands": {
+    "title": "Command palette",
+    "placeholder": "Search commands…",
+    "listLabel": "Commands",
+    "resultCount": "{{count}} results",
+    "resultCount_one": "{{count}} result",
+    "resultCount_other": "{{count}} results",
+    "empty": "No matching commands",
+    "logPrayer": "Log {{prayer}}",
+    "loggedPrayer": "Logged {{prayer}}",
+    "logFailed": "Could not log the prayer",
+    "showShortcuts": "Show keyboard shortcuts",
+    "group": {
+      "navigate": "Navigate",
+      "quran": "Quran",
+      "prayers": "Prayers"
+    },
+    "sheet": {
+      "title": "Keyboard shortcuts",
+      "close": "Close",
+      "description": "Use these shortcuts anywhere in Rafiq.",
+      "keys": {
+        "palette": "Open command palette",
+        "sheet": "Show keyboard shortcuts",
+        "move": "Move between results",
+        "jump": "Jump to the first or last result",
+        "run": "Run the selected command",
+        "close": "Close a dialog"
+      },
+      "bindings": {
+        "palette": "Cmd/Ctrl+K",
+        "sheet": "?",
+        "move": "ArrowUp / ArrowDown",
+        "jump": "Home / End",
+        "run": "Enter",
+        "close": "Escape"
+      }
+    }
   },
   "page": {
     "today": {

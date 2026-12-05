@@ -12,9 +12,50 @@
   "nav": {
     "today": "Hari Ini",
     "quran": "Al-Qur\u2019an",
+    "bookmarks": "Markah",
+    "reader": "Pembaca",
     "log": "Catatan",
     "calendar": "Kalender",
     "settings": "Pengaturan"
+  },
+  "commands": {
+    "title": "Palette perintah",
+    "placeholder": "Cari perintah…",
+    "listLabel": "Perintah",
+    "resultCount": "{{count}} hasil",
+    "resultCount_one": "{{count}} hasil",
+    "resultCount_other": "{{count}} hasil",
+    "empty": "Tidak ada perintah yang cocok",
+    "logPrayer": "Catat {{prayer}}",
+    "loggedPrayer": "{{prayer}} tercatat",
+    "logFailed": "Gagal mencatat salat",
+    "showShortcuts": "Tampilkan pintasan keyboard",
+    "group": {
+      "navigate": "Navigasi",
+      "quran": "Al-Qur'an",
+      "prayers": "Salat"
+    },
+    "sheet": {
+      "title": "Pintasan keyboard",
+      "close": "Tutup",
+      "description": "Gunakan pintasan ini di mana saja di Rafiq.",
+      "keys": {
+        "palette": "Buka palette perintah",
+        "sheet": "Tampilkan pintasan keyboard",
+        "move": "Pindah antarhasil",
+        "jump": "Lompat ke hasil pertama atau terakhir",
+        "run": "Jalankan perintah yang dipilih",
+        "close": "Tutup dialog"
+      },
+      "bindings": {
+        "palette": "Cmd/Ctrl+K",
+        "sheet": "?",
+        "move": "ArrowUp / ArrowDown",
+        "jump": "Home / End",
+        "run": "Enter",
+        "close": "Escape"
+      }
+    }
   },
   "page": {
     "today": {

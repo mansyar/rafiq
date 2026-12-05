@@ -1,9 +1,12 @@
 import { getVersion } from '@tauri-apps/api/app';
 import { BookOpenText, CalendarDays, NotebookPen, Settings, Sun } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router-dom';
 import rafiqMark from '@/assets/brand/rafiq-mark.svg';
+import { CommandPalette } from '@/components/command/command-palette';
+import { ShortcutSheet } from '@/components/command/shortcut-sheet';
+import { useGlobalShortcuts } from '@/components/command/use-global-shortcuts';
 import { setWindowTitle } from '@/lib/tauri';
 
 const NAV_ITEMS = [
@@ -17,6 +20,16 @@ const NAV_ITEMS = [
 export function Layout() {
   const { t } = useTranslation();
   const [version, setVersion] = useState<string | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  const openShortcuts = useCallback(() => setSheetOpen(true), []);
+
+  useGlobalShortcuts({
+    onOpenPalette: openPalette,
+    onOpenShortcuts: openShortcuts,
+  });
 
   useEffect(() => {
     const title = t('appTitle');
@@ -79,6 +92,13 @@ export function Layout() {
       <main className="flex-1 overflow-y-auto p-8">
         <Outlet />
       </main>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onOpenShortcuts={openShortcuts}
+      />
+      <ShortcutSheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
     </div>
   );
 }

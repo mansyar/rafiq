@@ -97,6 +97,23 @@ CI: the `native-smoke` job in `.github/workflows/ci.yml` (`windows-latest`,
 Tray close-to-tray, menu, and icon behaviour is not covered here; it stays a
 manual per-OS check.
 
+### Manual tray checklist (macOS and Linux)
+
+The `native-smoke-macos` launch proof and the `native-smoke-linux` WebDriver
+proof cover the packaged app boundary, but **they do not cover the tray**. These
+four checks are **manual on both macOS and Linux** and must be done by a human
+before a release:
+
+- [ ] **Tray icon present** — the monochrome icon appears in the macOS menu bar / Linux status area after launch.
+- [ ] **Menu labels correct** — the menu shows **Show**, **Next prayer countdown**, and **Quit** (localised for the active language).
+- [ ] **Countdown text refreshes** — the next-prayer countdown text/tooltip updates within a minute without reopening the menu.
+- [ ] **Quit exits cleanly** — choosing **Quit** closes the app window and leaves no orphan `rafiq` process.
+
+CI cannot drive these checks: a WebDriver session can only interact with
+elements inside the webview, not with a real notification-area / menu-bar icon
+or its OS menu, and Tauri 2 has no macOS WebDriver at all. The packaged smokes
+therefore stop at the app boundary and record this checklist as a manual gate.
+
 ## CI
 
 `.github/workflows/e2e.yml` — blocking matrix `e2e` on

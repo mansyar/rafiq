@@ -364,6 +364,8 @@ the coverage/target layout aligned.
 > retry around the first `Cmd/Ctrl+K` because the window listener attaches in an
 > effect after first paint.
 
+> **Note (2026-12-05):** Track `20261205-packaged-smoke-macos-linux` adds two packaged-smoke layers alongside the existing Windows one. CI job `native-smoke-macos` / **macOS native smoke (launch + migration)** on `macos-15-intel` builds the `.app`, seeds a schema-v2 database and proves migration to v4, seeded-row survival and a clean SIGTERM exit; it is **launch-only** because Tauri 2 has no macOS WebDriver and WKWebView exposes no CDP, so there is no way to drive or observe the real UI there. CI job `native-smoke-linux` / **Linux native smoke (WebDriver, Xvfb)** on `ubuntu-latest` builds the release binary and drives the real UI and IPC through `tauri-driver` + `WebKitWebDriver` under `xvfb-run`, proving the logged prayer and the 2:255 bookmark survive a restart. `tauri-driver` is a cached cargo-installed CI tool, never a project dependency. The platform-neutral harness (flags, seeding, SQLite assertions, artifacts, process control, WebDriver client) lives in `scripts/native/`, imported by all three OS entries so no seed/assert/artifact logic is duplicated; `pnpm native:smoke` dispatches to the host entry and forwards its arguments. The Windows smoke still runs on every pull request. Tray icon/menu/countdown/Quit remain a **manual** per-OS checklist (see `e2e/README.md`) because a real notification-area interaction cannot be driven from WebDriver. No runtime dependency, IPC command or `src-tauri` behaviour changed; the contract stays at 51 commands.
+
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),
   Linux (AppImage/.deb/.rpm)

@@ -1,0 +1,31 @@
+{
+  "id": "20261205-command-palette",
+  "title": "Command Palette and Shortcut Sheet",
+  "type": "feature",
+  "status": "new",
+  "priority": "medium",
+  "depends_on": ["20261203-prayer-preferences"],
+  "created_at": "2026-12-05T11:20:00+11:00",
+  "updated_at": "2026-12-05T11:20:00+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "feat/20261205-command-palette",
+  "base_branch": "main",
+  "base_sha": "9778d4ae29677d8c09e4b2fbbd32a22c9bbab76a",
+  "progress": {
+    "phases_total": 5,
+    "phases_verified": 0,
+    "tasks_total": 16,
+    "tasks_done": 0
+  },
+  "last_checkpoint": null,
+  "review_verdict": null,
+  "review_rounds": 0,
+  "doc_sync": "pending",
+  "pr_url": null,
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null
+}

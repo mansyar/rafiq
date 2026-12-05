@@ -12,7 +12,7 @@
 **Covers:** FR-1, FR-2, NFR-6
 **Touches:** `scripts/native/cli.mjs`, `scripts/native/db.mjs`, `scripts/native/artifacts.mjs`, `scripts/native/process.mjs`, `scripts/native-smoke.mjs`, `scripts/native-smoke.test.mjs`
 **Verification:** `pnpm test:native-smoke && pnpm check:ui`
-**Status:** not started
+**Status:** in progress
 
 - [ ] **P1.T1: Extract the shared modules** — covers: FR-1
   - [ ] P1.T1.1: `scripts/native/cli.mjs` — flag parsing (`--skip-build`, `--keep-data`, `--artifacts`, `--platform`) that rejects unknown flags, plus `platformGate(platform, current)` returning the `skipped (<platform> only)` outcome.

@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": ["20261203-prayer-preferences"],
   "created_at": "2026-12-05T11:20:00+11:00",
-  "updated_at": "2026-12-05T13:05:00+11:00",
+  "updated_at": "2026-12-05T13:55:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261205-command-palette",
@@ -14,11 +14,11 @@
   "base_sha": "9778d4ae29677d8c09e4b2fbbd32a22c9bbab76a",
   "progress": {
     "phases_total": 5,
-    "phases_verified": 3,
+    "phases_verified": 4,
     "tasks_total": 16,
-    "tasks_done": 10
+    "tasks_done": 13
   },
-  "last_checkpoint": "235f2d8",
+  "last_checkpoint": "efd0fc7",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

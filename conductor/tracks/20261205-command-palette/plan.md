@@ -60,7 +60,7 @@
 - **Covers:** FR-7, FR-8, FR-10, AC-7, AC-8
 - **Touches:** `src/components/layout.tsx`, `src/components/command/shortcut-sheet.tsx`, `src/components/command/shortcut-sheet.test.tsx`, `src/components/command/use-global-shortcuts.ts`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Global shortcut handler** — covers: FR-1, FR-7, FR-10
   - [ ] **P3.T1.1:** a single window `keydown` listener mounted in `Layout` for `Cmd/Ctrl+K` and `?`.

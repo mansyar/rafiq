@@ -5,6 +5,26 @@ All notable changes to Rafiq will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-06
+
+Resilience and Reach - backup and restore, a command palette and shortcut sheet, a blocking accessibility gate, and cross-platform packaged smoke coverage.
+
+### Added
+
+- **Backup & Restore (PR #24):** Export all local tables and settings to a plaintext `rafiq.backup` JSON file (format v1) with a SHA-256 payload checksum. An inspect-before-restore preview shows export time, versions, and row counts and requires a single explicit confirmation before restoring; the restore itself swaps an atomic staging database behind a process-wide backup mutex. Automatic `VACUUM INTO` snapshots are taken before every restore and every schema-changing migration, with the newest 5 retained and restorable from Settings. Five new backup commands (`export_backup`, `inspect_backup`, `restore_backup`, `list_snapshots`, `restore_snapshot`) bring the Tauri command contract to **51 commands**; the SQLite schema stays **v4**.
+- **Command Palette & Shortcut Sheet (PR #26):** A global `Cmd/Ctrl+K` command palette with dependency-free fuzzy subsequence search across navigation, quick prayer logging, and direct Quran ayah jumps (`2:255`, `surah 2:255`, and similar), plus a `?` keyboard shortcut sheet. The palette is mounted in the authenticated layout only and respects open dialogs, input fields, and IME composition; no runtime dependency or IPC command was added.
+- **Accessibility Audit & Gate (PR #25):** A WCAG 2.2 A/AA audit and a blocking `axe-core` CI gate (`pnpm test:a11y`) that scans every audited surface in both English (`en`) and Indonesian (`id`) and requires zero violations of any impact. Keyboard focus-traversal and Escape focus-restoration are also verified.
+
+### Changed
+
+- **Cross-Platform Packaged Smoke (PR #27):** A shared `scripts/native/` packaged-smoke harness now covers a macOS launch and migration smoke (`macos-15-intel`), a Linux WebDriver/Xvfb full UI, IPC, and restart smoke (`ubuntu-latest`), and the existing Windows CDP smoke. Tray behavior remains a manual per-OS check.
+
+### Fixed
+
+- Release-notes output for `tauri-action@v1` is hardened so tagged release bodies are extracted cleanly from the changelog (PR #22).
+
+The SQLite schema stays v4 and the Tauri command contract is 51 commands. OS binaries remain unsigned (SmartScreen and Gatekeeper may warn on first run), while updater artifacts are signed with the existing release key.
+
 ## [1.5.0] - 2026-12-03
 
 Quran and Prayer - Quran bookmarks, notes and reading progress, prayer reminders, adhan controls, timezone override, and high-latitude rules.

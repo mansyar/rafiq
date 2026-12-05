@@ -14,7 +14,7 @@
 - **Covers:** FR-3, FR-5, NFR-1, NFR-6
 - **Touches:** `src/lib/commands.ts`, `src/lib/commands.test.ts`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Command model and registry** — covers: FR-5
   - [ ] **P1.T1.1:** `Command` and `CommandGroup` types with the fixed group order `navigate`, `quran`, `prayers`.

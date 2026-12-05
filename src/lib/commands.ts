@@ -13,7 +13,8 @@ export const COMMAND_GROUP_ORDER: readonly CommandGroupId[] = [
 export type CommandTarget =
   | { kind: 'navigate'; to: string }
   | { kind: 'quran'; surahId: number; ayah?: number }
-  | { kind: 'pray'; prayer: LoggablePrayer };
+  | { kind: 'pray'; prayer: LoggablePrayer }
+  | { kind: 'shortcuts' };
 
 export interface Command {
   id: string;
@@ -72,6 +73,14 @@ export function buildCommands({ translate, loggedPrayers }: BuildCommandsOptions
     keywords,
     target: { kind: 'navigate', to },
   }));
+
+  commands.push({
+    id: 'help-shortcuts',
+    group: 'navigate',
+    label: translate('commands.showShortcuts'),
+    keywords: ['shortcuts'],
+    target: { kind: 'shortcuts' },
+  });
 
   for (const prayer of LOGGABLE_PRAYERS) {
     if (loggedPrayers.includes(prayer)) continue;

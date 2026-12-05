@@ -72,6 +72,10 @@ export function useCommandActions({ onClose, today }: UseCommandActionsOptions):
       return;
     }
 
+    // The palette opens the sheet itself; this guard keeps the union exhaustively
+    // narrowed so a shortcuts target can never be treated as a prayer log.
+    if (target.kind === 'shortcuts') return;
+
     try {
       await logPrayer(target.prayer, today);
       await Promise.all([

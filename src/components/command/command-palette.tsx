@@ -19,6 +19,7 @@ export interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   initialQuery?: string;
+  onOpenShortcuts?: () => void;
 }
 
 function surahCommands(surahs: readonly Surah[]): Command[] {
@@ -61,7 +62,12 @@ function quranResults(query: string, surahs: readonly Surah[]): Command[] {
 }
 
 /** Accessible combobox/listbox dialog. Global shortcuts are Phase 3's wiring. */
-export function CommandPalette({ open, onClose, initialQuery }: CommandPaletteProps) {
+export function CommandPalette({
+  open,
+  onClose,
+  initialQuery,
+  onOpenShortcuts,
+}: CommandPaletteProps) {
   const { t } = useTranslation();
   const translate = (key: string, options?: Record<string, unknown>) =>
     commandTranslate(t, key, options);
@@ -123,6 +129,15 @@ export function CommandPalette({ open, onClose, initialQuery }: CommandPalettePr
     option?.scrollIntoView?.({ block: 'nearest' });
   }, [open, safeIndex, id]);
 
+  function selectCommand(command: Command): void {
+    if (command.target.kind === 'shortcuts') {
+      onClose();
+      onOpenShortcuts?.();
+      return;
+    }
+    void run(command);
+  }
+
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return;
     switch (event.key) {
@@ -154,7 +169,7 @@ export function CommandPalette({ open, onClose, initialQuery }: CommandPalettePr
         return;
       case 'Enter':
         event.preventDefault();
-        if (active) void run(active);
+        if (active) selectCommand(active);
         return;
       default:
         return;
@@ -238,7 +253,7 @@ export function CommandPalette({ open, onClose, initialQuery }: CommandPalettePr
                           role="option"
                           aria-selected={index === safeIndex}
                           onMouseEnter={() => setActiveIndex(index)}
-                          onClick={() => void run(command)}
+                          onClick={() => selectCommand(command)}
                           className="cursor-pointer rounded-md px-2 py-2 text-sm aria-selected:bg-accent"
                         >
                           {command.label}

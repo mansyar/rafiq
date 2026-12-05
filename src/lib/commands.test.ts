@@ -21,6 +21,7 @@ const TRANSLATIONS: Record<string, string> = {
   'nav.calendar': 'Calendar',
   'nav.settings': 'Settings',
   'commands.logPrayer': 'Log {{prayer}}',
+  'commands.showShortcuts': 'Show keyboard shortcuts',
   'prayer.fajr': 'Fajr',
   'prayer.dhuhr': 'Dhuhr',
   'prayer.asr': 'Asr',
@@ -48,7 +49,9 @@ describe('buildCommands', () => {
   });
 
   it('builds seven navigation commands in the specified order', () => {
-    const commands = build().filter((item) => item.group === 'navigate');
+    const commands = build()
+      .filter((item) => item.group === 'navigate')
+      .slice(0, 7);
     expect(commands.map((item) => item.id)).toEqual([
       'nav-today',
       'nav-quran',
@@ -67,6 +70,15 @@ describe('buildCommands', () => {
       { kind: 'navigate', to: '/calendar' },
       { kind: 'navigate', to: '/settings' },
     ]);
+  });
+
+  it('appends the shortcuts command last in the navigate group', () => {
+    const commands = build().filter((item) => item.group === 'navigate');
+    const shortcuts = commands[commands.length - 1];
+    expect(shortcuts.id).toBe('help-shortcuts');
+    expect(shortcuts.label).toBe('Show keyboard shortcuts');
+    expect(shortcuts.keywords).toContain('shortcuts');
+    expect(shortcuts.target).toEqual({ kind: 'shortcuts' });
   });
 
   it('builds one prayer command per loggable prayer with localized keywords', () => {

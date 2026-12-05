@@ -313,4 +313,16 @@ describe('CommandPalette', () => {
     fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('opens the shortcut sheet when the shortcuts command is selected', async () => {
+    const onOpenShortcuts = vi.fn();
+    const { onClose } = renderPalette({ onOpenShortcuts });
+    const input = await screen.findByRole('combobox');
+    fireEvent.change(input, { target: { value: 'shortcuts' } });
+
+    fireEvent.click(within(screen.getByRole('listbox')).getByText('Show keyboard shortcuts'));
+
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onOpenShortcuts).toHaveBeenCalledOnce();
+  });
 });

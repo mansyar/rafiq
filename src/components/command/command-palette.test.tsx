@@ -1,0 +1,316 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CommandPalette, type CommandPaletteProps } from '@/components/command/command-palette';
+import { initI18n } from '@/i18n';
+import { getPrayerLog, type LogEntry, logPrayer, logQueryKeys } from '@/lib/log';
+import { getResolvedLocation, todayDateString } from '@/lib/prayer';
+import { listSurahs, type Surah } from '@/lib/quran';
+
+vi.mock('@/lib/log', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getPrayerLog: vi.fn(),
+  logPrayer: vi.fn(),
+}));
+
+vi.mock('@/lib/prayer', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getResolvedLocation: vi.fn(),
+  todayDateString: vi.fn(() => '2026-08-25'),
+}));
+
+vi.mock('@/lib/quran', async (importOriginal) => ({
+  ...(await importOriginal()),
+  listSurahs: vi.fn(),
+}));
+
+const TODAY = '2026-08-25';
+
+const SURAHS: Surah[] = [
+  {
+    id: 1,
+    name_ar: 'الفاتحة',
+    name_transliteration: 'Al-Fatihah',
+    name_en: 'The Opening',
+    name_id: 'Al-Fatihah',
+    ayah_count: 7,
+    revelation_type: 'meccan',
+    ayahs: [],
+  },
+  {
+    id: 2,
+    name_ar: 'البقرة',
+    name_transliteration: 'Al-Baqarah',
+    name_en: 'The Cow',
+    name_id: 'Al-Baqarah',
+    ayah_count: 286,
+    revelation_type: 'medinan',
+    ayahs: [],
+  },
+  {
+    id: 36,
+    name_ar: 'يس',
+    name_transliteration: 'Yasin',
+    name_en: 'Ya Sin',
+    name_id: 'Yasin',
+    ayah_count: 83,
+    revelation_type: 'meccan',
+    ayahs: [],
+  },
+];
+
+const FAJR_ENTRY: LogEntry = {
+  log_date: TODAY,
+  prayer: 'fajr',
+  logged_at: `${TODAY}T00:00:00Z`,
+  status: 'on_time',
+};
+
+function newClient(): QueryClient {
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
+}
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="route">{`${location.pathname}${location.search}`}</output>;
+}
+
+function renderPalette(props: Partial<CommandPaletteProps> = {}, client = newClient()) {
+  const onClose = vi.fn();
+  const tree = (next: Partial<CommandPaletteProps>) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/']}>
+        <LocationProbe />
+        <CommandPalette open onClose={onClose} {...props} {...next} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  const view = render(tree({}));
+  return {
+    ...view,
+    client,
+    onClose,
+    rerenderPalette: (next: Partial<CommandPaletteProps>) => view.rerender(tree(next)),
+  };
+}
+
+function OpenerHarness({ client }: { client: QueryClient }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <button type="button" onClick={() => setOpen(true)}>
+          Opener
+        </button>
+        <CommandPalette open={open} onClose={() => setOpen(false)} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
+async function openAndReady() {
+  const rendered = renderPalette();
+  const input = await screen.findByRole('combobox');
+  await waitFor(() =>
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').length).toBeGreaterThan(0),
+  );
+  return { ...rendered, input, listbox: screen.getByRole('listbox') };
+}
+
+describe('CommandPalette', () => {
+  beforeAll(async () => {
+    await initI18n('en');
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(todayDateString).mockReturnValue(TODAY);
+    vi.mocked(getResolvedLocation).mockResolvedValue({
+      city: null,
+      latitude: -6.2088,
+      longitude: 106.8456,
+      timezone: 'Asia/Jakarta',
+      location_timezone: 'Asia/Jakarta',
+      timezone_source: 'manual_device',
+      location_timezone_source: 'manual_device',
+      timezone_fallback: false,
+    });
+    vi.mocked(getPrayerLog).mockResolvedValue([]);
+    vi.mocked(listSurahs).mockResolvedValue(SURAHS);
+    vi.mocked(logPrayer).mockResolvedValue(FAJR_ENTRY);
+  });
+
+  it('opens with grouped results, focus in the combobox and complete ARIA wiring', async () => {
+    const { input, listbox } = await openAndReady();
+
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(input).toHaveAttribute('aria-controls', listbox.id);
+    expect(input).toHaveAttribute('aria-autocomplete', 'list');
+    expect(input.getAttribute('aria-activedescendant')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
+    expect(within(listbox).getByRole('heading', { name: 'Navigate' })).toBeInTheDocument();
+    expect(within(listbox).getByRole('heading', { name: 'Quran' })).toBeInTheDocument();
+    expect(within(listbox).getByRole('heading', { name: 'Prayers' })).toBeInTheDocument();
+  });
+
+  it('filters by fuzzy subsequence: log and tp', async () => {
+    const { input, listbox } = await openAndReady();
+
+    fireEvent.change(input, { target: { value: 'log' } });
+    expect(within(listbox).getByRole('option', { name: 'Log' })).toBeInTheDocument();
+    expect(within(listbox).queryByRole('option', { name: 'Today' })).not.toBeInTheDocument();
+    expect(within(listbox).queryByRole('option', { name: 'Calendar' })).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'tp' } });
+    expect(within(listbox).getByRole('option', { name: 'Today' })).toBeInTheDocument();
+    expect(within(listbox).queryByRole('option', { name: 'Calendar' })).not.toBeInTheDocument();
+  });
+
+  it('shows the empty state and does not execute on Enter with no results', async () => {
+    const { input, listbox, onClose } = await openAndReady();
+
+    fireEvent.change(input, { target: { value: 'zzzzqqqq' } });
+    expect(within(listbox).queryAllByRole('option')).toHaveLength(0);
+    expect(screen.getByText('No matching commands')).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(logPrayer).not.toHaveBeenCalled();
+  });
+
+  it('wraps with arrows, jumps with Home/End and tracks aria-activedescendant', async () => {
+    const { input, listbox } = await openAndReady();
+    const ids = within(listbox)
+      .getAllByRole('option')
+      .map((option) => option.id);
+    expect(ids.length).toBeGreaterThan(1);
+    const activeId = () => input.getAttribute('aria-activedescendant');
+
+    expect(activeId()).toBe(ids[0]);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(activeId()).toBe(ids[1]);
+    fireEvent.keyDown(input, { key: 'End' });
+    expect(activeId()).toBe(ids[ids.length - 1]);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(activeId()).toBe(ids[0]);
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(activeId()).toBe(ids[ids.length - 1]);
+    fireEvent.keyDown(input, { key: 'Home' });
+    expect(activeId()).toBe(ids[0]);
+    expect(within(listbox).getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'false');
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('navigates and closes when Enter executes a navigation command', async () => {
+    const { input, listbox, onClose } = await openAndReady();
+
+    fireEvent.change(input, { target: { value: 'calendar' } });
+    expect(within(listbox).getByRole('option', { name: 'Calendar' })).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(screen.getByTestId('route')).toHaveTextContent('/calendar');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on Escape and restores focus to the opener', async () => {
+    render(<OpenerHarness client={newClient()} />);
+    const opener = screen.getByRole('button', { name: 'Opener' });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const input = await screen.findByRole('combobox');
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
+  it('deep-links 2:255 to the requested ayah', async () => {
+    const { input, listbox, onClose } = await openAndReady();
+    fireEvent.change(input, { target: { value: '2:255' } });
+    expect(await within(listbox).findByRole('option', { name: /al-baqarah/i })).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByTestId('route')).toHaveTextContent('/quran/2?ayah=255');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the surah top for an out-of-range ayah (2:999)', async () => {
+    const { input, listbox } = await openAndReady();
+    fireEvent.change(input, { target: { value: '2:999' } });
+    await within(listbox).findByRole('option', { name: /al-baqarah/i });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByTestId('route')).toHaveTextContent('/quran/2');
+    expect(screen.getByTestId('route')).not.toHaveTextContent('ayah');
+  });
+
+  it('opens a bare surah match at the surah top', async () => {
+    const { input, listbox } = await openAndReady();
+    fireEvent.change(input, { target: { value: 'yasin' } });
+    await within(listbox).findByRole('option', { name: /yasin/i });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByTestId('route')).toHaveTextContent('/quran/36');
+  });
+
+  it('logs today once, invalidates log queries, closes and announces confirmation', async () => {
+    const client = newClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const { onClose, rerenderPalette } = renderPalette({}, client);
+    const input = await screen.findByRole('combobox');
+    const listbox = screen.getByRole('listbox');
+    await waitFor(() => expect(within(listbox).getAllByRole('option').length).toBeGreaterThan(0));
+
+    fireEvent.change(input, { target: { value: 'fajr' } });
+    const option = await within(listbox).findByRole('option', { name: /log fajr/i });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() => expect(logPrayer).toHaveBeenCalledTimes(1));
+    expect(logPrayer).toHaveBeenCalledWith('fajr', TODAY);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: logQueryKeys.all });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: logQueryKeys.analyticsAll });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    rerenderPalette({ open: false });
+    expect(option).not.toBeInTheDocument();
+    expect(await screen.findByText(/logged fajr/i)).toBeInTheDocument();
+  });
+
+  it('omits a prayer already logged today', async () => {
+    vi.mocked(getPrayerLog).mockResolvedValue([FAJR_ENTRY]);
+    const { listbox } = await openAndReady();
+
+    await waitFor(() =>
+      expect(within(listbox).queryByRole('option', { name: /log fajr/i })).not.toBeInTheDocument(),
+    );
+    expect(within(listbox).getByRole('option', { name: /log dhuhr/i })).toBeInTheDocument();
+  });
+
+  it('never writes a prayer log on open or close (AC-10)', async () => {
+    const { input, rerenderPalette } = await openAndReady();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    rerenderPalette({ open: false });
+    expect(getPrayerLog).toHaveBeenCalledWith(TODAY, TODAY);
+    expect(logPrayer).not.toHaveBeenCalled();
+  });
+
+  it('contains Tab inside the dialog', async () => {
+    const { input } = await openAndReady();
+    fireEvent.keyDown(input, { key: 'Tab' });
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(input, { key: 'Tab', shiftKey: true });
+    expect(input).toHaveFocus();
+  });
+
+  it('ignores Enter and Escape during IME composition', async () => {
+    const { input, onClose } = await openAndReady();
+    fireEvent.change(input, { target: { value: 'calendar' } });
+
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(screen.getByTestId('route')).not.toHaveTextContent('/calendar');
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

@@ -84,12 +84,17 @@ export function WelcomeStep() {
                 setSlide(s);
                 setAuto(false);
               }}
-              className={`h-2 rounded-full transition-all ${
-                slide === s
-                  ? 'w-6 bg-emerald-600 dark:bg-emerald-400'
-                  : 'w-2 bg-muted-foreground/30 hover:bg-muted-foreground/50'
-              }`}
-            />
+              className="flex h-6 min-w-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
+            >
+              <span
+                aria-hidden="true"
+                className={`rounded-full transition-all ${
+                  slide === s
+                    ? 'h-2 w-6 bg-emerald-600 dark:bg-emerald-400'
+                    : 'h-2 w-2 bg-muted-foreground/30 hover:bg-muted-foreground/50'
+                }`}
+              />
+            </button>
           ))}
         </div>
       </section>

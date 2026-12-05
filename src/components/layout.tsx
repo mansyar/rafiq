@@ -50,7 +50,7 @@ export function Layout() {
           <img src={rafiqMark} alt="" aria-hidden="true" className="size-6 shrink-0" />
           <div>
             <p className="font-heading text-lg font-semibold leading-tight">{t('brand')}</p>
-            <p className="text-xs text-muted-foreground">{t('tagline')}</p>
+            <p className="text-xs text-sidebar-foreground/80">{t('tagline')}</p>
           </div>
         </div>
 
@@ -71,7 +71,7 @@ export function Layout() {
           </ul>
         </nav>
 
-        <p data-testid="app-version" className="px-5 py-4 text-xs text-muted-foreground">
+        <p data-testid="app-version" className="px-5 py-4 text-xs text-sidebar-foreground/80">
           {version === null ? 'Rafiq' : `Rafiq v${version}`}
         </p>
       </aside>

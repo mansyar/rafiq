@@ -21,8 +21,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-13 | Ship 1.6.0 with backup, accessibility, palette, and cross-platform verification | chore | high | RM-10, RM-11, RM-12 | — | user |
-| RM-10 | Run an accessibility pass across onboarding, reading, logging, and Arabic text semantics | chore | medium | RM-7 | — | user |
+| RM-13 | Ship 1.6.0 with backup, accessibility, palette, and cross-platform verification | chore | high | RM-11, RM-12 | — | user |
 | RM-11 | Add a command palette and keyboard-shortcut sheet | feature | medium | RM-7 | — | user |
 | RM-12 | Add macOS and Linux packaged smoke coverage, keeping tray checks manual | chore | medium | - | — | user |
 

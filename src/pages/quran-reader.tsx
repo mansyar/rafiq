@@ -11,7 +11,7 @@ import {
   RecitationFooter,
   RecitationPlayButton,
 } from '@/components/recitation-player';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { followReducer, initialFollowState, scrollBehaviorFor } from '@/lib/follow-scroll';
 import { useRecitationPlayer } from '@/lib/player-store';
@@ -369,7 +369,7 @@ export function QuranReader() {
             </p>
             <Link
               to="/quran"
-              className="mt-4 inline-flex text-sm text-gold-700 underline-offset-4 hover:underline"
+              className="mt-4 inline-flex text-sm text-gold-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
             >
               ← {t('quran.title')}
             </Link>
@@ -388,12 +388,12 @@ export function QuranReader() {
       <div className="flex items-center justify-between">
         <Link
           to="/quran"
-          className="inline-flex items-center text-sm font-medium text-gold-700 hover:underline dark:text-gold-200"
+          className="inline-flex items-center text-sm font-medium text-gold-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500 dark:text-gold-200"
         >
           ← {t('quran.title')}
         </Link>
         {surah && (
-          <span className="text-xs text-muted-foreground">
+          <span className="text-xs text-foreground">
             {t('quran.ayahs', { count: surah.ayah_count })} •{' '}
             {surah.revelation_type === 'Meccan'
               ? t('quran.revealedMeccan')
@@ -439,7 +439,7 @@ export function QuranReader() {
         <CardHeader className="space-y-3">
           <div className="flex items-start justify-between gap-3">
             {surah ? (
-              <CardTitle id="quran-reader-title" className="font-heading text-xl">
+              <h1 id="quran-reader-title" className="font-heading text-xl leading-snug font-medium">
                 {t('quran.readerTitle', {
                   name: surah.name_en,
                   transliteration: surah.name_transliteration,
@@ -448,11 +448,11 @@ export function QuranReader() {
                 <span dir="rtl" lang="ar" className="font-arabic text-2xl">
                   {surah.name_ar}
                 </span>
-              </CardTitle>
+              </h1>
             ) : (
-              <CardTitle id="quran-reader-title" className="font-heading text-xl">
+              <h1 id="quran-reader-title" className="font-heading text-xl leading-snug font-medium">
                 {t('quran.loading')}
-              </CardTitle>
+              </h1>
             )}
             {surah && (
               <div className="flex flex-wrap items-center justify-end gap-2">
@@ -493,10 +493,11 @@ export function QuranReader() {
                     onClick={() => translationMutation.mutate(tr)}
                     className={cn(
                       'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500',
                       'disabled:cursor-not-allowed disabled:opacity-50',
                       active
-                        ? 'bg-gold-500 text-white shadow-sm'
-                        : 'text-muted-foreground hover:bg-background hover:text-foreground',
+                        ? 'bg-gold-500 text-ink-900 shadow-sm'
+                        : 'text-foreground hover:bg-background',
                     )}
                   >
                     {t(`quran.translations.${tr}` as const)}
@@ -538,7 +539,7 @@ export function QuranReader() {
           )}
 
           {surahQuery.isLoading && (
-            <p className="text-sm text-muted-foreground" role="status">
+            <p className="text-sm text-foreground" role="status">
               {t('quran.loading')}
             </p>
           )}
@@ -598,11 +599,6 @@ export function QuranReader() {
                     <button
                       type="button"
                       onClick={startFromAyah}
-                      aria-label={
-                        isCurrent
-                          ? `${t('quran.ayah')} ${ayah.number} — ${t('quran.audio.playingNow')}`
-                          : `${t('quran.ayah')} ${ayah.number} — ${t('quran.audio.playFromAyah')}`
-                      }
                       className={cn(
                         'block w-full cursor-pointer text-left',
                         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500',
@@ -623,7 +619,10 @@ export function QuranReader() {
                             style={{ lineHeight: '2.2' }}
                           >
                             {ayah.arabic}
-                            <span className="mr-2 inline-flex size-7 items-center justify-center rounded-full bg-gold-500/15 align-middle text-sm font-sans font-semibold text-gold-700 tabular-nums ring-1 ring-gold-500/20 dark:text-gold-200">
+                            <span
+                              dir="ltr"
+                              className="mr-2 inline-flex size-7 items-center justify-center rounded-full bg-gold-500/15 align-middle text-sm font-sans font-semibold text-ink-900 tabular-nums ring-1 ring-gold-500/20 dark:text-ink-50"
+                            >
                               {ayah.number}
                             </span>
                           </p>
@@ -634,11 +633,16 @@ export function QuranReader() {
                           <p className="text-[0.95rem] leading-relaxed text-ink-800 dark:text-ink-100">
                             {displayTranslation(translationText)}
                           </p>
-                          <p className="mt-2 text-xs tabular-nums text-muted-foreground">
+                          <p className="mt-2 text-xs tabular-nums text-foreground">
                             {t('quran.ayah')} {ayah.number}
                           </p>
                         </div>
                       </div>
+                      <span className="sr-only">
+                        {isCurrent
+                          ? ` — ${t('quran.audio.playingNow')}`
+                          : ` — ${t('quran.audio.playFromAyah')}`}
+                      </span>
                     </button>
 
                     {/* Controls sit outside the play button and below the text (NFR-10). */}
@@ -658,7 +662,7 @@ export function QuranReader() {
               })}
             </div>
 
-            <p className="text-center text-xs text-muted-foreground">
+            <p className="text-center text-xs text-foreground">
               {t('quran.continuousHint', { count: surah.ayahs.length })}
             </p>
           </CardContent>
@@ -672,7 +676,7 @@ export function QuranReader() {
           {surah.id > 1 ? (
             <Link
               to={`/quran/${surah.id - 1}`}
-              className="rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-muted"
+              className="rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
             >
               ← {surah.id - 1}
             </Link>
@@ -682,7 +686,7 @@ export function QuranReader() {
           {surah.id < 114 ? (
             <Link
               to={`/quran/${surah.id + 1}`}
-              className="rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-muted"
+              className="rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
             >
               {surah.id + 1} →
             </Link>

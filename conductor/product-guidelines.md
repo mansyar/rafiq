@@ -59,6 +59,29 @@
    proper ARIA labels in the web UI.
 6. **Consistent translation** — EN/ID terminology managed in one i18n catalog.
 
+## Accessibility Expectations
+
+New features must meet these before they ship; the axe gate in CI enforces the first
+three automatically and the rest is reviewed by hand.
+
+1. **Names come from visible text.** A control's accessible name is its visible label.
+   Never add an `aria-label` that replaces the visible words — append context with an
+   `sr-only` span instead, so sighted and screen-reader users read the same thing.
+2. **Every control is reachable and visibly focused.** Tab must reach each action in a
+   sensible order, and the focused control must paint an outline, ring or equivalent. No
+   focus traps, no focus lost into hidden content.
+3. **Transients close on Escape and return focus.** A dialog or inline confirm closes
+   exactly once on Escape and puts focus back on the control that opened it, including
+   while an action is still pending.
+4. **Arabic text is marked.** Every Arabic string carries `lang="ar"` and `dir="rtl"`,
+   with surrounding Latin text left `ltr`, and each surface holds in both `en` and `id`.
+5. **Both locales are audited.** A new screen is scanned in `en` and `id`; if it has
+   interactive controls, it gets a keyboard case too.
+
+**Not covered by the gate:** real screen-reader sessions (VoiceOver, NVDA, TalkBack),
+native window chrome and the system tray, and OS-level high-contrast or zoom settings.
+Those stay manual checks and belong in the release checklist, not in a passing CI run.
+
 ## What We Won't Do
 - No dark patterns, no data collection, no ads, no premium gates.
 - No decorative clutter in the mushaf view — the Quran text is sacred and

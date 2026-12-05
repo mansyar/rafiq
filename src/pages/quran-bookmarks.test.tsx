@@ -269,7 +269,7 @@ describe('QuranBookmarks surah notes', () => {
     expect(await screen.findByText('Themes of mercy')).toBeInTheDocument();
     expect(screen.getByText('No surah note yet.')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit note for surah Al-Fatihah' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Edit note Al-Fatihah$/ }));
     const textarea = screen.getByRole('textbox', { name: 'Note for Al-Fatihah' });
     expect(textarea).toHaveValue('Themes of mercy');
     fireEvent.change(textarea, { target: { value: 'Mercy and guidance' } });
@@ -282,7 +282,7 @@ describe('QuranBookmarks surah notes', () => {
   it('adds a surah note to a group without one', async () => {
     renderBookmarks();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Add note for surah Al-Baqarah' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Add surah note Al-Baqarah$/ }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Note for Al-Baqarah' }), {
       target: { value: '  The longest surah  ' },
     });
@@ -294,7 +294,7 @@ describe('QuranBookmarks surah notes', () => {
   it('clears an existing surah note', async () => {
     renderBookmarks();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit note for surah Al-Fatihah' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit note Al-Fatihah$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear note' }));
 
     await waitFor(() => expect(setQuranSurahNote).toHaveBeenCalledWith(1, ''));

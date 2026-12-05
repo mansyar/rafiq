@@ -75,6 +75,11 @@ never monetized or surveilled.
    applied atomically so a failure leaves the database untouched; automatic
    snapshots taken before every restore and every schema-changing migration,
    newest five kept and restorable from Settings.
+10. **Accessible by contract** — every audited screen is scanned with axe in both
+    languages on each pull request, blocking on serious and critical findings;
+    controls are keyboard-reachable with a visible focus ring, dialogs close on
+    Escape and return focus, and Arabic text carries its language and direction
+    so screen readers pronounce it correctly.
 
 ## Non-Goals (V1)
 - Mobile application

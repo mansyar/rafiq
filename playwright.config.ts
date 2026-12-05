@@ -10,6 +10,15 @@ import { defineConfig, devices } from '@playwright/test';
 const isCI = !!process.env.CI;
 const isNative = !!process.env.TAURI_E2E_NATIVE;
 
+// `pnpm test:a11y` is `playwright test --project=a11y`. The a11y project is
+// registered with an empty match set for every other invocation, so the 3-OS
+// `pnpm e2e` job keeps running exactly the pre-existing 12 specs.
+const a11ySelected = process.argv.some(
+  (arg, index, args) =>
+    arg === '--project=a11y' ||
+    ((arg === '--project' || arg === '-p') && args[index + 1] === 'a11y'),
+);
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.spec.ts',
@@ -41,6 +50,13 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testIgnore: '**/a11y/**',
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'a11y',
+      testDir: './e2e/a11y',
+      testIgnore: a11ySelected ? [] : '**/*',
       use: { ...devices['Desktop Chrome'] },
     },
   ],

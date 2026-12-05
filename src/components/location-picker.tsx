@@ -94,6 +94,9 @@ export function LocationPicker({ idPrefix }: { idPrefix: string }) {
     }
   }
 
+  const resultsId = `${idPrefix}-city-results`;
+  const cities = searchQuery.data ?? [];
+
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">{t('settings.locationHint')}</p>
@@ -110,14 +113,14 @@ export function LocationPicker({ idPrefix }: { idPrefix: string }) {
           placeholder={t('settings.citySearchPlaceholder')}
           className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           aria-autocomplete="list"
-          aria-controls={`${idPrefix}-city-results`}
+          {...(cities.length > 0 ? { 'aria-controls': resultsId } : {})}
         />
-        {searchQuery.data && searchQuery.data.length > 0 && (
+        {cities.length > 0 && (
           <div
-            id={`${idPrefix}-city-results`}
+            id={resultsId}
             className="max-h-48 overflow-y-auto rounded-md border bg-popover p-1 shadow"
           >
-            {searchQuery.data.map((city) => (
+            {cities.map((city) => (
               <div key={city.id}>
                 <button
                   type="button"

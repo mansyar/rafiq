@@ -1,0 +1,31 @@
+{
+  "id": "20261205-accessibility-audit",
+  "title": "Accessibility Audit and Gate",
+  "type": "chore",
+  "status": "complete",
+  "priority": "medium",
+  "depends_on": ["20261203-prayer-preferences"],
+  "created_at": "2026-12-05T10:15:00+11:00",
+  "updated_at": "2026-12-05T10:45:00+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "chore/20261205-accessibility-audit",
+  "base_branch": "main",
+  "base_sha": "5fb7fe2f7d588574bacac855d420bf2dfeed38af",
+  "progress": {
+    "phases_total": 5,
+    "phases_verified": 5,
+    "tasks_total": 19,
+    "tasks_done": 19
+  },
+  "last_checkpoint": "1cd690b",
+  "review_verdict": "PASS",
+  "review_rounds": 2,
+  "doc_sync": "updated",
+  "pr_url": "https://github.com/mansyar/rafiq/pull/25",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-05",
+  "archive_path": "conductor/archive/20261205-accessibility-audit"
+}

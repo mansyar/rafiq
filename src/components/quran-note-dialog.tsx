@@ -81,6 +81,14 @@ export function NoteEditorDialog({
     textareaRef.current?.focus();
   }, [open, loading, loadError]);
 
+  // While a save/clear mutation runs, Save and Clear disable and the browser
+  // drops their focus to <body>. Keep keyboard focus inside the dialog (the
+  // same pending-focus contract as ConfirmDialog) so Escape still cancels.
+  useEffect(() => {
+    if (!open || !pending || loading || loadError !== null) return;
+    textareaRef.current?.focus();
+  }, [open, pending, loading, loadError]);
+
   if (!open) return null;
 
   const hasNote = (initialNote ?? '').trim().length > 0;
@@ -95,6 +103,12 @@ export function NoteEditorDialog({
       return;
     }
     if (event.key !== 'Tab' || !dialogRef.current) return;
+    // A pending action disables the confirming controls: hold focus in place
+    // like ConfirmDialog does instead of walking through a changing control set.
+    if (pending) {
+      event.preventDefault();
+      return;
+    }
 
     const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
     if (focusable.length === 0) return;

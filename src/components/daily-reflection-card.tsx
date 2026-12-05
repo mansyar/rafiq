@@ -84,10 +84,6 @@ export function DailyReflectionCard() {
   const HADITH_CLAMP_AR = 280; // Arabic ~1.45rem denser
   const needsClamp =
     hadithTranslation.length > HADITH_CLAMP_EN || hadith.arabic.length > HADITH_CLAMP_AR;
-  const ayahAriaLabel = t('daily.ayahAriaLabel', {
-    surah: surahLabel,
-    reference: `${ayah.surah_id}:${ayah.ayah_number}`,
-  });
   const hadithAriaLabel = t('daily.hadithAriaLabel', {
     id: hadith.id,
     source: hadith.source,
@@ -131,7 +127,6 @@ export function DailyReflectionCard() {
 
           <Link
             to={`/quran/${ayah.surah_id}`}
-            aria-label={ayahAriaLabel}
             className={cn(
               'group block overflow-hidden rounded-lg border border-gold-200 bg-card transition-colors',
               'hover:border-gold-300 hover:bg-gold-50/30 dark:border-gold-900/40 dark:hover:bg-gold-950/20',

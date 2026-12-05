@@ -201,9 +201,9 @@ export function LogPage() {
       <section aria-labelledby="page-log-title" className="mx-auto max-w-2xl space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle id="page-log-title" className="font-heading text-2xl">
+            <h1 id="page-log-title" className="font-heading text-2xl leading-snug font-medium">
               {t('page.log.title')}
-            </CardTitle>
+            </h1>
             <CardDescription>{t('page.log.subtitle')}</CardDescription>
           </CardHeader>
           <CardContent>
@@ -211,7 +211,7 @@ export function LogPage() {
               {t('log.noLocation.hint')}{' '}
               <Link
                 to="/settings"
-                className="font-medium text-gold-700 underline-offset-4 hover:underline dark:text-gold-300"
+                className="font-medium text-gold-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500 dark:text-gold-300"
               >
                 {t('log.noLocation.openSettings')}
               </Link>
@@ -228,9 +228,9 @@ export function LogPage() {
     <section aria-labelledby="page-log-title" className="mx-auto max-w-2xl space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle id="page-log-title" className="font-heading text-2xl">
+          <h1 id="page-log-title" className="font-heading text-2xl leading-snug font-medium">
             {t('page.log.title')}
-          </CardTitle>
+          </h1>
           <CardDescription>{t('page.log.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -329,7 +329,7 @@ export function LogPage() {
                   })}
                 </ul>
                 {todayComplete && (
-                  <p className="mt-2 text-sm text-emerald-600 dark:text-emerald-400">
+                  <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-400">
                     {t('log.today.allLogged')}
                   </p>
                 )}
@@ -342,6 +342,22 @@ export function LogPage() {
                 <div className="overflow-hidden rounded-lg border">
                   <table className="w-full border-collapse">
                     <caption className="sr-only">{t('log.week.title')}</caption>
+                    {/* Named columns make the status toggles legible as a grid
+                        to screen readers without changing the visual layout. */}
+                    <thead>
+                      <tr>
+                        <th scope="col">
+                          <span className="sr-only">
+                            {t('log.history.date', { defaultValue: 'Date' })}
+                          </span>
+                        </th>
+                        {PRAYERS.map((prayer) => (
+                          <th key={prayer} scope="col">
+                            <span className="sr-only">{t(`prayer.${prayer}`)}</span>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
                     <tbody>
                       {windowDates.map((date) => (
                         <tr key={date} className="border-b last:border-b-0">
@@ -373,7 +389,7 @@ export function LogPage() {
                                     busy !== null ||
                                     (date === today && !windowOpen)
                                   }
-                                  className={`h-8 w-full ${
+                                  className={`h-8 w-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500 ${
                                     status === 'on_time'
                                       ? 'bg-emerald-500/70'
                                       : status === 'qada'
@@ -474,7 +490,7 @@ export function LogPage() {
                             <tr className="border-b bg-muted/30">
                               <th
                                 scope="col"
-                                className="sticky left-0 z-10 bg-muted/30 px-3 py-2 text-left text-xs font-medium text-muted-foreground"
+                                className="sticky left-0 z-10 bg-muted/30 px-3 py-2 text-left text-xs font-medium text-foreground"
                               >
                                 {t('log.history.date', { defaultValue: 'Date' })}
                               </th>
@@ -482,7 +498,7 @@ export function LogPage() {
                                 <th
                                   key={prayer}
                                   scope="col"
-                                  className="px-3 py-2 text-center text-xs font-medium text-muted-foreground"
+                                  className="px-3 py-2 text-center text-xs font-medium text-foreground"
                                 >
                                   {t(`prayer.${prayer}`)}
                                 </th>
@@ -528,7 +544,7 @@ export function LogPage() {
                                             : status === 'qada'
                                               ? 'bg-gold-500/15 text-gold-700 dark:text-gold-300'
                                               : status === 'unavailable'
-                                                ? 'bg-muted text-muted-foreground'
+                                                ? 'bg-muted text-foreground'
                                                 : 'bg-destructive/10 text-destructive'
                                         }`}
                                       >
@@ -568,7 +584,7 @@ export function LogPage() {
 
                       <dl className="grid gap-3 text-sm sm:grid-cols-2">
                         <div className="rounded-md bg-muted/50 p-3">
-                          <dt className="text-muted-foreground">
+                          <dt className="text-foreground">
                             {t('log.history.metrics.completeDays', {
                               defaultValue: 'Complete days',
                             })}
@@ -578,7 +594,7 @@ export function LogPage() {
                           </dd>
                         </div>
                         <div className="rounded-md bg-muted/50 p-3">
-                          <dt className="text-muted-foreground">
+                          <dt className="text-foreground">
                             {t('log.history.metrics.completion', { defaultValue: 'Completion' })}
                           </dt>
                           <dd className="mt-1 text-lg font-semibold">
@@ -586,7 +602,7 @@ export function LogPage() {
                           </dd>
                         </div>
                         <div className="rounded-md bg-muted/50 p-3">
-                          <dt className="text-muted-foreground">
+                          <dt className="text-foreground">
                             {t('log.history.metrics.onTime', { defaultValue: 'On time' })}
                           </dt>
                           <dd className="mt-1 text-lg font-semibold">
@@ -594,7 +610,7 @@ export function LogPage() {
                           </dd>
                         </div>
                         <div className="rounded-md bg-muted/50 p-3">
-                          <dt className="text-muted-foreground">
+                          <dt className="text-foreground">
                             {t('log.history.metrics.qada', { defaultValue: 'Qada' })}
                           </dt>
                           <dd className="mt-1 text-lg font-semibold">
@@ -602,7 +618,7 @@ export function LogPage() {
                           </dd>
                         </div>
                         <div className="rounded-md bg-muted/50 p-3 sm:col-span-2">
-                          <dt className="text-muted-foreground">
+                          <dt className="text-foreground">
                             {t('log.history.metrics.missed', { defaultValue: 'Missed' })}
                           </dt>
                           <dd className="mt-1 text-lg font-semibold">
@@ -612,7 +628,7 @@ export function LogPage() {
                       </dl>
 
                       {monthEntries.length === 0 && (
-                        <p className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
+                        <p className="rounded-md bg-muted/50 p-3 text-sm text-foreground">
                           {t('log.history.empty', {
                             defaultValue: 'No prayers were logged in this month.',
                           })}
@@ -681,7 +697,7 @@ export function LogPage() {
               )}
 
               {entries.length === 0 && (
-                <p className="rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">
+                <p className="rounded-md bg-muted/50 p-4 text-sm text-foreground">
                   {t('log.empty')}
                 </p>
               )}

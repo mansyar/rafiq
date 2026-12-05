@@ -122,3 +122,37 @@ to 78 with the row parser table and the empty-body assertion.
 | `node --test` (five self-test files) | 78 tests, 78 passed, 0 failed |
 | `node --check scripts/native-smoke-linux.mjs` | exit 0 |
 
+## CI round 6: all checks pass, then the validator rejected its own success (run 47498250744 → green 47499277961)
+
+Run 47498250744 finished the whole flow — **15 of 15 checks passed** — and then failed at the
+last step:
+
+```text
+PASS restart-bookmark-db: the 2:255 bookmark survives the restart in SQLite ([{"surah_id":2,"ayah_number":255,"note":null}])
+FAILED at validate: result validation failed: result.ok is not true
+```
+
+`validateLinuxResult` required `result.ok === true`, but `main()` sets that flag only after the
+validator returns no problems: a circular precondition that made every successful run fail. Fixed
+by dropping that requirement (any recorded `failure` is still rejected), setting `result.ok = false`
+in the catch so a late throw cannot leave the flag set, and adding the self-test
+`validateLinuxResult does not require the flag the caller sets after validation`.
+
+### Green run
+
+| Job | Result | Proof |
+| --- | --- | --- |
+| Linux native smoke (WebDriver, Xvfb) | `pass` 4m56s | `result.json` `ok: true`, `platform: linux`, 15/15 checks, `restart.db.bookmarks` = `[{"surah_id":2,"ayah_number":255,"note":null}]`, restart grid `Fajr - Qada (Nov 29)` |
+| macOS native smoke (launch + migration) | `pass` 16m50s | `result.json` `ok: true`, schema v4, seeded baseline `2026-07-01`, settings preserved, `exitSignal: SIGTERM` with `escalated: false` |
+| Windows native smoke (migration + IPC) | `pass` 8m51s | `native-smoke-evidence` |
+
+NFR-1: Linux 4m56s is inside its 20-minute target; macOS 16m50s is **1m50s over** the 15-minute
+target on a cold runner that installs dependencies and builds the Rust app in release. Recorded
+as a partial against the target in `integrated.md` rather than restated.
+
+| Command | Result |
+| --- | --- |
+| `node --test` (five self-test files) | 79 tests, 79 passed, 0 failed |
+| `node scripts/native-smoke-linux.mjs` | exit 0, `native-smoke: skipped (Linux only)` |
+| `gh pr checks 27` | all nine checks `pass` on head `8c5435c` |
+

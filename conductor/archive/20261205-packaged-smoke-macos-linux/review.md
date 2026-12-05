@@ -46,16 +46,16 @@ All five code fixes were verified by reading the current code, not the commit me
 | Requirement | Status | Evidence |
 | --- | --- | --- |
 | FR-1 | covered | shared modules in `scripts/native/` imported by all three entries; 74 self-tests |
-| FR-2 | partial — pending CI | Windows entry unchanged in sequence; AC-1 is the `windows-latest` job |
-| FR-3 | partial — pending CI | macOS entry + `macos.test.mjs`; AC-2 is the `macos-15-intel` job; A1/A2 apply |
-| FR-4 | partial — pending CI | Linux entry + `linux.test.mjs`; AC-3 is the `ubuntu-latest` job |
+| FR-2 | met | Windows entry unchanged in sequence; the `windows-latest` job passed on PR #27 (run 47499277961) |
+| FR-3 | met | macOS entry + `macos.test.mjs`; the `macos-15-intel` job passed with a clean `SIGTERM` exit and schema v4 (A1/A2 apply) |
+| FR-4 | met | Linux entry + `linux.test.mjs`; the `ubuntu-latest` job passed 15/15 checks with the prayer and bookmark surviving a restart |
 | FR-5 | covered | dispatcher table plus `platformGate` in each entry |
 | FR-6 | covered | `result.json`, logs, DB copies, failure screenshot; upload steps |
-| FR-7 | partial — pending CI | both jobs in `ci.yml`; AC-6 needs the PR run |
+| FR-7 | met | both jobs run on PR #27 and passed; they cannot be marked *required* while `main` has no branch protection |
 | FR-8 | covered | `pnpm test:native-smoke`, 74 tests |
 | FR-9 | covered | `e2e/README.md` manual tray checklist, four checks, both OSes |
 | FR-10 | covered | product diff empty; `EXPECTED_COMMANDS` 51; no lockfile change |
-| NFR-1 | pending CI | 30/40-minute timeouts against 15/20-minute targets |
+| NFR-1 | partial | Linux 4m56s (target 20 min); macOS 16m50s against a 15-minute target — 1m50s over on a cold runner, inside its 30-minute budget |
 | NFR-2 | covered | `tauri-driver` installed with `cargo install`; not a project dependency |
 | NFR-3 | covered | fresh temp data dir and free port per run |
 | NFR-4 | covered | per-check result plus artifact copies |
@@ -83,3 +83,20 @@ All five code fixes were verified by reading the current code, not the commit me
 ## Doc sync
 
 `metadata.doc_sync: "none"` — no product behaviour changed; `conductor/tech-stack.md` already carries the 2026-12-05 note from Phase 4 and `conductor/product.md` has no affected claim. No `product.md` edit was made, since that needs user approval.
+
+## Post-review: Phase R2 (CI bring-up)
+
+The review closed with AC-1/AC-2/AC-3/AC-6 and NFR-1 still only provable in CI. Opening PR #27
+turned that into six rounds of real failures, every one of them in the harness or its wiring
+rather than the app: the `webkit2gtk-driver` package rename on Ubuntu 24.04, a missing AT-SPI
+bus, a 15 s session budget that launched the app three times, a pid-only teardown that kept
+`xvfb-run` alive for the full job timeout, WebDriver's separator-less row text, a bodyless
+`click()` that WebKitWebDriver rejects, a restart bookmark read from the wrong object, and a
+validator that demanded the flag it exists to produce.
+
+Final state on head `8c5435c`: all nine checks pass, including **Linux native smoke 4m56s with
+15/15 checks** and **macOS native smoke 16m50s with a clean SIGTERM exit and schema v4**. AC-1,
+AC-2, AC-3 and AC-6 are met; NFR-1 is partial because the macOS job took 1m50s longer than its
+15-minute target on a cold runner. No check, threshold, viewport or axe rule was weakened to get
+there, and no product code was touched: the diff stays inside `scripts/`, `e2e/README.md`,
+`.github/` and `conductor/`.

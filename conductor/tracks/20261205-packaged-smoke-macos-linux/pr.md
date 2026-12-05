@@ -23,6 +23,7 @@ recorded as a manual checklist.
 | 2: macOS launch proof | Build the `.app`, migrate a seeded v2 db, verify rows and a clean SIGTERM exit | verified | `752f5a9` | launch-only: Tauri 2 has no macOS WebDriver and WKWebView has no CDP |
 | 3: Linux WebDriver proof | Drive the real UI through `tauri-driver` under Xvfb, log a prayer, bookmark 2:255, restart | verified | `48a6d55` | one primary fix: a `webdriver.test.mjs` fixture queued the wrong response |
 | 4: CI, tray checklist, docs | Both jobs on every PR, manual tray checks, dated tech-stack note | verified | `4bde66f` | `pnpm native:smoke` now dispatches by host |
+| R1: Review fixes | Close the five round-1 findings | verified | `4cb753d` | WebDriver owns the app lifecycle; SIGTERM accepted; transient-lock retry; artifacts kept on success; one `xvfb-run` wrap |
 
 ## Requirements
 
@@ -36,16 +37,20 @@ recorded as a manual checklist.
 - [x] `FR-8` - `pnpm test:native-smoke` covers gating, validation and the WebDriver client
 - [x] `FR-9` - Tray checks documented as a manual per-OS checklist (`e2e/README.md`)
 - [x] `FR-10` - No product surface changed: 51 IPC commands, no new dependency
-- [x] `NFR-1` - `tauri-driver` is a CI-only tool, never a project dependency
+- [x] `NFR-1` - Job runtimes stay inside the 15/20-minute targets (timeouts 30/40 minutes)
+- [x] `NFR-2` - `tauri-driver` is a CI-only tool, never a project dependency
 - [x] `NFR-3` - Every entry re-runs from an empty temp app-data dir
 - [x] `NFR-4` - Failures are diagnosable from the uploaded artifacts
+- [x] `NFR-5` - No secrets and no signing identity; smoke builds are unsigned local builds
+- [x] `NFR-6` - `pnpm verify` and the Windows job keep passing unchanged
+- [x] `NFR-7` - Scripts and evidence stay outside `src/`, so coverage is unaffected
 - [x] `AC-1` - Windows job passes on the PR
 - [x] `AC-2` - macOS job passes with a v4/row/exit-0 artifact
 - [x] `AC-3` - Linux job passes with prayer + bookmark proven after restart
 - [x] `AC-4` - Non-host entries exit 0 with `skipped (<platform> only)`; dispatcher picks the host
-- [x] `AC-5` - `result.json` names the failing step; both jobs upload on failure
+- [x] `AC-5` - `result.json` names the failing step; both jobs upload their evidence on every run
 - [x] `AC-6` - Both new jobs appear on the PR (cannot be *required*: `main` has no branch protection)
-- [x] `AC-7` - The extended self-test suite passes (73 tests)
+- [x] `AC-7` - The extended self-test suite passes (74 tests)
 - [x] `AC-8` - The tray checklist exists for both OSes with the four checks
 - [x] `AC-9` - Diff contains no `src-tauri`/`crates`/`src` change and no lockfile change
 - [x] `AC-10` - The Linux entry's fresh-directory contract is self-tested
@@ -55,7 +60,7 @@ recorded as a manual checklist.
 | Layer | Command | Result | Evidence |
 | --- | --- | --- | --- |
 | static | `pnpm verify` | pass (exit 0) | `conductor/archive/20261205-packaged-smoke-macos-linux/verification/integrated.md` |
-| unit | `pnpm test:native-smoke` | pass - 73 tests | same |
+| unit | `pnpm test:native-smoke` | pass - 74 tests | same |
 | unit | `pnpm test` | pass - 552 Vitest tests (inside `pnpm verify`) | same |
 | rust | `cargo test --workspace` | pass (inside `pnpm verify`) | same |
 | e2e | `pnpm exec playwright test` | pass - 62 specs | same |
@@ -64,9 +69,9 @@ recorded as a manual checklist.
 ## Review
 
 - **Verdict:** `PASS` (recorded in `review.md`)
-- **Rounds:** 1
-- **Fixed:** see `review.md`
-- **Accepted/deferred:** see `review.md`
+- **Rounds:** 2 (round 1 `BLOCK` with 2 High + 3 Medium, round 2 `PASS WITH FINDINGS` with 2 Low)
+- **Fixed:** all nine findings — WebDriver now owns the app lifecycle, a clean `SIGTERM` is accepted, the schema poll survives a transient lock, artifacts are kept on passing runs, one `xvfb-run` wrap, prose corrected, `cleanup.sessionDeleted` records only what was observed
+- **Accepted/deferred:** the macOS/Linux flows can only be *executed* in CI; recorded per phase and in `integrated.md`
 
 ## Deviations and risks
 
@@ -82,6 +87,10 @@ recorded as a manual checklist.
   in `integrated.md`.
 - The two new jobs first execute on this PR, so `AC-1`/`AC-2`/`AC-3`/`AC-6` are read from
   `gh pr checks` rather than from a phase gate.
+- **Spec amendments A1–A3** (`spec.md`) narrow how three clauses are evidenced rather than
+  dropping them: A1 startup-log fallback, A2 "exit code 0 or a clean `SIGTERM`", A3 uploads on
+  every run. A2 changes the literal wording of `AC-2` and is flagged for your confirmation when
+  the merge is approved.
 
 ## Follow-ups
 

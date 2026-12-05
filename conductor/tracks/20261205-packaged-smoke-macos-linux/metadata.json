@@ -1,0 +1,26 @@
+{
+  "id": "20261205-packaged-smoke-macos-linux",
+  "title": "macOS and Linux Packaged Smoke",
+  "type": "chore",
+  "status": "new",
+  "priority": "medium",
+  "depends_on": [],
+  "created_at": "2026-12-05T15:10:00+11:00",
+  "updated_at": "2026-12-05T15:10:00+11:00",
+  "spec": "conductor/tracks/20261205-packaged-smoke-macos-linux/spec.md",
+  "plan": "conductor/tracks/20261205-packaged-smoke-macos-linux/plan.md",
+  "branch": "chore/20261205-packaged-smoke-macos-linux",
+  "base_branch": "main",
+  "base_sha": "7edb54eb2b86d08377db0a90db27d38e09e392b0",
+  "progress": {
+    "phases_total": 4,
+    "phases_verified": 0,
+    "tasks_total": 16,
+    "tasks_done": 0
+  },
+  "last_checkpoint": null,
+  "review_verdict": null,
+  "review_rounds": 0,
+  "doc_sync": "pending",
+  "pr_url": null
+}

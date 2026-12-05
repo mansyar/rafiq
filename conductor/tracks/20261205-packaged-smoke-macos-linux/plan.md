@@ -80,9 +80,9 @@
 **Goal:** Run both smokes on every pull request, document the manual tray checks, and close with the full suite green.
 **Depends on:** Phase 3
 **Covers:** FR-5 (dispatcher), FR-7, FR-9, FR-10, NFR-1, NFR-2, NFR-7, AC-4, AC-5, AC-6, AC-9
-**Touches:** `.github/workflows/ci.yml`, `package.json`, `e2e/README.md`, `conductor/tech-stack.md`
+**Touches:** `.github/workflows/ci.yml`, `package.json`, `e2e/README.md`, `conductor/tech-stack.md`, `scripts/native-smoke-dispatch.mjs`, `scripts/native/dispatch.test.mjs`
 **Verification:** `pnpm verify && pnpm test:native-smoke`
-**Status:** not started
+**Status:** in progress
 
 - [ ] **P4.T1: Dispatcher and scripts** — covers: FR-5
   - [ ] P4.T1.1: `pnpm native:smoke` detects the host and runs the matching entry (`windows`/`macos`/`linux`); `native:smoke:windows|macos|linux` pass through; `verify_phase` keeps working on Windows.

@@ -36,7 +36,7 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-6, FR-9, FR-10, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-10
 - **Touches:** `src/components/command/command-palette.tsx`, `src/components/command/command-palette.test.tsx`, `src/components/command/use-command-actions.ts`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Dialog shell and combobox semantics** — covers: FR-9
   - [ ] **P2.T1.1:** labelled modal dialog, combobox input with `aria-expanded`, `aria-controls` and `aria-activedescendant`, plus a live result count.

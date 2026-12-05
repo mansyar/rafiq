@@ -247,16 +247,28 @@ export function resolveQuranQuery(text: string, surahs: readonly Surah[]): Quran
   const fields = (item: Surah) =>
     [item.name_transliteration, item.name_en, item.name_id].map(nameKey);
   const exact = surahs.find((item) => fields(item).some((key) => key === needle));
-  const needleVariants = looseVariants(needle);
+  // Loose matching can collide with short English words (`dhuhr` contains the
+  // skeleton of Adh-Dhaariyat), so a bare name only matches when the skeletons
+  // are equal or one is a prefix of the other. With an explicit ayah the match
+  // may be looser (`baqara 255`, `fatiha 7`), because the user has already
+  // committed to a Quran reference.
+  const needleVariants = ayah === undefined ? [] : looseVariants(needle);
+  const bareVariants = ayah === undefined ? looseVariants(needle) : [];
   const surah =
     exact ??
     surahs.find((item) =>
       fields(item).some((key) =>
-        looseVariants(key).some((loose) =>
-          needleVariants.some(
-            (candidate) => loose.includes(candidate) || candidate.startsWith(loose),
-          ),
-        ),
+        looseVariants(key).some((loose) => {
+          if (needleVariants.length > 0) {
+            return needleVariants.some(
+              (candidate) => loose.includes(candidate) || candidate.startsWith(loose),
+            );
+          }
+          return bareVariants.some(
+            (candidate) =>
+              loose === candidate || loose.startsWith(candidate) || candidate.startsWith(loose),
+          );
+        }),
       ),
     );
   if (!surah) return null;

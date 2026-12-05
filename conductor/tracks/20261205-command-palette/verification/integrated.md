@@ -24,7 +24,7 @@
 | Full browser suite | `pnpm exec playwright test` | **62 passed (2.2m)** - includes the new palette-to-`/log` mutation spec |
 | Accessibility gate | `pnpm test:a11y` | **13 passed (1.3m)** |
 | Dependency audit | `pnpm audit:ci` | 0 cargo / 0 pnpm vulnerabilities, both gates PASS |
-| Changed-line coverage | `node scripts/diff-coverage.mjs --base origin/main …` | **PASS** — TypeScript **235/243 (96.7%)**; no Rust lines changed |
+| Changed-line coverage | `node scripts/diff-coverage.mjs --base origin/main …` | **PASS** — TypeScript **245/253 (96.8%)**; no Rust lines changed |
 
 ## Acceptance criteria
 

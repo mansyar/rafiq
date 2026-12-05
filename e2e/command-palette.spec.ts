@@ -15,7 +15,13 @@ test('the palette logs today’s prayer and the log page shows it', async ({ pag
 
   // The log needs a resolved location before it can accept an entry.
   await page.evaluate(async () => {
-    const tauri = (window as unknown as { __TAURI__: { core: { invoke: Function } } }).__TAURI__;
+    const tauri = (
+      window as unknown as {
+        __TAURI__: {
+          core: { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
+        };
+      }
+    ).__TAURI__;
     await tauri.core.invoke('set_location', {
       location: { city_id: 'jakarta-id-1', latitude: null, longitude: null },
     });
@@ -37,9 +43,16 @@ test('the palette logs today’s prayer and the log page shows it', async ({ pag
   await expect(page.getByText(/Logged Fajr · On time/i)).toBeVisible();
   await expect(palette).toHaveCount(0);
 
-  // The mock records every log as on_time; this proves the palette writes the\n  // row and renders the status it gets back, not the Rust window rule itself.
+  // The mock records every log as on_time; this proves the palette writes the row
+  // and renders the status it gets back, not the Rust window rule itself.
   const rows = await page.evaluate(async () => {
-    const tauri = (window as unknown as { __TAURI__: { core: { invoke: Function } } }).__TAURI__;
+    const tauri = (
+      window as unknown as {
+        __TAURI__: {
+          core: { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
+        };
+      }
+    ).__TAURI__;
     return tauri.core.invoke('get_prayer_log', {
       from: '2020-01-01',
       to: '2035-12-31',

@@ -288,6 +288,25 @@ describe('CommandPalette', () => {
     expect(option).not.toBeInTheDocument();
   });
 
+  it('does not re-offer a prayer after the log is invalidated elsewhere', async () => {
+    vi.mocked(getPrayerLog).mockResolvedValueOnce([]).mockResolvedValue([FAJR_ENTRY]);
+    const { input, onClose, rerenderPalette, client } = await openAndReady();
+
+    fireEvent.change(input, { target: { value: 'log fajr' } });
+    await screen.findByRole('option', { name: /log fajr/i });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+
+    rerenderPalette({ open: false });
+    await client.invalidateQueries({ queryKey: logQueryKeys.all });
+    rerenderPalette({ open: true });
+
+    const listbox = await screen.findByRole('listbox');
+    await waitFor(() =>
+      expect(within(listbox).queryByRole('option', { name: /log fajr/i })).not.toBeInTheDocument(),
+    );
+  });
+
   it('keeps the palette open and retries after a failed write', async () => {
     vi.mocked(logPrayer).mockRejectedValueOnce(new Error('offline'));
     const { input, onClose } = await openAndReady();

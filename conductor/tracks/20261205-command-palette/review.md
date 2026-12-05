@@ -39,7 +39,7 @@ were contract gaps the green gates could not see.
 | `pnpm exec playwright test` | **62 passed (2.2m)** (61 pre-existing + the new palette spec) |
 | `pnpm test:a11y` | **13 passed (1.2m)** |
 | `pnpm verify` | **exit 0** |
-| diff-coverage | **PASS — TypeScript 235/243 (96.7%)** |
+| diff-coverage | **PASS — TypeScript 245/253 (96.8%)** |
 
 Fix commit: `fix(command): close the review findings on deep links, writes and gating`.
 
@@ -59,9 +59,27 @@ four Low findings, all fixed in the second (final) fix round:
 | R2-F4 | Low | The new e2e asserted a status the mock hardcodes, overstating the window-rule claim. | Comment now says the mock records `on_time`; the row assertion accepts the app's status set (`on_time` / `qada`). |
 | R2-F5 | Low | The in-flight guard's failure path had no test. | New component test: a rejected write shows `commands.logFailed`, keeps the palette open, and a second Enter retries successfully. |
 
-Final local gate after round 2: `pnpm check:ui` 0 (Biome 211), `pnpm test` **52 files / 545 tests**,
+Final local gate after round 2: `pnpm check:ui` 0 (Biome 211), `pnpm test` **52 files / 552 tests**,
 `pnpm exec playwright test` **62 passed**, `pnpm test:a11y` **13 passed**, `pnpm verify` **0**,
-diff-coverage **PASS — TypeScript 235/243 (96.7%)**.
+diff-coverage **PASS — TypeScript 245/253 (96.8%)**.
+
+## Round 3 — final verdict
+
+**Verdict: PASS WITH FINDINGS (all closed) → PASS.** The third reviewer confirmed every
+round-2 fix on the tree, audited the new loose matcher for collisions, and found one
+Medium regression plus two Lows, all fixed before the PR:
+
+| # | Severity | Finding | Resolution |
+|---|---|---|---|
+| R3-F1 | Medium | The loose matcher resolved the prayer name `dhuhr` to surah 51 (Adh-Dhaariyat), so Enter on that query navigated instead of logging. | A bare name now matches only when the skeletons are equal or one is a prefix of the other, so `yasin` still finds `Yaseen` but `dhuhr` does not find Adh-Dhaariyat. The looser substring rule runs only when the query carries an explicit ayah. Tests assert `dhuhr`, `asr`, `maghrib`, `isha` never resolve and that bare `kahf` stays fuzzy while `kahf 10` deep-links. |
+| R3-F2 | Low | A stale log cache could re-offer a just-logged prayer for one frame after a write from another screen. | The prayer list is gated on `logQuery.isSuccess && !logQuery.isFetching`, so the invalidation refetch hides it until fresh data arrives; a component test invalidates `logQueryKeys.all`, reopens the palette and asserts the prayer is not offered. |
+| R3-F3 | Low | The e2e comment carried a literal `\n` from an earlier edit. | Split into two real comment lines. |
+
+Final local gate after round 3: `pnpm check:ui` 0 (Biome 211), `pnpm test` **52 files / 552 tests**,
+`pnpm exec playwright test` **62 passed**, `pnpm test:a11y` **13 passed**, `pnpm verify` **0**,
+diff-coverage **PASS — TypeScript 245/253 (96.8%)**.
+
+No overrides are required: every finding from all three rounds is closed on this tree.
 
 ## Doc sync
 

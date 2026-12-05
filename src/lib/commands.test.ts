@@ -258,6 +258,21 @@ describe('resolveQuranQuery', () => {
     expect(resolveQuranQuery('al', surahs)).toBeNull();
   });
 
+  it('does not deep-link a bare partial name', () => {
+    expect(resolveQuranQuery('kahf', surahs)).toBeNull();
+  });
+
+  it('still tolerates spelling drift for a bare name', () => {
+    expect(resolveQuranQuery('yasin', surahs)).toEqual({ surahId: 36 });
+  });
+
+  it.each(['dhuhr', 'asr', 'maghrib', 'isha'])(
+    'does not claim a surah for the prayer %s',
+    (prayer) => {
+      expect(resolveQuranQuery(prayer, surahs)).toBeNull();
+    },
+  );
+
   it('falls back to the surah top for a zero, negative or out-of-range ayah', () => {
     expect(resolveQuranQuery('2:0', surahs)).toEqual({ surahId: 2 });
     expect(resolveQuranQuery('2:-1', surahs)).toEqual({ surahId: 2 });

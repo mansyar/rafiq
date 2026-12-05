@@ -96,8 +96,9 @@ export function CommandPalette({
 
   const loggedPrayers = (logQuery.data ?? []).map((entry) => entry.prayer);
   // FR-4: never offer a prayer before the log has loaded, or an already-logged
-  // prayer would flash as available on the first open.
-  const availablePrayers = logQuery.isSuccess ? LOGGABLE_PRAYERS : [];
+  // prayer would flash as available on the first open. `isFetching` also keeps
+  // a stale cache from re-offering a prayer while the invalidation refetch runs.
+  const availablePrayers = logQuery.isSuccess && !logQuery.isFetching ? LOGGABLE_PRAYERS : [];
   const staticResults = filterCommands(
     buildCommands({ translate, loggedPrayers, availablePrayers }),
     query,

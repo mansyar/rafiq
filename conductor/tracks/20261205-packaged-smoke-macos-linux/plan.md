@@ -123,3 +123,19 @@
   - [x] R1.T5.1: Upload both new jobs' artifacts with `if: always()` and `if-no-files-found: ignore`.
 - [x] **R1.T6: Correct the evidence prose** - covers: FR-8
   - [x] R1.T6.1: Fix the `--experimental-sqlite` claim for `native:smoke:linux` in `phase-4.md` and the mislabelled NFR rows in `integrated.md`.
+
+## Phase R2: CI Package Fix
+
+**Goal:** Make the Linux job able to install its WebDriver: on Ubuntu 24.04 the binary package is `webkitgtk-webdriver`, and `webkit2gtk-driver` has no installation candidate, so the first PR run failed at the apt step before the smoke ran.
+
+**Depends on:** Phase 4
+**Covers:** FR-7, AC-3, AC-6
+**Touches:** `.github/workflows/ci.yml`, `conductor/tracks/20261205-packaged-smoke-macos-linux/verification/phase-R2.md`
+**Verification:** `gh pr checks <pr>` (the Linux job can only run in CI)
+**Status:** verified
+**Result:** verified
+**Checkpoint:** see the fix commit on this branch
+**Evidence:** conductor/tracks/20261205-packaged-smoke-macos-linux/verification/phase-R2.md
+
+- [x] **R2.T1: Install the WebDriver package that exists (FR-7)** - covers: FR-7, AC-3
+  - [x] R2.T1.1: Replace `webkit2gtk-driver` with `webkitgtk-webdriver` in the Linux install step and record the failure that proved it.

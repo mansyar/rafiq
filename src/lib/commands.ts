@@ -1,0 +1,165 @@
+import { LOGGABLE_PRAYERS, type LoggablePrayer } from './log';
+import type { Surah } from './quran';
+
+export type CommandGroupId = 'navigate' | 'quran' | 'prayers';
+
+/** Fixed display order. An empty query keeps registry order instead. */
+export const COMMAND_GROUP_ORDER: readonly CommandGroupId[] = [
+  'navigate',
+  'quran',
+  'prayers',
+] as const;
+
+export type CommandTarget =
+  | { kind: 'navigate'; to: string }
+  | { kind: 'quran'; surahId: number; ayah?: number }
+  | { kind: 'pray'; prayer: LoggablePrayer };
+
+export interface Command {
+  id: string;
+  group: CommandGroupId;
+  /** Already translated for the active locale. */
+  label: string;
+  /** Raw search terms; lowercased only at compare time. */
+  keywords: string[];
+  target: CommandTarget;
+}
+
+export interface BuildCommandsOptions {
+  /** Injected so this pure module needs no i18n bootstrap. */
+  translate: (key: string, options?: Record<string, unknown>) => string;
+  loggedPrayers: readonly LoggablePrayer[];
+}
+
+interface NavDefinition {
+  id: string;
+  to: string;
+  labelKey: string;
+  keywords: string[];
+}
+
+const NAV_DEFINITIONS: readonly NavDefinition[] = [
+  { id: 'nav-today', to: '/', labelKey: 'nav.today', keywords: ['today', 'prayer times'] },
+  { id: 'nav-quran', to: '/quran', labelKey: 'nav.quran', keywords: ['quran', 'read'] },
+  {
+    id: 'nav-bookmarks',
+    to: '/quran/bookmarks',
+    labelKey: 'nav.bookmarks',
+    keywords: ['bookmarks', 'saved'],
+  },
+  {
+    id: 'nav-reader',
+    to: '/quran/1',
+    labelKey: 'nav.reader',
+    keywords: ['reader', 'al-fatihah'],
+  },
+  { id: 'nav-log', to: '/log', labelKey: 'nav.log', keywords: ['log', 'history'] },
+  {
+    id: 'nav-calendar',
+    to: '/calendar',
+    labelKey: 'nav.calendar',
+    keywords: ['calendar', 'dates'],
+  },
+  { id: 'nav-settings', to: '/settings', labelKey: 'nav.settings', keywords: ['settings'] },
+];
+
+/** Static navigation commands plus the prayer commands still due today. */
+export function buildCommands({ translate, loggedPrayers }: BuildCommandsOptions): Command[] {
+  const commands: Command[] = NAV_DEFINITIONS.map(({ id, to, labelKey, keywords }) => ({
+    id,
+    group: 'navigate',
+    label: translate(labelKey),
+    keywords,
+    target: { kind: 'navigate', to },
+  }));
+
+  for (const prayer of LOGGABLE_PRAYERS) {
+    if (loggedPrayers.includes(prayer)) continue;
+    const prayerName = translate(`prayer.${prayer}`);
+    commands.push({
+      id: `pray-${prayer}`,
+      group: 'prayers',
+      label: translate('commands.logPrayer', { prayer: prayerName }),
+      keywords: [prayer, prayerName],
+      target: { kind: 'pray', prayer },
+    });
+  }
+
+  return commands;
+}
+
+function searchText(command: Command): string {
+  return `${command.label} ${command.keywords.join(' ')}`.toLowerCase();
+}
+
+function isSubsequence(needle: string, haystack: string): boolean {
+  let position = 0;
+  for (const char of haystack) {
+    if (char === needle[position]) position += 1;
+    if (position === needle.length) return true;
+  }
+  return false;
+}
+
+/** Plain boolean subsequence filtering; no scoring, debounce or extra state. */
+export function filterCommands(commands: readonly Command[], query: string): Command[] {
+  const needle = query.trim().toLowerCase();
+  if (needle.length === 0) return [...commands];
+
+  const matched = commands.filter((command) => isSubsequence(needle, searchText(command)));
+  return matched.sort((a, b) => {
+    const groupDifference =
+      COMMAND_GROUP_ORDER.indexOf(a.group) - COMMAND_GROUP_ORDER.indexOf(b.group);
+    return groupDifference !== 0 ? groupDifference : a.label.localeCompare(b.label, 'en');
+  });
+}
+
+export interface QuranAyahRef {
+  surahId: number;
+  ayah: number;
+}
+
+const SURAH_PREFIX = /^surah[\s:.]+/i;
+const NUMBER_SEPARATOR = /[\s:.]+/;
+const DECIMAL = /^\d+$/;
+
+/**
+ * Parses a numeric surah reference with an optional ayah: `2:255`, `2 255`,
+ * `2.255`, `surah 2:255`. A lone number (`surah 255`) is treated as a surah
+ * reference with ayah 1. Surah existence and ayah range are checked by callers.
+ */
+export function parseQuranAyah(text: string): QuranAyahRef | null {
+  const cleaned = text.trim().replace(SURAH_PREFIX, '');
+  if (cleaned.length === 0) return null;
+
+  const parts = cleaned.split(NUMBER_SEPARATOR).filter((part) => part.length > 0);
+  if (parts.length === 0 || parts.length > 2 || parts.some((part) => !DECIMAL.test(part))) {
+    return null;
+  }
+
+  const [surahId, ayah] = parts.map(Number);
+  if (!Number.isSafeInteger(surahId) || surahId <= 0) return null;
+  if (ayah !== undefined && (!Number.isSafeInteger(ayah) || ayah <= 0)) return null;
+
+  return { surahId, ayah: ayah ?? 1 };
+}
+
+export interface QuranTarget {
+  surahId: number;
+  ayah?: number;
+}
+
+/**
+ * Deep-link safety: the parser cannot know a surah's length, so the caller
+ * validates here. A missing, zero or out-of-range ayah resolves to the surah
+ * top instead of producing a broken `?ayah=` link.
+ */
+export function resolveQuranTarget(
+  surah: Pick<Surah, 'id' | 'ayah_count'>,
+  ayah?: number,
+): QuranTarget {
+  if (ayah === undefined || !Number.isInteger(ayah) || ayah < 1 || ayah > surah.ayah_count) {
+    return { surahId: surah.id };
+  }
+  return { surahId: surah.id, ayah };
+}

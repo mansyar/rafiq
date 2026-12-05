@@ -227,21 +227,20 @@ export function CommandPalette({
               {COMMAND_GROUP_ORDER.map((group) => {
                 const items = results.filter((command) => command.group === group);
                 if (items.length === 0) return null;
-                const headingId = `${id}-group-${group}`;
                 return (
                   // biome-ignore lint/a11y/useSemanticElements: ARIA listbox groups are not fieldsets
                   <div
                     key={group}
                     role="group"
-                    aria-labelledby={headingId}
+                    aria-label={translate(`commands.group.${group}`)}
                     className="mb-2 last:mb-0"
                   >
-                    <h3
-                      id={headingId}
+                    <div
+                      aria-hidden="true"
                       className="px-2 py-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
                     >
                       {translate(`commands.group.${group}`)}
-                    </h3>
+                    </div>
                     {items.map((command) => {
                       const index = results.indexOf(command);
                       return (

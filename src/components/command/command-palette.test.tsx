@@ -154,9 +154,9 @@ describe('CommandPalette', () => {
     expect(input).toHaveAttribute('aria-autocomplete', 'list');
     expect(input.getAttribute('aria-activedescendant')).toBeTruthy();
     expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
-    expect(within(listbox).getByRole('heading', { name: 'Navigate' })).toBeInTheDocument();
-    expect(within(listbox).getByRole('heading', { name: 'Quran' })).toBeInTheDocument();
-    expect(within(listbox).getByRole('heading', { name: 'Prayers' })).toBeInTheDocument();
+    expect(within(listbox).getByRole('group', { name: 'Navigate' })).toBeInTheDocument();
+    expect(within(listbox).getByRole('group', { name: 'Quran' })).toBeInTheDocument();
+    expect(within(listbox).getByRole('group', { name: 'Prayers' })).toBeInTheDocument();
   });
 
   it('filters by fuzzy subsequence: log and tp', async () => {

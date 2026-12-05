@@ -4,6 +4,7 @@ import {
   describeFocus,
   expectEscapeRestoresFocus,
   readFocus,
+  resetFocus,
   tabToNamedControl,
   waitForSettled,
 } from '../helpers/a11y';
@@ -37,6 +38,20 @@ const LABELS = {
     saveNote: /^simpan catatan$/i,
     savingNote: /^menyimpan/i,
     quranNav: /^al-qur/i,
+  },
+} satisfies Record<AuditLocale, Record<string, RegExp>>;
+
+/** Command palette and shortcut sheet names, from src/i18n/locales/{en,id}.json. */
+const COMMAND_LABELS = {
+  en: {
+    palette: /^command palette$/i,
+    sheet: /^keyboard shortcuts$/i,
+    log: /^log$/i,
+  },
+  id: {
+    palette: /^palette perintah$/i,
+    sheet: /^pintasan keyboard$/i,
+    log: /^catatan$/i,
   },
 } satisfies Record<AuditLocale, Record<string, RegExp>>;
 
@@ -253,5 +268,66 @@ test('P4.T1/P4.T2 Arabic-bearing home surface traversal and semantics', async ({
     expect(arabic.every((node) => node.dir === 'rtl' && /[\u0600-\u06FF]/.test(node.text))).toBe(
       true,
     );
+  });
+});
+
+test('P4.T2.1 command palette keyboard model and single-dialog guard', async ({ browser }) => {
+  await runLocaleMatrix(browser, async (page, locale) => {
+    const labels = COMMAND_LABELS[locale];
+    await enterApp(page, locale);
+    await resetFocus(page);
+
+    // Ctrl+K opens the palette and leaves keyboard focus in its combobox. The
+    // global listener attaches in an effect after the first paint, so retry the
+    // press until the dialog appears instead of assuming mount order.
+    const palette = page.getByRole('dialog', { name: labels.palette });
+    await expect(async () => {
+      await page.keyboard.press('Control+K');
+      await expect(palette).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
+    const combobox = palette.getByRole('combobox');
+    await expect(combobox).toBeFocused();
+    await expect(combobox).toHaveAttribute('aria-expanded', 'true');
+
+    // ArrowDown moves aria-activedescendant to the second option, which is the
+    // only option marked selected.
+    const options = palette.getByRole('option');
+    await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowDown');
+    const secondId = await options.nth(1).getAttribute('id');
+    expect(secondId, 'the second option needs an id for aria-activedescendant').not.toBeNull();
+    expect(await combobox.getAttribute('aria-activedescendant')).toBe(secondId);
+    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(options.nth(0)).toHaveAttribute('aria-selected', 'false');
+
+    // Typing filters; Enter runs the first result and closes the palette.
+    await combobox.fill('log');
+    await expect(options.first()).toHaveText(labels.log);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/log$/);
+    await expect(palette).toHaveCount(0);
+    // The log route must finish mounting before the next global press.
+    await waitForSettled(page, page.getByRole('heading', { level: 1 }).first());
+
+    // Escape closes the palette and restores the element that opened it.
+    const logLink = page
+      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('link', { name: labels.log });
+    await logLink.focus();
+    await page.keyboard.press('Control+K');
+    await expectEscapeRestoresFocus(page, palette, logLink, `${locale}/palette/escape`);
+
+    // "?" reaches the sheet from a link, never from a text field.
+    await page.keyboard.press('?');
+    const sheet = page.getByRole('dialog', { name: labels.sheet });
+    await expectEscapeRestoresFocus(page, sheet, logLink, `${locale}/sheet/escape`);
+
+    // FR-10: a second Ctrl+K on an open palette must not stack dialogs.
+    await page.keyboard.press('Control+K');
+    await expect(palette).toHaveCount(1);
+    await page.keyboard.press('Control+K');
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(palette).toHaveCount(0);
   });
 });

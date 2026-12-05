@@ -745,8 +745,8 @@ async function main() {
     check(
       'restart-bookmark-db',
       'the 2:255 bookmark survives the restart in SQLite',
-      hasUiBookmark(afterRestart.bookmarks),
-      afterRestart.bookmarks,
+      hasUiBookmark(result.restart.db.bookmarks),
+      result.restart.db.bookmarks,
     );
 
     step = 'validate';

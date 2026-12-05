@@ -36,7 +36,7 @@
 **Covers:** FR-3, FR-5 (macOS half), FR-6, NFR-3, NFR-4, NFR-5
 **Touches:** `scripts/native-smoke-macos.mjs`, `scripts/native/macos.test.mjs`, `package.json`
 **Verification:** `pnpm test:native-smoke && node scripts/native-smoke-macos.mjs`
-**Status:** not started
+**Status:** in progress
 
 - [ ] **P2.T1: Implement the macOS entry** — covers: FR-3
   - [ ] P2.T1.1: Build with `pnpm tauri build` (skippable with `--skip-build`), resolving the binary at `src-tauri/target/release/bundle/macos/Rafiq.app/Contents/MacOS/rafiq`.

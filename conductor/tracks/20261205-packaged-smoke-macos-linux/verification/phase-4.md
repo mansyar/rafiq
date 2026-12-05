@@ -65,6 +65,11 @@ index 86d452b..5d77846 100644
      "test:ci": "pnpm test:coverage && pnpm test:diff-coverage",
 ```
 
+> Superseded by Phase R1: `native:smoke:linux` is now
+> `node scripts/native-smoke-linux.mjs` with no flag (the entry imports `node:sqlite`
+> dynamically after the host gate), and `native:smoke:macos` keeps its flag. The block
+> above is the captured P4 diff, not the current `package.json`.
+
 ```
 $ git diff 7edb54e..HEAD -- pnpm-lock.yaml
 (no output; exit code 0)

@@ -441,7 +441,7 @@ async function main() {
     failure: null,
     logTail: null,
     cleanup: {
-      appStopped: false,
+      sessionDeleted: false,
       driverStopped: false,
       dataDirDeleted: false,
       screenshot: null,
@@ -625,7 +625,9 @@ async function main() {
     // deleteSession is what stops the app tauri-driver started (F1).
     await driver.deleteSession();
     driver = null;
-    result.cleanup.appStopped = true;
+    // Only what was actually observed: the session was deleted, so the app the
+    // driver owned is gone. The process itself is never inspected directly.
+    result.cleanup.sessionDeleted = true;
 
     step = 'db-checks';
     const afterFirst = readDatabaseSnapshot(firstDbPath);

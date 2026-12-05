@@ -9,9 +9,9 @@ import {
   isFreshDataDir,
   resolveDriverPath,
   resolveDriverPort,
+  requireDisplay,
   statusFromGridLabel,
   validateLinuxResult,
-  xvfbLaunch,
 } from '../native-smoke-linux.mjs';
 
 const expected = {
@@ -91,15 +91,10 @@ test('resolveDriverPort honours a valid override and rejects out-of-range values
   assert.throws(() => resolveDriverPort({ TAURI_DRIVER_PORT: 'abc' }, 45001), /TAURI_DRIVER_PORT/);
 });
 
-test('xvfbLaunch wraps commands unless the caller already set DISPLAY', () => {
-  assert.deepEqual(xvfbLaunch('/opt/rafiq', ['--x'], {}), {
-    command: 'xvfb-run',
-    args: ['-a', '/opt/rafiq', '--x'],
-  });
-  assert.deepEqual(xvfbLaunch('/opt/rafiq', [], { DISPLAY: ':99' }), {
-    command: '/opt/rafiq',
-    args: [],
-  });
+test('requireDisplay accepts X11 or Wayland and explains the xvfb-run fix otherwise (F5)', () => {
+  assert.doesNotThrow(() => requireDisplay({ DISPLAY: ':99' }));
+  assert.doesNotThrow(() => requireDisplay({ WAYLAND_DISPLAY: 'wayland-0' }));
+  assert.throws(() => requireDisplay({}), /xvfb-run/);
 });
 
 test('statusFromGridLabel parses both dash variants and multi-word statuses', () => {

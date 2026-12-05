@@ -251,17 +251,19 @@ jobs:
       - name: Build, launch and verify migration
         run: pnpm native:smoke:macos
       - name: Upload native smoke evidence
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: native-smoke-macos-evidence
           path: .conductor/evidence/native-smoke-*
           retention-days: 7
           include-hidden-files: true
+          if-no-files-found: ignore
 
   # Linux drives the real packaged UI: tauri-driver + WebKitWebDriver under
   # xvfb-run. tauri-driver is a CI tool (cargo), not a project dependency. The
-  # entry wraps its own launches in xvfb-run, so the pnpm step is not wrapped.
+  # whole step is wrapped once so every child inherits DISPLAY and teardown can
+  # signal the real driver pid instead of an xvfb-run wrapper shell.
   native-smoke-linux:
     name: Linux native smoke (WebDriver, Xvfb)
     runs-on: ubuntu-latest
@@ -299,14 +301,15 @@ jobs:
       - name: Native smoke self-tests
         run: pnpm test:native-smoke
       - name: Build, drive WebDriver and verify persistence
-        run: pnpm native:smoke:linux
+        run: xvfb-run -a pnpm native:smoke:linux
         env:
           TAURI_DRIVER_PATH: /home/runner/.cargo/bin/tauri-driver
       - name: Upload native smoke evidence
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: native-smoke-linux-evidence
           path: .conductor/evidence/native-smoke-*
           retention-days: 7
           include-hidden-files: true
+          if-no-files-found: ignore

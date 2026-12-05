@@ -100,15 +100,25 @@ export async function pollSchemaVersion({
     throw new TypeError('pollSchemaVersion requires readVersion');
   }
   const deadline = now() + timeoutMs;
+  let lastError = null;
   for (;;) {
-    const version = readVersion(dbPath);
-    if (version === targetVersion) {
+    let version = null;
+    try {
+      version = readVersion(dbPath);
+      lastError = null;
+    } catch (error) {
+      // The app migrates while holding a write lock and init_db sets no
+      // busy_timeout, so a poll can hit SQLITE_BUSY; retry until the deadline.
+      lastError = String(error?.message ?? error);
+    }
+    if (version !== null && Number(version) === Number(targetVersion)) {
       return { reached: true, version, timedOut: false };
     }
-    if (Number(version) > Number(targetVersion)) {
+    if (version !== null && Number(version) > Number(targetVersion)) {
       throw new Error(`schema version ${version} is newer than target ${targetVersion}`);
     }
     if (now() >= deadline) {
+      if (lastError) throw new Error(`schema poll failed: ${lastError}`);
       return { reached: false, version, timedOut: true };
     }
     await sleep(intervalMs);
@@ -205,7 +215,12 @@ export function validateMacosResult(result, expected) {
 
   const exit = result?.exit ?? {};
   require(exit.exited === true, 'app did not exit after SIGTERM');
-  require(exit.code === 0, `SIGTERM exited with code ${exit.code}, expected 0`);
+  // The app installs no SIGTERM handler, so the OS ends it: Node then reports
+  // code null with signal SIGTERM. Escalation to SIGKILL is the failure mode.
+  require(
+    exit.code === 0 || (exit.code === null && exit.exitSignal === 'SIGTERM'),
+    `SIGTERM ended with code ${exit.code} and signal ${exit.exitSignal}`,
+  );
   require(exit.escalated === false, 'SIGTERM was ignored and the app needed SIGKILL');
   require(result?.failure == null, 'result records a failure');
   return problems;
@@ -549,13 +564,18 @@ async function main() {
     };
     check(
       'exit.sigterm',
-      'SIGTERM exited with code 0 without escalation',
-      exited.exited && exited.code === 0 && stop.stopped && stop.escalated === false,
+      'SIGTERM ended the app without escalation',
+      exited.exited &&
+        (exited.code === 0 || (exited.code === null && exited.signal === 'SIGTERM')) &&
+        stop.stopped &&
+        stop.escalated === false,
       `SIGTERM outcome: exited=${exited.exited}, code=${exited.code}, signal=${exited.signal}, escalated=${stop.escalated}`,
       result.exit,
     );
     child = null;
-    log(`SIGTERM exit code ${exited.code} (signal ${exited.signal}), escalated=${stop.escalated}`);
+    log(
+      `SIGTERM ended with code ${exited.code} (signal ${exited.signal}), escalated=${stop.escalated}`,
+    );
 
     result.finalDbPath = copyDatabase(dbPath, artifactsDir, 'final-rafiq.db');
     const expected = {

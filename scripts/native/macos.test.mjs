@@ -221,6 +221,43 @@ test('macOS validator refuses a newer schema, lost rows and changed settings', (
   );
 });
 
+test('schema poll survives a transient lock and still refuses a newer schema (F3)', async () => {
+  let calls = 0;
+  const outcome = await pollSchemaVersion({
+    dbPath: '/tmp/rafiq.db',
+    targetVersion: 4,
+    intervalMs: 0,
+    timeoutMs: 1_000,
+    readVersion: () => {
+      calls += 1;
+      if (calls === 1) throw new Error('database is locked');
+      return 4;
+    },
+    sleep: async () => {},
+  });
+  assert.deepEqual(outcome, { reached: true, version: 4, timedOut: false });
+  assert.equal(calls, 2);
+
+  let clock = 0;
+  await assert.rejects(
+    () =>
+      pollSchemaVersion({
+        dbPath: '/tmp/rafiq.db',
+        targetVersion: 4,
+        timeoutMs: 50,
+        intervalMs: 10,
+        readVersion: () => {
+          throw new Error('database is locked');
+        },
+        sleep: async () => {
+          clock += 20;
+        },
+        now: () => clock,
+      }),
+    /database is locked/,
+  );
+});
+
 test('macOS validator refuses absent startup evidence and a non-zero SIGTERM exit', () => {
   const noEvidence = cloneResult();
   noEvidence.startup.fallback.used = false;
@@ -231,7 +268,17 @@ test('macOS validator refuses absent startup evidence and a non-zero SIGTERM exi
 
   const badExit = cloneResult();
   badExit.exit.code = 1;
-  assert.match(validateMacosResult(badExit, EXPECTED).join('\n'), /exited with code 1/);
+  assert.match(validateMacosResult(badExit, EXPECTED).join('\n'), /ended with code 1/);
+
+  const signalled = cloneResult();
+  signalled.exit.code = null;
+  signalled.exit.exitSignal = 'SIGTERM';
+  assert.deepEqual(validateMacosResult(signalled, EXPECTED), []);
+
+  const killed = cloneResult();
+  killed.exit.code = null;
+  killed.exit.exitSignal = 'SIGKILL';
+  assert.match(validateMacosResult(killed, EXPECTED).join('\n'), /ended with code null/);
 
   const escalated = cloneResult();
   escalated.exit.escalated = true;

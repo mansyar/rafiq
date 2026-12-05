@@ -117,3 +117,15 @@ Today the only runtime proof of a packaged build is the Windows CDP smoke in `sc
 - `.github/workflows/ci.yml` (`native-smoke` job), `.github/workflows/release.yml`
 - `conductor/workflow.md` (verification layers, `manual_exceptions`)
 - `conductor/roadmap.md` RM-12, RM-13
+
+## Amendments
+
+Recorded during implementation and review. No requirement was renumbered; each amendment narrows how an already-agreed clause is *evidenced*, and none weakens a check that the original wording made possible.
+
+| ID | Date | Requirement | Amendment | Why |
+| --- | --- | --- | --- | --- |
+| A1 | 2026-12-05 | FR-3 (startup log line) | The macOS entry matches a startup line when the bundle prints one, and otherwise records equivalent evidence that the window/tray initialised: schema v4, the seeded baseline row, the seeded settings row and a live process. `validateMacosResult` refuses a result that has neither. | `src-tauri` logs nothing on the success path (only `eprintln!` in scheduler error branches) and FR-10 forbids adding logging. `lib.rs` runs `init_db` → `spawn_scheduler` → `tray::init` in `setup` and returns `Err` on failure, so a live, migrated process cannot have failed tray init. |
+| A2 | 2026-12-05 | FR-3, AC-2 (exit code 0) | A clean shutdown is `code === 0` **or** (`code === null` with exit signal `SIGTERM`). Escalation to `SIGKILL` still fails the check. | The app installs no `SIGTERM` handler; adding one is a `src-tauri` change, which FR-10 forbids. Node therefore reports the signal, not a code. |
+| A3 | 2026-12-05 | FR-7 (upload on failure) | Both new jobs upload their evidence bundle on every run (`if: always()`), not only on failure. | A passing run's artifact is the only proof available for AC-2 and AC-3. |
+
+A1–A3 are surfaced for the user's confirmation when the merge is approved; the review record and the pull request both restate them.

@@ -22,14 +22,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, platformGate } from './native/cli.mjs';
-import { delay, getFreePort, stopApp, waitForExit } from './native/process.mjs';
+import { delay, getFreePort, stopApp } from './native/process.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BINARY_PATH = path.join(ROOT, 'src-tauri', 'target', 'release', 'rafiq');
 const UI_TIMEOUT_MS = 60_000;
 const DRIVER_TIMEOUT_MS = 30_000;
 const POLL_INTERVAL_MS = 500;
-const STOP_TIMEOUT_MS = 10_000;
 const TODAY_PRAYERS_SELECTOR =
   'section[aria-labelledby="page-today"] [aria-label="Prayer times"] li';
 const BOOKMARK_SELECTOR =
@@ -77,10 +76,16 @@ export function resolveDriverPort(env, freePort) {
   return port;
 }
 
-/** Wrap with Xvfb unless the caller already supplied a display. */
-export function xvfbLaunch(command, args, env = process.env) {
-  if (env.DISPLAY) return { command, args };
-  return { command: 'xvfb-run', args: ['-a', command, ...args] };
+/**
+ * Requires an X display instead of spawning one per command: CI wraps the whole
+ * `pnpm native:smoke:linux` step in `xvfb-run`, so every child inherits DISPLAY
+ * and teardown can signal the real tauri-driver pid rather than a wrapper shell.
+ */
+export function requireDisplay(env = process.env) {
+  if (env.DISPLAY || env.WAYLAND_DISPLAY) return;
+  throw new Error(
+    'no X display: run this entry under `xvfb-run -a` (CI does), e.g. `xvfb-run -a pnpm native:smoke:linux`',
+  );
 }
 
 /** Parses `Fajr — Missed (4 Dec)` (both hyphen and em dash are accepted). */
@@ -240,16 +245,14 @@ function spawnWithLog({ command, args, env, logPath }) {
   return child;
 }
 
-function launchApp({ dataDir, logPath }) {
-  const env = { ...process.env, TAURI_E2E_APP_DATA_DIR: dataDir };
-  const { command, args } = xvfbLaunch(BINARY_PATH, [], env);
-  return spawnWithLog({ command, args, env, logPath });
-}
-
+/**
+ * Starts tauri-driver. The app itself is launched by the WebDriver session, not
+ * here: a second launch would trip tauri-plugin-single-instance and hand the
+ * automation target to the manually started process.
+ */
 function launchDriver({ port, dataDir, driverPath, logPath }) {
   const env = { ...process.env, TAURI_E2E_APP_DATA_DIR: dataDir };
-  const { command, args } = xvfbLaunch(driverPath, ['--port', String(port)], env);
-  return spawnWithLog({ command, args, env, logPath });
+  return spawnWithLog({ command: driverPath, args: ['--port', String(port)], env, logPath });
 }
 
 async function waitForDriver({ port, child, buildDriverUrl, log }) {
@@ -454,7 +457,6 @@ async function main() {
   let step = 'setup';
   let dataDir = null;
   let tempRoot = null;
-  let app = null;
   let driverProcess = null;
   let driver = null;
 
@@ -467,6 +469,7 @@ async function main() {
   };
 
   try {
+    requireDisplay();
     const freePort = await getFreePort();
     const port = resolveDriverPort(process.env, freePort);
     const driverPath = resolveDriverPath(process.env);
@@ -533,10 +536,9 @@ async function main() {
     await waitForDriver({ port, child: driverProcess, buildDriverUrl, log });
 
     step = 'first-session';
-    app = launchApp({ dataDir, logPath: path.join(artifactsDir, 'app-first.log') });
-    log(`Launched packaged app pid ${app.pid}`);
-    if (app.exitCode !== null) throw new Error(`app exited immediately with code ${app.exitCode}`);
     driver = createWebDriverClient({ port });
+    // tauri-driver launches the packaged app itself, inheriting DISPLAY and
+    // TAURI_E2E_APP_DATA_DIR from the driver process (F1).
     await driver.createSession(BINARY_PATH);
     log(`WebDriver session ${driver.sessionId}`);
 
@@ -620,13 +622,10 @@ async function main() {
     };
 
     step = 'first-session-teardown';
+    // deleteSession is what stops the app tauri-driver started (F1).
     await driver.deleteSession();
     driver = null;
-    await stopApp(app, log, { platform: 'linux' });
-    const firstExit = await waitForExit(app, STOP_TIMEOUT_MS);
-    result.cleanup.appStopped = firstExit.exited;
-    if (!firstExit.exited) throw new Error(`first app did not exit (code ${firstExit.code})`);
-    app = null;
+    result.cleanup.appStopped = true;
 
     step = 'db-checks';
     const afterFirst = readDatabaseSnapshot(firstDbPath);
@@ -655,11 +654,11 @@ async function main() {
     );
 
     step = 'restart-session';
-    app = launchApp({ dataDir, logPath: path.join(artifactsDir, 'app-restart.log') });
-    log(`Relaunched packaged app pid ${app.pid} against ${dataDir}`);
-    if (app.exitCode !== null) throw new Error(`restarted app exited immediately with code ${app.exitCode}`);
+    // A second session against the same app-data dir is the restart: the
+    // previous deleteSession stopped the app, and createSession starts a new one.
     driver = createWebDriverClient({ port });
     await driver.createSession(BINARY_PATH);
+    log(`Restarted app through WebDriver session ${driver.sessionId} on ${dataDir}`);
 
     const restartUi = await readTodayUi(driver, log);
     await clickNav(driver, '/log', 'Log');
@@ -709,10 +708,6 @@ async function main() {
     step = 'restart-session-teardown';
     await driver.deleteSession();
     driver = null;
-    await stopApp(app, log, { platform: 'linux' });
-    const restartExit = await waitForExit(app, STOP_TIMEOUT_MS);
-    if (!restartExit.exited) throw new Error(`restarted app did not exit (code ${restartExit.code})`);
-    app = null;
 
     const afterRestart = readDatabaseSnapshot(firstDbPath);
     result.restart.db = {
@@ -768,14 +763,12 @@ async function main() {
         log(`session cleanup: ${error.message}`);
       }
     }
-    for (const [label, child] of [['app', app], ['driver', driverProcess]]) {
-      if (!child || child.exitCode !== null || child.signalCode !== null) continue;
+    if (driverProcess && driverProcess.exitCode === null && driverProcess.signalCode === null) {
       try {
-        const stopped = await stopApp(child, log, { platform: 'linux' });
-        if (label === 'app') result.cleanup.appStopped = stopped.stopped;
-        else result.cleanup.driverStopped = stopped.stopped;
+        const stopped = await stopApp(driverProcess, log, { platform: 'linux' });
+        result.cleanup.driverStopped = stopped.stopped;
       } catch (error) {
-        log(`${label} cleanup: ${error.message}`);
+        log(`driver cleanup: ${error.message}`);
       }
     }
     if (dataDir && !options.keepData) {

@@ -60,9 +60,9 @@ FR-2/AC-1 on this PR; it is recorded from `gh pr checks` at the pr-open gate.
 | AC-2 | **pending CI** | `native-smoke-macos` job; only its skip path is runnable on Windows |
 | AC-3 | **pending CI** | `native-smoke-linux` job; only its skip path is runnable on Windows |
 | AC-4 | met | `scripts/native/dispatch.test.mjs` (table, flags, forwarding, unsupported platform) and both entries exiting 0 with `skipped (<platform> only)` |
-| AC-5 | met | `result.json` written by all three entries; `scripts/native/{macos,linux}.test.mjs` assert the failure record and artifact names; both new jobs upload `.conductor/evidence/native-smoke-*` on `if: failure()` |
+| AC-5 | met | `result.json` written by all three entries; `scripts/native/{macos,linux}.test.mjs` assert the failure record and artifact names; both new jobs upload `.conductor/evidence/native-smoke-*` with `if: always()` |
 | AC-6 | **pending CI** | both jobs exist in `ci.yml` (names `macOS native smoke (launch + migration)` / `Linux native smoke (WebDriver, Xvfb)`); `main` has no branch protection, so they cannot be marked required — recorded in the spec |
-| AC-7 | met | 73 self-tests; host gating and `validateSmokeResult` cases fail if either regresses |
+| AC-7 | met | 74 self-tests; host gating and `validateSmokeResult` cases fail if either regresses |
 | AC-8 | met | `e2e/README.md` `### Manual tray checklist (macOS and Linux)` lists the four checks for both OSes |
 | AC-9 | met | no `src-tauri`/`crates`/`src` diff, `EXPECTED_COMMANDS` 51, no lockfile or dependency change |
 | AC-10 | met | Linux self-tests cover the fresh-directory contract; the entry seeds a new temp dir per run |
@@ -71,12 +71,13 @@ FR-2/AC-1 on this PR; it is recorded from `gh pr checks` at the pr-open gate.
 
 | ID | Verdict | Evidence |
 | --- | --- | --- |
-| NFR-1 (no new runtime dependency) | met | lockfiles unchanged; only `scripts` entries added; `tauri-driver` is a CI-only cargo tool |
-| NFR-2 (IPC unchanged) | met | 51 commands, no `src-tauri` diff |
-| NFR-3 (re-runnable from empty state) | met | every entry creates and deletes its own temp app-data dir; `--keep-data` opts out |
+| NFR-1 (job runtimes) | **pending CI** | timeouts are 30 min (macOS) / 40 min (Linux) against the 15/20-minute targets; actual runtimes are only reported by the jobs |
+| NFR-2 (`tauri-driver` is CI-only) | met | installed with `cargo install`; absent from `package.json` and `Cargo.toml` |
+| NFR-3 (fresh dir, free port, no fixed sleeps) | met | every entry creates and deletes its own temp app-data dir and asks the OS for a free port; `--keep-data` opts out |
 | NFR-4 (diagnosable failures) | met | per-check `result.json`, app/driver logs, DB copies, failure screenshot on Linux |
-| NFR-6 (Windows parity) | met structurally | Windows entry keeps its CDP sequence and retry; proven by the CI job (AC-1) |
-| NFR-7 (no behaviour change) | met | product diff empty |
+| NFR-5 (no secrets or signing) | met | unsigned local builds; no signing config or secret added |
+| NFR-6 (`pnpm verify` and the Windows job unchanged) | met | `pnpm verify` exit 0; the Windows job's step list is untouched |
+| NFR-7 (scripts stay out of the bundle and `src/`) | met | diff touches only `scripts/`, `e2e/README.md` and CI; product diff empty |
 
 ## Defects found and fixed during the track
 

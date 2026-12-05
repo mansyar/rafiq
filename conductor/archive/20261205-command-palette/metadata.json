@@ -2,11 +2,11 @@
   "id": "20261205-command-palette",
   "title": "Command Palette and Shortcut Sheet",
   "type": "feature",
-  "status": "in_progress",
+  "status": "complete",
   "priority": "medium",
   "depends_on": ["20261203-prayer-preferences"],
   "created_at": "2026-12-05T11:20:00+11:00",
-  "updated_at": "2026-12-05T14:25:00+11:00",
+  "updated_at": "2026-12-05T14:35:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261205-command-palette",
@@ -19,13 +19,13 @@
     "tasks_done": 16
   },
   "last_checkpoint": "91f7019",
-  "review_verdict": null,
-  "review_rounds": 0,
-  "doc_sync": "pending",
-  "pr_url": null,
+  "review_verdict": "PASS",
+  "review_rounds": 3,
+  "doc_sync": "none",
+  "pr_url": "https://github.com/mansyar/rafiq/pull/26",
   "reverted_at": null,
   "revert_commit": null,
   "revert_pr_url": null,
-  "archived_at": null,
-  "archive_path": null
+  "archived_at": "2026-12-05",
+  "archive_path": "conductor/archive/20261205-command-palette"
 }

@@ -253,6 +253,17 @@ the coverage/target layout aligned.
   > `releaseBody`, guarded by `scripts/release-workflow.test.mjs` in
   > `pnpm test:audit`. OS binaries remain unsigned while updater artifacts are
   > signed with the existing release key.
+  > **Note (2026-12-06):** Release `20261206-release-160` (1.6.0 "Resilience
+  > and Reach") records the shipped baseline: SQLite schema v4, 51 Tauri
+  > commands (adding the 5 backup/restore commands), plaintext `rafiq.backup`
+  > format v1 with SHA-256 checksums and automatic `VACUUM INTO` snapshots
+  > (newest 5 retained), the blocking WCAG 2.2 A/AA `axe-core` CI gate
+  > (`pnpm test:a11y` in `en` and `id` at zero violations of any impact), the
+  > global `Cmd/Ctrl+K` command palette and `?` shortcut sheet, and 3-OS
+  > packaged smoke (`native-smoke` Windows CDP, `native-smoke-macos` launch +
+  > migration, `native-smoke-linux` WebDriver/Xvfb). OS binaries remain
+  > unsigned while updater artifacts remain signed with the existing release
+  > key via `tauri-apps/tauri-action@v1`.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +

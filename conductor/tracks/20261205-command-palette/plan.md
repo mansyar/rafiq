@@ -14,17 +14,20 @@
 - **Covers:** FR-3, FR-5, NFR-1, NFR-6
 - **Touches:** `src/lib/commands.ts`, `src/lib/commands.test.ts`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 225b737
+- **Evidence:** conductor/tracks/20261205-command-palette/verification/phase-1.md
 
-- [ ] **P1.T1: Command model and registry** — covers: FR-5
-  - [ ] **P1.T1.1:** `Command` and `CommandGroup` types with the fixed group order `navigate`, `quran`, `prayers`.
-  - [ ] **P1.T1.2:** `buildCommands({ t, loggedPrayers })` producing the seven navigation commands, the five prayer commands (skipping logged ones) and the Quran command factory.
-- [ ] **P1.T2: Fuzzy subsequence matcher** — covers: FR-5, NFR-6
-  - [ ] **P1.T2.1:** case-insensitive subsequence over label plus keywords, stable sort by group then explicit-locale `localeCompare`.
-  - [ ] **P1.T2.2:** tests for `tp`, an empty query, a 200-character query and diacritic-free labels.
-- [ ] **P1.T3: Surah and ayah query parser** — covers: FR-3
-  - [ ] **P1.T3.1:** `parseSurahAyah` handling `2:255`, `2 255`, `al-baqarah 255` and a bare number or name.
-  - [ ] **P1.T3.2:** out-of-range or malformed ayah yields the surah top, asserted by test.
+- [x] **P1.T1: Command model and registry** — covers: FR-5
+  - [x] **P1.T1.1:** `Command` and `CommandGroup` types with the fixed group order `navigate`, `quran`, `prayers`.
+  - [x] **P1.T1.2:** `buildCommands({ t, loggedPrayers })` producing the seven navigation commands, the five prayer commands (skipping logged ones) and the Quran command factory.
+- [x] **P1.T2: Fuzzy subsequence matcher** — covers: FR-5, NFR-6
+  - [x] **P1.T2.1:** case-insensitive subsequence over label plus keywords, stable sort by group then explicit-locale `localeCompare`.
+  - [x] **P1.T2.2:** tests for `tp`, an empty query, a 200-character query and diacritic-free labels.
+- [x] **P1.T3: Surah and ayah query parser** — covers: FR-3
+  - [x] **P1.T3.1:** `parseSurahAyah` handling `2:255`, `2 255`, `al-baqarah 255` and a bare number or name.
+  - [x] **P1.T3.2:** out-of-range or malformed ayah yields the surah top, asserted by test.
 
 ## Phase 2: Palette component
 

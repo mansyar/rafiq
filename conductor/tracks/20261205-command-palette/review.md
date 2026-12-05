@@ -35,17 +35,33 @@ were contract gaps the green gates could not see.
 | Command | Result |
 |---|---|
 | `pnpm check:ui` | exit 0 — Biome 211 files, `tsc` clean |
-| `pnpm test` | **52 files / 539 tests passed** |
+| `pnpm test` | **52 files / 545 tests passed** |
 | `pnpm exec playwright test` | **62 passed (2.2m)** (61 pre-existing + the new palette spec) |
 | `pnpm test:a11y` | **13 passed (1.2m)** |
 | `pnpm verify` | **exit 0** |
-| diff-coverage | **PASS — TypeScript 229/237 (96.6%)** |
+| diff-coverage | **PASS — TypeScript 235/243 (96.7%)** |
 
 Fix commit: `fix(command): close the review findings on deep links, writes and gating`.
 
 ## Round 2 — re-review
 
-_Pending._
+**Verdict: PASS WITH FINDINGS** — no critical, major or blocker. The reviewer verified
+all nine round-1 fixes on the tree (resolver, spec amendment, in-flight guard, query
+gating, surah-top fallback, sort, real key presses, plurals, prompt guard) and confirmed
+no regression from the shared `['quran-list']` key or the sort. It raised one Medium and
+four Low findings, all fixed in the second (final) fix round:
+
+| # | Severity | Finding | Resolution |
+|---|---|---|---|
+| R2-F1 | Medium | `<surah> <ayah>` only resolved for exact or prefix names, so `baqara 255` / `kahf 10` / `fatiha 7` fell to the empty state even though the bare name matched. | Name matching now uses a transliteration-tolerant skeleton (vowels dropped, doubled letters collapsed, trailing `h` optional) with substrings and the reverse prefix; keys under three characters stay fuzzy. Tests cover `baqara`, `baqarah`, `fatiha`, `yasin` against the shipped `Al-Baqara` / `Al-Faatiha` / `Yaseen` spellings. |
+| R2-F2 | Low | Deep-link tests used spellings the shipped `quran.json` never contains. | Unit and component fixtures now mirror `quran.json` (`Al-Faatiha`, `Al-Baqara`, `Yaseen`, `Al-Kahf`). |
+| R2-F3 | Low | `enabled: open` let the first paint offer all five prayers (and a device-timezone `today`) before the log resolved. | `buildCommands` takes `availablePrayers`; the palette passes them only once `logQuery.isSuccess`, and `['resolved-location']` is eager again (same cached query the Today page issues). |
+| R2-F4 | Low | The new e2e asserted a status the mock hardcodes, overstating the window-rule claim. | Comment now says the mock records `on_time`; the row assertion accepts the app's status set (`on_time` / `qada`). |
+| R2-F5 | Low | The in-flight guard's failure path had no test. | New component test: a rejected write shows `commands.logFailed`, keeps the palette open, and a second Enter retries successfully. |
+
+Final local gate after round 2: `pnpm check:ui` 0 (Biome 211), `pnpm test` **52 files / 545 tests**,
+`pnpm exec playwright test` **62 passed**, `pnpm test:a11y` **13 passed**, `pnpm verify` **0**,
+diff-coverage **PASS — TypeScript 235/243 (96.7%)**.
 
 ## Doc sync
 

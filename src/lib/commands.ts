@@ -30,6 +30,8 @@ export interface BuildCommandsOptions {
   /** Injected so this pure module needs no i18n bootstrap. */
   translate: (key: string, options?: Record<string, unknown>) => string;
   loggedPrayers: readonly LoggablePrayer[];
+  /** Prayers the palette may offer; defaults to all five. */
+  availablePrayers?: readonly LoggablePrayer[];
 }
 
 interface NavDefinition {
@@ -65,7 +67,11 @@ const NAV_DEFINITIONS: readonly NavDefinition[] = [
 ];
 
 /** Static navigation commands plus the prayer commands still due today. */
-export function buildCommands({ translate, loggedPrayers }: BuildCommandsOptions): Command[] {
+export function buildCommands({
+  translate,
+  loggedPrayers,
+  availablePrayers = LOGGABLE_PRAYERS,
+}: BuildCommandsOptions): Command[] {
   const commands: Command[] = NAV_DEFINITIONS.map(({ id, to, labelKey, keywords }) => ({
     id,
     group: 'navigate',
@@ -82,7 +88,7 @@ export function buildCommands({ translate, loggedPrayers }: BuildCommandsOptions
     target: { kind: 'shortcuts' },
   });
 
-  for (const prayer of LOGGABLE_PRAYERS) {
+  for (const prayer of availablePrayers) {
     if (loggedPrayers.includes(prayer)) continue;
     const prayerName = translate(`prayer.${prayer}`);
     commands.push({
@@ -191,6 +197,22 @@ function nameKey(text: string): string {
     .replace(/[^a-z0-9\u0600-\u06FF]+/g, '');
 }
 
+const VOWELS = /[aeiou]/g;
+
+/**
+ * Matching keys tolerant of transliteration drift: vowels drop out, doubled
+ * letters collapse, and a trailing `h` is treated as optional, so
+ * `Al-Faatiha`/`fatiha` share `fth` and `Al-Baqara`/`baqarah` share `bqr`.
+ * Keys shorter than three characters are dropped: they would claim one surah
+ * and hide the rest of the fuzzy list.
+ */
+function looseVariants(text: string): string[] {
+  const collapsed = nameKey(text).replace(/(.)\1+/g, '$1');
+  const skeleton = collapsed.replace(VOWELS, '');
+  const variants = new Set([skeleton, skeleton.replace(/h$/, '')]);
+  return [...variants].filter((key) => key.length >= 3);
+}
+
 /**
  * Resolves a whole Quran query to a deep link: numeric forms (`2:255`,
  * `2 255`), or a transliterated/English/Indonesian surah name with an optional
@@ -222,15 +244,19 @@ export function resolveQuranQuery(text: string, surahs: readonly Surah[]): Quran
   const needle = nameKey(nameTokens.join(''));
   if (needle.length < 2) return null;
 
-  const exact =
-    surahs.find((item) => nameKey(item.name_transliteration) === needle) ??
-    surahs.find((item) => nameKey(item.name_en) === needle) ??
-    surahs.find((item) => nameKey(item.name_id) === needle);
+  const fields = (item: Surah) =>
+    [item.name_transliteration, item.name_en, item.name_id].map(nameKey);
+  const exact = surahs.find((item) => fields(item).some((key) => key === needle));
+  const needleVariants = looseVariants(needle);
   const surah =
     exact ??
     surahs.find((item) =>
-      [item.name_transliteration, item.name_en, item.name_id].some((name) =>
-        nameKey(name).startsWith(needle),
+      fields(item).some((key) =>
+        looseVariants(key).some((loose) =>
+          needleVariants.some(
+            (candidate) => loose.includes(candidate) || candidate.startsWith(loose),
+          ),
+        ),
       ),
     );
   if (!surah) return null;

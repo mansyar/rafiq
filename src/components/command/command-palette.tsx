@@ -9,7 +9,7 @@ import {
   filterCommands,
   resolveQuranQuery,
 } from '@/lib/commands';
-import { getPrayerLog, logQueryKeys } from '@/lib/log';
+import { getPrayerLog, LOGGABLE_PRAYERS, logQueryKeys } from '@/lib/log';
 import { getResolvedLocation, todayDateString } from '@/lib/prayer';
 import { listSurahs, type Surah } from '@/lib/quran';
 import { commandTranslate, useCommandActions } from './use-command-actions';
@@ -78,9 +78,6 @@ export function CommandPalette({
     queryKey: ['resolved-location'],
     queryFn: getResolvedLocation,
     staleTime: 5 * 60 * 1000,
-    // FR-10/NFR-1: the palette is mounted for the whole session, so its data
-    // must not load until it is actually opened.
-    enabled: open,
   });
   const today = todayDateString(new Date(), locationQuery.data?.timezone);
   const logQuery = useQuery({
@@ -98,7 +95,13 @@ export function CommandPalette({
   const { clearNotice, notice, run } = useCommandActions({ onClose, today });
 
   const loggedPrayers = (logQuery.data ?? []).map((entry) => entry.prayer);
-  const staticResults = filterCommands(buildCommands({ translate, loggedPrayers }), query);
+  // FR-4: never offer a prayer before the log has loaded, or an already-logged
+  // prayer would flash as available on the first open.
+  const availablePrayers = logQuery.isSuccess ? LOGGABLE_PRAYERS : [];
+  const staticResults = filterCommands(
+    buildCommands({ translate, loggedPrayers, availablePrayers }),
+    query,
+  );
   const results = [...staticResults, ...quranResults(query, surahQuery.data ?? [])].sort(
     (a, b) => COMMAND_GROUP_ORDER.indexOf(a.group) - COMMAND_GROUP_ORDER.indexOf(b.group),
   );

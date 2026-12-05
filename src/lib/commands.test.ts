@@ -210,37 +210,23 @@ describe('resolveQuranTarget', () => {
   });
 });
 describe('resolveQuranQuery', () => {
+  // Names copied from src-tauri/assets/quran/quran.json so the tests exercise
+  // the spellings the app actually ships.
+  const surah = (id: number, name: string, ayahCount: number): Surah => ({
+    id,
+    name_ar: '',
+    name_transliteration: name,
+    name_en: name,
+    name_id: name,
+    ayah_count: ayahCount,
+    revelation_type: 'meccan',
+    ayahs: [],
+  });
   const surahs: Surah[] = [
-    {
-      id: 1,
-      name_ar: 'الفاتحة',
-      name_transliteration: 'Al-Fatihah',
-      name_en: 'The Opening',
-      name_id: 'Al-Fatihah',
-      ayah_count: 7,
-      revelation_type: 'meccan',
-      ayahs: [],
-    },
-    {
-      id: 2,
-      name_ar: 'البقرة',
-      name_transliteration: 'Al-Baqarah',
-      name_en: 'The Cow',
-      name_id: 'Al-Baqarah',
-      ayah_count: 286,
-      revelation_type: 'medinan',
-      ayahs: [],
-    },
-    {
-      id: 36,
-      name_ar: 'يس',
-      name_transliteration: 'Yasin',
-      name_en: 'Ya Sin',
-      name_id: 'Yasin',
-      ayah_count: 83,
-      revelation_type: 'meccan',
-      ayahs: [],
-    },
+    surah(1, 'Al-Faatiha', 7),
+    surah(2, 'Al-Baqara', 286),
+    surah(18, 'Al-Kahf', 110),
+    surah(36, 'Yaseen', 83),
   ];
 
   it.each(['2:255', '2 255', 'surah 2:255'])('deep-links %s', (text) => {
@@ -248,18 +234,28 @@ describe('resolveQuranQuery', () => {
   });
 
   it('deep-links a transliterated name with a trailing ayah', () => {
-    expect(resolveQuranQuery('al-baqarah 255', surahs)).toEqual({ surahId: 2, ayah: 255 });
-    expect(resolveQuranQuery('yasin 5', surahs)).toEqual({ surahId: 36, ayah: 5 });
-    expect(resolveQuranQuery('al baqarah 255', surahs)).toEqual({ surahId: 2, ayah: 255 });
+    expect(resolveQuranQuery('al-baqara 255', surahs)).toEqual({ surahId: 2, ayah: 255 });
+    expect(resolveQuranQuery('yaseen 5', surahs)).toEqual({ surahId: 36, ayah: 5 });
+    expect(resolveQuranQuery('al baqara 255', surahs)).toEqual({ surahId: 2, ayah: 255 });
+  });
+
+  it.each([
+    ['baqara 255', 2, 255],
+    ['baqarah 255', 2, 255],
+    ['fatiha 7', 1, 7],
+    ['yasin 5', 36, 5],
+    ['kahf 10', 18, 10],
+  ])('tolerates transliteration drift: %s', (query, surahId, ayah) => {
+    expect(resolveQuranQuery(query, surahs)).toEqual({ surahId, ayah });
   });
 
   it('opens a bare name at the surah top', () => {
-    expect(resolveQuranQuery('yasin', surahs)).toEqual({ surahId: 36 });
-    expect(resolveQuranQuery('the opening', surahs)).toEqual({ surahId: 1 });
+    expect(resolveQuranQuery('yaseen', surahs)).toEqual({ surahId: 36 });
+    expect(resolveQuranQuery('al-faatiha', surahs)).toEqual({ surahId: 1 });
   });
 
-  it('keeps a transliterated name that itself ends in a number-like word', () => {
-    expect(resolveQuranQuery('al-fatihah', surahs)).toEqual({ surahId: 1 });
+  it('keeps a short query fuzzy instead of claiming one surah', () => {
+    expect(resolveQuranQuery('al', surahs)).toBeNull();
   });
 
   it('falls back to the surah top for a zero, negative or out-of-range ayah', () => {

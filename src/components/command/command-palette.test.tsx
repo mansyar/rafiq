@@ -34,9 +34,9 @@ const SURAHS: Surah[] = [
   {
     id: 1,
     name_ar: 'الفاتحة',
-    name_transliteration: 'Al-Fatihah',
-    name_en: 'The Opening',
-    name_id: 'Al-Fatihah',
+    name_transliteration: 'Al-Faatiha',
+    name_en: 'Al-Faatiha',
+    name_id: 'Al-Faatiha',
     ayah_count: 7,
     revelation_type: 'meccan',
     ayahs: [],
@@ -44,9 +44,9 @@ const SURAHS: Surah[] = [
   {
     id: 2,
     name_ar: 'البقرة',
-    name_transliteration: 'Al-Baqarah',
-    name_en: 'The Cow',
-    name_id: 'Al-Baqarah',
+    name_transliteration: 'Al-Baqara',
+    name_en: 'Al-Baqara',
+    name_id: 'Al-Baqara',
     ayah_count: 286,
     revelation_type: 'medinan',
     ayahs: [],
@@ -54,9 +54,9 @@ const SURAHS: Surah[] = [
   {
     id: 36,
     name_ar: 'يس',
-    name_transliteration: 'Yasin',
-    name_en: 'Ya Sin',
-    name_id: 'Yasin',
+    name_transliteration: 'Yaseen',
+    name_en: 'Yaseen',
+    name_id: 'Yaseen',
     ayah_count: 83,
     revelation_type: 'meccan',
     ayahs: [],
@@ -156,7 +156,8 @@ describe('CommandPalette', () => {
     expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
     expect(within(listbox).getByRole('group', { name: 'Navigate' })).toBeInTheDocument();
     expect(within(listbox).getByRole('group', { name: 'Quran' })).toBeInTheDocument();
-    expect(within(listbox).getByRole('group', { name: 'Prayers' })).toBeInTheDocument();
+    // Prayers appear once the log query reports success, never on the first paint.
+    expect(await within(listbox).findByRole('group', { name: 'Prayers' })).toBeInTheDocument();
   });
 
   it('filters by fuzzy subsequence: log and tp', async () => {
@@ -233,7 +234,7 @@ describe('CommandPalette', () => {
   it('deep-links 2:255 to the requested ayah', async () => {
     const { input, listbox, onClose } = await openAndReady();
     fireEvent.change(input, { target: { value: '2:255' } });
-    expect(await within(listbox).findByRole('option', { name: /al-baqarah/i })).toBeInTheDocument();
+    expect(await within(listbox).findByRole('option', { name: /al-baqara/i })).toBeInTheDocument();
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(screen.getByTestId('route')).toHaveTextContent('/quran/2?ayah=255');
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -242,7 +243,7 @@ describe('CommandPalette', () => {
   it('falls back to the surah top for an out-of-range ayah (2:999)', async () => {
     const { input, listbox } = await openAndReady();
     fireEvent.change(input, { target: { value: '2:999' } });
-    await within(listbox).findByRole('option', { name: /al-baqarah/i });
+    await within(listbox).findByRole('option', { name: /al-baqara/i });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(screen.getByTestId('route')).toHaveTextContent('/quran/2');
     expect(screen.getByTestId('route')).not.toHaveTextContent('ayah');
@@ -251,7 +252,7 @@ describe('CommandPalette', () => {
   it('opens a bare surah match at the surah top', async () => {
     const { input, listbox } = await openAndReady();
     fireEvent.change(input, { target: { value: 'yasin' } });
-    await within(listbox).findByRole('option', { name: /yasin/i });
+    await within(listbox).findByRole('option', { name: /yaseen/i });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(screen.getByTestId('route')).toHaveTextContent('/quran/36');
   });
@@ -287,6 +288,23 @@ describe('CommandPalette', () => {
     expect(option).not.toBeInTheDocument();
   });
 
+  it('keeps the palette open and retries after a failed write', async () => {
+    vi.mocked(logPrayer).mockRejectedValueOnce(new Error('offline'));
+    const { input, onClose } = await openAndReady();
+
+    fireEvent.change(input, { target: { value: 'log fajr' } });
+    await screen.findByRole('option', { name: /log fajr/i });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(await screen.findByText(/could not log the prayer/i)).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // The failed write must not leave the guard set.
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(logPrayer).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
   it('ignores a second Enter while the first write is still pending', async () => {
     let resolveWrite: (entry: LogEntry) => void = () => {};
     vi.mocked(logPrayer).mockReturnValue(
@@ -309,8 +327,8 @@ describe('CommandPalette', () => {
 
   it('deep-links a surah name with a trailing ayah', async () => {
     const { input, listbox } = await openAndReady();
-    fireEvent.change(input, { target: { value: 'al-baqarah 255' } });
-    await within(listbox).findByRole('option', { name: /al-baqarah/i });
+    fireEvent.change(input, { target: { value: 'al-baqara 255' } });
+    await within(listbox).findByRole('option', { name: /al-baqara/i });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(screen.getByTestId('route')).toHaveTextContent('/quran/2?ayah=255');
   });
@@ -318,7 +336,7 @@ describe('CommandPalette', () => {
   it('falls back to the surah top for a zero ayah (2:0)', async () => {
     const { input, listbox } = await openAndReady();
     fireEvent.change(input, { target: { value: '2:0' } });
-    await within(listbox).findByRole('option', { name: /al-baqarah/i });
+    await within(listbox).findByRole('option', { name: /al-baqara/i });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(screen.getByTestId('route')).toHaveTextContent('/quran/2');
     expect(screen.getByTestId('route')).not.toHaveTextContent('ayah');

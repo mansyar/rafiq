@@ -82,15 +82,18 @@
 **Covers:** FR-5 (dispatcher), FR-7, FR-9, FR-10, NFR-1, NFR-2, NFR-7, AC-4, AC-5, AC-6, AC-9
 **Touches:** `.github/workflows/ci.yml`, `package.json`, `e2e/README.md`, `conductor/tech-stack.md`, `scripts/native-smoke-dispatch.mjs`, `scripts/native/dispatch.test.mjs`
 **Verification:** `pnpm verify && pnpm test:native-smoke`
-**Status:** in progress
+**Status:** verified
+**Result:** verified
+**Checkpoint:** 4bde66f
+**Evidence:** conductor/tracks/20261205-packaged-smoke-macos-linux/verification/phase-4.md
 
-- [ ] **P4.T1: Dispatcher and scripts** — covers: FR-5
-  - [ ] P4.T1.1: `pnpm native:smoke` detects the host and runs the matching entry (`windows`/`macos`/`linux`); `native:smoke:windows|macos|linux` pass through; `verify_phase` keeps working on Windows.
-- [ ] **P4.T2: CI jobs** — covers: FR-7, NFR-1, NFR-2
-  - [ ] P4.T2.1: `native-smoke-macos` on `macos-15-intel` and `native-smoke-linux` on `ubuntu-latest`, on `pull_request` and pushes to `main`, mirroring the existing job's pnpm/node/rust caching and adding `webkit2gtk-driver`, `xvfb` and a cargo-installed `tauri-driver` for Linux.
-  - [ ] P4.T2.2: Failure-only artifact upload of `.conductor/evidence/native-smoke-*` with 7-day retention.
-- [ ] **P4.T3: Manual tray checklist and docs** — covers: FR-9
-  - [ ] P4.T3.1: Add the four tray checks (icon present, menu labels, countdown freshness, quit exits cleanly) for both OSes to `e2e/README.md`.
-  - [ ] P4.T3.2: Add the dated `tech-stack.md` note recording the two new layers, the `tauri-driver`/Xvfb constraint, the macOS launch-only limitation and why (no CDP, no WebDriver).
-- [ ] **P4.T4: Confirm no product surface changed** — covers: FR-10, NFR-7
-  - [ ] P4.T4.1: Assert `git diff` against base touches no `src-tauri` file, `EXPECTED_COMMANDS` is still 51, and `package.json` changed only in `scripts`.
+- [x] **P4.T1: Dispatcher and scripts** — covers: FR-5
+  - [x] P4.T1.1: `pnpm native:smoke` detects the host and runs the matching entry (`windows`/`macos`/`linux`); `native:smoke:windows|macos|linux` pass through; `verify_phase` keeps working on Windows.
+- [x] **P4.T2: CI jobs** — covers: FR-7, NFR-1, NFR-2
+  - [x] P4.T2.1: `native-smoke-macos` on `macos-15-intel` and `native-smoke-linux` on `ubuntu-latest`, on `pull_request` and pushes to `main`, mirroring the existing job's pnpm/node/rust caching and adding `webkit2gtk-driver`, `xvfb` and a cargo-installed `tauri-driver` for Linux.
+  - [x] P4.T2.2: Failure-only artifact upload of `.conductor/evidence/native-smoke-*` with 7-day retention.
+- [x] **P4.T3: Manual tray checklist and docs** — covers: FR-9
+  - [x] P4.T3.1: Add the four tray checks (icon present, menu labels, countdown freshness, quit exits cleanly) for both OSes to `e2e/README.md`.
+  - [x] P4.T3.2: Add the dated `tech-stack.md` note recording the two new layers, the `tauri-driver`/Xvfb constraint, the macOS launch-only limitation and why (no CDP, no WebDriver).
+- [x] **P4.T4: Confirm no product surface changed** — covers: FR-10, NFR-7
+  - [x] P4.T4.1: Assert `git diff` against base touches no `src-tauri` file, `EXPECTED_COMMANDS` is still 51, and `package.json` changed only in `scripts`.

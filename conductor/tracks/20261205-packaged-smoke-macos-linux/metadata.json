@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-05T15:10:00+11:00",
-  "updated_at": "2026-12-05T17:10:00+11:00",
+  "updated_at": "2026-12-05T18:05:00+11:00",
   "spec": "conductor/tracks/20261205-packaged-smoke-macos-linux/spec.md",
   "plan": "conductor/tracks/20261205-packaged-smoke-macos-linux/plan.md",
   "branch": "chore/20261205-packaged-smoke-macos-linux",
@@ -14,11 +14,11 @@
   "base_sha": "7edb54eb2b86d08377db0a90db27d38e09e392b0",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 3,
-    "tasks_total": 16,
-    "tasks_done": 9
+    "phases_verified": 4,
+    "tasks_total": 41,
+    "tasks_done": 41
   },
-  "last_checkpoint": "48a6d55",
+  "last_checkpoint": "4bde66f",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

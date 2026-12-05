@@ -36,18 +36,21 @@
 **Covers:** FR-3, FR-5 (macOS half), FR-6, NFR-3, NFR-4, NFR-5
 **Touches:** `scripts/native-smoke-macos.mjs`, `scripts/native/macos.test.mjs`, `package.json`
 **Verification:** `pnpm test:native-smoke && node scripts/native-smoke-macos.mjs`
-**Status:** in progress
+**Status:** verified
+**Result:** verified
+**Checkpoint:** 752f5a9
+**Evidence:** conductor/tracks/20261205-packaged-smoke-macos-linux/verification/phase-2.md
 
-- [ ] **P2.T1: Implement the macOS entry** — covers: FR-3
-  - [ ] P2.T1.1: Build with `pnpm tauri build` (skippable with `--skip-build`), resolving the binary at `src-tauri/target/release/bundle/macos/Rafiq.app/Contents/MacOS/rafiq`.
-  - [ ] P2.T1.2: Seed a schema-v2 database into a fresh temp app-data directory, launch the binary with `TAURI_E2E_APP_DATA_DIR`, and poll until `schema_version` reaches 4 with a bounded timeout.
-  - [ ] P2.T1.3: Assert the seeded rows (prayer log row, bookmark, settings) survive migration, a startup log line proves window/tray initialisation, and `SIGTERM` exits with code 0.
-- [ ] **P2.T2: Host gating and evidence** — covers: FR-5, FR-6, NFR-3, NFR-4
-  - [ ] P2.T2.1: Exit 0 with `skipped (macOS only)` on any other host, before building anything.
-  - [ ] P2.T2.2: Write `result.json` with one entry per assertion, copy the seeded and final databases, and keep the app log; never write outside the evidence directory except the temp app-data dir.
-- [ ] **P2.T3: Self-tests** — covers: FR-8 (macOS half)
-  - [ ] P2.T3.1: `scripts/native/macos.test.mjs` covers the bundle path resolution, the schema-target poll (including the newer-schema refusal case), and the macOS result validator.
-  - [ ] P2.T3.2: Add `native:smoke:macos` to `package.json` and wire `scripts/native/` into `test:native-smoke`.
+- [x] **P2.T1: Implement the macOS entry** — covers: FR-3
+  - [x] P2.T1.1: Build with `pnpm tauri build` (skippable with `--skip-build`), resolving the binary at `src-tauri/target/release/bundle/macos/Rafiq.app/Contents/MacOS/rafiq`.
+  - [x] P2.T1.2: Seed a schema-v2 database into a fresh temp app-data directory, launch the binary with `TAURI_E2E_APP_DATA_DIR`, and poll until `schema_version` reaches 4 with a bounded timeout.
+  - [x] P2.T1.3: Assert the seeded rows (prayer log row, bookmark, settings) survive migration, a startup log line proves window/tray initialisation, and `SIGTERM` exits with code 0.
+- [x] **P2.T2: Host gating and evidence** — covers: FR-5, FR-6, NFR-3, NFR-4
+  - [x] P2.T2.1: Exit 0 with `skipped (macOS only)` on any other host, before building anything.
+  - [x] P2.T2.2: Write `result.json` with one entry per assertion, copy the seeded and final databases, and keep the app log; never write outside the evidence directory except the temp app-data dir.
+- [x] **P2.T3: Self-tests** — covers: FR-8 (macOS half)
+  - [x] P2.T3.1: `scripts/native/macos.test.mjs` covers the bundle path resolution, the schema-target poll (including the newer-schema refusal case), and the macOS result validator.
+  - [x] P2.T3.2: Add `native:smoke:macos` to `package.json` and wire `scripts/native/` into `test:native-smoke`.
 
 ## Phase 3: Linux WebDriver packaged smoke
 

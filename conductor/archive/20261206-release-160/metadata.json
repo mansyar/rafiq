@@ -2,7 +2,7 @@
   "id": "20261206-release-160",
   "title": "Release 1.6.0 - Resilience and Reach",
   "type": "chore",
-  "status": "in_progress",
+  "status": "complete",
   "priority": "high",
   "depends_on": [
     "20261204-backup-restore",
@@ -11,7 +11,7 @@
     "20261205-packaged-smoke-macos-linux"
   ],
   "created_at": "2026-12-06T02:06:00+11:00",
-  "updated_at": "2026-12-06T03:00:30+11:00",
+  "updated_at": "2026-12-06T03:02:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261206-release-160",
@@ -21,16 +21,16 @@
     "phases_total": 4,
     "phases_verified": 2,
     "tasks_total": 14,
-    "tasks_done": 6
+    "tasks_done": 8
   },
-  "last_checkpoint": "149f173",
+  "last_checkpoint": "b21ef99",
   "review_verdict": "PASS",
   "review_rounds": 2,
   "doc_sync": "none",
-  "pr_url": null,
+  "pr_url": "https://github.com/mansyar/rafiq/pull/28",
   "reverted_at": null,
   "revert_commit": null,
   "revert_pr_url": null,
-  "archived_at": null,
-  "archive_path": null
+  "archived_at": "2026-12-06",
+  "archive_path": "conductor/archive/20261206-release-160"
 }

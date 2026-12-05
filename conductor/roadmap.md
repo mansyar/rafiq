@@ -21,7 +21,6 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-13 | Ship 1.6.0 with backup, accessibility, palette, and cross-platform verification | chore | high | RM-12 | 20261206-release-160 | user |
 
 ## Later
 

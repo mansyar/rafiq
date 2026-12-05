@@ -16,7 +16,7 @@
 - **Verification:** `pnpm verify`
 - **Status:** verified
 - **Result:** verified
-- **Checkpoint:** `d788eb6..920c679`
+- **Checkpoint:** `cc7a385..920c679` (`d788eb6` code + `920c679` docs)
 - **Evidence:** `conductor/tracks/20261206-release-160/verification/phase-1.md`
 
 - [x] **P1.T1: Bump every shipped version to `1.6.0`** — covers: FR-1, AC-1
@@ -77,12 +77,12 @@
 
 - **Goal:** After explicit user approval, the release PR merges into `main` with a merge commit, tag `v1.6.0` publishes all 3-OS installers, `latest.json`, and `.sig` assets, the published Windows installer reports `Rafiq v1.6.0` on existing schema-v4 data without migration, and post-release evidence is recorded in the archive.
 - **Depends on:** Phase 3
-- **Covers:** FR-10, FR-11, FR-12, FR-13, AC-9, AC-10, AC-11, AC-12
+- **Covers:** FR-9, FR-10, FR-11, FR-12, FR-13, AC-8, AC-9, AC-10, AC-11, AC-12
 - **Touches:** `conductor/archive/20261206-release-160/verification/phase-4.md`, `conductor/archive/20261206-release-160/metadata.json`
 - **Verification:** `gh release view v1.6.0 --json tagName,url,assets`
 - **Status:** pending
 
-- [ ] **P4.T1: Merge the release PR after explicit user approval** — covers: FR-10, AC-8
+- [ ] **P4.T1: Merge the release PR after explicit user approval** — covers: FR-9, AC-8
   - [ ] **P4.T1.1: Merge with a merge commit, record the merge SHA, sync local `main`, and delete the release branch**
 - [ ] **P4.T2: Tag `v1.6.0` and watch the 3-OS release workflow** — covers: FR-10, AC-9
   - [ ] **P4.T2.1: Create and push tag `v1.6.0` on the merged `main` commit**

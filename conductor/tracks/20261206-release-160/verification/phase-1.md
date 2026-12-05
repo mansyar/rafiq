@@ -5,7 +5,7 @@
 - **Date:** 2026-12-06
 - **Branch:** `chore/20261206-release-160`
 - **Base commit:** `cc7a385addafbec366c205c26aeca13aed57406d`
-- **Head commit:** `cec41bf25fc5ac8341891f0f59655db3038e7736`
+- **Head commit:** `920c679` (squashed code commit `d788eb6` + primary P1.T3 docs commit `920c679`)
 - **Result:** verified
 
 ## Commands
@@ -30,7 +30,7 @@
 | ID | Criterion | Evidence | Status |
 | --- | --- | --- | --- |
 | AC-1 | `pnpm check:versions` prints `1.6.0` across `package.json`, `tauri.conf.json`, app `Cargo.toml`, core `Cargo.toml`, and both `Cargo.lock` entries with `ok: true`. | `pnpm check:versions` JSON output in the commands table; `cargo metadata --locked` confirms the lockfile stays consistent. | verified |
-| AC-2 | `CHANGELOG.md` has `## [1.6.0] - 2026-12-06` ("Resilience and Reach") covering all four merged tracks, schema v4, 51 commands, and unsigned-binary / signed-updater status, with no populated `Unreleased` section. | `CHANGELOG.md` lines 8–26: dated heading, "Resilience and Reach" subtitle, four track bullets (PR #24, #25, #26, #22/#23/#27), `### Added` / `### Changed` / `### Fixed`, and the closing v4 / 51-command / unsigned-binary / signed-updater line. `grep '^## \[Unreleased\]'` found no match. | verified |
+| AC-2 | `CHANGELOG.md` has `## [1.6.0] - 2026-12-06` ("Resilience and Reach") covering all four merged tracks, schema v4, 51 commands, and unsigned-binary / signed-updater status, with no populated `Unreleased` section. | `CHANGELOG.md` lines 8–26: dated heading, "Resilience and Reach" subtitle, four track bullets (PR #24, #25, #26, #27) plus release-notes fix (PR #22), `### Added` / `### Changed` / `### Fixed`, and the closing v4 / 51-command / unsigned-binary / signed-updater line. `grep '^## \[Unreleased\]'` found no match. | verified |
 | AC-3 | Running the changelog extraction logic for `v1.6.0` outputs the exact `[1.6.0]` section and `scripts/release-workflow.test.mjs` passes verifying `releaseBody` wiring to `tauri-apps/tauri-action@v1`. | `RELEASE_TAG=v1.6.0 node -e` run of the workflow's exact `indexOf`/`trimStart`/CRLF-`replace`/`trimEnd` logic returned only the 19-line `1.6.0` section; `pnpm test:audit` passed 29/29 tests, including the `releaseBody` and notes-export guards. | verified |
 | AC-4 | `conductor/tech-stack.md` contains the dated 1.6.0 shipped baseline note, and `conductor/workflow.md`'s `commands.verify_phase` includes `pnpm test:schema-compat` matching `package.json`. | Applied by primary agent in `920c679` (`conductor/tech-stack.md` dated `2026-12-06` note + `conductor/workflow.md` `commands.verify_phase` and `test_schema_compat`). | verified |
 
@@ -53,9 +53,9 @@ None. All edits stayed within the phase's `Touches`.
 
 ## Notes
 
-- Task commits: `5d443dc6519d2d7897acb6191bdf71062fc5c55c` (`chore(release): bump version manifests and lockfile to 1.6.0`) and `cec41bf25fc5ac8341891f0f59655db3038e7736` (`docs(changelog): add 1.6.0 Resilience and Reach release notes`).
-- AC-4 remains with the primary agent (P1.T3); no files under `conductor/` other than this report were edited.
-- This evidence file is left uncommitted for the primary agent's state commit, as permitted by the phase brief; `cec41bf25fc5ac8341891f0f59655db3038e7736` is therefore the phase head at verification time.
+- Final Phase 1 commits: `d788eb6` (`chore(release): bump versions to 1.6.0 and author Resilience and Reach changelog`, squashing the pre-squash subagent task commits and polishing PR #22/#27 attributions) and `920c679` (`docs(conductor): record 1.6.0 baseline and align verify_phase` for P1.T3 / AC-4).
+- AC-4 was completed by the primary agent in `920c679`; the subagent itself edited no files under `conductor/` other than this report.
+- This evidence file was committed in the primary agent's Phase 1 state commit (`5e019be`).
 - The extraction check printed to stdout rather than writing `RELEASE_NOTES.md`; the workflow's on-disk output behavior is already covered by `scripts/release-workflow.test.mjs`.
 
 ## Primary verification

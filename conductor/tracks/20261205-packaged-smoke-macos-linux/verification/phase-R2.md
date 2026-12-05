@@ -89,3 +89,36 @@ the session timeout is at least 60 s and abortable.
 
 The packaged Linux flow itself is still unproven on this host: the only place it can execute
 is the `ubuntu-latest` job.
+
+## CI rounds 3–5: the packaged run reaches the app and exposes client defects
+
+With the bus and the budget fixed, the job attached a real session and walked into the app, then
+failed three more times — each time one step further along, each time inside the harness:
+
+| Run | Job time | Failing step | Cause | Fix |
+| --- | --- | --- | --- | --- |
+| 47495303877 | 5m50s | `today-prayer-times` | `getText` joins a row's inline children without a separator, so every row parsed as `name: "Fajr03:59"`, `time: ""` | `splitPrayerRowText()` starts the time at the first digit run (`Fajr03:59`, `Fajr 03:59`, `Subuh04:12`, bare `Isha`) |
+| 47496174840 | 5m39s | `fajr-logged-ui` | `POST …/element/<id>/click` was sent with no body; WebKitWebDriver answers `invalid argument: Invalid JSON in request body` | `click()` sends `{}` |
+| 47497006720 | 4m57s | `restart-bookmark-db` | the check read `afterRestart.bookmarks`, but `readDatabaseSnapshot` does not return bookmarks — the value lived in `result.restart.db.bookmarks` | check reads `result.restart.db.bookmarks` |
+
+Run 47497006720 is the meaningful one: **14 of 15 checks passed**, proving the packaged app
+started, migrated the seed to v4, rendered the five prayer times, logged Fajr through the weekly
+grid, wrote the 2:255 bookmark, restarted on the same data dir and still showed both. Only the
+SQLite re-read of the bookmark failed, and that was a wiring error in the check, not the app.
+
+```text
+PASS bookmark-written-db: the 2:255 bookmark is present in SQLite ([{"surah_id":2,"ayah_number":255,"note":null}])
+PASS restart-prayer-ui: the logged Fajr is visible after restart ({"gridLabel":"Fajr - Qada (Nov 29)"})
+PASS restart-bookmark-ui: the 2:255 bookmark is visible after restart ({"label":"Remove bookmark for ayah 255","pressed":"true"})
+PASS restart-prayer-db: the Fajr row survives the restart in SQLite
+FAIL restart-bookmark-db: the 2:255 bookmark survives the restart in SQLite
+```
+
+Fixes: `639b91c` (row text), `c0c04a0` (click body), `53bebee` (restart bookmark). Self-tests grew
+to 78 with the row parser table and the empty-body assertion.
+
+| Command | Result |
+| --- | --- |
+| `node --test` (five self-test files) | 78 tests, 78 passed, 0 failed |
+| `node --check scripts/native-smoke-linux.mjs` | exit 0 |
+

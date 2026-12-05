@@ -129,8 +129,8 @@
 **Goal:** Make the Linux job able to install its WebDriver: on Ubuntu 24.04 the binary package is `webkitgtk-webdriver`, and `webkit2gtk-driver` has no installation candidate, so the first PR run failed at the apt step before the smoke ran.
 
 **Depends on:** Phase 4
-**Covers:** FR-7, AC-3, AC-6
-**Touches:** `.github/workflows/ci.yml`, `conductor/tracks/20261205-packaged-smoke-macos-linux/verification/phase-R2.md`
+**Covers:** FR-7, AC-3, AC-5, AC-6, NFR-4
+**Touches:** `.github/workflows/ci.yml`, `scripts/native-smoke-linux.mjs`, `scripts/native/webdriver.mjs`, `scripts/native/process.mjs`, `scripts/native/linux.test.mjs`, `scripts/native/webdriver.test.mjs`, `conductor/tracks/20261205-packaged-smoke-macos-linux/verification/phase-R2.md`
 **Verification:** `gh pr checks <pr>` (the Linux job can only run in CI)
 **Status:** verified
 **Result:** verified
@@ -145,3 +145,7 @@
 - [x] **R2.T3: Make a failed smoke die on time (NFR-1, NFR-4)** - covers: NFR-1, NFR-4
   - [x] R2.T3.1: Spawn the driver `detached` and signal the whole process group on teardown.
   - [x] R2.T3.2: Cap the smoke steps at 20 minutes (Linux) and 15 minutes (macOS).
+- [x] **R2.T4: Fix the client defects the packaged run exposed (FR-4, AC-5)** - covers: FR-4, AC-3, AC-5
+  - [x] R2.T4.1: Parse a Today prayer row from WebDriver's separator-less text so `Fajr03:59` yields a name and a time.
+  - [x] R2.T4.2: Send the empty `{}` payload WebKitWebDriver requires for `POST …/click`.
+  - [x] R2.T4.3: Read the restart bookmark from the snapshot it was captured in, and guard it with a self-test-visible check.

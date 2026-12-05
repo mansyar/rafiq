@@ -4,12 +4,28 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { parseArgs, platformGate } from './native/cli.mjs';
+import {
+  hasBookmark,
+  hasPrayerRow,
+  isIsoTimestamp,
+  readQuranBookmarkRows,
+  readTableCounts,
+  validateSmokeResult,
+  wipeUserTables,
+} from './native/db.mjs';
+import {
+  captureLogTail,
+  copyDatabase,
+  createArtifactsDir,
+  writeLogFile,
+  writeResultJson,
+} from './native/artifacts.mjs';
+import { stopApp, waitForExit } from './native/process.mjs';
 import {
   attachErrorCollectors,
   prepareRetryDatabase,
-  readQuranBookmarkRows,
   startupAttemptOutcome,
-  validateSmokeResult,
 } from './native-smoke.mjs';
 import {
   DATABASE_FILENAME,
@@ -419,4 +435,169 @@ test('startup reports both failures and the retained logs after the retry', () =
   assert.match(outcome.error, /app\.log/);
   assert.match(outcome.error, /app-retry\.log/);
   assert.match(outcome.error, /screenshot is only possible after CDP attaches/);
+});
+
+test('parseArgs accepts the shared flags and keeps their defaults', () => {
+  assert.deepEqual(parseArgs([]), {
+    skipBuild: false,
+    keepData: false,
+    artifacts: '.conductor/evidence',
+    platform: null,
+  });
+  assert.deepEqual(
+    parseArgs([
+      '--skip-build',
+      '--keep-data',
+      '--artifacts',
+      'tmp/evidence',
+      '--platform',
+      'linux',
+    ]),
+    {
+      skipBuild: true,
+      keepData: true,
+      artifacts: 'tmp/evidence',
+      platform: 'linux',
+    },
+  );
+});
+
+test('parseArgs rejects unknown flags and flags without values', () => {
+  assert.throws(() => parseArgs(['--skip-buil']), /unknown argument: --skip-buil/);
+  assert.throws(() => parseArgs(['--artifacts']), /--artifacts requires a directory/);
+  assert.throws(() => parseArgs(['--platform']), /--platform requires a platform/);
+});
+
+test('platformGate skips only on a non-target host', () => {
+  assert.deepEqual(platformGate('win32', 'win32'), { skip: false, message: null });
+  assert.deepEqual(platformGate('win32', 'darwin'), {
+    skip: true,
+    message: 'native-smoke: skipped (Windows only)',
+  });
+  assert.deepEqual(platformGate('darwin', 'linux'), {
+    skip: true,
+    message: 'native-smoke: skipped (macOS only)',
+  });
+  assert.deepEqual(platformGate('linux', 'win32'), {
+    skip: true,
+    message: 'native-smoke: skipped (Linux only)',
+  });
+});
+
+test('artifact helpers keep the evidence layout and serialization', () => {
+  withTempDir((root) => {
+    const { dir, stamp } = createArtifactsDir({ root, baseDir: 'evidence' });
+    assert.equal(path.basename(dir), `native-smoke-${stamp}`);
+    assert.match(stamp, /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/);
+    assert.equal(existsSync(dir), true);
+
+    const resultPath = writeResultJson(dir, { ok: true });
+    assert.equal(readFileSync(resultPath, 'utf8'), `${JSON.stringify({ ok: true }, null, 2)}\n`);
+    const logPath = writeLogFile(dir, ['first', 'second']);
+    assert.equal(readFileSync(logPath, 'utf8'), 'first\nsecond\n');
+
+    const source = path.join(root, 'source.db');
+    writeFileSync(source, 'database bytes');
+    const copied = copyDatabase(source, dir, 'seed-v2-backup.db');
+    assert.equal(copied, path.join(dir, 'seed-v2-backup.db'));
+    assert.equal(readFileSync(copied, 'utf8'), 'database bytes');
+  });
+});
+
+test('captureLogTail bounds the retained log to its last lines', () => {
+  const lines = ['one', 'two', 'three'];
+  assert.deepEqual(captureLogTail(lines, 2), ['two', 'three']);
+  assert.deepEqual(captureLogTail(lines, 0), []);
+  assert.deepEqual(captureLogTail(lines), lines);
+});
+
+test('db row predicates and timestamp check match only exact values', () => {
+  assert.equal(isIsoTimestamp('2026-12-02T04:12:00+11:00'), true);
+  assert.equal(isIsoTimestamp('2026-12-02'), false);
+  assert.equal(isIsoTimestamp(null), false);
+  assert.equal(hasPrayerRow([{ log_date: LOCAL_DATE, prayer: 'fajr' }], LOCAL_DATE, 'fajr'), true);
+  assert.equal(hasPrayerRow([], LOCAL_DATE, 'fajr'), false);
+  const bookmarkMatch = { surahId: 2, ayahNumber: 255, note: 'native smoke bookmark' };
+  assert.equal(hasBookmark([BOOKMARK], bookmarkMatch), true);
+  assert.equal(hasBookmark([], bookmarkMatch), false);
+});
+
+test('db helpers count every user table and wipe all but meta', () => {
+  withTempDir((dir) => {
+    seedV2Database(dir);
+    migrateToV4(dir);
+    const dbPath = path.join(dir, DATABASE_FILENAME);
+    const counts = readTableCounts(dbPath);
+    assert.equal(counts.meta, 1);
+    assert.equal(counts.settings, 3);
+    assert.equal(counts.prayer_log, 1);
+    assert.equal(counts.recitation, 0);
+
+    wipeUserTables(dbPath);
+    const wiped = readTableCounts(dbPath);
+    assert.equal(wiped.meta, counts.meta);
+    for (const table of Object.keys(counts).filter((name) => name !== 'meta')) {
+      assert.equal(wiped[table], 0, `${table} must be empty after the wipe`);
+    }
+  });
+});
+
+/** Minimal fake child: enough `EventEmitter` surface for the process helpers. */
+function fakeChild({ termExits = false } = {}) {
+  const listeners = new Map();
+  const child = {
+    pid: 4242,
+    exitCode: null,
+    signalCode: null,
+    killCalls: [],
+    once(event, handler) {
+      listeners.set(event, handler);
+    },
+    off(event, handler) {
+      if (listeners.get(event) === handler) listeners.delete(event);
+    },
+    kill(signal) {
+      child.killCalls.push(signal);
+      if (signal === 'SIGKILL' || (signal === 'SIGTERM' && termExits)) {
+        child.exit(null, signal);
+      }
+    },
+    exit(code, signal) {
+      child.exitCode = code;
+      child.signalCode = signal;
+      listeners.get('exit')?.(code, signal);
+    },
+  };
+  return child;
+}
+
+test('waitForExit reports the code and signal that ended the child', async () => {
+  const child = fakeChild();
+  const pending = waitForExit(child, 1_000);
+  child.exit(0, 'SIGTERM');
+  assert.deepEqual(await pending, { exited: true, code: 0, signal: 'SIGTERM' });
+});
+
+test('stopApp reports the terminating signal and escalates when SIGTERM is ignored', async () => {
+  const graceful = fakeChild({ termExits: true });
+  const gracefulLog = [];
+  assert.deepEqual(
+    await stopApp(graceful, (message) => gracefulLog.push(message), {
+      platform: 'linux',
+      termTimeoutMs: 20,
+      killTimeoutMs: 20,
+    }),
+    { stopped: true, signal: 'SIGTERM', escalated: false },
+  );
+  assert.deepEqual(graceful.killCalls, ['SIGTERM']);
+  assert.match(gracefulLog[0], /Stopping process tree \(pid 4242\)/);
+
+  const stubborn = fakeChild();
+  const outcome = await stopApp(stubborn, () => {}, {
+    platform: 'linux',
+    termTimeoutMs: 5,
+    killTimeoutMs: 50,
+  });
+  assert.deepEqual(outcome, { stopped: true, signal: 'SIGKILL', escalated: true });
+  assert.deepEqual(stubborn.killCalls, ['SIGTERM', 'SIGKILL']);
 });

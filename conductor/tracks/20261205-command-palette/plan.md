@@ -101,11 +101,14 @@
 - **Covers:** NFR-2, NFR-5
 - **Touches:** `conductor/tech-stack.md`, `conductor/product-guidelines.md`
 - **Verification:** `pnpm verify && pnpm exec playwright test && pnpm test:a11y`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 91f7019
+- **Evidence:** conductor/tracks/20261205-command-palette/verification/phase-5.md
 
-- [ ] **P5.T1: Tech-stack note** — covers: NFR-2
-  - [ ] **P5.T1.1:** dated note covering the palette, the registry and matcher, the shortcut sheet, and that no runtime dependency or IPC command was added.
-- [ ] **P5.T2: Product guidelines** — covers: NFR-5
-  - [ ] **P5.T2.1:** a short keyboard-first expectation stating that every screen is reachable through the palette and that bindings are documented in-app.
-- [ ] **P5.T3: Full chain** — covers: NFR-2
-  - [ ] **P5.T3.1:** `pnpm verify`, the full Playwright suite and `pnpm test:a11y` all green, with no new runtime dependency.
+- [x] **P5.T1: Tech-stack note** - covers: NFR-2
+  - [x] **P5.T1.1:** dated note covering the palette, the registry and matcher, the shortcut sheet, and that no runtime dependency or IPC command was added.
+- [x] **P5.T2: Product guidelines** - covers: NFR-5
+  - [x] **P5.T2.1:** a short keyboard-first expectation stating that every screen is reachable through the palette and that bindings are documented in-app.
+- [x] **P5.T3: Full chain** - covers: NFR-2
+  - [x] **P5.T3.1:** `pnpm verify`, the full Playwright suite and `pnpm test:a11y` all green, with no new runtime dependency.

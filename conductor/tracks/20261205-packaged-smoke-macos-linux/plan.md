@@ -59,7 +59,7 @@
 **Covers:** FR-4, FR-5 (Linux half), FR-6, NFR-3, NFR-4
 **Touches:** `scripts/native-smoke-linux.mjs`, `scripts/native/webdriver.mjs`, `scripts/native/webdriver.test.mjs`, `scripts/native/linux.test.mjs`, `package.json`
 **Verification:** `pnpm test:native-smoke && node scripts/native-smoke-linux.mjs`
-**Status:** not started
+**Status:** in progress
 
 - [ ] **P3.T1: Minimal WebDriver client** — covers: FR-4
   - [ ] P3.T1.1: `scripts/native/webdriver.mjs` speaks the W3C protocol to `tauri-driver` over `fetch`: create session with `tauri:options.application`, find element(s), click, send keys, read text, delete session, with bounded retries and a named error per failed command.

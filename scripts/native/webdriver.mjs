@@ -178,7 +178,9 @@ export function createWebDriverClient({
       return value.map(elementIdFrom).filter((id) => id !== null);
     },
     async click(elementId) {
-      return request('click', 'POST', sessionPath(`/element/${encodeURIComponent(elementId)}/click`));
+      // WebKitWebDriver rejects a POST with no body ("Invalid JSON in request body"),
+      // so the empty W3C payload is sent explicitly.
+      return request('click', 'POST', sessionPath(`/element/${encodeURIComponent(elementId)}/click`), {});
     },
     async sendKeys(elementId, text) {
       return request('send keys', 'POST', sessionPath(`/element/${encodeURIComponent(elementId)}/value`), {

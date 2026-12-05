@@ -167,6 +167,11 @@ test('click, sendKeys, getText, getAttribute, screenshot and deleteSession use W
     'DELETE http://127.0.0.1:4444/session/s',
   ]);
   assert.deepEqual(JSON.parse(fetchStub.calls[2].options.body), { text: 'hello' });
+  assert.deepEqual(
+    JSON.parse(fetchStub.calls[1].options.body),
+    {},
+    'click must send the empty W3C payload; WebKitWebDriver rejects a bodyless POST',
+  );
 });
 
 test('commands outside a session fail with a named error', async () => {

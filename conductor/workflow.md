@@ -35,6 +35,7 @@ commands:
   test_audit: "pnpm test:audit"
   test_diff_coverage: "pnpm test:diff-coverage"
   test_native_smoke: "pnpm test:native-smoke"
+  test_schema_compat: "pnpm test:schema-compat"
   test_ci: "pnpm test:ci"
   check_versions: "pnpm check:versions"
   check_ui: "pnpm check:ui"
@@ -47,7 +48,7 @@ commands:
   format: "pnpm format"
   typecheck: "pnpm exec tsc --noEmit"
   build: "pnpm build"
-  verify_phase: "pnpm check:versions && pnpm check:ui && pnpm test && pnpm test:audit && pnpm test:diff-coverage && pnpm test:native-smoke && pnpm check:rust && cargo test --workspace"
+  verify_phase: "pnpm check:versions && pnpm check:ui && pnpm test && pnpm test:audit && pnpm test:diff-coverage && pnpm test:native-smoke && pnpm test:schema-compat && pnpm check:rust && cargo test --workspace"
 coverage:
   gate: 80
   scope: "new-code"
@@ -159,10 +160,11 @@ pnpm verify
 (`pnpm check:versions`), then chains the UI static loop (`pnpm check:ui`: Biome
 and `tsc --noEmit`), Vitest, the audit severity tests (`pnpm test:audit`), the
 diff-coverage parser tests (`pnpm test:diff-coverage`), the native-smoke
-self-tests (`pnpm test:native-smoke`), the Rust static loop (`pnpm check:rust`:
+self-tests (`pnpm test:native-smoke`), the schema-compatibility tests
+(`pnpm test:schema-compat`), the Rust static loop (`pnpm check:rust`:
 workspace `cargo fmt --all --check` and workspace Clippy with `-D warnings`),
-and `cargo test --workspace`, which runs all 303 Rust tests (173 `rafiq-core`,
-124 app unit, 6 integration). It is the phase gate. `pnpm check:ui` and
+and `cargo test --workspace`, which runs all 435 Rust tests (260 `rafiq-core`,
+169 app unit, 6 integration). It is the phase gate. `pnpm check:ui` and
 `pnpm check:rust` are developer loops, not substitutes for it.
 
 ### Build Artifacts
@@ -255,8 +257,9 @@ it accepts the phase.
 | unit | `pnpm test:audit` | yes |
 | unit | `pnpm test:diff-coverage` | yes |
 | unit | `pnpm test:native-smoke` | yes |
+| unit | `pnpm test:schema-compat` | yes |
 | unit | `cargo test --workspace` | yes |
-| gate | `pnpm verify` (= `check:versions` + `check:ui` + `test` + `test:audit` + `test:diff-coverage` + `test:native-smoke` + `check:rust` + `cargo test --workspace`) | yes |
+| gate | `pnpm verify` (= `check:versions` + `check:ui` + `test` + `test:audit` + `test:diff-coverage` + `test:native-smoke` + `test:schema-compat` + `check:rust` + `cargo test --workspace`) | yes |
 | coverage | `pnpm test:coverage` (= `vitest run --coverage`) | yes |
 | coverage | `pnpm test:ci` (= `test:coverage` + `test:diff-coverage`) | PR |
 | coverage | `pnpm coverage:diff --base <ref>` | PR (changed lines) |

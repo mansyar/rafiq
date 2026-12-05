@@ -97,3 +97,26 @@
   - [x] P4.T3.2: Add the dated `tech-stack.md` note recording the two new layers, the `tauri-driver`/Xvfb constraint, the macOS launch-only limitation and why (no CDP, no WebDriver).
 - [x] **P4.T4: Confirm no product surface changed** — covers: FR-10, NFR-7
   - [x] P4.T4.1: Assert `git diff` against base touches no `src-tauri` file, `EXPECTED_COMMANDS` is still 51, and `package.json` changed only in `scripts`.
+
+## Phase R1: Review Fixes
+
+**Goal:** Close the five findings from the first review round: the Linux entry launched the app twice, the macOS proof demanded an exit code the app cannot produce, the macOS schema poll could fail on a transient lock, both new CI jobs uploaded evidence only on failure, and the Xvfb wrapper hid the real child from teardown.
+
+**Depends on:** Phase 4
+**Covers:** FR-3, FR-4, FR-6, FR-7, NFR-3, NFR-4, AC-2, AC-3, AC-5, AC-6
+**Touches:** `scripts/native-smoke-linux.mjs`, `scripts/native-smoke-macos.mjs`, `scripts/native/linux.test.mjs`, `scripts/native/macos.test.mjs`, `.github/workflows/ci.yml`, `conductor/tracks/20261205-packaged-smoke-macos-linux/verification/phase-R1.md`
+**Verification:** `pnpm test:native-smoke && pnpm verify`
+**Status:** in_progress
+
+- [ ] **R1.T1: Let WebDriver own the app lifecycle (F1)** - covers: FR-4, AC-3
+  - [ ] R1.T1.1: Remove both `launchApp` calls so `createSession(BINARY_PATH)` is the only launch and `deleteSession()` the only teardown; the restart opens a second session against the same app-data dir.
+- [ ] **R1.T2: Stop hiding the child behind Xvfb (F5)** - covers: FR-4, NFR-4
+  - [ ] R1.T2.1: Drop the per-command `xvfb-run` wrapper, require an existing display, and let CI wrap the single `pnpm native:smoke:linux` step so teardown signals the real `tauri-driver` pid.
+- [ ] **R1.T3: Accept a clean SIGTERM on macOS (F2)** - covers: FR-3, AC-2
+  - [ ] R1.T3.1: Assert non-escalated termination by exit code 0 or signal `SIGTERM` in both the check and `validateMacosResult`, and cover the signal case in `macos.test.mjs`.
+- [ ] **R1.T4: Survive a transient lock while polling (F3)** - covers: FR-3, NFR-3
+  - [ ] R1.T4.1: Retry `readVersion` failures inside `pollSchemaVersion` until the deadline, still failing fast on a newer-than-target schema; test the throw-once case.
+- [ ] **R1.T5: Keep the evidence of a passing run (F4)** - covers: FR-6, AC-5
+  - [ ] R1.T5.1: Upload both new jobs' artifacts with `if: always()` and `if-no-files-found: ignore`.
+- [ ] **R1.T6: Correct the evidence prose** - covers: FR-8
+  - [ ] R1.T6.1: Fix the `--experimental-sqlite` claim for `native:smoke:linux` in `phase-4.md` and the mislabelled NFR rows in `integrated.md`.

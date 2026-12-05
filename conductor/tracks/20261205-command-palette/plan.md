@@ -60,17 +60,20 @@
 - **Covers:** FR-7, FR-8, FR-10, AC-7, AC-8
 - **Touches:** `src/components/layout.tsx`, `src/components/command/shortcut-sheet.tsx`, `src/components/command/shortcut-sheet.test.tsx`, `src/components/command/use-global-shortcuts.ts`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 235f2d8
+- **Evidence:** conductor/tracks/20261205-command-palette/verification/phase-3.md
 
-- [ ] **P3.T1: Global shortcut handler** — covers: FR-1, FR-7, FR-10
-  - [ ] **P3.T1.1:** a single window `keydown` listener mounted in `Layout` for `Cmd/Ctrl+K` and `?`.
-  - [ ] **P3.T1.2:** `?` suppressed inside inputs, textareas and contenteditable elements.
-- [ ] **P3.T2: Shortcut sheet** — covers: FR-7
-  - [ ] **P3.T2.1:** dialog listing `Cmd/Ctrl+K`, `?`, the palette keys and the Escape convention, opened from `?` and from a palette command.
-  - [ ] **P3.T2.2:** Escape closes and restores focus; component tests cover both entry points.
-- [ ] **P3.T3: Localization** — covers: FR-8
-  - [ ] **P3.T3.1:** all new keys in `en.json` and `id.json`: labels, keywords, empty state and confirmation.
-  - [ ] **P3.T3.2:** the existing locale parity test stays green.
+- [x] **P3.T1: Global shortcut handler** - covers: FR-1, FR-7, FR-10
+  - [x] **P3.T1.1:** a single window `keydown` listener mounted in `Layout` for `Cmd/Ctrl+K` and `?`.
+  - [x] **P3.T1.2:** `?` suppressed inside inputs, textareas and contenteditable elements.
+- [x] **P3.T2: Shortcut sheet** - covers: FR-7
+  - [x] **P3.T2.1:** dialog listing `Cmd/Ctrl+K`, `?`, the palette keys and the Escape convention, opened from `?` and from a palette command.
+  - [x] **P3.T2.2:** Escape closes and restores focus; component tests cover both entry points.
+- [x] **P3.T3: Localization** - covers: FR-8
+  - [x] **P3.T3.1:** all new keys in `en.json` and `id.json`: labels, keywords, empty state and confirmation.
+  - [x] **P3.T3.2:** the existing locale parity test stays green.
 
 ## Phase 4: Accessibility and E2E coverage
 

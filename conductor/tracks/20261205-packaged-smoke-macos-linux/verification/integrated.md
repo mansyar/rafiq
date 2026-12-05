@@ -24,6 +24,7 @@ tray checklist, dated tech-stack note, phase evidence).
 | macOS entry on a non-macOS host | `node scripts/native-smoke-macos.mjs` | **exit 0**, `native-smoke: skipped (macOS only)`, no artifacts |
 | Linux entry on a non-Linux host | `node scripts/native-smoke-linux.mjs` | **exit 0**, `native-smoke: skipped (Linux only)`, no artifacts |
 | Dispatcher on Windows | `pnpm native:smoke` | **exit 1 locally** — see "Windows packaged run" below |
+| Browser E2E | `pnpm exec playwright test` | **exit 0 — 62 passed** (2.3 m) |
 | Product-change guard | `git diff --name-only 7edb54e..HEAD -- src-tauri crates src` | empty |
 | Lockfile guard | `git diff --name-only 7edb54e..HEAD -- pnpm-lock.yaml Cargo.lock` | empty |
 | IPC contract | `grep EXPECTED_COMMANDS src-tauri/src/commands.rs` | `const EXPECTED_COMMANDS: [&str; 51] = [` (line 156) |

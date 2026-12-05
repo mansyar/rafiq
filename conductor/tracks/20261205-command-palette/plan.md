@@ -82,9 +82,9 @@
 - **Covers:** AC-1, AC-6, AC-7, AC-9, NFR-3, NFR-4
 - **Touches:** `e2e/a11y/command-palette.a11y.spec.ts`, `e2e/a11y/keyboard.spec.ts`, `e2e/helpers/a11y.ts`
 - **Verification:** `pnpm test:a11y && pnpm test`
-- **Status:** pending
+- **Status:** in_progress
 
-- [ ] **P4.T1: axe spec** — covers: AC-9, NFR-3
+- [ ] **P4.T1: axe spec** - covers: AC-9, NFR-3
   - [ ] **P4.T1.1:** scan the open palette and the open sheet in `en` and `id`, asserting zero violations of any impact.
 - [ ] **P4.T2: Keyboard cases** — covers: AC-1, AC-6, AC-7, NFR-4
   - [ ] **P4.T2.1:** open via `Ctrl+K`, arrow to a command, Enter navigates, Escape restores focus, `?` opens the sheet.

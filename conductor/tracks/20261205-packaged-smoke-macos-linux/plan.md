@@ -59,18 +59,21 @@
 **Covers:** FR-4, FR-5 (Linux half), FR-6, NFR-3, NFR-4
 **Touches:** `scripts/native-smoke-linux.mjs`, `scripts/native/webdriver.mjs`, `scripts/native/webdriver.test.mjs`, `scripts/native/linux.test.mjs`, `package.json`
 **Verification:** `pnpm test:native-smoke && node scripts/native-smoke-linux.mjs`
-**Status:** in progress
+**Status:** verified
+**Result:** verified
+**Checkpoint:** 48a6d55
+**Evidence:** conductor/tracks/20261205-packaged-smoke-macos-linux/verification/phase-3.md
 
-- [ ] **P3.T1: Minimal WebDriver client** — covers: FR-4
-  - [ ] P3.T1.1: `scripts/native/webdriver.mjs` speaks the W3C protocol to `tauri-driver` over `fetch`: create session with `tauri:options.application`, find element(s), click, send keys, read text, delete session, with bounded retries and a named error per failed command.
-  - [ ] P3.T1.2: Reuse `getFreePort`, `waitForExit` and `stopApp` from Phase 1 rather than re-implementing process control.
-- [ ] **P3.T2: The Linux flow** — covers: FR-4
-  - [ ] P3.T2.1: Launch the built binary under `xvfb-run` with a fresh `TAURI_E2E_APP_DATA_DIR` and a seeded schema-v2 database; assert migration to v4 first.
-  - [ ] P3.T2.2: Through the UI: assert Today shows the five prayer times, log Fajr, open the reader and bookmark ayah 2:255, then quit the app.
-  - [ ] P3.T2.3: Relaunch against the same data directory and prove the prayer row and the bookmark are still present in both the UI and the SQLite file.
-- [ ] **P3.T3: Gating, evidence and self-tests** — covers: FR-5, FR-6, FR-8 (Linux half), NFR-3, NFR-4
-  - [ ] P3.T3.1: Exit 0 with `skipped (Linux only)` elsewhere; write `result.json`, log, database copies and a failure screenshot into the evidence directory.
-  - [ ] P3.T3.2: `scripts/native/webdriver.test.mjs` covers URL/session-payload construction and error mapping with a stubbed `fetch`; `scripts/native/linux.test.mjs` covers the result validator and the fresh-directory contract (AC-10).
+- [x] **P3.T1: Minimal WebDriver client** — covers: FR-4
+  - [x] P3.T1.1: `scripts/native/webdriver.mjs` speaks the W3C protocol to `tauri-driver` over `fetch`: create session with `tauri:options.application`, find element(s), click, send keys, read text, delete session, with bounded retries and a named error per failed command.
+  - [x] P3.T1.2: Reuse `getFreePort`, `waitForExit` and `stopApp` from Phase 1 rather than re-implementing process control.
+- [x] **P3.T2: The Linux flow** — covers: FR-4
+  - [x] P3.T2.1: Launch the built binary under `xvfb-run` with a fresh `TAURI_E2E_APP_DATA_DIR` and a seeded schema-v2 database; assert migration to v4 first.
+  - [x] P3.T2.2: Through the UI: assert Today shows the five prayer times, log Fajr, open the reader and bookmark ayah 2:255, then quit the app.
+  - [x] P3.T2.3: Relaunch against the same data directory and prove the prayer row and the bookmark are still present in both the UI and the SQLite file.
+- [x] **P3.T3: Gating, evidence and self-tests** — covers: FR-5, FR-6, FR-8 (Linux half), NFR-3, NFR-4
+  - [x] P3.T3.1: Exit 0 with `skipped (Linux only)` elsewhere; write `result.json`, log, database copies and a failure screenshot into the evidence directory.
+  - [x] P3.T3.2: `scripts/native/webdriver.test.mjs` covers URL/session-payload construction and error mapping with a stubbed `fetch`; `scripts/native/linux.test.mjs` covers the result validator and the fresh-directory contract (AC-10).
 
 ## Phase 4: CI jobs, tray checklist, and full verification
 

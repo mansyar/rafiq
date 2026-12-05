@@ -3,7 +3,7 @@ import type { Surah } from './quran';
 
 export type CommandGroupId = 'navigate' | 'quran' | 'prayers';
 
-/** Fixed display order. An empty query keeps registry order instead. */
+/** Fixed display order; each group is alphabetical within itself (NFR-6). */
 export const COMMAND_GROUP_ORDER: readonly CommandGroupId[] = [
   'navigate',
   'quran',
@@ -110,17 +110,20 @@ function isSubsequence(needle: string, haystack: string): boolean {
   return false;
 }
 
+/** NFR-6: fixed group order, then alphabetical within the group. */
+function sortByGroup(a: Command, b: Command): number {
+  const groupDifference =
+    COMMAND_GROUP_ORDER.indexOf(a.group) - COMMAND_GROUP_ORDER.indexOf(b.group);
+  return groupDifference !== 0 ? groupDifference : a.label.localeCompare(b.label, 'en');
+}
+
 /** Plain boolean subsequence filtering; no scoring, debounce or extra state. */
 export function filterCommands(commands: readonly Command[], query: string): Command[] {
   const needle = query.trim().toLowerCase();
-  if (needle.length === 0) return [...commands];
+  if (needle.length === 0) return [...commands].sort(sortByGroup);
 
   const matched = commands.filter((command) => isSubsequence(needle, searchText(command)));
-  return matched.sort((a, b) => {
-    const groupDifference =
-      COMMAND_GROUP_ORDER.indexOf(a.group) - COMMAND_GROUP_ORDER.indexOf(b.group);
-    return groupDifference !== 0 ? groupDifference : a.label.localeCompare(b.label, 'en');
-  });
+  return matched.sort(sortByGroup);
 }
 
 export interface QuranAyahRef {
@@ -131,26 +134,32 @@ export interface QuranAyahRef {
 const SURAH_PREFIX = /^surah[\s:.]+/i;
 const NUMBER_SEPARATOR = /[\s:.]+/;
 const DECIMAL = /^\d+$/;
+const SIGNED = /^-?\d+$/;
 
 /**
  * Parses a numeric surah reference with an optional ayah: `2:255`, `2 255`,
  * `2.255`, `surah 2:255`. A lone number (`surah 255`) is treated as a surah
- * reference with ayah 1. Surah existence and ayah range are checked by callers.
+ * reference with ayah 1. A non-positive or non-numeric ayah part (`2:0`,
+ * `2:-1`, `2:abc`) keeps the surah and drops the ayah, so FR-3's "malformed or
+ * out-of-range ayah falls back to the surah top" holds. Surah existence and
+ * ayah range are checked by `resolveQuranTarget`.
  */
 export function parseQuranAyah(text: string): QuranAyahRef | null {
   const cleaned = text.trim().replace(SURAH_PREFIX, '');
   if (cleaned.length === 0) return null;
 
   const parts = cleaned.split(NUMBER_SEPARATOR).filter((part) => part.length > 0);
-  if (parts.length === 0 || parts.length > 2 || parts.some((part) => !DECIMAL.test(part))) {
-    return null;
-  }
+  if (parts.length === 0 || parts.length > 2) return null;
 
-  const [surahId, ayah] = parts.map(Number);
+  const [surahText, ayahText] = parts;
+  if (!DECIMAL.test(surahText)) return null;
+  const surahId = Number(surahText);
   if (!Number.isSafeInteger(surahId) || surahId <= 0) return null;
-  if (ayah !== undefined && (!Number.isSafeInteger(ayah) || ayah <= 0)) return null;
+  if (ayahText === undefined) return { surahId, ayah: 1 };
 
-  return { surahId, ayah: ayah ?? 1 };
+  if (!SIGNED.test(ayahText)) return { surahId, ayah: 0 };
+  const ayah = Number(ayahText);
+  return { surahId, ayah: Number.isSafeInteger(ayah) ? ayah : 0 };
 }
 
 export interface QuranTarget {
@@ -171,4 +180,59 @@ export function resolveQuranTarget(
     return { surahId: surah.id };
   }
   return { surahId: surah.id, ayah };
+}
+
+/** Case-, space- and punctuation-insensitive key for surah names and queries. */
+function nameKey(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '');
+}
+
+/**
+ * Resolves a whole Quran query to a deep link: numeric forms (`2:255`,
+ * `2 255`), or a transliterated/English/Indonesian surah name with an optional
+ * trailing ayah (`al-baqarah 255`, `yasin 255`). Returns `null` when no surah
+ * matches, so the caller can fall back to a fuzzy list. FR-3's malformed and
+ * out-of-range ayahs resolve to the surah top through `resolveQuranTarget`.
+ */
+export function resolveQuranQuery(text: string, surahs: readonly Surah[]): QuranTarget | null {
+  const numeric = parseQuranAyah(text);
+  if (numeric) {
+    const surah = surahs.find((item) => item.id === numeric.surahId);
+    if (!surah) return null;
+    const explicit = text.trim().split(NUMBER_SEPARATOR).filter(Boolean).length > 1;
+    return resolveQuranTarget(surah, explicit ? numeric.ayah : undefined);
+  }
+
+  const tokens = text.trim().split(NUMBER_SEPARATOR).filter(Boolean);
+  if (tokens.length === 0) return null;
+
+  let ayah: number | undefined;
+  let nameTokens = tokens;
+  const last = tokens[tokens.length - 1];
+  if (SIGNED.test(last)) {
+    const parsed = Number(last);
+    ayah = Number.isSafeInteger(parsed) ? parsed : 0;
+    nameTokens = tokens.slice(0, -1);
+  }
+
+  const needle = nameKey(nameTokens.join(''));
+  if (needle.length < 2) return null;
+
+  const exact =
+    surahs.find((item) => nameKey(item.name_transliteration) === needle) ??
+    surahs.find((item) => nameKey(item.name_en) === needle) ??
+    surahs.find((item) => nameKey(item.name_id) === needle);
+  const surah =
+    exact ??
+    surahs.find((item) =>
+      [item.name_transliteration, item.name_en, item.name_id].some((name) =>
+        nameKey(name).startsWith(needle),
+      ),
+    );
+  if (!surah) return null;
+  return resolveQuranTarget(surah, ayah);
 }

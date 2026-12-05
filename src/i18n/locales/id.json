@@ -23,6 +23,8 @@
     "placeholder": "Cari perintah…",
     "listLabel": "Perintah",
     "resultCount": "{{count}} hasil",
+    "resultCount_one": "{{count}} hasil",
+    "resultCount_other": "{{count}} hasil",
     "empty": "Tidak ada perintah yang cocok",
     "logPrayer": "Catat {{prayer}}",
     "loggedPrayer": "{{prayer}} tercatat",

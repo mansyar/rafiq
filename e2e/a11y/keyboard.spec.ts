@@ -300,6 +300,21 @@ test('P4.T2.1 command palette keyboard model and single-dialog guard', async ({ 
     await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
     await expect(options.nth(0)).toHaveAttribute('aria-selected', 'false');
 
+    // End/Home jump to the last/first result, and ArrowUp wraps from the top to
+    // the bottom - all with real key presses, not synthetic events.
+    const optionCount = await options.count();
+    const lastId = await options.nth(optionCount - 1).getAttribute('id');
+    const firstId = await options.nth(0).getAttribute('id');
+    await page.keyboard.press('End');
+    await expect(combobox).toHaveAttribute('aria-activedescendant', lastId ?? '');
+    await expect(options.nth(optionCount - 1)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Home');
+    await expect(combobox).toHaveAttribute('aria-activedescendant', firstId ?? '');
+    await page.keyboard.press('ArrowUp');
+    await expect(combobox).toHaveAttribute('aria-activedescendant', lastId ?? '');
+    await page.keyboard.press('ArrowDown');
+    await expect(combobox).toHaveAttribute('aria-activedescendant', firstId ?? '');
+
     // Typing filters; Enter runs the first result and closes the palette.
     await combobox.fill('log');
     await expect(options.first()).toHaveText(labels.log);

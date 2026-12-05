@@ -21,10 +21,10 @@
 | Layer | Command | Result |
 |---|---|---|
 | Configured gate | `pnpm verify` | **exit 0** — Biome 210 files, `tsc`, 528 Vitest tests, 29 audit tests, schema-compat, native smoke, rustfmt, Clippy `-D warnings`, 435 Rust tests |
-| Full browser suite | `pnpm exec playwright test` | **61 passed (2.3m)** |
+| Full browser suite | `pnpm exec playwright test` | **62 passed (2.2m)** - includes the new palette-to-`/log` mutation spec |
 | Accessibility gate | `pnpm test:a11y` | **13 passed (1.3m)** |
 | Dependency audit | `pnpm audit:ci` | 0 cargo / 0 pnpm vulnerabilities, both gates PASS |
-| Changed-line coverage | `node scripts/diff-coverage.mjs --base origin/main …` | **PASS** — TypeScript **200/209 (95.7%)**; no Rust lines changed |
+| Changed-line coverage | `node scripts/diff-coverage.mjs --base origin/main …` | **PASS** — TypeScript **229/237 (96.6%)**; no Rust lines changed |
 
 ## Acceptance criteria
 
@@ -33,7 +33,7 @@
 | AC-1 | met | `src/App.tsx` mounts a single `<Layout />` route wrapping all seven routes, and the shortcut hook is mounted once there — the palette therefore exists on every authenticated route and nowhere else (`/onboarding` sits outside that route). The keyboard spec exercises open/close on Today and on `/log`; Escape restores focus in both. |
 | AC-2 | met | `command-palette.test.tsx` — Enter on a navigation command navigates and closes; keyboard spec types `log`, presses Enter and lands on `/log`. |
 | AC-3 | met | `command-palette.test.tsx` deep-links `2:255` to `/quran/2?ayah=255`, falls back to `/quran/2` for `2:999`, and `yasin` to `/quran/36`; `commands.test.ts` covers `parseQuranAyah`/`resolveQuranTarget` edge cases. The ayah scroll itself is the reader's existing `?ayah=` behaviour, unchanged by this track. |
-| AC-4 | met (boundary) | `command-palette.test.tsx` asserts `logPrayer('fajr', TODAY)` exactly once, the log query keys are invalidated, the palette closes and announces; the command disappears once the prayer is logged (`buildCommands` filters `loggedPrayers`). "`/log` shows it" follows from invalidation and is covered by the log page's own tests; no packaged-UI mutation spec was added, by the plan's Phase 4 scope. |
+| AC-4 | met | `command-palette.test.tsx` asserts `logPrayer('fajr', TODAY)` exactly once, the log keys are invalidated, the palette closes, the confirmation names the recorded status, and the command disappears while the palette is still open (a refetch reports the new entry). `e2e/command-palette.spec.ts` drives the real app: `log fajr` writes today's Fajr row and `/log` shows it. FR-4/AC-4 were amended on 2026-12-05 (user-approved) to name the recorded status instead of promising `on_time`. |
 | AC-5 | met | `commands.test.ts` — `tp` matches Today through the subsequence matcher; the a11y spec scans the filtered and the empty state (`vvvv`; `zzzz` legitimately matched four surahs) in both locales. |
 | AC-6 | met | `e2e/a11y/keyboard.spec.ts` drives ArrowDown/Up, Home/End, Enter and Escape with real key presses, asserting `aria-activedescendant` and `aria-selected` tracking; unit tests cover wrap-around and the IME guard. |
 | AC-7 | met | keyboard spec presses `?` on the settled log page, the sheet opens and lists the six bindings, Escape closes it and focus returns; `shortcut-sheet.test.tsx` covers the dialog contract. |
@@ -62,7 +62,7 @@
 
 ## Limitations carried
 
-- No packaged-UI mutation spec for the prayer command (AC-4 boundary coverage only).
+- The palette cannot promise `on_time`: the recorded status follows the app's window rule (spec amendment 2026-12-05).
 - The mac-specific `Cmd` label is rendered as the literal `Cmd/Ctrl+K`; no platform
   detection helper exists in the codebase and none was added (no new dependency).
 - The performance figure was measured against the dev server over CDP, not the packaged

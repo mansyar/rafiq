@@ -134,4 +134,20 @@ describe('Layout global shortcuts', () => {
     fireEvent.keyDown(window, { key: '?' });
     expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
   });
+
+  it('does not stack the palette on the prayer prompt (FR-10)', async () => {
+    vi.mocked(getVersion).mockReturnValue(new Promise(() => {}));
+    const prompt = document.createElement('div');
+    prompt.dataset.prayerPrompt = 'open';
+    prompt.setAttribute('role', 'status');
+    document.body.append(prompt);
+
+    try {
+      renderLayout();
+      fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+      expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull();
+    } finally {
+      prompt.remove();
+    }
+  });
 });

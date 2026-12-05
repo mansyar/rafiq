@@ -7,6 +7,7 @@ import {
   type CommandGroupId,
   filterCommands,
   parseQuranAyah,
+  resolveQuranQuery,
   resolveQuranTarget,
 } from './commands';
 import { LOGGABLE_PRAYERS, type LoggablePrayer } from './log';
@@ -127,12 +128,27 @@ describe('filterCommands', () => {
     expect(filterCommands(commands, 'FAJR').map((item) => item.id)).toEqual(['pray-fajr']);
   });
 
-  it('returns all commands in registry order for an empty query', () => {
-    expect(filterCommands(commands, '')).toEqual(commands);
+  it('sorts an empty query by group then label (NFR-6)', () => {
+    const sorted = filterCommands(commands, '').map((item) => item.id);
+    expect(sorted).toEqual([
+      'nav-bookmarks',
+      'nav-calendar',
+      'nav-log',
+      'nav-quran',
+      'nav-reader',
+      'nav-settings',
+      'help-shortcuts',
+      'nav-today',
+      'pray-asr',
+      'pray-dhuhr',
+      'pray-fajr',
+      'pray-isha',
+      'pray-maghrib',
+    ]);
   });
 
-  it('returns all commands in registry order for a whitespace-only query', () => {
-    expect(filterCommands(commands, '   ')).toEqual(commands);
+  it('sorts a whitespace-only query the same way', () => {
+    expect(filterCommands(commands, '   ')).toEqual(filterCommands(commands, ''));
   });
 
   it('returns no results for a 200-character query', () => {
@@ -166,8 +182,14 @@ describe('parseQuranAyah', () => {
     expect(parseQuranAyah('surah 255')).toEqual({ surahId: 255, ayah: 1 });
   });
 
-  it.each(['0:1', '2:0', 'abc', '2:x', ':', ''])('rejects %s', (text) => {
+  it.each(['0:1', 'abc', ':', ''])('rejects %s', (text) => {
     expect(parseQuranAyah(text)).toBeNull();
+  });
+
+  it('keeps the surah when the ayah part is unusable', () => {
+    expect(parseQuranAyah('2:0')).toEqual({ surahId: 2, ayah: 0 });
+    expect(parseQuranAyah('2:-1')).toEqual({ surahId: 2, ayah: -1 });
+    expect(parseQuranAyah('2:x')).toEqual({ surahId: 2, ayah: 0 });
   });
 });
 
@@ -185,5 +207,70 @@ describe('resolveQuranTarget', () => {
   it('falls back to the surah top for zero and missing ayahs', () => {
     expect(resolveQuranTarget(surah, 0)).toEqual({ surahId: 2 });
     expect(resolveQuranTarget(surah)).toEqual({ surahId: 2 });
+  });
+});
+describe('resolveQuranQuery', () => {
+  const surahs: Surah[] = [
+    {
+      id: 1,
+      name_ar: 'الفاتحة',
+      name_transliteration: 'Al-Fatihah',
+      name_en: 'The Opening',
+      name_id: 'Al-Fatihah',
+      ayah_count: 7,
+      revelation_type: 'meccan',
+      ayahs: [],
+    },
+    {
+      id: 2,
+      name_ar: 'البقرة',
+      name_transliteration: 'Al-Baqarah',
+      name_en: 'The Cow',
+      name_id: 'Al-Baqarah',
+      ayah_count: 286,
+      revelation_type: 'medinan',
+      ayahs: [],
+    },
+    {
+      id: 36,
+      name_ar: 'يس',
+      name_transliteration: 'Yasin',
+      name_en: 'Ya Sin',
+      name_id: 'Yasin',
+      ayah_count: 83,
+      revelation_type: 'meccan',
+      ayahs: [],
+    },
+  ];
+
+  it.each(['2:255', '2 255', 'surah 2:255'])('deep-links %s', (text) => {
+    expect(resolveQuranQuery(text, surahs)).toEqual({ surahId: 2, ayah: 255 });
+  });
+
+  it('deep-links a transliterated name with a trailing ayah', () => {
+    expect(resolveQuranQuery('al-baqarah 255', surahs)).toEqual({ surahId: 2, ayah: 255 });
+    expect(resolveQuranQuery('yasin 5', surahs)).toEqual({ surahId: 36, ayah: 5 });
+    expect(resolveQuranQuery('al baqarah 255', surahs)).toEqual({ surahId: 2, ayah: 255 });
+  });
+
+  it('opens a bare name at the surah top', () => {
+    expect(resolveQuranQuery('yasin', surahs)).toEqual({ surahId: 36 });
+    expect(resolveQuranQuery('the opening', surahs)).toEqual({ surahId: 1 });
+  });
+
+  it('keeps a transliterated name that itself ends in a number-like word', () => {
+    expect(resolveQuranQuery('al-fatihah', surahs)).toEqual({ surahId: 1 });
+  });
+
+  it('falls back to the surah top for a zero, negative or out-of-range ayah', () => {
+    expect(resolveQuranQuery('2:0', surahs)).toEqual({ surahId: 2 });
+    expect(resolveQuranQuery('2:-1', surahs)).toEqual({ surahId: 2 });
+    expect(resolveQuranQuery('2:999', surahs)).toEqual({ surahId: 2 });
+    expect(resolveQuranQuery('al-baqarah 999', surahs)).toEqual({ surahId: 2 });
+  });
+
+  it('returns null when no surah matches', () => {
+    expect(resolveQuranQuery('qqq', surahs)).toBeNull();
+    expect(resolveQuranQuery('999', surahs)).toBeNull();
   });
 });

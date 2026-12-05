@@ -257,6 +257,9 @@ describe('CommandPalette', () => {
   });
 
   it('logs today once, invalidates log queries, closes and announces confirmation', async () => {
+    // First read is empty, every later read reports the fresh entry, so the
+    // invalidation refetch can remove the command while the palette is open.
+    vi.mocked(getPrayerLog).mockResolvedValueOnce([]).mockResolvedValue([FAJR_ENTRY]);
     const client = newClient();
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     const { onClose, rerenderPalette } = renderPalette({}, client);
@@ -273,9 +276,52 @@ describe('CommandPalette', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: logQueryKeys.all });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: logQueryKeys.analyticsAll });
     expect(onClose).toHaveBeenCalledTimes(1);
+    // AC-4: the command disappears while the palette is still open, because the
+    // invalidation refetches the now-populated log.
+    await waitFor(() =>
+      expect(within(listbox).queryByRole('option', { name: /log fajr/i })).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText(/logged fajr/i)).toBeInTheDocument();
+    expect(screen.getByText(/on time/i)).toBeInTheDocument();
     rerenderPalette({ open: false });
     expect(option).not.toBeInTheDocument();
-    expect(await screen.findByText(/logged fajr/i)).toBeInTheDocument();
+  });
+
+  it('ignores a second Enter while the first write is still pending', async () => {
+    let resolveWrite: (entry: LogEntry) => void = () => {};
+    vi.mocked(logPrayer).mockReturnValue(
+      new Promise<LogEntry>((resolve) => {
+        resolveWrite = resolve;
+      }),
+    );
+    const { input, onClose } = await openAndReady();
+
+    fireEvent.change(input, { target: { value: 'fajr' } });
+    await screen.findByRole('option', { name: /log fajr/i });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() => expect(logPrayer).toHaveBeenCalledTimes(1));
+    resolveWrite(FAJR_ENTRY);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(logPrayer).toHaveBeenCalledTimes(1);
+  });
+
+  it('deep-links a surah name with a trailing ayah', async () => {
+    const { input, listbox } = await openAndReady();
+    fireEvent.change(input, { target: { value: 'al-baqarah 255' } });
+    await within(listbox).findByRole('option', { name: /al-baqarah/i });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByTestId('route')).toHaveTextContent('/quran/2?ayah=255');
+  });
+
+  it('falls back to the surah top for a zero ayah (2:0)', async () => {
+    const { input, listbox } = await openAndReady();
+    fireEvent.change(input, { target: { value: '2:0' } });
+    await within(listbox).findByRole('option', { name: /al-baqarah/i });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByTestId('route')).toHaveTextContent('/quran/2');
+    expect(screen.getByTestId('route')).not.toHaveTextContent('ayah');
   });
 
   it('omits a prayer already logged today', async () => {

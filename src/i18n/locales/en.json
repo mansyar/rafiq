@@ -23,6 +23,8 @@
     "placeholder": "Search commands…",
     "listLabel": "Commands",
     "resultCount": "{{count}} results",
+    "resultCount_one": "{{count}} result",
+    "resultCount_other": "{{count}} results",
     "empty": "No matching commands",
     "logPrayer": "Log {{prayer}}",
     "loggedPrayer": "Logged {{prayer}}",

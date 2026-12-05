@@ -133,7 +133,12 @@ export function PrayerPrompt() {
   if (!prompt) return null;
 
   return (
-    <div className="fixed right-4 bottom-4 z-50 w-80" role="status" aria-live="polite">
+    <div
+      className="fixed right-4 bottom-4 z-50 w-80"
+      role="status"
+      aria-live="polite"
+      data-prayer-prompt="open"
+    >
       <Card size="sm" className="shadow-lg">
         <CardHeader>
           <CardTitle>{t('log.prompt.title', { name: t(`prayer.${prompt.prayer}`) })}</CardTitle>

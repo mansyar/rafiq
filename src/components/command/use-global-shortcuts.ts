@@ -20,8 +20,10 @@ export function useGlobalShortcuts({
       if (event.isComposing) return;
 
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        // FR-10: a shortcut must never pull focus out of an open dialog.
+        // FR-10: a shortcut must never pull focus out of an open dialog, nor
+        // stack the palette on top of the (non-modal) prayer prompt.
         if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+        if (document.querySelector('[data-prayer-prompt]')) return;
         event.preventDefault();
         onOpenPalette();
         return;

@@ -7,8 +7,7 @@ import {
   COMMAND_GROUP_ORDER,
   type Command,
   filterCommands,
-  parseQuranAyah,
-  resolveQuranTarget,
+  resolveQuranQuery,
 } from '@/lib/commands';
 import { getPrayerLog, logQueryKeys } from '@/lib/log';
 import { getResolvedLocation, todayDateString } from '@/lib/prayer';
@@ -33,22 +32,16 @@ function surahCommands(surahs: readonly Surah[]): Command[] {
 }
 
 /**
- * Reuses the Phase 1 matcher and range validation. A numeric reference selects
- * one surah directly; anything else is a fuzzy surah search capped at five.
+ * Reuses the Phase 1 resolver: a numeric reference or a surah name (with an
+ * optional trailing ayah) selects one surah directly; anything else is a fuzzy
+ * surah search capped at five.
  */
 function quranResults(query: string, surahs: readonly Surah[]): Command[] {
-  const ref = parseQuranAyah(query);
-  if (!ref) return filterCommands(surahCommands(surahs), query).slice(0, 5);
+  const target = resolveQuranQuery(query, surahs);
+  if (!target) return filterCommands(surahCommands(surahs), query).slice(0, 5);
 
-  const surah = surahs.find((item) => item.id === ref.surahId);
+  const surah = surahs.find((item) => item.id === target.surahId);
   if (!surah) return [];
-  // A lone number is a bare surah match, not an explicit ayah.
-  const explicit =
-    query
-      .trim()
-      .split(/[\s:.]+/)
-      .filter(Boolean).length > 1;
-  const target = resolveQuranTarget(surah, explicit ? ref.ayah : undefined);
   const suffix = target.ayah === undefined ? '' : `:${target.ayah}`;
   return [
     {
@@ -85,16 +78,22 @@ export function CommandPalette({
     queryKey: ['resolved-location'],
     queryFn: getResolvedLocation,
     staleTime: 5 * 60 * 1000,
+    // FR-10/NFR-1: the palette is mounted for the whole session, so its data
+    // must not load until it is actually opened.
+    enabled: open,
   });
   const today = todayDateString(new Date(), locationQuery.data?.timezone);
   const logQuery = useQuery({
     queryKey: logQueryKeys.range(today, today),
     queryFn: () => getPrayerLog(today, today),
+    enabled: open,
   });
   const surahQuery = useQuery({
-    queryKey: ['palette-surahs'],
+    // Shares the Quran list page's cache entry instead of fetching a second copy.
+    queryKey: ['quran-list'],
     queryFn: listSurahs,
     staleTime: Infinity,
+    enabled: open,
   });
   const { clearNotice, notice, run } = useCommandActions({ onClose, today });
 

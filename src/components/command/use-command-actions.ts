@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
@@ -54,6 +54,8 @@ export function useCommandActions({ onClose, today }: UseCommandActionsOptions):
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   const [notice, setNotice] = useState('');
+  // A held Enter (or a second Enter before the write settles) must not log twice.
+  const writingRef = useRef(false);
   const clearNotice = useCallback(() => setNotice(''), []);
 
   async function run(command: Command): Promise<void> {
@@ -75,19 +77,26 @@ export function useCommandActions({ onClose, today }: UseCommandActionsOptions):
     // The palette opens the sheet itself; this guard keeps the union exhaustively
     // narrowed so a shortcuts target can never be treated as a prayer log.
     if (target.kind === 'shortcuts') return;
+    if (writingRef.current) return;
 
+    writingRef.current = true;
     try {
-      await logPrayer(target.prayer, today);
+      const entry = await logPrayer(target.prayer, today);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: logQueryKeys.all }),
         queryClient.invalidateQueries({ queryKey: logQueryKeys.analyticsAll }),
       ]);
       const name = commandTranslate(t, `prayer.${target.prayer}`);
-      setNotice(commandTranslate(t, 'commands.loggedPrayer', { prayer: name }));
+      // FR-4: announce the status the app actually recorded (window rule),
+      // never a status the palette assumed.
+      const status = commandTranslate(t, `log.status.${entry.status}`);
+      setNotice(`${commandTranslate(t, 'commands.loggedPrayer', { prayer: name })} · ${status}`);
       onClose();
     } catch {
       // The palette stays open and announces the failure instead of throwing.
       setNotice(commandTranslate(t, 'commands.logFailed'));
+    } finally {
+      writingRef.current = false;
     }
   }
 

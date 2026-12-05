@@ -63,7 +63,7 @@ Without this feature the app cannot claim keyboard-first use, and RM-13 (the
 | FR-1 | `Cmd+K` on macOS and `Ctrl+K` elsewhere opens the palette on any authenticated route; Escape closes it and returns focus to the element focused before opening. | must |
 | FR-2 | The palette exposes one navigation command per route (Today, Quran, Bookmarks, Reader, Log, Calendar, Settings); Enter navigates and closes. | must |
 | FR-3 | Quran commands match a surah by localized name, transliteration or number; an optional ayah suffix (`2:255`, `2 255`, `<surah> 255`) opens `/quran/<id>?ayah=<n>`; a malformed or out-of-range ayah falls back to the surah top. | must |
-| FR-4 | Five prayer commands log *today* as `on_time` through the existing `logPrayer`; a prayer already logged today is not offered; after execution the palette closes, a localized confirmation appears in an `aria-live` region, and log/today queries are invalidated. | must |
+| FR-4 | Five prayer commands log *today* through the existing `logPrayer`; the app's window rule decides the recorded status (`on_time` inside the prayer's window, `qada` after), a prayer already logged today is not offered, and after execution the palette closes, a localized confirmation that names the recorded status appears in an `aria-live` region, and log/today queries are invalidated. | must |
 | FR-5 | Matching is case-insensitive fuzzy subsequence over label plus keywords; an empty query shows the grouped list; no match shows a localized empty state. | must |
 | FR-6 | ArrowUp/ArrowDown move the active option, Home/End jump, Enter executes, Escape closes; the active option is scrolled into view and reflected in `aria-activedescendant`; focus stays in the input. | must |
 | FR-7 | `?` opens the shortcut sheet when focus is not in a text field; the sheet lists `Cmd/Ctrl+K`, `?`, the palette keys and the Escape convention; Escape closes it and restores focus. | must |
@@ -90,7 +90,7 @@ Without this feature the app cannot claim keyboard-first use, and RM-13 (the
 | AC-1 | `Ctrl+K` opens the palette on all seven routes; Escape restores focus to the opener. | FR-1 |
 | AC-2 | Typing a route label and pressing Enter lands on that route. | FR-2 |
 | AC-3 | `2:255` opens `/quran/2?ayah=255` with that ayah scrolled into view; `yasin` opens the surah top; `2:999` falls back to the surah top. | FR-3 |
-| AC-4 | `fajr` logs today's Fajr as `on_time`; the command then disappears from the palette and `/log` shows it. | FR-4 |
+| AC-4 | `log fajr` records today's Fajr through the window rule (`on_time` when logged inside the window), the command then disappears from the palette, the confirmation names the recorded status, and `/log` shows the row. | FR-4 |
 | AC-5 | `tp` matches the Today command; gibberish shows the localized empty state. | FR-5 |
 | AC-6 | Arrows, Home/End, Enter and Escape behave as specified, with `aria-activedescendant` tracking and scroll-into-view. | FR-6 |
 | AC-7 | `?` on a settled page opens the sheet listing the documented bindings; Escape closes it and restores focus. | FR-7 |
@@ -133,3 +133,14 @@ Without this feature the app cannot claim keyboard-first use, and RM-13 (the
 - `conductor/archive/20261205-accessibility-audit/` for the axe and keyboard
   gate this track extends.
 - `conductor/product.md` V1 features.
+## Amendments
+
+- **2026-12-05 — FR-4 / AC-4 (user-approved).** The original text promised
+  ``on_time`` for all five prayer commands, which the backend cannot guarantee:
+  ``logPrayer`` classifies by the prayer's real window (logged before sunrise is
+  ``qada``) and the Log page deliberately allows logging outside the window.
+  Forcing ``on_time`` would either hide most prayers or change the IPC contract,
+  so the requirement now says the recorded status follows the window rule and the
+  confirmation announces it. The five commands stay, and an end-to-end spec
+  (``e2e/command-palette.spec.ts``) proves a palette log appears on ``/log``.
+  No other ID changed.

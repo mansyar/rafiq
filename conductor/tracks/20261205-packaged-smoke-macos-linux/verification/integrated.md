@@ -1,8 +1,9 @@
 # Integrated verification — 20261205-packaged-smoke-macos-linux
 
 Branch `chore/20261205-packaged-smoke-macos-linux`, base `main` at `7edb54e`.
-Aggregate diff `7edb54e..HEAD`: 14 files, +2333/−14 (harness split, three OS entries,
-dispatcher, self-tests, two CI jobs, tray checklist, dated tech-stack note, phase evidence).
+Aggregate diff `7edb54e..HEAD`: 28 files, +3979/−336 (harness split — `native-smoke.mjs`
+shrinks from 1153 to 856 lines — three OS entries, dispatcher, self-tests, two CI jobs,
+tray checklist, dated tech-stack note, phase evidence).
 
 ## Phase checkpoints
 

@@ -12,19 +12,22 @@
 **Covers:** FR-1, FR-2, NFR-6
 **Touches:** `scripts/native/cli.mjs`, `scripts/native/db.mjs`, `scripts/native/artifacts.mjs`, `scripts/native/process.mjs`, `scripts/native-smoke.mjs`, `scripts/native-smoke.test.mjs`
 **Verification:** `pnpm test:native-smoke && pnpm check:ui`
-**Status:** in progress
+**Status:** verified
+**Result:** verified
+**Checkpoint:** 6cff04a
+**Evidence:** conductor/tracks/20261205-packaged-smoke-macos-linux/verification/phase-1.md
 
-- [ ] **P1.T1: Extract the shared modules** — covers: FR-1
-  - [ ] P1.T1.1: `scripts/native/cli.mjs` — flag parsing (`--skip-build`, `--keep-data`, `--artifacts`, `--platform`) that rejects unknown flags, plus `platformGate(platform, current)` returning the `skipped (<platform> only)` outcome.
-  - [ ] P1.T1.2: `scripts/native/db.mjs` — `readTableCounts`, `hasPrayerRow`, `hasBookmark`, `readQuranBookmarkRows`, `isIsoTimestamp`, `wipeUserTables`, `validateSmokeResult`, moved unchanged from `native-smoke.mjs`.
-  - [ ] P1.T1.3: `scripts/native/artifacts.mjs` — timestamped evidence directory creation, `result.json` writing, database copies, log tail capture.
-  - [ ] P1.T1.4: `scripts/native/process.mjs` — `delay`, `getFreePort`, `waitForExit`, `stopApp` with `SIGTERM` → `SIGKILL` escalation and a report of which signal ended the process.
-- [ ] **P1.T2: Rebuild the Windows entry on the shared modules** — covers: FR-2
-  - [ ] P1.T2.1: Replace the moved code in `scripts/native-smoke.mjs` with imports; keep the CDP build/launch/drive/migrate/log/bookmark/restart/backup-round-trip sequence and its two-attempt startup retry byte-for-byte in behaviour.
-  - [ ] P1.T2.2: Keep the non-Windows early exit, now routed through `platformGate`, so the script still exits 0 with `skipped (Windows only)` elsewhere.
-- [ ] **P1.T3: Prove nothing regressed** — covers: FR-2, NFR-6
-  - [ ] P1.T3.1: Update `scripts/native-smoke.test.mjs` for the new import paths and add cases for unknown-flag rejection and the platform gate.
-  - [ ] P1.T3.2: Run the harness self-tests and `pnpm test:native-smoke` on Windows; the real Windows CI job stays the final proof at PR time.
+- [x] **P1.T1: Extract the shared modules** — covers: FR-1
+  - [x] P1.T1.1: `scripts/native/cli.mjs` — flag parsing (`--skip-build`, `--keep-data`, `--artifacts`, `--platform`) that rejects unknown flags, plus `platformGate(platform, current)` returning the `skipped (<platform> only)` outcome.
+  - [x] P1.T1.2: `scripts/native/db.mjs` — `readTableCounts`, `hasPrayerRow`, `hasBookmark`, `readQuranBookmarkRows`, `isIsoTimestamp`, `wipeUserTables`, `validateSmokeResult`, moved unchanged from `native-smoke.mjs`.
+  - [x] P1.T1.3: `scripts/native/artifacts.mjs` — timestamped evidence directory creation, `result.json` writing, database copies, log tail capture.
+  - [x] P1.T1.4: `scripts/native/process.mjs` — `delay`, `getFreePort`, `waitForExit`, `stopApp` with `SIGTERM` → `SIGKILL` escalation and a report of which signal ended the process.
+- [x] **P1.T2: Rebuild the Windows entry on the shared modules** — covers: FR-2
+  - [x] P1.T2.1: Replace the moved code in `scripts/native-smoke.mjs` with imports; keep the CDP build/launch/drive/migrate/log/bookmark/restart/backup-round-trip sequence and its two-attempt startup retry byte-for-byte in behaviour.
+  - [x] P1.T2.2: Keep the non-Windows early exit, now routed through `platformGate`, so the script still exits 0 with `skipped (Windows only)` elsewhere.
+- [x] **P1.T3: Prove nothing regressed** — covers: FR-2, NFR-6
+  - [x] P1.T3.1: Update `scripts/native-smoke.test.mjs` for the new import paths and add cases for unknown-flag rejection and the platform gate.
+  - [x] P1.T3.2: Run the harness self-tests and `pnpm test:native-smoke` on Windows; the real Windows CI job stays the final proof at PR time.
 
 ## Phase 2: macOS packaged launch proof
 

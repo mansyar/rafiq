@@ -58,3 +58,12 @@
 - `HEAD` equals the phase base, so the release diff against `af519548...` contains no coverage-relevant source lines; the diff gate reports the explicit no-relevant-changes PASS path with the 80% threshold still enforced.
 - The 51-command contract is asserted inside the Rust workspace test suite, which ran both in `pnpm verify` and as the targeted check above; `registration_list_has_no_duplicate_commands` also passed.
 - `git status --porcelain` was clean before this report was written and remains clean apart from `.conductor/` after committing it.
+
+## Primary verification
+
+- **Date:** `2026-12-06T02:51:48+11:00`
+- **Phase commit:** `149f173` (`test(release): record Phase 2 pre-release gate verification`)
+- **Command:** `pnpm verify && pnpm audit:ci && pnpm build && pnpm e2e && pnpm test:a11y && pnpm coverage:diff --base af51954807f4c2ab68cdd1b9842cc3e515890a0c && pnpm native:smoke`
+- **Exit code:** `0` (4m 04s)
+- **Result:** `PASS` — independent rerun confirmed all 6 versions at `1.6.0` (`ok: true`), Biome clean (213 files), `tsc --noEmit` clean, 552 Vitest + 142 script tests + 435 Rust tests passing, 0 Cargo/npm advisories, Vite production build clean, 62 Playwright E2E + 13 `a11y` axe tests passing (`en` + `id`, zero violations of any impact), changed-line coverage PASS (80% threshold, no coverage-relevant source changes), and Windows `native:smoke` passing (`Rafiq v1.6.0`, v2→v4 migration, Today IPC, prayer-log & 2:255 bookmark restart read-back, full `export_backup` → wipe → `restore_backup` 7-table round-trip; artifacts in `.conductor/evidence/native-smoke-2026-12-05T15-51-01-751Z`). Also independently verified `.conductor/evidence/phase-2-schema-compat.json` (`binaryVersion: "1.6.0"`, v3→v4 migration with pre-migration snapshot, `ok: true`) and unsigned 1.6.0 installers (`Rafiq_1.6.0_x64-setup.exe`, `Rafiq_1.6.0_x64_en-US.msi`).
+

@@ -136,7 +136,6 @@ export function validateLinuxResult(result, expected) {
     if (!condition) problems.push(message);
   };
 
-  require(result?.ok === true, 'result.ok is not true');
   require(result?.platform === 'linux', `result.platform is ${result?.platform}, expected linux`);
   require(result?.failure == null, `run failed: ${result?.failure?.message ?? 'unknown'}`);
 
@@ -755,6 +754,7 @@ async function main() {
     result.ok = true;
     log('Linux packaged smoke passed');
   } catch (error) {
+    result.ok = false;
     result.failure = {
       step,
       message: String(error?.message ?? error),

@@ -159,17 +159,23 @@ test('validateLinuxResult rejects a missing smoke log row', () => {
   assert.ok(problems.some((problem) => problem.includes('first-run database')));
 });
 
-test('validateLinuxResult requires ok, platform and the seed preconditions', () => {
+test('validateLinuxResult requires platform and the seed preconditions', () => {
   const result = validResult();
-  result.ok = false;
   result.platform = 'win32';
   result.seed.settings.location.city_id = 'other';
   result.seed.baselineRow.prayer = 'dhuhr';
   const problems = validateLinuxResult(result, expected);
-  assert.ok(problems.some((problem) => problem.includes('result.ok')));
   assert.ok(problems.some((problem) => problem.includes('result.platform')));
   assert.ok(problems.some((problem) => problem.includes('seed settings')));
   assert.ok(problems.some((problem) => problem.includes('seed baseline')));
+});
+
+test('validateLinuxResult does not require the flag the caller sets after validation', () => {
+  // `main()` sets result.ok only once this function returns no problems, so a validator that
+  // demanded ok === true rejected every successful run.
+  const result = validResult();
+  result.ok = undefined;
+  assert.deepEqual(validateLinuxResult(result, expected), []);
 });
 
 function fakeChild(pid) {

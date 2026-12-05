@@ -14,19 +14,22 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-5, AC-1, AC-2, AC-3, AC-4
 - **Touches:** `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `conductor/tech-stack.md`, `conductor/workflow.md`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** `d788eb6..920c679`
+- **Evidence:** `conductor/tracks/20261206-release-160/verification/phase-1.md`
 
-- [ ] **P1.T1: Bump every shipped version to `1.6.0`** — covers: FR-1, AC-1
-  - [ ] **P1.T1.1: Update `package.json` and `src-tauri/tauri.conf.json` to `1.6.0`**
-  - [ ] **P1.T1.2: Update `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, and both `rafiq`/`rafiq-core` entries in `Cargo.lock` to `1.6.0`**
-  - [ ] **P1.T1.3: Confirm all six values agree with `pnpm check:versions`**
-- [ ] **P1.T2: Author the `1.6.0` changelog and validate note extraction** — covers: FR-2, FR-3, FR-4, AC-2, AC-3
-  - [ ] **P1.T2.1: Add `## [1.6.0] - 2026-12-06` ("Resilience and Reach") to `CHANGELOG.md` covering Backup & Restore, Accessibility Audit & Gate, Command Palette & Shortcut Sheet, and macOS/Linux Packaged Smoke**
-  - [ ] **P1.T2.2: State SQLite schema v4, the 51-command contract, and unsigned OS binaries with signed updater artifacts; ensure no populated `Unreleased` section remains**
-  - [ ] **P1.T2.3: Validate `[1.6.0]` changelog extraction and `scripts/release-workflow.test.mjs` (`tauri-action@v1` + `releaseBody` wiring)**
-- [ ] **P1.T3: Record the `1.6.0` baseline and align workflow verification config** — covers: FR-5, AC-4
-  - [ ] **P1.T3.1: Add a dated `1.6.0` shipped baseline note to `conductor/tech-stack.md` (schema v4, 51 commands, axe gate, 3-OS packaged smoke)**
-  - [ ] **P1.T3.2: Align `commands.verify_phase` and the `pnpm verify` description in `conductor/workflow.md` to include `pnpm test:schema-compat`**
+- [x] **P1.T1: Bump every shipped version to `1.6.0`** — covers: FR-1, AC-1
+  - [x] **P1.T1.1: Update `package.json` and `src-tauri/tauri.conf.json` to `1.6.0`**
+  - [x] **P1.T1.2: Update `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, and both `rafiq`/`rafiq-core` entries in `Cargo.lock` to `1.6.0`**
+  - [x] **P1.T1.3: Confirm all six values agree with `pnpm check:versions`**
+- [x] **P1.T2: Author the `1.6.0` changelog and validate note extraction** — covers: FR-2, FR-3, FR-4, AC-2, AC-3
+  - [x] **P1.T2.1: Add `## [1.6.0] - 2026-12-06` ("Resilience and Reach") to `CHANGELOG.md` covering Backup & Restore, Accessibility Audit & Gate, Command Palette & Shortcut Sheet, and macOS/Linux Packaged Smoke**
+  - [x] **P1.T2.2: State SQLite schema v4, the 51-command contract, and unsigned OS binaries with signed updater artifacts; ensure no populated `Unreleased` section remains**
+  - [x] **P1.T2.3: Validate `[1.6.0]` changelog extraction and `scripts/release-workflow.test.mjs` (`tauri-action@v1` + `releaseBody` wiring)**
+- [x] **P1.T3: Record the `1.6.0` baseline and align workflow verification config** — covers: FR-5, AC-4
+  - [x] **P1.T3.1: Add a dated `1.6.0` shipped baseline note to `conductor/tech-stack.md` (schema v4, 51 commands, axe gate, 3-OS packaged smoke)**
+  - [x] **P1.T3.2: Align `commands.verify_phase` and the `pnpm verify` description in `conductor/workflow.md` to include `pnpm test:schema-compat`**
 
 ## Phase 2: Pre-Release Gate, Coverage, Packaging, and Compatibility
 

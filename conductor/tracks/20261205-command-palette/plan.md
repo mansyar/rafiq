@@ -36,19 +36,22 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-6, FR-9, FR-10, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-10
 - **Touches:** `src/components/command/command-palette.tsx`, `src/components/command/command-palette.test.tsx`, `src/components/command/use-command-actions.ts`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 4f3bac8
+- **Evidence:** conductor/tracks/20261205-command-palette/verification/phase-2.md
 
-- [ ] **P2.T1: Dialog shell and combobox semantics** — covers: FR-9
-  - [ ] **P2.T1.1:** labelled modal dialog, combobox input with `aria-expanded`, `aria-controls` and `aria-activedescendant`, plus a live result count.
-  - [ ] **P2.T1.2:** active option scrolled into view on every move.
-- [ ] **P2.T2: Keyboard model** — covers: FR-6
-  - [ ] **P2.T2.1:** ArrowUp/Down, Home/End, Enter and Escape with focus return; focus stays in the input.
-  - [ ] **P2.T2.2:** component tests for wrap-around, Enter on an empty list, and Escape focus restoration.
-- [ ] **P2.T3: Command execution** — covers: FR-2, FR-3, FR-4
-  - [ ] **P2.T3.1:** route navigation and the Quran `?ayah=` deep link.
-  - [ ] **P2.T3.2:** `logPrayer` for today's prayer, query invalidation and an `aria-live` confirmation; the test asserts no write on open and exactly one on execute (AC-10).
-- [ ] **P2.T4: Open-state guards** — covers: FR-1, FR-10
-  - [ ] **P2.T4.1:** ignore `Cmd/Ctrl+K` while another modal is open and during IME composition.
+- [x] **P2.T1: Dialog shell and combobox semantics** — covers: FR-9
+  - [x] **P2.T1.1:** labelled modal dialog, combobox input with `aria-expanded`, `aria-controls` and `aria-activedescendant`, plus a live result count.
+  - [x] **P2.T1.2:** active option scrolled into view on every move.
+- [x] **P2.T2: Keyboard model** — covers: FR-6
+  - [x] **P2.T2.1:** ArrowUp/Down, Home/End, Enter and Escape with focus return; focus stays in the input.
+  - [x] **P2.T2.2:** component tests for wrap-around, Enter on an empty list, and Escape focus restoration.
+- [x] **P2.T3: Command execution** — covers: FR-2, FR-3, FR-4
+  - [x] **P2.T3.1:** route navigation and the Quran `?ayah=` deep link.
+  - [x] **P2.T3.2:** `logPrayer` for today's prayer, query invalidation and an `aria-live` confirmation; the test asserts no write on open and exactly one on execute (AC-10).
+- [x] **P2.T4: Open-state guards** — covers: FR-1, FR-10
+  - [x] **P2.T4.1:** ignore `Cmd/Ctrl+K` while another modal is open and during IME composition.
 
 ## Phase 3: Global wiring, shortcut sheet and localization
 

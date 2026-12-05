@@ -139,3 +139,9 @@
 
 - [x] **R2.T1: Install the WebDriver package that exists (FR-7)** - covers: FR-7, AC-3
   - [x] R2.T1.1: Replace `webkit2gtk-driver` with `webkitgtk-webdriver` in the Linux install step and record the failure that proved it.
+- [x] **R2.T2: Give WebKitWebDriver an accessibility bus and a real session budget (FR-7, AC-3)** - covers: FR-7, AC-3
+  - [x] R2.T2.1: Install `at-spi2-core` and `dbus-x11` and run the Linux smoke under `dbus-run-session`.
+  - [x] R2.T2.2: Use a 90s budget for `createSession` only; keep 15s for every other command.
+- [x] **R2.T3: Make a failed smoke die on time (NFR-1, NFR-4)** - covers: NFR-1, NFR-4
+  - [x] R2.T3.1: Spawn the driver `detached` and signal the whole process group on teardown.
+  - [x] R2.T3.2: Cap the smoke steps at 20 minutes (Linux) and 15 minutes (macOS).

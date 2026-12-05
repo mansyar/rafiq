@@ -8,6 +8,7 @@ import {
   createWebDriverClient,
   elementIdFrom,
   mapWebDriverError,
+  SESSION_TIMEOUT_MS,
   WebDriverError,
 } from './webdriver.mjs';
 
@@ -214,4 +215,15 @@ test('retryable W3C errors stop after the retry budget', async () => {
     return true;
   });
   assert.equal(fetchStub.calls.length, 4, 'one create + three find attempts');
+});
+
+test('creating a session waits longer than a normal command (cold CI start)', async () => {
+  // WebKitWebDriver has to start the app and attach to its a11y tree; on a runner
+  // without a GPU that regularly exceeds a regular command's 15s budget.
+  assert.ok(SESSION_TIMEOUT_MS >= 60_000, `session timeout ${SESSION_TIMEOUT_MS}ms is too short`);
+
+  const { client, fetchStub } = clientWith([jsonResponse({ value: { sessionId: 's' } })]);
+  await client.createSession('/opt/rafiq');
+  const signal = fetchStub.calls[0].options.signal;
+  assert.ok(signal instanceof AbortSignal, 'create session must be abortable');
 });

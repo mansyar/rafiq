@@ -36,3 +36,56 @@ No script change: `tauri-driver` discovers `WebKitWebDriver` on `PATH`, and the 
 The `## Amendments` section of `spec.md` gains A4: FR-7's "install the WebKit WebDriver" is
 satisfied by `webkitgtk-webdriver`, the package that provides that binary on the runner image;
 the requirement is about the binary being present, not the Debian package name.
+
+## CI round 2: WebKitWebDriver never got a session (run 47491239829)
+
+The Linux job now installed cleanly but failed after `4m19s` of smoke time and then hung
+until the 40-minute job timeout cancelled it (`40m16s`, step 12 "cancelled"). The uploaded
+artifact names the cause:
+
+```text
+"failure": { "step": "first-session",
+  "message": "create session failed (unknown error): The operation was aborted due to timeout" }
+06:54:46 Launched tauri-driver pid 15085 / ready on port 40157
+06:59:05 FAILED at first-session
+```
+
+`native-smoke-linux.log` shows three app launches (pids 15093, 15132, 15147) each preceded by
+
+```text
+(rafiq:15093): dbind-WARNING **: AT-SPI: Error retrieving accessibility bus address:
+org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+```
+
+Three separate defects, one symptom chain:
+
+| # | Defect | Effect |
+| --- | --- | --- |
+| 1 | WebKitWebDriver attaches to the app through the AT-SPI accessibility bus, and the job ran with neither `at-spi2-core` nor a D-Bus session | session creation never completed |
+| 2 | `createSession` used the generic 15 s command budget, so it aborted and retried | the app was launched three times per run |
+| 3 | `stopApp` signalled only the driver pid; the app children it spawned kept the X display open (and the driver was not spawned `detached`) | `xvfb-run` never exited, so a 4-minute failure consumed a 40-minute job |
+
+### Fixes
+
+| Fix | File |
+| --- | --- |
+| Install `at-spi2-core` and `dbus-x11`; run the smoke as `dbus-run-session -- xvfb-run -a pnpm native:smoke:linux` | `.github/workflows/ci.yml` |
+| Step timeouts enforce the NFR-1 budgets: Linux smoke 20 min, macOS smoke 15 min | `.github/workflows/ci.yml` |
+| `SESSION_TIMEOUT_MS = 90_000` used only by `createSession`; other commands keep 15 s | `scripts/native/webdriver.mjs` |
+| Driver spawned `detached: true` and stopped with `stopApp(..., { group: true })`, which signals `-pid` (SIGTERM, then SIGKILL) so the app tree dies with it | `scripts/native-smoke-linux.mjs`, `scripts/native/process.mjs` |
+
+### Evidence for this round
+
+| Command | Result |
+| --- | --- |
+| `node --test` (five self-test files) | 77 tests, 77 passed, 0 failed |
+| `node scripts/native-smoke-linux.mjs` | exit 0, `native-smoke: skipped (Linux only)` |
+| `node scripts/native-smoke-macos.mjs` | exit 0, `native-smoke: skipped (macOS only)` |
+| `pnpm verify` | exit 0 |
+
+New self-tests: `stopApp` signals the whole driver process group (and the group id is the
+negated driver pid), `stopApp` still signals the single pid when no group is requested, and
+the session timeout is at least 60 s and abortable.
+
+The packaged Linux flow itself is still unproven on this host: the only place it can execute
+is the `ubuntu-latest` job.

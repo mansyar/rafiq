@@ -237,6 +237,10 @@ function spawnWithLog({ command, args, env, logPath }) {
   const child = spawn(command, args, {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
+    // Own process group so stopApp can signal the driver and everything it spawns.
+    // tauri-driver launches the app, and those children keep the X display open, which
+    // leaves `xvfb-run` waiting for an Xvfb it can never shut down.
+    detached: true,
   });
   child.stdout.on('data', (chunk) => output.write(chunk));
   child.stderr.on('data', (chunk) => output.write(chunk));
@@ -767,7 +771,7 @@ async function main() {
     }
     if (driverProcess && driverProcess.exitCode === null && driverProcess.signalCode === null) {
       try {
-        const stopped = await stopApp(driverProcess, log, { platform: 'linux' });
+        const stopped = await stopApp(driverProcess, log, { platform: 'linux', group: true });
         result.cleanup.driverStopped = stopped.stopped;
       } catch (error) {
         log(`driver cleanup: ${error.message}`);

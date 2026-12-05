@@ -13,6 +13,7 @@ import {
   statusFromGridLabel,
   validateLinuxResult,
 } from '../native-smoke-linux.mjs';
+import { stopApp } from './process.mjs';
 
 const expected = {
   checkIds: CHECK_IDS,
@@ -168,4 +169,60 @@ test('validateLinuxResult requires ok, platform and the seed preconditions', () 
   assert.ok(problems.some((problem) => problem.includes('result.platform')));
   assert.ok(problems.some((problem) => problem.includes('seed settings')));
   assert.ok(problems.some((problem) => problem.includes('seed baseline')));
+});
+
+function fakeChild(pid) {
+  const child = {
+    pid,
+    exitCode: null,
+    signalCode: null,
+    signals: [],
+    exitHandler: null,
+    kill(signal) {
+      child.signals.push(signal);
+      if (signal === 'SIGTERM') setImmediate(() => child.exitHandler?.(null, 'SIGTERM'));
+      return true;
+    },
+    once(event, handler) {
+      if (event === 'exit') child.exitHandler = handler;
+    },
+    off() {},
+  };
+  return child;
+}
+
+test('stopApp signals the whole driver process group so the app cannot outlive it', async () => {
+  // tauri-driver owns the app process, and the app keeps the X display open. Killing
+  // only the driver leaves the app behind and `xvfb-run` never returns, which is how
+  // the first Linux CI run burned a 40-minute job budget on a 4-minute failure.
+  const child = fakeChild(4242);
+  const calls = [];
+  const originalKill = process.kill;
+  process.kill = (pid, signal) => {
+    calls.push([pid, signal]);
+    if (signal === 'SIGTERM') setImmediate(() => child.exitHandler?.(null, 'SIGTERM'));
+  };
+  try {
+    const outcome = await stopApp(child, () => {}, {
+      platform: 'linux',
+      group: true,
+      termTimeoutMs: 1_000,
+    });
+    assert.deepEqual(calls, [[-4242, 'SIGTERM']], 'the group id is the negated driver pid');
+    assert.equal(child.signals.length, 0, 'the driver pid alone is not signalled');
+    assert.equal(outcome.stopped, true);
+    assert.equal(outcome.escalated, false);
+  } finally {
+    process.kill = originalKill;
+  }
+});
+
+test('stopApp keeps signalling the single pid when no group is requested', async () => {
+  const child = fakeChild(5151);
+  const outcome = await stopApp(child, () => {}, {
+    platform: 'linux',
+    termTimeoutMs: 1_000,
+  });
+  assert.deepEqual(child.signals, ['SIGTERM']);
+  assert.equal(outcome.stopped, true);
 });

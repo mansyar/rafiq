@@ -9,6 +9,7 @@ import { delay } from './process.mjs';
 
 const ELEMENT_KEY = 'element-6066-11e4-a52e-4f735466cecf';
 const COMMAND_TIMEOUT_MS = 15_000;
+export const SESSION_TIMEOUT_MS = 90_000;
 /** Transient W3C errors: the UI may still be mounting or an element re-rendered. */
 const RETRYABLE_ERRORS = new Set([
   'stale element reference',
@@ -90,7 +91,7 @@ export function createWebDriverClient({
   const baseUrl = buildDriverUrl(port);
   let sessionId = null;
 
-  async function request(command, method, endpointPath, body) {
+  async function request(command, method, endpointPath, body, timeoutMs = COMMAND_TIMEOUT_MS) {
     let lastError = null;
     for (let attempt = 0; attempt <= retries; attempt += 1) {
       try {
@@ -98,7 +99,7 @@ export function createWebDriverClient({
           method,
           headers: body === undefined ? undefined : { 'content-type': 'application/json' },
           body: body === undefined ? undefined : JSON.stringify(body),
-          signal: AbortSignal.timeout(COMMAND_TIMEOUT_MS),
+          signal: AbortSignal.timeout(timeoutMs),
         });
         let payload = {};
         try {
@@ -133,7 +134,17 @@ export function createWebDriverClient({
       return sessionId;
     },
     async createSession(application) {
-      const value = await request('create session', 'POST', '/session', buildSessionPayload(application));
+      // Creating a session starts the app and waits for WebKitWebDriver to attach, which
+      // on a cold CI runner (GTK init, no GPU, software rendering) needs far longer than
+      // a normal command. A 15s cap aborted every attempt and made the retry spawn the
+      // app three times.
+      const value = await request(
+        'create session',
+        'POST',
+        '/session',
+        buildSessionPayload(application),
+        SESSION_TIMEOUT_MS,
+      );
       sessionId = value?.sessionId ?? value?.session_id ?? null;
       if (!sessionId) {
         throw new WebDriverError('create session', { message: 'response did not include a session id' });

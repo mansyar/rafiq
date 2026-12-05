@@ -56,7 +56,11 @@ export function waitForExit(child, timeoutMs) {
  *
  * @param {import('node:child_process').ChildProcess} child
  * @param {(message: string) => void} log
- * @param {{platform?: string, timeoutMs?: number, termTimeoutMs?: number, killTimeoutMs?: number}} [options]
+ * @param {{platform?: string, group?: boolean, timeoutMs?: number, termTimeoutMs?: number,
+ *   killTimeoutMs?: number}} [options] `group` signals the whole process group, which is
+ *   what a child spawned with `detached: true` needs: tauri-driver's own children (the
+ *   app and its helpers) hold the X display, so signalling only the driver leaves them
+ *   running and `xvfb-run` never exits.
  * @returns {Promise<{stopped: boolean, signal: string | null, escalated: boolean}>}
  */
 export async function stopApp(child, log, options = {}) {
@@ -73,10 +77,22 @@ export async function stopApp(child, log, options = {}) {
     return { stopped: true, signal: outcome.signal, escalated: false };
   }
 
-  child.kill('SIGTERM');
+  const send = (signal) => {
+    if (!options.group) {
+      child.kill(signal);
+      return;
+    }
+    try {
+      process.kill(-child.pid, signal);
+    } catch (error) {
+      if (error.code !== 'ESRCH') throw error;
+    }
+  };
+
+  send('SIGTERM');
   let outcome = await waitForExit(child, options.termTimeoutMs ?? 10_000);
   if (!outcome.exited) {
-    child.kill('SIGKILL');
+    send('SIGKILL');
     outcome = await waitForExit(child, options.killTimeoutMs ?? 5_000);
     if (!outcome.exited) throw new Error(`app process ${child.pid} did not exit`);
     return { stopped: true, signal: outcome.signal ?? 'SIGKILL', escalated: true };

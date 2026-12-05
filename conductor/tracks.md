@@ -20,3 +20,4 @@
 - [x] **Track: Accessibility Audit and Gate** - [20261205-accessibility-audit](./archive/20261205-accessibility-audit/index.md) - chore - medium
 - [x] **Track: Command Palette and Shortcut Sheet** - [20261205-command-palette](./archive/20261205-command-palette/index.md) - feature - medium
 - [x] **Track: macOS and Linux Packaged Smoke** - [20261205-packaged-smoke-macos-linux](./archive/20261205-packaged-smoke-macos-linux/index.md) - chore - medium
+- [ ] **Track: Release 1.6.0 - Resilience and Reach** — [20261206-release-160](./tracks/20261206-release-160/index.md) — chore — high

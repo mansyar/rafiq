@@ -16,7 +16,6 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-15 | Close residual location-cache, log-range, and tray-label freshness gaps | bug | medium | 20261203-prayer-preferences | 20261206-freshness-gaps | user |
 
 ## Next
 

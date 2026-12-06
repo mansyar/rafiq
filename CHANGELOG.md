@@ -5,14 +5,16 @@ All notable changes to Rafiq will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.6.1] - 2026-12-06
+
+Freshness and Restore Sync - immediate tray and reminder refresh after location, preference, and restore changes, and fresh location resolution across Today, Log, Settings, and the command palette.
 
 ### Fixed
 
-- Backup and snapshot restores now reschedule prayer reminders and refresh the system tray immediately after the SQLite connection and backup lock are released, instead of waiting up to 30 seconds for the background tick.
-- Prayer-time and tray freshness: changing the city, calculation method, timezone override, or high-latitude rule now refreshes the system tray immediately (after the SQLite lock is released) instead of waiting up to 30 seconds for the background tick.
-- `resolved-location` is no longer cached for five minutes in Today, Log, Settings, the command palette, and the location picker; it refetches freshly on mount and window focus.
-- `/log` and the command palette wait for `resolved-location` to settle before issuing date-keyed prayer-log and analytics requests, avoiding speculative device-date fetches while still falling back to the device date if location resolution fails.
+- **Freshness Gaps (PR #29):** Changing the city, calculation method, timezone override, or high-latitude rule now refreshes the system tray immediately once the SQLite lock is released, instead of waiting up to 30 seconds for the background tick. `resolved-location` is no longer cached for five minutes: Today, Log, Settings, the command palette, and the location picker refetch freshly on mount and window focus. `/log` and the command palette wait for `resolved-location` to settle before issuing date-keyed prayer-log and analytics requests, avoiding speculative device-date fetches while still falling back to the device date if location resolution fails.
+- **Post-Restore Sync (PR #30):** Backup and snapshot restores now reschedule prayer reminders and refresh the system tray immediately after the SQLite connection and backup lock are released, instead of waiting up to 30 seconds for the background tick.
+
+The SQLite schema stays v4 and the Tauri command contract is 51 commands. OS binaries remain unsigned (SmartScreen and Gatekeeper may warn on first run), while updater artifacts are signed with the existing release key.
 
 ## [1.6.0] - 2026-12-06
 

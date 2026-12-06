@@ -99,7 +99,7 @@ Phases 1–3 and Phase R1 are `verified` with checkpoints (`4631557`, `d99d7df`,
 
 ## Doc sync
 
-`pending`
+`none` — Phase R1 touched only the `/log` pending-location loading guard, test mocks/assertions, and a `tray/runtime.rs` doc comment; no spec contract, stack note, or product guideline changed.
 
 ## History
 

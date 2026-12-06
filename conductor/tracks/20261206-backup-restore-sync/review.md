@@ -5,7 +5,7 @@
 - **Branch:** `fix/20261206-backup-restore-sync`
 - **Range:** `41349cefacd18b3d13de64bf599e5745feb4a4ef..8b68ceab92275a74fa574bb88378f6b88f756ece` (code head `d51beff`)
 - **Date:** `2026-12-06`
-- **Verdict:** `PASS WITH FINDINGS`
+- **Verdict:** `PASS`
 - **Volume strategy:** Small/medium (`3 files changed, 248 insertions(+), 11 deletions(-)` excluding `conductor/`, single-pass review)
 
 ## Summary
@@ -58,13 +58,10 @@ Post-restore scheduler rescheduling (`scheduler::request_reschedule()`) and tray
 
 ### Low
 
-- **F1 — `restore_commands_roundtrip_over_mock_ipc` uses a CWD-relative missing-snapshot path**
+- **F1 (Closed) — `restore_commands_roundtrip_over_mock_ipc` uses a CWD-relative missing-snapshot path**
   - **File:** `src-tauri/src/commands/backup.rs:945-945`
-  - **What:** `restore_commands_roundtrip_over_mock_ipc` passes a working-directory-relative `Path::new("absent.db")` to `restore_snapshot` instead of a path under the test's isolated temp directory.
-  - **Why:** Couples the missing-snapshot assertion to the test runner's current working directory rather than the isolated `test_dir("backup-restore-ipc")`, unlike `restore_snapshot_with_sync_skips_hook_on_missing_snapshot` at line 827.
-  - **Fix:** Replace `Path::new("absent.db")` with `&dir.join("absent.db")`.
-  - **Requirement:** none
-  - **Test gap:** none
+  - **What:** `restore_commands_roundtrip_over_mock_ipc` passed a working-directory-relative `Path::new("absent.db")` to `restore_snapshot` instead of a path under the test's isolated temp directory.
+  - **Resolution:** Replaced `Path::new("absent.db")` with `&dir.join("absent.db")` via Trivial-Fix Fast Path (evidence: `verification/phase-R1.md`); `pnpm verify` and `pnpm coverage:diff` (Rust 30/30 = 100.0%) passed.
 
 ## Overrides
 
@@ -80,7 +77,7 @@ Phase 1 is `verified` with all 3 tasks (9 checklist items) marked `[x]`, checkpo
 
 ## Debt
 
-- None (`F1` scheduled for Trivial-Fix Fast Path under strict mode).
+- None (strict mode: `F1` resolved).
 
 ## Doc sync
 
@@ -91,3 +88,4 @@ Phase 1 is `verified` with all 3 tasks (9 checklist items) marked `[x]`, checkpo
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | 1 | PASS WITH FINDINGS | 0 | 0 | 0 | 1 | 0 |
+| 1 (post-fix R1) | PASS | 0 | 0 | 0 | 0 | 1 |

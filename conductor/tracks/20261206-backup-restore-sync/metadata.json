@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": ["20261206-freshness-gaps"],
   "created_at": "2026-12-06T21:42:25+11:00",
-  "updated_at": "2026-12-06T22:08:00+11:00",
+  "updated_at": "2026-12-06T22:10:32+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "fix/20261206-backup-restore-sync",
@@ -19,7 +19,7 @@
     "tasks_done": 9
   },
   "last_checkpoint": "d51beff",
-  "review_verdict": "PASS WITH FINDINGS",
+  "review_verdict": "PASS",
   "review_rounds": 1,
   "doc_sync": "pending",
   "pr_url": null,

@@ -942,7 +942,7 @@ mod tests {
             rx.try_recv().is_err(),
             "a failed restore must not emit backup:restored"
         );
-        assert!(invoke("restore_snapshot", Path::new("absent.db")).is_err());
+        assert!(invoke("restore_snapshot", &dir.join("absent.db")).is_err());
         assert!(
             rx.try_recv().is_err(),
             "a failed restore must not emit backup:restored"

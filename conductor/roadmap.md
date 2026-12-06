@@ -16,6 +16,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
+| RM-15 | Close residual location-cache, log-range, and tray-label freshness gaps | bug | medium | 20261203-prayer-preferences | 20261206-freshness-gaps | user |
 
 ## Next
 
@@ -27,7 +28,6 @@
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
 | RM-14 | Move Quran and city data into content packs with signed manifests and rollback | refactor | low | RM-13 | — | user |
-| RM-15 | Close residual location-cache, log-range, and tray-label freshness gaps | bug | low | RM-7 | 20261206-freshness-gaps | user |
 | RM-16 | Run a recurring dependency and toolchain review cadence | chore | low | - | - | user |
 
 ## Dropped

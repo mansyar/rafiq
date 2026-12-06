@@ -18,7 +18,7 @@ use rafiq_core::storage::{
 };
 use rusqlite::Connection;
 use serde::Serialize;
-use tauri::{Emitter, State};
+use tauri::{Emitter, Runtime, State};
 
 use crate::commands::AppState;
 
@@ -309,6 +309,29 @@ fn apply_snapshot(state: &AppState, snapshot: &Path) -> Result<RestoredBackup, C
     Ok(RestoredBackup::from(summary))
 }
 
+/// Testable seam for [`restore_backup`]. `on_sync` runs once on success, after
+/// both `AppState::conn` and `BACKUP_LOCK` are released (FR-1 / FR-2).
+pub(crate) fn restore_backup_with_sync(
+    state: &AppState,
+    path: &Path,
+    on_sync: impl FnOnce(),
+) -> Result<RestoredBackup, CommandError> {
+    let restored = apply_backup_file(state, path)?;
+    on_sync();
+    Ok(restored)
+}
+
+/// Testable seam for [`restore_snapshot`] with the same lock-free guarantee.
+pub(crate) fn restore_snapshot_with_sync(
+    state: &AppState,
+    path: &Path,
+    on_sync: impl FnOnce(),
+) -> Result<RestoredBackup, CommandError> {
+    let restored = apply_snapshot(state, path)?;
+    on_sync();
+    Ok(restored)
+}
+
 #[tauri::command]
 pub fn export_backup(state: State<'_, AppState>, path: String) -> Result<(), CommandError> {
     export_to(state.inner(), Path::new(&path))
@@ -320,15 +343,18 @@ pub fn inspect_backup(path: String) -> Result<BackupPreview, CommandError> {
     preview(Path::new(&path))
 }
 
-/// Replaces every table with the backup at `path` (FR-4) and tells the UI to
-/// reload (FR-9).
+/// Replaces every table with the backup at `path` (FR-4), reschedules the
+/// reminders, refreshes the tray, then tells the UI to reload (FR-9).
 #[tauri::command]
-pub fn restore_backup(
-    app: tauri::AppHandle,
+pub fn restore_backup<R: Runtime>(
+    app: tauri::AppHandle<R>,
     state: State<'_, AppState>,
     path: String,
 ) -> Result<RestoredBackup, CommandError> {
-    let restored = apply_backup_file(state.inner(), Path::new(&path))?;
+    let restored = restore_backup_with_sync(state.inner(), Path::new(&path), || {
+        crate::scheduler::request_reschedule();
+        crate::tray::runtime::refresh_once(&app);
+    })?;
     let _ = app.emit("backup:restored", &restored);
     Ok(restored)
 }
@@ -339,14 +365,18 @@ pub fn list_snapshots(state: State<'_, AppState>) -> Result<Vec<SnapshotEntry>, 
     snapshot_rows(&snapshot_store(state.inner()))
 }
 
-/// Restores one of the snapshots listed by [`list_snapshots`] (FR-7).
+/// Restores one of the snapshots listed by [`list_snapshots`] (FR-7), then
+/// reschedules the reminders and refreshes the tray.
 #[tauri::command]
-pub fn restore_snapshot(
-    app: tauri::AppHandle,
+pub fn restore_snapshot<R: Runtime>(
+    app: tauri::AppHandle<R>,
     state: State<'_, AppState>,
     path: String,
 ) -> Result<RestoredBackup, CommandError> {
-    let restored = apply_snapshot(state.inner(), Path::new(&path))?;
+    let restored = restore_snapshot_with_sync(state.inner(), Path::new(&path), || {
+        crate::scheduler::request_reschedule();
+        crate::tray::runtime::refresh_once(&app);
+    })?;
     let _ = app.emit("backup:restored", &restored);
     Ok(restored)
 }
@@ -711,6 +741,211 @@ mod tests {
             error.message.contains("could not be reopened"),
             "unexpected message: {}",
             error.message
+        );
+    }
+
+    fn poisoned_state(name: &str) -> AppState {
+        let state = state(name);
+        let poison = &state;
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = poison.conn.lock().unwrap();
+            panic!("poison the connection mutex");
+        }));
+        assert!(outcome.is_err());
+        assert!(state.conn.is_poisoned());
+        state
+    }
+
+    #[test]
+    fn restore_backup_with_sync_runs_hook_after_locks_are_released() {
+        let state = state("backup-restore-sync-ok");
+        let (path, _) = envelope_on_disk("backup-restore-sync-ok-file");
+        let probe = &state;
+        let mut calls = 0;
+
+        let restored = restore_backup_with_sync(&state, &path, || {
+            assert!(
+                probe.conn.try_lock().is_ok(),
+                "sync hook must run after the conn guard is dropped"
+            );
+            assert!(
+                lock_backup().is_ok(),
+                "sync hook must run after BACKUP_LOCK is dropped"
+            );
+            calls += 1;
+        })
+        .expect("restore");
+
+        assert_eq!(calls, 1, "on_sync must run exactly once on success");
+        assert_eq!(restored.source_schema_version, 4);
+    }
+
+    #[test]
+    fn restore_snapshot_with_sync_runs_hook_after_locks_are_released() {
+        let state = state("backup-snapshot-sync-ok");
+        let snapshot = snapshot_store(&state)
+            .create(&state.conn.lock().unwrap(), "manual")
+            .expect("snapshot");
+        let probe = &state;
+        let mut calls = 0;
+
+        let restored = restore_snapshot_with_sync(&state, &snapshot, || {
+            assert!(
+                probe.conn.try_lock().is_ok(),
+                "sync hook must run after the conn guard is dropped"
+            );
+            assert!(
+                lock_backup().is_ok(),
+                "sync hook must run after BACKUP_LOCK is dropped"
+            );
+            calls += 1;
+        })
+        .expect("restore snapshot");
+
+        assert_eq!(calls, 1, "on_sync must run exactly once on success");
+        assert_eq!(restored.source_schema_version, 4);
+    }
+
+    #[test]
+    fn restore_backup_with_sync_skips_hook_on_bad_checksum() {
+        let state = state("backup-restore-sync-bad");
+        let (path, _) = envelope_on_disk("backup-restore-sync-bad-file");
+        let mut document = serde_json::to_value(read_backup_file(&path).unwrap()).unwrap();
+        document["payload_sha256"] = serde_json::json!("0".repeat(64));
+        fs::write(&path, serde_json::to_vec(&document).unwrap()).unwrap();
+        let mut called = false;
+
+        let error = restore_backup_with_sync(&state, &path, || called = true).unwrap_err();
+
+        assert_eq!(error.code, "E_CHECKSUM");
+        assert!(!called, "failed restores must not trigger the sync hook");
+    }
+
+    #[test]
+    fn restore_snapshot_with_sync_skips_hook_on_missing_snapshot() {
+        let state = state("backup-snapshot-sync-missing");
+        let missing = test_dir("backup-snapshot-sync-missing-file").join("absent.db");
+        let mut called = false;
+
+        let error = restore_snapshot_with_sync(&state, &missing, || called = true).unwrap_err();
+
+        assert_eq!(error.code, "E_PARSE");
+        assert!(!called, "failed restores must not trigger the sync hook");
+    }
+
+    #[test]
+    fn poisoned_conn_skips_both_restore_sync_hooks() {
+        let (path, _) = envelope_on_disk("backup-restore-sync-poisoned-file");
+        let backup_state = poisoned_state("backup-restore-sync-poisoned");
+        let mut backup_called = false;
+        let backup_error =
+            restore_backup_with_sync(&backup_state, &path, || backup_called = true).unwrap_err();
+        assert_eq!(backup_error.code, "E_BUSY");
+        assert!(!backup_called, "a poisoned conn must not trigger the hook");
+
+        let snapshot_state = poisoned_state("backup-snapshot-sync-poisoned");
+        let mut snapshot_called = false;
+        let snapshot_error =
+            restore_snapshot_with_sync(&snapshot_state, Path::new("absent.db"), || {
+                snapshot_called = true
+            })
+            .unwrap_err();
+        assert_eq!(snapshot_error.code, "E_BUSY");
+        assert!(
+            !snapshot_called,
+            "a poisoned conn must not trigger the hook"
+        );
+    }
+
+    #[test]
+    fn restore_commands_roundtrip_over_mock_ipc() {
+        use std::sync::mpsc;
+        use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets};
+        use tauri::webview::InvokeRequest;
+        use tauri::{ipc::CallbackFn, ipc::InvokeBody, Listener, WebviewWindow};
+
+        let dir = test_dir("backup-restore-ipc");
+        fs::create_dir_all(&dir).unwrap();
+        let state = AppState {
+            conn: Mutex::new(init_db(&dir).expect("init db")),
+            data_dir: dir.clone(),
+        };
+        let envelope = export_envelope(&state.conn.lock().unwrap()).expect("export envelope");
+        let backup = dir.join("restore.json");
+        fs::write(&backup, serde_json::to_vec(&envelope).unwrap()).unwrap();
+        let mut bad_document = serde_json::to_value(&envelope).unwrap();
+        bad_document["payload_sha256"] = serde_json::json!("0".repeat(64));
+        let bad_backup = dir.join("bad-restore.json");
+        fs::write(&bad_backup, serde_json::to_vec(&bad_document).unwrap()).unwrap();
+        let snapshot = snapshot_store(&state)
+            .create(&state.conn.lock().unwrap(), "manual")
+            .expect("snapshot");
+
+        let (tx, rx) = mpsc::channel();
+        let app = mock_builder()
+            .manage(state)
+            .invoke_handler(tauri::generate_handler![restore_backup, restore_snapshot])
+            .build(mock_context(noop_assets()))
+            .expect("build mock app");
+        let _listener = app.listen("backup:restored", move |_| {
+            let _ = tx.send(());
+        });
+        let webview = WebviewWindow::builder(&app, "main", Default::default())
+            .build()
+            .expect("build mock webview");
+
+        let invoke = |cmd: &str, path: &Path| -> Result<serde_json::Value, serde_json::Value> {
+            let request = InvokeRequest {
+                cmd: cmd.into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: if cfg!(any(windows, target_os = "android")) {
+                    "http://tauri.localhost"
+                } else {
+                    "tauri://localhost"
+                }
+                .parse()
+                .unwrap(),
+                body: InvokeBody::Json(serde_json::json!({
+                    "path": path.to_str().expect("utf8 path")
+                })),
+                headers: Default::default(),
+                invoke_key: tauri::test::INVOKE_KEY.to_string(),
+            };
+            match get_ipc_response(&webview, request) {
+                Ok(body) => body
+                    .deserialize::<serde_json::Value>()
+                    .map_err(|error| serde_json::json!(error.to_string())),
+                Err(error) => Err(error),
+            }
+        };
+
+        // Both production wrappers keep their `{ path }` signature and run the
+        // scheduler/tray hooks safely with no tray handles or scheduler thread.
+        let restored = invoke("restore_backup", &backup).expect("restore_backup over IPC");
+        assert_eq!(restored["source_schema_version"], 4);
+        assert!(restored.get("counts").is_some());
+        assert!(
+            rx.recv_timeout(std::time::Duration::from_secs(1)).is_ok(),
+            "restore_backup must emit backup:restored"
+        );
+
+        let restored = invoke("restore_snapshot", &snapshot).expect("restore_snapshot over IPC");
+        assert_eq!(restored["source_schema_version"], 4);
+        assert!(
+            rx.recv_timeout(std::time::Duration::from_secs(1)).is_ok(),
+            "restore_snapshot must emit backup:restored"
+        );
+
+        assert!(invoke("restore_backup", &bad_backup).is_err());
+        assert!(
+            rx.try_recv().is_err(),
+            "a failed restore must not emit backup:restored"
+        );
+        assert!(invoke("restore_snapshot", Path::new("absent.db")).is_err());
+        assert!(
+            rx.try_recv().is_err(),
+            "a failed restore must not emit backup:restored"
         );
     }
 }

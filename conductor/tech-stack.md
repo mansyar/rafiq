@@ -264,7 +264,7 @@ the coverage/target layout aligned.
   > migration, `native-smoke-linux` WebDriver/Xvfb). OS binaries remain
   > unsigned while updater artifacts remain signed with the existing release
   > key via `tauri-apps/tauri-action@v1`.
-  > **Note (2026-12-06):** Release `20261206-release-161` (1.6.1 "Freshness
+  > **Note (2026-12-07):** Release `20261206-release-161` (1.6.1 "Freshness
   > and Restore Sync") records the shipped baseline delivering two bug-fix
   > tracks on top of `1.6.0`: `20261206-freshness-gaps` (PR #29: immediate
   > tray refresh on location, method, timezone, and high-latitude changes

@@ -3,37 +3,37 @@
 - **Track:** `20261206-release-161`
 - **Type:** `chore`
 - **Branch:** `chore/20261206-release-161`
-- **Range:** `5ed82d8614a7817f195965b1583aba1cf4ec4a8c..abd02c9482083c5198ae1f47b0ddffb8361579d8`
-- **Date:** `2026-12-07T00:02:00+11:00`
-- **Verdict:** `PASS WITH FINDINGS`
+- **Range:** `5ed82d8614a7817f195965b1583aba1cf4ec4a8c..b2d914ea76999513be8175ca48455e6e8cf3402f`
+- **Date:** `2026-12-07T00:04:36+11:00`
+- **Verdict:** `PASS`
 
 ## Summary
 
-All six shipped release files (`package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`) and baseline documentation (`conductor/tech-stack.md`) are accurate, clean, and verified with fresh local evidence across all pre-PR requirements (`FR-1`..`FR-8`, `NFR-1`..`NFR-5`, `AC-1`..`AC-7`). There are zero Critical, High, or Medium findings; Round 1 identified two Low traceability findings (`F1`, `F2`) in track-internal documentation plus the midnight date rollover (`F3`: local time crossed into `2026-12-07` prior to PR opening/merge per `FR-2` / `AC-2` / Edge Cases). Under `review.strict: true`, all three (`F1`–`F3`) must be resolved before opening the release PR.
+All six shipped release files (`package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`) and baseline documentation (`conductor/tech-stack.md`) are accurate, clean, and verified with fresh local evidence across all pre-PR requirements (`FR-1`..`FR-8`, `NFR-1`..`NFR-5`, `AC-1`..`AC-7`). Round 1 identified three Low findings (`F1`–`F3`: Phase 1 `Checkpoint` range notation, `integrated.md` schema-compat snapshot/JSON alignment, and midnight date rollover `2026-12-06` → `2026-12-07` in `CHANGELOG.md`); all three were resolved in Phase R1 (`b2d914e`, `verification/phase-R1.md`) with `conductor/tech-stack.md:267` aligned to `2026-12-07` and zero remaining findings.
 
 ## Verification
 
 | Layer | Command | Result | Evidence |
 | --- | --- | --- | --- |
-| versions | `pnpm check:versions` | pass | `verification/integrated.md` (`1.6.1`, `ok: true`) |
-| static | `pnpm check:ui && pnpm check:rust` | pass | `verification/integrated.md` (216 Biome files, `tsc`, `cargo fmt`, Clippy `-D warnings`) |
-| unit | `pnpm test && pnpm test:audit && pnpm test:diff-coverage && pnpm test:native-smoke && pnpm test:schema-compat && cargo test --workspace` | pass | `verification/integrated.md` (557 Vitest + 142 script + 452 Rust) |
-| coverage | `pnpm coverage:diff --base 5ed82d8614a7817f195965b1583aba1cf4ec4a8c` | pass | `verification/integrated.md` (80% threshold, 0 changed executable lines; TS lines 81.43%) |
+| versions | `pnpm check:versions` | pass | `verification/integrated.md`, `verification/phase-R1.md` (`1.6.1`, `ok: true`) |
+| static | `pnpm check:ui && pnpm check:rust` | pass | `verification/integrated.md`, `verification/phase-R1.md` (216 Biome files, `tsc`, `cargo fmt`, Clippy `-D warnings`) |
+| unit | `pnpm test && pnpm test:audit && pnpm test:diff-coverage && pnpm test:native-smoke && pnpm test:schema-compat && cargo test --workspace` | pass | `verification/integrated.md`, `verification/phase-R1.md` (557 Vitest + 142 script + 452 Rust) |
+| coverage | `pnpm coverage:diff --base 5ed82d8614a7817f195965b1583aba1cf4ec4a8c` | pass | `verification/integrated.md`, `verification/phase-R1.md` (80% threshold, 0 changed executable lines; TS lines 81.43%) |
 | audit | `pnpm audit:ci` | pass | `verification/integrated.md` (0 Cargo / 0 npm advisories) |
 | build | `pnpm build && pnpm tauri build --config scripts/tauri-unsigned.json` | pass | `verification/integrated.md` (`Rafiq_1.6.1_x64-setup.exe`, `Rafiq_1.6.1_x64_en-US.msi`) |
 | e2e & a11y | `pnpm e2e && pnpm test:a11y` | pass | `verification/integrated.md` (62 E2E + 13 axe `en`+`id`, 0 violations) |
 | native & compat | `pnpm native:smoke && pnpm native:compat` | pass | `.conductor/evidence/native-smoke-2026-12-06T12-53-57-674Z/`, `.conductor/evidence/phase-2-schema-compat.json` |
-| changelog | `RELEASE_TAG=v1.6.1` extraction check | pass | Primary execution of `.github/workflows/release.yml:81-96` logic (`LINES=10`, `HAS_UNRELEASED=false`, `LEAKS_160=false`) |
+| changelog | `RELEASE_TAG=v1.6.1` extraction check | pass | `verification/phase-R1.md` (`## [1.6.1] - 2026-12-07`, `LINES=10`, `HAS_UNRELEASED=false`, `LEAKS_160=false`) |
 
 ## Requirements
 
 | ID | Implemented by | Verified by | Status |
 | --- | --- | --- | --- |
 | FR-1 / AC-1 | P1.T1 (`f9a7584`) | `pnpm check:versions`, `cargo metadata --locked` | covered |
-| FR-2 / AC-2 | P1.T2 (`f9a7584`) | `CHANGELOG.md:8-17`, no `Unreleased` (midnight rollover to `2026-12-07` tracked as `F3`) | covered |
+| FR-2 / AC-2 | P1.T2 (`f9a7584`), R1 (`b2d914e`) | `CHANGELOG.md:8-17` (`2026-12-07`), no `Unreleased` | covered |
 | FR-3 / AC-2 | P1.T2 (`f9a7584`) | `CHANGELOG.md:14-17` cross-checked vs PR #29 (`20261206-freshness-gaps`) and PR #30 (`20261206-backup-restore-sync`) | covered |
-| FR-4 / AC-3 | P1.T2 (`f9a7584`) | `[1.6.1]` extraction + `scripts/release-workflow.test.mjs` (`tauri-action@v1` + `releaseBody`) | covered |
-| FR-5 / AC-4 | P1.T3 (`37d8d36`) | `conductor/tech-stack.md:267-279` | covered |
+| FR-4 / AC-3 | P1.T2 (`f9a7584`), R1 (`b2d914e`) | `[1.6.1]` extraction + `scripts/release-workflow.test.mjs` (`tauri-action@v1` + `releaseBody`) | covered |
+| FR-5 / AC-4 | P1.T3 (`37d8d36`), post-review sync | `conductor/tech-stack.md:267-279` (`2026-12-07`) | covered |
 | FR-6 / AC-5 | P2.T1, P2.T3 (`786fa8b`) | `verification/phase-2.md`, `verification/integrated.md` | covered |
 | FR-7 / AC-6 | P2.T2 (`786fa8b`) | `pnpm coverage:diff --base 5ed82d8614a7817f195965b1583aba1cf4ec4a8c` | covered |
 | FR-8 / AC-7 | P2.T3 (`786fa8b`) | `crates/rafiq-core/src/storage/db.rs:10`, `src-tauri/src/commands.rs:156`, `native:smoke`, `native:compat` | covered |
@@ -59,29 +59,7 @@ All six shipped release files (`package.json`, `src-tauri/tauri.conf.json`, `src
 
 ### Low
 
-- **F1 — Phase 1 `Checkpoint` git range excludes commit `f9a7584`**
-  - **File:** `conductor/tracks/20261206-release-161/plan.md:19`
-  - **What:** `Checkpoint` is recorded as `` `f9a7584..37d8d36` ``, which in git range syntax excludes `f9a7584` (holding all six non-`conductor/` changes) and lists only `37d8d36`.
-  - **Why:** Breaks Phase 1 commit-range traceability (`conductor/workflow.md` Guiding Principle 1).
-  - **Fix:** Update `plan.md:19` to the inclusive git range `` `d03d272..37d8d36` (`f9a7584` code + `37d8d36` docs) ``.
-  - **Requirement:** Plan checkpoint traceability (`conductor/workflow.md` Guiding Principle 1).
-  - **Test gap:** None (verified via `git log --oneline d03d272..37d8d36`).
-
-- **F2 — `verification/integrated.md` pairs the primary `native:compat` snapshot timestamp with the subagent's JSON file**
-  - **File:** `conductor/tracks/20261206-release-161/verification/integrated.md:27`
-  - **What:** Line 27 cites primary verification snapshot `rafiq-20261206T125516Z-pre-migration-v3-to-v4.db` alongside `.conductor/evidence/phase-2-schema-compat.json`, which retains the Phase 2 subagent run (`rafiq-20261206T124559Z-pre-migration-v3-to-v4.db`).
-  - **Why:** Both runs passed on identical code tree `f9a7584`, but the cited artifact filename does not match the cited primary snapshot name.
-  - **Fix:** Clarify in `verification/integrated.md:27` that `.conductor/evidence/phase-2-schema-compat.json` retains the subagent run (`124559Z`) on `f9a7584` while the primary rerun verified `125516Z` on stdout (both `ok: true`).
-  - **Requirement:** Evidence traceability for `FR-8` / `AC-7`.
-  - **Test gap:** None (both runs passed `ok: true` on `f9a7584`).
-
-- **F3 — Local clock crossed midnight (`2026-12-06` → `2026-12-07`) before PR creation and merge**
-  - **File:** `CHANGELOG.md:8`
-  - **What:** Local time crossed `2026-12-07T00:00+11:00` prior to PR opening and publication, leaving `## [1.6.1] - 2026-12-06` behind the target release date (`FR-2` / `AC-2` / Edge Cases require updating `CHANGELOG.md` to `2026-12-07` if publication crosses midnight before merge).
-  - **Why:** Ensures release notes extracted by `.github/workflows/release.yml` carry the actual publication date.
-  - **Fix:** Update `CHANGELOG.md:8` to `## [1.6.1] - 2026-12-07` (and align `conductor/tech-stack.md:267` note date during post-review doc sync), then re-run `pnpm verify`, `pnpm coverage:diff`, and `[1.6.1]` changelog extraction.
-  - **Requirement:** `FR-2` / `AC-2`.
-  - **Test gap:** None (re-verify via `[1.6.1]` extraction check and `pnpm verify`).
+- None remaining (`F1`–`F3` resolved in `verification/phase-R1.md`).
 
 ## Overrides
 
@@ -89,7 +67,7 @@ All six shipped release files (`package.json`, `src-tauri/tauri.conf.json`, `src
 
 ## Plan compliance
 
-Phases 1 and 2 are `verified` with all 19 tasks checked `[x]`, `metadata.json` progress exact (`phases_verified: 2`, `tasks_done: 19` of `41`), and `git status --porcelain` clean. Phases 3 and 4 remain `pending` by design until review passes.
+Phases 1, 2, and R1 are `verified` with all 19 implemented tasks checked `[x]`, checkpoints recorded, and evidence files committed. Phases 3 and 4 remain `pending` by design until PR creation, CI verification, and post-merge release steps.
 
 ## Out of scope
 
@@ -103,10 +81,11 @@ Phases 1 and 2 are `verified` with all 19 tasks checked `[x]`, `metadata.json` p
 
 ## Doc sync
 
-`pending` — awaiting Phase R1 fixes (`F1`–`F3`) and post-review alignment of `conductor/tech-stack.md:267`.
+`updated` — aligned `conductor/tech-stack.md:267` shipped baseline note date to `2026-12-07` matching `CHANGELOG.md` after the midnight rollover.
 
 ## History
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 | 0 | 0 | 3 | 0 |
+| 2 | PASS | 0 | 0 | 0 | 0 | 3 |

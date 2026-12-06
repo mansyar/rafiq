@@ -24,8 +24,8 @@ import {
 import {
   getCalculationMethod,
   getPrayerTimes,
-  getResolvedLocation,
   isPast,
+  resolvedLocationQueryOptions,
   todayDateString,
 } from '@/lib/prayer';
 
@@ -80,14 +80,10 @@ export function LogPage() {
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
-  const locationQuery = useQuery({
-    queryKey: ['resolved-location'],
-    queryFn: getResolvedLocation,
-    staleTime: 5 * 60 * 1000,
-  });
+  const locationQuery = useQuery(resolvedLocationQueryOptions());
   // The log is keyed by the resolved location's calendar date, which may
-  // differ from the device date (FR-5/AC-4). Until the location loads, the
-  // device date keeps the page rendering; the queries re-key once it arrives.
+  // differ from the device date (FR-5/AC-4). Date-keyed queries wait for the
+  // location to settle, then use its date (or the device date on failure).
   const timezone = locationQuery.data?.timezone;
   const today = todayDateString(new Date(), timezone);
   const currentMonth = monthFromDateString(today);
@@ -99,6 +95,9 @@ export function LogPage() {
 
   const logQuery = useQuery({
     queryKey: logQueryKeys.range(windowDates[0], today),
+    // Wait for the location so the range is never requested under a device
+    // date that the resolved location will immediately invalidate.
+    enabled: !locationQuery.isPending,
     queryFn: () => getPrayerLog(windowDates[0], today),
   });
   const monthQuery = useQuery({
@@ -112,6 +111,7 @@ export function LogPage() {
   });
   const analyticsQuery = useQuery({
     queryKey: logQueryKeys.analytics(today),
+    enabled: !locationQuery.isPending,
     queryFn: getLogAnalytics,
   });
   const methodQuery = useQuery({

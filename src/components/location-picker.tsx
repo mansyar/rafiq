@@ -3,7 +3,12 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { getResolvedLocation, searchCities, setLocation } from '@/lib/prayer';
+import {
+  RESOLVED_LOCATION_QUERY_KEY,
+  resolvedLocationQueryOptions,
+  searchCities,
+  setLocation,
+} from '@/lib/prayer';
 
 /**
  * Shared location entry: debounced city search (~300ms) with a result list,
@@ -15,10 +20,7 @@ export function LocationPicker({ idPrefix }: { idPrefix: string }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
-  const resolvedQuery = useQuery({
-    queryKey: ['resolved-location'],
-    queryFn: getResolvedLocation,
-  });
+  const resolvedQuery = useQuery(resolvedLocationQueryOptions());
 
   const [cityQuery, setCityQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -36,7 +38,7 @@ export function LocationPicker({ idPrefix }: { idPrefix: string }) {
   const locationMutation = useMutation({
     mutationFn: setLocation,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['resolved-location'] });
+      await queryClient.invalidateQueries({ queryKey: RESOLVED_LOCATION_QUERY_KEY });
       await queryClient.invalidateQueries({ queryKey: ['prayer-times'] });
     },
   });

@@ -17,11 +17,20 @@ vi.mock('@/lib/log', async (importOriginal) => ({
   logPrayer: vi.fn(),
 }));
 
-vi.mock('@/lib/prayer', async (importOriginal) => ({
-  ...(await importOriginal()),
-  getResolvedLocation: vi.fn(),
-  todayDateString: vi.fn(() => '2026-08-25'),
-}));
+vi.mock('@/lib/prayer', async (importOriginal) => {
+  const getResolvedLocation = vi.fn();
+  return {
+    ...(await importOriginal()),
+    getResolvedLocation,
+    resolvedLocationQueryOptions: () => ({
+      queryKey: ['resolved-location'],
+      queryFn: getResolvedLocation,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
+    }),
+    todayDateString: vi.fn(() => '2026-08-25'),
+  };
+});
 
 vi.mock('@/lib/quran', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -407,5 +416,49 @@ describe('CommandPalette', () => {
 
     expect(onClose).toHaveBeenCalledOnce();
     expect(onOpenShortcuts).toHaveBeenCalledOnce();
+  });
+
+  const JAKARTA = {
+    city: null,
+    latitude: -6.2088,
+    longitude: 106.8456,
+    timezone: 'Asia/Jakarta',
+    location_timezone: 'Asia/Jakarta',
+    timezone_source: 'manual_device',
+    location_timezone_source: 'manual_device',
+    timezone_fallback: false,
+  } as const;
+
+  function mockLocationAwareDates() {
+    vi.mocked(todayDateString).mockImplementation((_now?: Date, timeZone?: string) =>
+      timeZone === 'Asia/Jakarta' ? '2026-08-26' : TODAY,
+    );
+  }
+
+  it('waits for the resolved location before fetching the log on open', async () => {
+    let resolveLocation: (value: typeof JAKARTA) => void = () => {};
+    vi.mocked(getResolvedLocation).mockReturnValue(
+      new Promise<typeof JAKARTA>((resolve) => {
+        resolveLocation = resolve;
+      }),
+    );
+    mockLocationAwareDates();
+    renderPalette();
+
+    expect(await screen.findByRole('combobox')).toBeInTheDocument();
+    expect(getPrayerLog).not.toHaveBeenCalled();
+
+    resolveLocation(JAKARTA);
+
+    await waitFor(() => expect(getPrayerLog).toHaveBeenCalledWith('2026-08-26', '2026-08-26'));
+  });
+
+  it('operates with the device-date fallback when location resolution fails', async () => {
+    vi.mocked(getResolvedLocation).mockRejectedValueOnce(new Error('offline'));
+    mockLocationAwareDates();
+    const { listbox } = await openAndReady();
+
+    await within(listbox).findByRole('group', { name: 'Prayers' });
+    expect(getPrayerLog).toHaveBeenCalledWith(TODAY, TODAY);
   });
 });

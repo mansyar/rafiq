@@ -5,11 +5,21 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { initI18n } from '@/i18n';
 
-vi.mock('@/lib/prayer', () => ({
-  getResolvedLocation: vi.fn(),
-  searchCities: vi.fn(),
-  setLocation: vi.fn(),
-}));
+vi.mock('@/lib/prayer', () => {
+  const getResolvedLocation = vi.fn();
+  return {
+    getResolvedLocation,
+    RESOLVED_LOCATION_QUERY_KEY: ['resolved-location'],
+    resolvedLocationQueryOptions: () => ({
+      queryKey: ['resolved-location'],
+      queryFn: getResolvedLocation,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
+    }),
+    searchCities: vi.fn(),
+    setLocation: vi.fn(),
+  };
+});
 
 import { LocationPicker } from '@/components/location-picker';
 import { getResolvedLocation, searchCities, setLocation } from '@/lib/prayer';

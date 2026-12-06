@@ -14,14 +14,23 @@ vi.mock('@/lib/log', async (importOriginal) => ({
   deleteLogEntry: vi.fn(),
 }));
 
-vi.mock('@/lib/prayer', async (importOriginal) => ({
-  ...(await importOriginal()),
-  getResolvedLocation: vi.fn(),
-  getCalculationMethod: vi.fn(),
-  getPrayerTimes: vi.fn(),
-  isPast: vi.fn(() => true),
-  todayDateString: vi.fn(() => '2026-08-25'),
-}));
+vi.mock('@/lib/prayer', async (importOriginal) => {
+  const getResolvedLocation = vi.fn();
+  return {
+    ...(await importOriginal()),
+    getResolvedLocation,
+    resolvedLocationQueryOptions: () => ({
+      queryKey: ['resolved-location'],
+      queryFn: getResolvedLocation,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
+    }),
+    getCalculationMethod: vi.fn(),
+    getPrayerTimes: vi.fn(),
+    isPast: vi.fn(() => true),
+    todayDateString: vi.fn(() => '2026-08-25'),
+  };
+});
 
 import {
   deleteLogEntry,
@@ -239,7 +248,7 @@ describe('LogPage monthly history', () => {
 
     const history = await screen.findByRole('region', { name: 'Prayer history' });
     expect(screen.getByRole('heading', { name: 'August 2026' })).toBeInTheDocument();
-    expect(getLogMonth).toHaveBeenCalledWith(2026, 8);
+    await waitFor(() => expect(getLogMonth).toHaveBeenCalledWith(2026, 8));
     expect(await screen.findByText('Complete days')).toBeInTheDocument();
     expect(screen.getByText('2 / 25')).toBeInTheDocument();
     expect(screen.getAllByText('Future — unavailable').length).toBeGreaterThan(0);
@@ -289,7 +298,7 @@ describe('LogPage monthly history', () => {
     const view = renderPage(client);
 
     await waitFor(() => expect(getLogMonth).toHaveBeenCalledWith(2026, 9));
-    expect(screen.getByRole('heading', { name: 'September 2026' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'September 2026' })).toBeInTheDocument();
     const callsBefore = vi.mocked(getLogMonth).mock.calls.length;
 
     client.setQueryData(['resolved-location'], {
@@ -326,6 +335,9 @@ describe('LogPage monthly history', () => {
 
     // The weekly status toggles now sit under named column headers; their
     // accessible names and disabled behaviour are unchanged.
+    // The weekly grid mounts only after the gated log query has data; wait
+    // for a data-driven cell so the table node cannot go stale mid-query.
+    await screen.findByRole('button', { name: /fajr — on time/i });
     const week = screen.getByRole('table', { name: 'Last 7 days' });
     expect(within(week).getByRole('columnheader', { name: 'Fajr' })).toBeInTheDocument();
     expect(within(week).getByRole('button', { name: /fajr — on time/i })).toBeDisabled();
@@ -349,12 +361,67 @@ describe('LogPage monthly history', () => {
     await screen.findByRole('heading', { name: 'August 2026' });
     fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
     await waitFor(() => expect(getLogMonth).toHaveBeenCalledWith(2026, 7));
-    expect(screen.getByRole('heading', { name: 'July 2026' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'July 2026' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next month' })).not.toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Today' }));
     await waitFor(() => expect(getLogMonth).toHaveBeenCalledWith(2026, 8));
-    expect(screen.getByRole('heading', { name: 'August 2026' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'August 2026' })).toBeInTheDocument();
+  });
+
+  const JAKARTA = {
+    city: null,
+    latitude: -6.2088,
+    longitude: 106.8456,
+    timezone: 'Asia/Jakarta',
+    location_timezone: 'Asia/Jakarta',
+    timezone_source: 'manual_device',
+    location_timezone_source: 'manual_device',
+    timezone_fallback: false,
+  } as const;
+
+  function mockLocationAwareDates() {
+    vi.mocked(todayDateString).mockImplementation((_now?: Date, timeZone?: string) =>
+      timeZone === 'Asia/Jakarta' ? '2026-08-26' : '2026-08-25',
+    );
+  }
+
+  it('waits for the resolved location before any date-keyed log fetch', async () => {
+    let resolveLocation: (value: typeof JAKARTA | null) => void = () => {};
+    vi.mocked(getResolvedLocation).mockReturnValue(
+      new Promise<typeof JAKARTA | null>((resolve) => {
+        resolveLocation = resolve;
+      }),
+    );
+    mockLocationAwareDates();
+    renderPage();
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Log' })).toBeInTheDocument();
+    expect(getPrayerLog).not.toHaveBeenCalled();
+    expect(getLogMonth).not.toHaveBeenCalled();
+    expect(getLogAnalytics).not.toHaveBeenCalled();
+
+    resolveLocation(JAKARTA);
+
+    await waitFor(() => expect(getPrayerLog).toHaveBeenCalledWith('2026-08-20', '2026-08-26'));
+    expect(getLogMonth).toHaveBeenCalledWith(2026, 8);
+    expect(getLogAnalytics).toHaveBeenCalled();
+    const rangeCalls = vi.mocked(getPrayerLog).mock.calls;
+    expect(rangeCalls.every(([from, to]) => from === '2026-08-20' && to === '2026-08-26')).toBe(
+      true,
+    );
+  });
+
+  it('falls back to the device date when the location fails', async () => {
+    vi.mocked(getResolvedLocation).mockRejectedValueOnce(new Error('offline'));
+    mockLocationAwareDates();
+    renderPage();
+
+    await waitFor(() => expect(getPrayerLog).toHaveBeenCalledWith('2026-08-19', '2026-08-25'));
+    expect(getLogMonth).toHaveBeenCalledWith(2026, 8);
+    expect(getLogAnalytics).toHaveBeenCalled();
+    const rangeCalls = vi.mocked(getPrayerLog).mock.calls;
+    expect(rangeCalls.every(([, to]) => to === '2026-08-25')).toBe(true);
   });
 });
 

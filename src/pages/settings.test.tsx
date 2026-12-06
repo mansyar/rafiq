@@ -15,16 +15,26 @@ vi.mock('@/lib/autostart', () => ({
   setLaunchAtLogin: async () => {},
 }));
 
-vi.mock('@/lib/prayer', () => ({
-  CALCULATION_METHODS: ['MuslimWorldLeague'],
-  getAdhanEnabled: async () => false,
-  getCalculationMethod: async () => 'MuslimWorldLeague',
-  getNotificationEnabled: async () => false,
-  getResolvedLocation: vi.fn(),
-  setAdhanEnabled: async () => {},
-  setCalculationMethod: async () => {},
-  setNotificationEnabled: async () => {},
-}));
+vi.mock('@/lib/prayer', () => {
+  const getResolvedLocation = vi.fn();
+  return {
+    CALCULATION_METHODS: ['MuslimWorldLeague'],
+    getAdhanEnabled: async () => false,
+    getCalculationMethod: async () => 'MuslimWorldLeague',
+    getNotificationEnabled: async () => false,
+    getResolvedLocation,
+    RESOLVED_LOCATION_QUERY_KEY: ['resolved-location'],
+    resolvedLocationQueryOptions: () => ({
+      queryKey: ['resolved-location'],
+      queryFn: getResolvedLocation,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
+    }),
+    setAdhanEnabled: async () => {},
+    setCalculationMethod: async () => {},
+    setNotificationEnabled: async () => {},
+  };
+});
 
 vi.mock('@/lib/prayer-preferences', async (importOriginal) => ({
   ...(await importOriginal()),

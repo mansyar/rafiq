@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   formatPrayerTime,
   getNextPrayer,
+  getResolvedLocation,
   isCalculationMethod,
   isPast,
   type PrayerTimes,
+  RESOLVED_LOCATION_QUERY_KEY,
+  resolvedLocationQueryOptions,
   todayDateString,
 } from './prayer';
 
@@ -140,6 +143,18 @@ describe('isPast', () => {
   it('detects past instants', () => {
     expect(isPast('2025-08-20T01:00:00Z', new Date('2025-08-20T02:00:00Z'))).toBe(true);
     expect(isPast('2025-08-20T03:00:00Z', new Date('2025-08-20T02:00:00Z'))).toBe(false);
+  });
+});
+
+describe('resolvedLocationQueryOptions', () => {
+  it('shares a single fresh, focus-refetching resolved-location query', () => {
+    const options = resolvedLocationQueryOptions();
+
+    expect(RESOLVED_LOCATION_QUERY_KEY).toEqual(['resolved-location']);
+    expect(options.queryKey).toEqual(['resolved-location']);
+    expect(options.queryFn).toBe(getResolvedLocation);
+    expect(options.staleTime).toBe(0);
+    expect(options.refetchOnWindowFocus).toBe(true);
   });
 });
 

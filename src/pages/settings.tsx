@@ -19,7 +19,8 @@ import {
   getAdhanEnabled,
   getCalculationMethod,
   getNotificationEnabled,
-  getResolvedLocation,
+  RESOLVED_LOCATION_QUERY_KEY,
+  resolvedLocationQueryOptions,
   setAdhanEnabled,
   setCalculationMethod,
   setNotificationEnabled,
@@ -113,11 +114,7 @@ export function Settings() {
     queryKey: PRAYER_PREFERENCES_QUERY_KEY,
     queryFn: getPrayerPreferences,
   });
-  const resolvedLocationQuery = useQuery({
-    queryKey: ['resolved-location'],
-    queryFn: getResolvedLocation,
-    staleTime: 1000 * 60 * 5,
-  });
+  const resolvedLocationQuery = useQuery(resolvedLocationQueryOptions());
 
   const [volumeDraft, setVolumeDraft] = useState<number | null>(null);
   const [timezoneDraft, setTimezoneDraft] = useState<string | null>(null);
@@ -138,7 +135,7 @@ export function Settings() {
   async function invalidatePrayerData() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: PRAYER_PREFERENCES_QUERY_KEY }),
-      queryClient.invalidateQueries({ queryKey: ['resolved-location'] }),
+      queryClient.invalidateQueries({ queryKey: RESOLVED_LOCATION_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: ['prayer-times'] }),
       queryClient.invalidateQueries({ queryKey: ['prayer-method'] }),
     ]);

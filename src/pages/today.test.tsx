@@ -14,12 +14,21 @@ vi.mock('@/components/daily-reflection-card', () => ({
   DailyReflectionCard: () => null,
 }));
 
-vi.mock('@/lib/prayer', async (importOriginal) => ({
-  ...(await importOriginal()),
-  getResolvedLocation: vi.fn(),
-  getCalculationMethod: vi.fn(),
-  getPrayerTimes: vi.fn(),
-}));
+vi.mock('@/lib/prayer', async (importOriginal) => {
+  const getResolvedLocation = vi.fn();
+  return {
+    ...(await importOriginal()),
+    getResolvedLocation,
+    resolvedLocationQueryOptions: () => ({
+      queryKey: ['resolved-location'],
+      queryFn: getResolvedLocation,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
+    }),
+    getCalculationMethod: vi.fn(),
+    getPrayerTimes: vi.fn(),
+  };
+});
 
 vi.mock('@/lib/prayer-preferences', () => ({
   getPrayerPreferences: vi.fn(),

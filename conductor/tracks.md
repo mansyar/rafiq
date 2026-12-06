@@ -21,3 +21,4 @@
 - [x] **Track: Command Palette and Shortcut Sheet** - [20261205-command-palette](./archive/20261205-command-palette/index.md) - feature - medium
 - [x] **Track: macOS and Linux Packaged Smoke** - [20261205-packaged-smoke-macos-linux](./archive/20261205-packaged-smoke-macos-linux/index.md) - chore - medium
 - [x] **Track: Release 1.6.0 - Resilience and Reach** — [20261206-release-160](./archive/20261206-release-160/index.md) — chore — high
+- [ ] **Track: Close Residual Location-Cache, Log-Range, and Tray-Label Freshness Gaps** — [20261206-freshness-gaps](./tracks/20261206-freshness-gaps/index.md) — bug — medium

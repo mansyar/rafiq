@@ -35,17 +35,20 @@
 - **Covers:** FR-3, FR-4, FR-5, NFR-2, NFR-3, AC-2, AC-3, AC-4
 - **Touches:** `src/lib/prayer.ts`, `src/lib/prayer.test.ts`, `src/pages/log.tsx`, `src/pages/log.test.tsx`, `src/pages/today.tsx`, `src/pages/settings.tsx`, `src/components/location-picker.tsx`, `src/components/command/command-palette.tsx`, `src/components/command/command-palette.test.tsx`
 - **Verification:** `pnpm check:ui && pnpm test`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** `d99d7df`
+- **Evidence:** `conductor/tracks/20261206-freshness-gaps/verification/phase-2.md`
 
-- [ ] **P2.T1: Centralize the fresh `resolved-location` query configuration** — covers: FR-3, AC-2
-  - [ ] **P2.T1.1:** Export `RESOLVED_LOCATION_QUERY_KEY` and `resolvedLocationQueryOptions()` (`staleTime: 0`, `refetchOnWindowFocus: true`) from `src/lib/prayer.ts` and cover the helper with unit tests in `src/lib/prayer.test.ts`.
-  - [ ] **P2.T1.2:** Adopt `resolvedLocationQueryOptions()` and `RESOLVED_LOCATION_QUERY_KEY` (including invalidation call sites) across `src/pages/today.tsx`, `src/pages/log.tsx`, `src/pages/settings.tsx`, `src/components/command/command-palette.tsx`, and `src/components/location-picker.tsx`.
-- [ ] **P2.T2: Gate `LogPage` and `CommandPalette` date-keyed queries on resolved location** — covers: FR-4, FR-5
-  - [ ] **P2.T2.1:** Add `enabled: !locationQuery.isPending` to `logQuery` and `analyticsQuery` in `src/pages/log.tsx` (matching `monthQuery`).
-  - [ ] **P2.T2.2:** Update `logQuery` in `src/components/command/command-palette.tsx` to `enabled: open && !locationQuery.isPending`.
-- [ ] **P2.T3: Add frontend regression tests for pending gating and error fallback** — covers: FR-3, FR-4, FR-5, AC-2, AC-3, AC-4
-  - [ ] **P2.T3.1:** Add tests in `src/pages/log.test.tsx` proving `getPrayerLog`, `getLogMonth`, and `getLogAnalytics` are not called while `getResolvedLocation` is pending, run with the location-local date once it resolves, and fall back to the device date when `getResolvedLocation` rejects.
-  - [ ] **P2.T3.2:** Add tests in `src/components/command/command-palette.test.tsx` proving `getPrayerLog` waits for `getResolvedLocation` when the palette opens and still operates with the device-date fallback on location error.
+- [x] **P2.T1: Centralize the fresh `resolved-location` query configuration** — covers: FR-3, AC-2
+  - [x] **P2.T1.1:** Export `RESOLVED_LOCATION_QUERY_KEY` and `resolvedLocationQueryOptions()` (`staleTime: 0`, `refetchOnWindowFocus: true`) from `src/lib/prayer.ts` and cover the helper with unit tests in `src/lib/prayer.test.ts`.
+  - [x] **P2.T1.2:** Adopt `resolvedLocationQueryOptions()` and `RESOLVED_LOCATION_QUERY_KEY` (including invalidation call sites) across `src/pages/today.tsx`, `src/pages/log.tsx`, `src/pages/settings.tsx`, `src/components/command/command-palette.tsx`, and `src/components/location-picker.tsx`.
+- [x] **P2.T2: Gate `LogPage` and `CommandPalette` date-keyed queries on resolved location** — covers: FR-4, FR-5
+  - [x] **P2.T2.1:** Add `enabled: !locationQuery.isPending` to `logQuery` and `analyticsQuery` in `src/pages/log.tsx` (matching `monthQuery`).
+  - [x] **P2.T2.2:** Update `logQuery` in `src/components/command/command-palette.tsx` to `enabled: open && !locationQuery.isPending`.
+- [x] **P2.T3: Add frontend regression tests for pending gating and error fallback** — covers: FR-3, FR-4, FR-5, AC-2, AC-3, AC-4
+  - [x] **P2.T3.1:** Add tests in `src/pages/log.test.tsx` proving `getPrayerLog`, `getLogMonth`, and `getLogAnalytics` are not called while `getResolvedLocation` is pending, run with the location-local date once it resolves, and fall back to the device date when `getResolvedLocation` rejects.
+  - [x] **P2.T3.2:** Add tests in `src/components/command/command-palette.test.tsx` proving `getPrayerLog` waits for `getResolvedLocation` when the palette opens and still operates with the device-date fallback on location error.
 
 ## Phase 3: Changelog and Integrated Gate
 

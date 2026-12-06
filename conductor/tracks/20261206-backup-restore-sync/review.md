@@ -3,7 +3,7 @@
 - **Track:** `20261206-backup-restore-sync`
 - **Type:** `bug`
 - **Branch:** `fix/20261206-backup-restore-sync`
-- **Range:** `41349cefacd18b3d13de64bf599e5745feb4a4ef..8b68ceab92275a74fa574bb88378f6b88f756ece` (code head `d51beff`)
+- **Range:** `41349cefacd18b3d13de64bf599e5745feb4a4ef..43c3e2ff173ac15696cf38044fb54cab4d0fa1d9` (code head `43c3e2f`)
 - **Date:** `2026-12-06`
 - **Verdict:** `PASS`
 - **Volume strategy:** Small/medium (`3 files changed, 248 insertions(+), 11 deletions(-)` excluding `conductor/`, single-pass review)
@@ -61,7 +61,7 @@ Post-restore scheduler rescheduling (`scheduler::request_reschedule()`) and tray
 - **F1 (Closed) — `restore_commands_roundtrip_over_mock_ipc` uses a CWD-relative missing-snapshot path**
   - **File:** `src-tauri/src/commands/backup.rs:945-945`
   - **What:** `restore_commands_roundtrip_over_mock_ipc` passed a working-directory-relative `Path::new("absent.db")` to `restore_snapshot` instead of a path under the test's isolated temp directory.
-  - **Resolution:** Replaced `Path::new("absent.db")` with `&dir.join("absent.db")` via Trivial-Fix Fast Path (evidence: `verification/phase-R1.md`); `pnpm verify` and `pnpm coverage:diff` (Rust 30/30 = 100.0%) passed.
+  - **Resolution (`43c3e2f`):** Replaced `Path::new("absent.db")` with `&dir.join("absent.db")` via Trivial-Fix Fast Path (evidence: `verification/phase-R1.md`); `pnpm verify` and `pnpm coverage:diff` (Rust 30/30 = 100.0%) passed.
 
 ## Overrides
 
@@ -81,7 +81,7 @@ Phase 1 is `verified` with all 3 tasks (9 checklist items) marked `[x]`, checkpo
 
 ## Doc sync
 
-`pending`
+`none` — Review fix R1 only isolated a missing-snapshot test path inside `#[cfg(test)]`; no production code, spec contract, stack note, or product guideline changed.
 
 ## History
 

@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": ["20261206-freshness-gaps", "20261206-backup-restore-sync"],
   "created_at": "2026-12-06T23:20:06+11:00",
-  "updated_at": "2026-12-06T23:32:27+11:00",
+  "updated_at": "2026-12-06T23:55:48+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261206-release-161",
@@ -14,11 +14,11 @@
   "base_sha": "5ed82d8614a7817f195965b1583aba1cf4ec4a8c",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 1,
+    "phases_verified": 2,
     "tasks_total": 41,
-    "tasks_done": 9
+    "tasks_done": 19
   },
-  "last_checkpoint": "37d8d36",
+  "last_checkpoint": "786fa8b",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

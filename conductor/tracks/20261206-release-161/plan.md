@@ -36,18 +36,21 @@
 - **Covers:** FR-6, FR-7, FR-8, NFR-1, NFR-2, NFR-3, NFR-5, AC-5, AC-6, AC-7
 - **Touches:** `conductor/tracks/20261206-release-161/verification/phase-2.md`
 - **Verification:** `pnpm verify && pnpm audit:ci && pnpm build && pnpm e2e && pnpm test:a11y && pnpm tauri build --config scripts/tauri-unsigned.json && pnpm native:smoke && pnpm native:compat`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** `786fa8b`
+- **Evidence:** `conductor/tracks/20261206-release-161/verification/phase-2.md`
 
-- [ ] **P2.T1: Run static, unit, audit, build, E2E, and accessibility gates** — covers: FR-6, NFR-1, AC-5
-  - [ ] **P2.T1.1: Run `pnpm verify` and `pnpm audit:ci` and capture test, audit, and harness totals**
-  - [ ] **P2.T1.2: Run `pnpm build`, `pnpm e2e`, and `pnpm test:a11y` (`en` + `id` axe gate, zero violations of any impact)**
-- [ ] **P2.T2: Prove changed-line coverage on the release diff** — covers: FR-7, NFR-1, NFR-2, AC-6
-  - [ ] **P2.T2.1: Generate frontend lcov (`pnpm test:coverage`) and Rust Cobertura (`cargo llvm-cov --workspace --all-features --cobertura --output-path coverage/cobertura.xml`)**
-  - [ ] **P2.T2.2: Run `pnpm coverage:diff --base 5ed82d8614a7817f195965b1583aba1cf4ec4a8c` and record the TypeScript/Rust percentages (or zero changed executable lines)**
-- [ ] **P2.T3: Prove unsigned packaging, native smoke, schema v4, and 51-command contract** — covers: FR-6, FR-8, NFR-3, NFR-5, AC-5, AC-7
-  - [ ] **P2.T3.1: Build unsigned `1.6.1` desktop bundles with `pnpm tauri build --config scripts/tauri-unsigned.json`**
-  - [ ] **P2.T3.2: Run `pnpm native:smoke` (v2→v4 migration, Today/IPC, bookmark persistence across restart) and `pnpm native:compat` (v3→v4 migration with legacy rows intact)**
-  - [ ] **P2.T3.3: Verify `SCHEMA_VERSION == 4` and exactly 51 registered Tauri commands**
+- [x] **P2.T1: Run static, unit, audit, build, E2E, and accessibility gates** — covers: FR-6, NFR-1, AC-5
+  - [x] **P2.T1.1: Run `pnpm verify` and `pnpm audit:ci` and capture test, audit, and harness totals**
+  - [x] **P2.T1.2: Run `pnpm build`, `pnpm e2e`, and `pnpm test:a11y` (`en` + `id` axe gate, zero violations of any impact)**
+- [x] **P2.T2: Prove changed-line coverage on the release diff** — covers: FR-7, NFR-1, NFR-2, AC-6
+  - [x] **P2.T2.1: Generate frontend lcov (`pnpm test:coverage`) and Rust Cobertura (`cargo llvm-cov --workspace --all-features --cobertura --output-path coverage/cobertura.xml`)**
+  - [x] **P2.T2.2: Run `pnpm coverage:diff --base 5ed82d8614a7817f195965b1583aba1cf4ec4a8c` and record the TypeScript/Rust percentages (or zero changed executable lines)**
+- [x] **P2.T3: Prove unsigned packaging, native smoke, schema v4, and 51-command contract** — covers: FR-6, FR-8, NFR-3, NFR-5, AC-5, AC-7
+  - [x] **P2.T3.1: Build unsigned `1.6.1` desktop bundles with `pnpm tauri build --config scripts/tauri-unsigned.json`**
+  - [x] **P2.T3.2: Run `pnpm native:smoke` (v2→v4 migration, Today/IPC, bookmark persistence across restart) and `pnpm native:compat` (v3→v4 migration with legacy rows intact)**
+  - [x] **P2.T3.3: Verify `SCHEMA_VERSION == 4` and exactly 51 registered Tauri commands**
 
 ## Phase 3: Archive and Open the Release PR
 

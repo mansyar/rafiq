@@ -140,7 +140,8 @@ fn maybe_show_tray_hint(app: &AppHandle) {
 }
 
 /// Recompute the next prayer and refresh the disabled info row + tooltip.
-/// Runs on init and on the ~30 s refresh tick (FR-3 / FR-5 / NFR-3).
+/// Runs on init, on the ~30 s refresh tick, and after successful location,
+/// prayer-preference, and schedule-affecting setting writes (FR-3 / FR-5 / NFR-3).
 pub fn refresh_once<R: Runtime>(app: &AppHandle<R>) {
     let handles = match app.try_state::<TrayHandles>() {
         Some(h) => h,

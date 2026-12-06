@@ -8,7 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommandPalette, type CommandPaletteProps } from '@/components/command/command-palette';
 import { initI18n } from '@/i18n';
 import { getPrayerLog, type LogEntry, logPrayer, logQueryKeys } from '@/lib/log';
-import { getResolvedLocation, todayDateString } from '@/lib/prayer';
+import { getResolvedLocation, resolvedLocationQueryOptions, todayDateString } from '@/lib/prayer';
 import { listSurahs, type Surah } from '@/lib/quran';
 
 vi.mock('@/lib/log', async (importOriginal) => ({
@@ -18,16 +18,16 @@ vi.mock('@/lib/log', async (importOriginal) => ({
 }));
 
 vi.mock('@/lib/prayer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/prayer')>();
   const getResolvedLocation = vi.fn();
   return {
-    ...(await importOriginal()),
+    ...original,
     getResolvedLocation,
-    resolvedLocationQueryOptions: () => ({
-      queryKey: ['resolved-location'],
+    RESOLVED_LOCATION_QUERY_KEY: original.RESOLVED_LOCATION_QUERY_KEY,
+    resolvedLocationQueryOptions: vi.fn(() => ({
+      ...original.resolvedLocationQueryOptions(),
       queryFn: getResolvedLocation,
-      staleTime: 0,
-      refetchOnWindowFocus: true,
-    }),
+    })),
     todayDateString: vi.fn(() => '2026-08-25'),
   };
 });
@@ -166,6 +166,7 @@ describe('CommandPalette', () => {
     expect(within(listbox).getByRole('group', { name: 'Navigate' })).toBeInTheDocument();
     expect(within(listbox).getByRole('group', { name: 'Quran' })).toBeInTheDocument();
     // Prayers appear once the log query reports success, never on the first paint.
+    expect(resolvedLocationQueryOptions).toHaveBeenCalled();
     expect(await within(listbox).findByRole('group', { name: 'Prayers' })).toBeInTheDocument();
   });
 

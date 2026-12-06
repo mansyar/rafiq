@@ -136,6 +136,10 @@ export function LogPage() {
     staleTime: 1000 * 60 * 60, // cache for an hour; recompute on date change
   });
 
+  // A gated query is `isPending` while location resolves but reports
+  // `isLoading === false`, so include location pending in the loading state
+  // to avoid flashing device-date prayers (F1).
+  const isLogLoading = locationQuery.isPending || logQuery.isLoading;
   const entries = logQuery.data ?? [];
   const analytics = analyticsQuery.data;
   const locale = i18n.language;
@@ -240,7 +244,7 @@ export function LogPage() {
             </p>
           )}
 
-          {logQuery.isLoading && (
+          {isLogLoading && (
             <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
               {t('log.loading')}
             </p>
@@ -251,7 +255,7 @@ export function LogPage() {
             </p>
           )}
 
-          {!logQuery.isLoading && (
+          {!isLogLoading && (
             <>
               <div>
                 <h2 className="mb-2 text-sm font-medium text-muted-foreground">

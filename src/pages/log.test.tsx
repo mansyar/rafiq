@@ -15,16 +15,16 @@ vi.mock('@/lib/log', async (importOriginal) => ({
 }));
 
 vi.mock('@/lib/prayer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/prayer')>();
   const getResolvedLocation = vi.fn();
   return {
-    ...(await importOriginal()),
+    ...original,
     getResolvedLocation,
-    resolvedLocationQueryOptions: () => ({
-      queryKey: ['resolved-location'],
+    RESOLVED_LOCATION_QUERY_KEY: original.RESOLVED_LOCATION_QUERY_KEY,
+    resolvedLocationQueryOptions: vi.fn(() => ({
+      ...original.resolvedLocationQueryOptions(),
       queryFn: getResolvedLocation,
-      staleTime: 0,
-      refetchOnWindowFocus: true,
-    }),
+    })),
     getCalculationMethod: vi.fn(),
     getPrayerTimes: vi.fn(),
     isPast: vi.fn(() => true),
@@ -45,6 +45,8 @@ import {
   getCalculationMethod,
   getPrayerTimes,
   getResolvedLocation,
+  RESOLVED_LOCATION_QUERY_KEY,
+  resolvedLocationQueryOptions,
   todayDateString,
 } from '@/lib/prayer';
 import { LogPage } from '@/pages/log';
@@ -301,7 +303,7 @@ describe('LogPage monthly history', () => {
     expect(await screen.findByRole('heading', { name: 'September 2026' })).toBeInTheDocument();
     const callsBefore = vi.mocked(getLogMonth).mock.calls.length;
 
-    client.setQueryData(['resolved-location'], {
+    client.setQueryData(RESOLVED_LOCATION_QUERY_KEY, {
       city: null,
       latitude: 35.6762,
       longitude: 139.6503,
@@ -397,6 +399,14 @@ describe('LogPage monthly history', () => {
     renderPage();
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Log' })).toBeInTheDocument();
+    // F1: a pending location must keep the log in its loading state instead of
+    // flashing device-date prayers and the empty banner.
+    expect(resolvedLocationQueryOptions).toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent(/Loading your log/);
+    expect(
+      screen.queryByRole('button', { name: /^Log (Fajr|Dhuhr|Asr|Maghrib|Isha)$/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/No prayers logged yet/)).not.toBeInTheDocument();
     expect(getPrayerLog).not.toHaveBeenCalled();
     expect(getLogMonth).not.toHaveBeenCalled();
     expect(getLogAnalytics).not.toHaveBeenCalled();

@@ -15,7 +15,8 @@ vi.mock('@/lib/autostart', () => ({
   setLaunchAtLogin: async () => {},
 }));
 
-vi.mock('@/lib/prayer', () => {
+vi.mock('@/lib/prayer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/prayer')>();
   const getResolvedLocation = vi.fn();
   return {
     CALCULATION_METHODS: ['MuslimWorldLeague'],
@@ -23,13 +24,11 @@ vi.mock('@/lib/prayer', () => {
     getCalculationMethod: async () => 'MuslimWorldLeague',
     getNotificationEnabled: async () => false,
     getResolvedLocation,
-    RESOLVED_LOCATION_QUERY_KEY: ['resolved-location'],
-    resolvedLocationQueryOptions: () => ({
-      queryKey: ['resolved-location'],
+    RESOLVED_LOCATION_QUERY_KEY: original.RESOLVED_LOCATION_QUERY_KEY,
+    resolvedLocationQueryOptions: vi.fn(() => ({
+      ...original.resolvedLocationQueryOptions(),
       queryFn: getResolvedLocation,
-      staleTime: 0,
-      refetchOnWindowFocus: true,
-    }),
+    })),
     setAdhanEnabled: async () => {},
     setCalculationMethod: async () => {},
     setNotificationEnabled: async () => {},
@@ -75,7 +74,11 @@ vi.mock('@/lib/update-store', () => ({
   ) => selector({ status: { kind: 'idle' }, manualCheck: vi.fn() }),
 }));
 
-import { getResolvedLocation, type ResolvedLocation } from '@/lib/prayer';
+import {
+  getResolvedLocation,
+  type ResolvedLocation,
+  resolvedLocationQueryOptions,
+} from '@/lib/prayer';
 import {
   getPrayerPreferences,
   type PrayerPreferences,
@@ -136,6 +139,7 @@ describe('Settings', () => {
     renderSettings();
 
     expect(await screen.findByTestId('attribution-text')).toBeInTheDocument();
+    expect(resolvedLocationQueryOptions).toHaveBeenCalled();
     expect(screen.getByTestId('attribution-text').textContent).toContain('Tanzil Project');
   });
 

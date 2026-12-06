@@ -5,24 +5,28 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { initI18n } from '@/i18n';
 
-vi.mock('@/lib/prayer', () => {
+vi.mock('@/lib/prayer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/prayer')>();
   const getResolvedLocation = vi.fn();
   return {
     getResolvedLocation,
-    RESOLVED_LOCATION_QUERY_KEY: ['resolved-location'],
-    resolvedLocationQueryOptions: () => ({
-      queryKey: ['resolved-location'],
+    RESOLVED_LOCATION_QUERY_KEY: original.RESOLVED_LOCATION_QUERY_KEY,
+    resolvedLocationQueryOptions: vi.fn(() => ({
+      ...original.resolvedLocationQueryOptions(),
       queryFn: getResolvedLocation,
-      staleTime: 0,
-      refetchOnWindowFocus: true,
-    }),
+    })),
     searchCities: vi.fn(),
     setLocation: vi.fn(),
   };
 });
 
 import { LocationPicker } from '@/components/location-picker';
-import { getResolvedLocation, searchCities, setLocation } from '@/lib/prayer';
+import {
+  getResolvedLocation,
+  resolvedLocationQueryOptions,
+  searchCities,
+  setLocation,
+} from '@/lib/prayer';
 
 const JAKARTA = {
   id: 'jakarta',
@@ -66,6 +70,7 @@ describe('LocationPicker double-save guard', () => {
     );
 
     renderPicker();
+    expect(resolvedLocationQueryOptions).toHaveBeenCalled();
     const input = screen.getAllByRole('textbox')[0];
     fireEvent.change(input, { target: { value: 'jaka' } });
 

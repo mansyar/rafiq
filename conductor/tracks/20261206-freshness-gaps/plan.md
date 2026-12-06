@@ -57,7 +57,10 @@
 - **Covers:** NFR-1, NFR-2, NFR-3, NFR-4, AC-5, AC-6
 - **Touches:** `CHANGELOG.md`
 - **Verification:** `pnpm verify && pnpm audit:ci && pnpm build && pnpm e2e && pnpm test:a11y && pnpm native:smoke`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** `8b1a63b`
+- **Evidence:** `conductor/tracks/20261206-freshness-gaps/verification/phase-3.md`
 
-- [ ] **P3.T1: Record the freshness fixes in `CHANGELOG.md`** — covers: AC-5
-  - [ ] **P3.T1.1:** Add a concise `## [Unreleased]` → `### Fixed` section to `CHANGELOG.md` summarizing immediate tray refresh on location/preference/setting edits, fresh `resolved-location` refetching, and pending-location gating on `/log` and the command palette.
+- [x] **P3.T1: Record the freshness fixes in `CHANGELOG.md`** — covers: AC-5
+  - [x] **P3.T1.1:** Add a concise `## [Unreleased]` → `### Fixed` section to `CHANGELOG.md` summarizing immediate tray refresh on location/preference/setting edits, fresh `resolved-location` refetching, and pending-location gating on `/log` and the command palette.

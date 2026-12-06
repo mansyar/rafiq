@@ -14,17 +14,20 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-5, NFR-2, NFR-3, NFR-4, NFR-5, AC-1, AC-2, AC-3, AC-4
 - **Touches:** `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `conductor/tech-stack.md`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** `f9a7584..37d8d36`
+- **Evidence:** `conductor/tracks/20261206-release-161/verification/phase-1.md`
 
-- [ ] **P1.T1: Bump every shipped version to `1.6.1`** — covers: FR-1, NFR-2, NFR-5, AC-1
-  - [ ] **P1.T1.1: Update `package.json` and `src-tauri/tauri.conf.json` to `1.6.1`**
-  - [ ] **P1.T1.2: Update `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, and both `rafiq` / `rafiq-core` entries in `Cargo.lock` to `1.6.1` without altering unrelated dependencies**
-  - [ ] **P1.T1.3: Confirm all six values agree with `pnpm check:versions` (`ok: true`)**
-- [ ] **P1.T2: Promote `[Unreleased]` to `1.6.1` in `CHANGELOG.md` and validate note extraction** — covers: FR-2, FR-3, FR-4, NFR-2, NFR-3, NFR-4, AC-2, AC-3
-  - [ ] **P1.T2.1: Convert `## [Unreleased]` into `## [1.6.1] - 2026-12-06` ("Freshness and Restore Sync") summarizing PR #29 (freshness gaps) and PR #30 (post-restore scheduler/tray sync) with no populated `Unreleased` section remaining**
-  - [ ] **P1.T2.2: State SQLite stays schema v4, the Tauri contract stays 51 commands, and OS binaries remain unsigned (SmartScreen/Gatekeeper) while updater artifacts remain signed**
-  - [ ] **P1.T2.3: Validate `[1.6.1]` changelog extraction against `.github/workflows/release.yml` logic and confirm `scripts/release-workflow.test.mjs` passes**
-- [ ] **P1.T3: Record the dated `1.6.1` shipped baseline note in `conductor/tech-stack.md`** *(primary-owned `conductor/` update applied during Phase 1 acceptance; phase subagent leaves `conductor/tech-stack.md` untouched)* — covers: FR-5, NFR-4, AC-4
+- [x] **P1.T1: Bump every shipped version to `1.6.1`** — covers: FR-1, NFR-2, NFR-5, AC-1
+  - [x] **P1.T1.1: Update `package.json` and `src-tauri/tauri.conf.json` to `1.6.1`**
+  - [x] **P1.T1.2: Update `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, and both `rafiq` / `rafiq-core` entries in `Cargo.lock` to `1.6.1` without altering unrelated dependencies**
+  - [x] **P1.T1.3: Confirm all six values agree with `pnpm check:versions` (`ok: true`)**
+- [x] **P1.T2: Promote `[Unreleased]` to `1.6.1` in `CHANGELOG.md` and validate note extraction** — covers: FR-2, FR-3, FR-4, NFR-2, NFR-3, NFR-4, AC-2, AC-3
+  - [x] **P1.T2.1: Convert `## [Unreleased]` into `## [1.6.1] - 2026-12-06` ("Freshness and Restore Sync") summarizing PR #29 (freshness gaps) and PR #30 (post-restore scheduler/tray sync) with no populated `Unreleased` section remaining**
+  - [x] **P1.T2.2: State SQLite stays schema v4, the Tauri contract stays 51 commands, and OS binaries remain unsigned (SmartScreen/Gatekeeper) while updater artifacts remain signed**
+  - [x] **P1.T2.3: Validate `[1.6.1]` changelog extraction against `.github/workflows/release.yml` logic and confirm `scripts/release-workflow.test.mjs` passes**
+- [x] **P1.T3: Record the dated `1.6.1` shipped baseline note in `conductor/tech-stack.md`** *(primary-owned `conductor/` update applied during Phase 1 acceptance; phase subagent leaves `conductor/tech-stack.md` untouched)* — covers: FR-5, NFR-4, AC-4
 
 ## Phase 2: Pre-Release Gate, Coverage, Packaging, and Compatibility
 

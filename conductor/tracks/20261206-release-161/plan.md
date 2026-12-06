@@ -16,7 +16,7 @@
 - **Verification:** `pnpm verify`
 - **Status:** verified
 - **Result:** verified
-- **Checkpoint:** `f9a7584..37d8d36`
+- **Checkpoint:** `d03d272..37d8d36` (`f9a7584` code + `37d8d36` docs)
 - **Evidence:** `conductor/tracks/20261206-release-161/verification/phase-1.md`
 
 - [x] **P1.T1: Bump every shipped version to `1.6.1`** — covers: FR-1, NFR-2, NFR-5, AC-1

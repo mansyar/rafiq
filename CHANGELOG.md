@@ -5,7 +5,7 @@ All notable changes to Rafiq will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.6.1] - 2026-12-06
+## [1.6.1] - 2026-12-07
 
 Freshness and Restore Sync - immediate tray and reminder refresh after location, preference, and restore changes, and fresh location resolution across Today, Log, Settings, and the command palette.
 

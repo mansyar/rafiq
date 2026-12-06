@@ -22,3 +22,5 @@
 - [x] **Track: macOS and Linux Packaged Smoke** - [20261205-packaged-smoke-macos-linux](./archive/20261205-packaged-smoke-macos-linux/index.md) - chore - medium
 - [x] **Track: Release 1.6.0 - Resilience and Reach** — [20261206-release-160](./archive/20261206-release-160/index.md) — chore — high
 - [x] **Track: Close Residual Location-Cache, Log-Range, and Tray-Label Freshness Gaps** — [20261206-freshness-gaps](./archive/20261206-freshness-gaps/index.md) — bug — medium
+- [x] **Track: Reschedule reminders and refresh tray immediately after backup or snapshot restore** — [20261206-backup-restore-sync](./archive/20261206-backup-restore-sync/index.md) — bug — medium
+

@@ -23,5 +23,5 @@
 - [x] **Track: Release 1.6.0 - Resilience and Reach** — [20261206-release-160](./archive/20261206-release-160/index.md) — chore — high
 - [x] **Track: Close Residual Location-Cache, Log-Range, and Tray-Label Freshness Gaps** — [20261206-freshness-gaps](./archive/20261206-freshness-gaps/index.md) — bug — medium
 - [x] **Track: Reschedule reminders and refresh tray immediately after backup or snapshot restore** — [20261206-backup-restore-sync](./archive/20261206-backup-restore-sync/index.md) — bug — medium
-- [~] **Track: Release 1.6.1 - Freshness and Restore Sync** — [20261206-release-161](./tracks/20261206-release-161/index.md) — chore — high
+- [x] **Track: Release 1.6.1 - Freshness and Restore Sync** — [20261206-release-161](./archive/20261206-release-161/index.md) — chore — high
 

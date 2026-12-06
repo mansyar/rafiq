@@ -61,12 +61,12 @@
 - **Verification:** `gh pr view <release-pr> --json state,mergeable,mergeStateStatus,headRefOid && gh pr checks <release-pr>`
 - **Status:** pending
 
-- [ ] **P3.T1: Open the `1.6.1` release PR against `main`** — covers: FR-9, NFR-8, AC-8
-  - [ ] **P3.T1.1: Write `pr.md` with the 1.6.1 summary, requirements coverage, verification matrix, and rollback note**
-  - [ ] **P3.T1.2: Push `chore/20261206-release-161` and open the release PR against `main`**
-- [ ] **P3.T2: Archive the track in a single completion commit** — covers: FR-9, NFR-8, AC-8
-  - [ ] **P3.T2.1: Move `conductor/tracks/20261206-release-161` to `conductor/archive/20261206-release-161`**
-  - [ ] **P3.T2.2: Mark `conductor/tracks.md` `[x]`, update archived `metadata.json` (`status: complete`, `pr_url`, `archive_path`), and push the completion commit**
+- [x] **P3.T1: Open the `1.6.1` release PR against `main`** — covers: FR-9, NFR-8, AC-8
+  - [x] **P3.T1.1: Write `pr.md` with the 1.6.1 summary, requirements coverage, verification matrix, and rollback note**
+  - [x] **P3.T1.2: Push `chore/20261206-release-161` and open the release PR against `main`**
+- [x] **P3.T2: Archive the track in a single completion commit** — covers: FR-9, NFR-8, AC-8
+  - [x] **P3.T2.1: Move `conductor/tracks/20261206-release-161` to `conductor/archive/20261206-release-161`**
+  - [x] **P3.T2.2: Mark `conductor/tracks.md` `[x]`, update archived `metadata.json` (`status: complete`, `pr_url`, `archive_path`), and push the completion commit**
 - [ ] **P3.T3: Confirm all 11 release PR CI checks are green and mergeable** — covers: FR-9, NFR-1, AC-8
   - [ ] **P3.T3.1: Confirm `rust`, `frontend`, `accessibility`, `audit`, `diff-coverage`, 3-OS `e2e`, `native-smoke`, `native-smoke-macos`, and `native-smoke-linux` all pass**
 

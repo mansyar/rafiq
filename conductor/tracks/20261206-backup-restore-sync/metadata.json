@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": ["20261206-freshness-gaps"],
   "created_at": "2026-12-06T21:42:25+11:00",
-  "updated_at": "2026-12-06T21:46:49+11:00",
+  "updated_at": "2026-12-06T21:57:54+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "fix/20261206-backup-restore-sync",
@@ -14,11 +14,11 @@
   "base_sha": "41349cefacd18b3d13de64bf599e5745feb4a4ef",
   "progress": {
     "phases_total": 1,
-    "phases_verified": 0,
-    "tasks_total": 3,
-    "tasks_done": 0
+    "phases_verified": 1,
+    "tasks_total": 9,
+    "tasks_done": 9
   },
-  "last_checkpoint": null,
+  "last_checkpoint": "d51beff",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

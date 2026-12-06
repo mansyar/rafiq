@@ -264,6 +264,19 @@ the coverage/target layout aligned.
   > migration, `native-smoke-linux` WebDriver/Xvfb). OS binaries remain
   > unsigned while updater artifacts remain signed with the existing release
   > key via `tauri-apps/tauri-action@v1`.
+  > **Note (2026-12-06):** Release `20261206-release-161` (1.6.1 "Freshness
+  > and Restore Sync") records the shipped baseline delivering two bug-fix
+  > tracks on top of `1.6.0`: `20261206-freshness-gaps` (PR #29: immediate
+  > tray refresh on location, method, timezone, and high-latitude changes
+  > after lock release; removing the 5-minute `resolved-location` cache so
+  > screens refetch on mount and window focus; waiting for `resolved-location`
+  > before date-keyed `/log` and command-palette fetches with device-date
+  > fallback) and `20261206-backup-restore-sync` (PR #30: immediate prayer
+  > reminder reschedule and tray refresh after backup and snapshot restores
+  > once SQLite and backup locks are released). SQLite stays schema v4, the
+  > Tauri contract stays 51 commands, no dependencies changed, and OS binaries
+  > remain unsigned while updater artifacts remain signed with the existing
+  > release key via `tauri-apps/tauri-action@v1`.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +

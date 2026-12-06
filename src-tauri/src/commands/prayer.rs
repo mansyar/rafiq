@@ -9,7 +9,7 @@ use rafiq_core::prayer::{
 use rafiq_core::storage::{load_prayer_preferences, save_prayer_preferences, SettingsRepo};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State};
+use tauri::{Manager, Runtime, State};
 
 /// Settings key used for the persisted prayer calculation method.
 pub const PRAYER_METHOD_SETTING_KEY: &str = "prayer_calculation_method";
@@ -116,21 +116,30 @@ pub fn get_prayer_preferences(state: State<'_, AppState>) -> Result<PrayerPrefer
     load_prayer_preferences(&conn)
 }
 
+/// Testable seam for [`set_prayer_preferences`]. `on_sync` runs after a
+/// successful write with `AppState::conn` unlocked (FR-1 / FR-2).
+pub(crate) fn set_prayer_preferences_with_sync(
+    state: &AppState,
+    patch: PrayerPreferencesPatch,
+    on_sync: impl FnOnce(),
+) -> Result<PrayerPreferences, String> {
+    crate::commands::settings::mutate_then_sync(
+        state,
+        |conn| set_prayer_preferences_impl(conn, patch),
+        on_sync,
+    )
+}
+
 #[tauri::command]
-pub fn set_prayer_preferences(
+pub fn set_prayer_preferences<R: Runtime>(
+    app: tauri::AppHandle<R>,
     state: State<'_, AppState>,
     preferences: PrayerPreferencesPatch,
 ) -> Result<PrayerPreferences, String> {
-    let normalized = {
-        let conn = state
-            .conn
-            .lock()
-            .map_err(|_| "app state lock poisoned".to_string())?;
-        set_prayer_preferences_impl(&conn, preferences)?
-    };
-    // Drop the DB lock before waking the scheduler.
-    crate::scheduler::request_reschedule();
-    Ok(normalized)
+    set_prayer_preferences_with_sync(&state, preferences, || {
+        crate::scheduler::request_reschedule();
+        crate::tray::runtime::refresh_once(&app);
+    })
 }
 
 #[tauri::command]
@@ -219,12 +228,22 @@ pub fn trigger_test_prayer(
 
 #[cfg(test)]
 mod tests {
-    use crate::commands::test_support::conn;
+    use crate::commands::test_support::{conn, test_dir};
+    use crate::commands::AppState;
     use rafiq_core::prayer::{
         calculate_prayer_times, calculate_prayer_times_with_rule, CalculationMethod, Coordinates,
         HighLatitudeRule, PrayerPreferences, PrayerToggles, TimezonePreference,
     };
     use rafiq_core::storage::{load_prayer_preferences, save_prayer_preferences, SettingsRepo};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+
+    fn state_with_db(name: &str) -> AppState {
+        AppState {
+            conn: Mutex::new(conn(name)),
+            data_dir: test_dir(name),
+        }
+    }
 
     fn prayer_coordinates() -> Coordinates {
         Coordinates {
@@ -462,6 +481,54 @@ mod tests {
     }
 
     #[test]
+    fn set_prayer_preferences_sync_hook_runs_with_conn_unlocked() {
+        let state = state_with_db("cmd-prayer-sync-ok");
+        let calls = AtomicUsize::new(0);
+        let normalized = super::set_prayer_preferences_with_sync(
+            &state,
+            super::PrayerPreferencesPatch {
+                volume: Some(42.9),
+                ..Default::default()
+            },
+            || {
+                assert!(
+                    state.conn.try_lock().is_ok(),
+                    "sync hook must run after the conn guard is dropped"
+                );
+                calls.fetch_add(1, Ordering::SeqCst);
+            },
+        )
+        .unwrap();
+
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(normalized.volume, 42);
+        assert_eq!(
+            load_prayer_preferences(&state.conn.lock().unwrap())
+                .unwrap()
+                .volume,
+            42
+        );
+    }
+
+    #[test]
+    fn failed_prayer_preferences_write_does_not_sync() {
+        let db = conn("cmd-prayer-sync-fail");
+        db.execute_batch("DROP TABLE settings;").unwrap();
+        let state = AppState {
+            conn: Mutex::new(db),
+            data_dir: test_dir("cmd-prayer-sync-fail"),
+        };
+        let mut called = false;
+        assert!(super::set_prayer_preferences_with_sync(
+            &state,
+            super::PrayerPreferencesPatch::default(),
+            || called = true,
+        )
+        .is_err());
+        assert!(!called, "failed writes must not trigger the sync hook");
+    }
+
+    #[test]
     fn preferences_roundtrip_over_mock_ipc() {
         use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets};
         use tauri::webview::InvokeRequest;
@@ -474,7 +541,10 @@ mod tests {
             })
             .invoke_handler(tauri::generate_handler![
                 super::get_prayer_preferences,
-                super::set_prayer_preferences
+                super::set_prayer_preferences,
+                crate::commands::location::set_location,
+                crate::commands::settings::set_setting,
+                crate::commands::settings::get_setting
             ])
             .build(mock_context(noop_assets()))
             .expect("build mock app");
@@ -606,5 +676,28 @@ mod tests {
             serde_json::json!({ "preferences": { "volume": 42 } }),
         );
         assert_eq!(after["volume"], 42);
+
+        // All three mutation commands keep their JS-facing argument names and
+        // run their production hooks safely on a MockRuntime app (NFR-1).
+        assert_eq!(
+            invoke(
+                "set_location",
+                serde_json::json!({
+                    "location": { "city_id": null, "latitude": -6.2, "longitude": 106.8 }
+                }),
+            ),
+            serde_json::Value::Null
+        );
+        assert_eq!(
+            invoke(
+                "set_setting",
+                serde_json::json!({ "key": "locale", "value": "id" })
+            ),
+            serde_json::Value::Null
+        );
+        assert_eq!(
+            invoke("get_setting", serde_json::json!({ "key": "locale" })),
+            serde_json::json!("id")
+        );
     }
 }

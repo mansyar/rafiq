@@ -5,7 +5,7 @@ use rafiq_core::city::{find_city_by_id, validate_coordinates, City};
 use rafiq_core::storage::SettingsRepo;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{Runtime, State};
 
 /// Settings key used for the persisted prayer location (city or manual).
 pub const LOCATION_SETTING_KEY: &str = "prayer_location";
@@ -169,17 +169,30 @@ pub fn get_location(state: State<'_, AppState>) -> Result<Option<Location>, Stri
     get_location_impl(&conn)
 }
 
+/// Testable seam for [`set_location`]. `on_sync` runs after a successful
+/// write with `AppState::conn` unlocked (FR-1 / FR-2).
+pub(crate) fn set_location_with_sync(
+    state: &AppState,
+    location: Location,
+    on_sync: impl FnOnce(),
+) -> Result<(), String> {
+    crate::commands::settings::mutate_then_sync(
+        state,
+        |conn| set_location_impl(conn, location),
+        on_sync,
+    )
+}
+
 #[tauri::command]
-pub fn set_location(state: State<'_, AppState>, location: Location) -> Result<(), String> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|_| "app state lock poisoned".to_string())?;
-    let res = set_location_impl(&conn, location);
-    if res.is_ok() {
+pub fn set_location<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    state: State<'_, AppState>,
+    location: Location,
+) -> Result<(), String> {
+    set_location_with_sync(&state, location, || {
         crate::scheduler::request_reschedule();
-    }
-    res
+        crate::tray::runtime::refresh_once(&app);
+    })
 }
 
 #[tauri::command]
@@ -206,7 +219,17 @@ pub fn get_resolved_location(
 
 #[cfg(test)]
 mod tests {
-    use crate::commands::test_support::conn;
+    use crate::commands::test_support::{conn, test_dir};
+    use crate::commands::AppState;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+
+    fn state_with_db(name: &str) -> AppState {
+        AppState {
+            conn: Mutex::new(conn(name)),
+            data_dir: test_dir(name),
+        }
+    }
 
     #[test]
     fn get_location_returns_none_initially() {
@@ -450,5 +473,40 @@ mod tests {
         assert_eq!(json["timezone_fallback"], false);
         assert_eq!(json["timezone_source"], "override");
         assert_eq!(json["timezone"], "Europe/London");
+    }
+
+    #[test]
+    fn set_location_sync_hook_runs_with_conn_unlocked() {
+        let state = state_with_db("cmd-loc-sync-ok");
+        let calls = AtomicUsize::new(0);
+        let location = super::Location::from_manual(-6.2, 106.8);
+        super::set_location_with_sync(&state, location.clone(), || {
+            assert!(
+                state.conn.try_lock().is_ok(),
+                "sync hook must run after the conn guard is dropped"
+            );
+            calls.fetch_add(1, Ordering::SeqCst);
+        })
+        .unwrap();
+
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            super::get_location_impl(&state.conn.lock().unwrap()).unwrap(),
+            Some(location)
+        );
+    }
+
+    #[test]
+    fn failed_location_write_does_not_sync() {
+        let state = state_with_db("cmd-loc-sync-fail");
+        let mut called = false;
+        let error = super::set_location_with_sync(
+            &state,
+            super::Location::from_city("not-a-real-city"),
+            || called = true,
+        )
+        .unwrap_err();
+        assert!(error.contains("not found"), "unexpected error: {error}");
+        assert!(!called, "failed writes must not trigger the sync hook");
     }
 }

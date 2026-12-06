@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": ["20261203-prayer-preferences"],
   "created_at": "2026-12-06T11:50:00+11:00",
-  "updated_at": "2026-12-06T12:00:00+11:00",
+  "updated_at": "2026-12-06T12:12:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "fix/20261206-freshness-gaps",
@@ -14,11 +14,11 @@
   "base_sha": "014fc0d50e8053cfe9baa5e8e432f9fe67d61b56",
   "progress": {
     "phases_total": 3,
-    "phases_verified": 0,
+    "phases_verified": 1,
     "tasks_total": 7,
-    "tasks_done": 0
+    "tasks_done": 3
   },
-  "last_checkpoint": null,
+  "last_checkpoint": "4631557",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

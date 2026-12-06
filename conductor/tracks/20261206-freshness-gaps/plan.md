@@ -14,16 +14,19 @@
 - **Covers:** FR-1, FR-2, FR-6, NFR-1, NFR-3, AC-1, AC-5
 - **Touches:** `src-tauri/src/commands/location.rs`, `src-tauri/src/commands/prayer.rs`, `src-tauri/src/commands/settings.rs`, `src-tauri/src/tray/mod.rs`
 - **Verification:** `pnpm check:rust && cargo test --workspace`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** `4631557`
+- **Evidence:** `conductor/tracks/20261206-freshness-gaps/verification/phase-1.md`
 
-- [ ] **P1.T1: Add lock-free post-mutation scheduler and tray sync** — covers: FR-1, FR-2
-  - [ ] **P1.T1.1:** Extract a testable post-mutation helper/callback seam so `set_location`, `set_prayer_preferences`, and prayer/location-affecting `set_setting` scope and drop the `AppState::conn` mutex guard before running the sync hook.
-  - [ ] **P1.T1.2:** Inject `app: tauri::AppHandle` into `set_location`, `set_prayer_preferences`, and `set_setting` (preserving all 51 IPC command names and JS-facing arguments) and wire the production hook to call `crate::scheduler::request_reschedule()` and `crate::tray::runtime::refresh_once(&app)`.
-- [ ] **P1.T2: Add Rust regression tests for mutation sync and contract stability** — covers: FR-1, FR-2, NFR-1, AC-1
-  - [ ] **P1.T2.1:** Add unit tests asserting the sync hook executes with `state.conn.try_lock().is_ok()` on successful `set_location`, `set_prayer_preferences`, and prayer/location-affecting `set_setting` writes.
-  - [ ] **P1.T2.2:** Add unit tests asserting failed writes and unrelated `set_setting` keys do not invoke the sync hook, and confirm the 51-command contract and `SCHEMA_VERSION = 4` remain intact.
-- [ ] **P1.T3: Fix `countdown_row` doc comment** — covers: FR-6, AC-5
-  - [ ] **P1.T3.1:** Update `src-tauri/src/tray/mod.rs` so `countdown_row`'s doc comment describes the supplied display offset rather than `"user's local offset"`.
+- [x] **P1.T1: Add lock-free post-mutation scheduler and tray sync** — covers: FR-1, FR-2
+  - [x] **P1.T1.1:** Extract a testable post-mutation helper/callback seam so `set_location`, `set_prayer_preferences`, and prayer/location-affecting `set_setting` scope and drop the `AppState::conn` mutex guard before running the sync hook.
+  - [x] **P1.T1.2:** Inject `app: tauri::AppHandle` into `set_location`, `set_prayer_preferences`, and `set_setting` (preserving all 51 IPC command names and JS-facing arguments) and wire the production hook to call `crate::scheduler::request_reschedule()` and `crate::tray::runtime::refresh_once(&app)`.
+- [x] **P1.T2: Add Rust regression tests for mutation sync and contract stability** — covers: FR-1, FR-2, NFR-1, AC-1
+  - [x] **P1.T2.1:** Add unit tests asserting the sync hook executes with `state.conn.try_lock().is_ok()` on successful `set_location`, `set_prayer_preferences`, and prayer/location-affecting `set_setting` writes.
+  - [x] **P1.T2.2:** Add unit tests asserting failed writes and unrelated `set_setting` keys do not invoke the sync hook, and confirm the 51-command contract and `SCHEMA_VERSION = 4` remain intact.
+- [x] **P1.T3: Fix `countdown_row` doc comment** — covers: FR-6, AC-5
+  - [x] **P1.T3.1:** Update `src-tauri/src/tray/mod.rs` so `countdown_row`'s doc comment describes the supplied display offset rather than `"user's local offset"`.
 
 ## Phase 2: Frontend Location-Cache and Log-Range Freshness
 

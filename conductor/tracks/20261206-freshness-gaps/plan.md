@@ -72,16 +72,19 @@
 - **Covers:** F1, F2, F3, F4, F5
 - **Touches:** `src/pages/log.tsx`, `src/pages/log.test.tsx`, `src/components/layout.test.tsx`, `src/pages/today.test.tsx`, `src/pages/settings.test.tsx`, `src/components/command/command-palette.test.tsx`, `src/components/location-picker.test.tsx`, `src-tauri/src/tray/runtime.rs`
 - **Verification:** `pnpm check:ui && pnpm test && pnpm check:rust`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** `dc50cf6`
+- **Evidence:** `conductor/tracks/20261206-freshness-gaps/verification/phase-R1.md`
 
-- [ ] **R1.T1: Resolve F1 — show the log loading state while the location is pending** — covers: F1
-  - [ ] **R1.T1.1:** In `src/pages/log.tsx`, derive `isLogLoading = locationQuery.isPending || logQuery.isLoading` and use it for the loading status and the Today/grid block guards.
-  - [ ] **R1.T1.2:** In `src/pages/log.test.tsx`, assert the loading status renders and no prayer "Log" button or empty-state message appears while `getResolvedLocation` is pending.
-- [ ] **R1.T2: Resolve F2 — route `layout.test.tsx` through the mocked location helper** — covers: F2
-  - [ ] **R1.T2.1:** Override `resolvedLocationQueryOptions` in the `@/lib/prayer` mock in `src/components/layout.test.tsx` so its `queryFn` is the mocked `getResolvedLocation`, and assert the mock is called.
-- [ ] **R1.T3: Resolve F3 — make consumer mocks delegate to the real helper and assert usage** — covers: F3
-  - [ ] **R1.T3.1:** In `today.test.tsx`, `log.test.tsx`, `settings.test.tsx`, `command-palette.test.tsx`, and `location-picker.test.tsx`, wrap `original.resolvedLocationQueryOptions()` in `vi.fn(...)` (real key, `staleTime`, `refetchOnWindowFocus`; `queryFn` swapped for the mocked `getResolvedLocation`) and assert `resolvedLocationQueryOptions` is called in each suite.
-- [ ] **R1.T4: Resolve F4 — use `RESOLVED_LOCATION_QUERY_KEY` in `log.test.tsx`** — covers: F4
-  - [ ] **R1.T4.1:** Replace the raw `['resolved-location']` literal in `client.setQueryData(...)` with `RESOLVED_LOCATION_QUERY_KEY`.
-- [ ] **R1.T5: Resolve F5 — update the `refresh_once` doc comment** — covers: F5
-  - [ ] **R1.T5.1:** Note in `src-tauri/src/tray/runtime.rs` that `refresh_once` also runs after location, prayer-preference, and schedule-affecting setting writes.
+- [x] **R1.T1: Resolve F1 — show the log loading state while the location is pending** — covers: F1
+  - [x] **R1.T1.1:** In `src/pages/log.tsx`, derive `isLogLoading = locationQuery.isPending || logQuery.isLoading` and use it for the loading status and the Today/grid block guards.
+  - [x] **R1.T1.2:** In `src/pages/log.test.tsx`, assert the loading status renders and no prayer "Log" button or empty-state message appears while `getResolvedLocation` is pending.
+- [x] **R1.T2: Resolve F2 — route `layout.test.tsx` through the mocked location helper** — covers: F2
+  - [x] **R1.T2.1:** Override `resolvedLocationQueryOptions` in the `@/lib/prayer` mock in `src/components/layout.test.tsx` so its `queryFn` is the mocked `getResolvedLocation`, and assert the mock is called.
+- [x] **R1.T3: Resolve F3 — make consumer mocks delegate to the real helper and assert usage** — covers: F3
+  - [x] **R1.T3.1:** In `today.test.tsx`, `log.test.tsx`, `settings.test.tsx`, `command-palette.test.tsx`, and `location-picker.test.tsx`, wrap `original.resolvedLocationQueryOptions()` in `vi.fn(...)` (real key, `staleTime`, `refetchOnWindowFocus`; `queryFn` swapped for the mocked `getResolvedLocation`) and assert `resolvedLocationQueryOptions` is called in each suite.
+- [x] **R1.T4: Resolve F4 — use `RESOLVED_LOCATION_QUERY_KEY` in `log.test.tsx`** — covers: F4
+  - [x] **R1.T4.1:** Replace the raw `['resolved-location']` literal in `client.setQueryData(...)` with `RESOLVED_LOCATION_QUERY_KEY`.
+- [x] **R1.T5: Resolve F5 — update the `refresh_once` doc comment** — covers: F5
+  - [x] **R1.T5.1:** Note in `src-tauri/src/tray/runtime.rs` that `refresh_once` also runs after location, prayer-preference, and schedule-affecting setting writes.

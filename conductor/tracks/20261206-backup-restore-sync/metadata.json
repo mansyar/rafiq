@@ -1,0 +1,31 @@
+{
+  "id": "20261206-backup-restore-sync",
+  "title": "Reschedule reminders and refresh tray immediately after backup or snapshot restore",
+  "type": "bug",
+  "status": "new",
+  "priority": "medium",
+  "depends_on": ["20261206-freshness-gaps"],
+  "created_at": "2026-12-06T21:42:25+11:00",
+  "updated_at": "2026-12-06T21:42:25+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "fix/20261206-backup-restore-sync",
+  "base_branch": "main",
+  "base_sha": "41349cefacd18b3d13de64bf599e5745feb4a4ef",
+  "progress": {
+    "phases_total": 1,
+    "phases_verified": 0,
+    "tasks_total": 3,
+    "tasks_done": 0
+  },
+  "last_checkpoint": null,
+  "review_verdict": null,
+  "review_rounds": 0,
+  "doc_sync": "pending",
+  "pr_url": null,
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null
+}

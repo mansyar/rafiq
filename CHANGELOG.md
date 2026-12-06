@@ -5,6 +5,14 @@ All notable changes to Rafiq will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Prayer-time and tray freshness: changing the city, calculation method, timezone override, or high-latitude rule now refreshes the system tray immediately (after the SQLite lock is released) instead of waiting up to 30 seconds for the background tick.
+- `resolved-location` is no longer cached for five minutes in Today, Log, Settings, the command palette, and the location picker; it refetches freshly on mount and window focus.
+- `/log` and the command palette wait for `resolved-location` to settle before issuing date-keyed prayer-log and analytics requests, avoiding speculative device-date fetches while still falling back to the device date if location resolution fails.
+
 ## [1.6.0] - 2026-12-06
 
 Resilience and Reach - backup and restore, a command palette and shortcut sheet, a blocking accessibility gate, and cross-platform packaged smoke coverage.

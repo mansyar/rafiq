@@ -1,6 +1,6 @@
 # Conductor Roadmap
 
-<!-- next-rm-id: 19 -->
+<!-- next-rm-id: 20 -->
 
 > Planned and future work. The roadmap stores **intent** — ordering, priority,
 > and dependencies — not live state. `conductor-status` joins every entry whose
@@ -21,13 +21,13 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
+| RM-19 | Reschedule reminders and refresh tray immediately after backup or snapshot restore | bug | medium | 20261206-freshness-gaps | — | conductor-new-track:20261206-freshness-gaps |
 
 ## Later
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
 | RM-14 | Move Quran and city data into content packs with signed manifests and rollback | refactor | low | RM-13 | — | user |
-| RM-15 | Close residual location-cache, log-range, and tray-label freshness gaps | bug | low | RM-7 | — | user |
 | RM-16 | Run a recurring dependency and toolchain review cadence | chore | low | - | - | user |
 
 ## Dropped

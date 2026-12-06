@@ -14,12 +14,21 @@ vi.mock('@/components/daily-reflection-card', () => ({
   DailyReflectionCard: () => null,
 }));
 
-vi.mock('@/lib/prayer', async (importOriginal) => ({
-  ...(await importOriginal()),
-  getResolvedLocation: vi.fn(),
-  getCalculationMethod: vi.fn(),
-  getPrayerTimes: vi.fn(),
-}));
+vi.mock('@/lib/prayer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/prayer')>();
+  const getResolvedLocation = vi.fn();
+  return {
+    ...original,
+    getResolvedLocation,
+    RESOLVED_LOCATION_QUERY_KEY: original.RESOLVED_LOCATION_QUERY_KEY,
+    resolvedLocationQueryOptions: vi.fn(() => ({
+      ...original.resolvedLocationQueryOptions(),
+      queryFn: getResolvedLocation,
+    })),
+    getCalculationMethod: vi.fn(),
+    getPrayerTimes: vi.fn(),
+  };
+});
 
 vi.mock('@/lib/prayer-preferences', () => ({
   getPrayerPreferences: vi.fn(),
@@ -33,6 +42,7 @@ import {
   getResolvedLocation,
   type PrayerTimes,
   type ResolvedLocation,
+  resolvedLocationQueryOptions,
 } from '@/lib/prayer';
 import { getPrayerPreferences, type PrayerPreferences } from '@/lib/prayer-preferences';
 import { Today } from '@/pages/today';
@@ -166,6 +176,7 @@ describe('Today timezone display', () => {
     renderPage();
 
     const list = await prayerList();
+    expect(resolvedLocationQueryOptions).toHaveBeenCalled();
     expect(within(list).getByText('04:30')).toBeInTheDocument();
     expect(within(list).getByText('12:00')).toBeInTheDocument();
     expect(within(list).getByText('15:15')).toBeInTheDocument();

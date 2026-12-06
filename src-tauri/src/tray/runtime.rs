@@ -7,7 +7,7 @@ use std::sync::{Mutex, OnceLock};
 use chrono::{Local, Utc};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, Wry};
+use tauri::{AppHandle, Manager, Runtime, State, Wry};
 use tauri_plugin_notification::NotificationExt;
 
 use super::{should_show_tray_hint, TrayLabels, TRAY_HINT_SHOWN_KEY};
@@ -140,8 +140,9 @@ fn maybe_show_tray_hint(app: &AppHandle) {
 }
 
 /// Recompute the next prayer and refresh the disabled info row + tooltip.
-/// Runs on init and on the ~30 s refresh tick (FR-3 / FR-5 / NFR-3).
-pub fn refresh_once(app: &AppHandle) {
+/// Runs on init, on the ~30 s refresh tick, and after successful location,
+/// prayer-preference, and schedule-affecting setting writes (FR-3 / FR-5 / NFR-3).
+pub fn refresh_once<R: Runtime>(app: &AppHandle<R>) {
     let handles = match app.try_state::<TrayHandles>() {
         Some(h) => h,
         None => return,

@@ -12,9 +12,9 @@ import {
   getCalculationMethod,
   getNextPrayer,
   getPrayerTimes,
-  getResolvedLocation,
   type PrayerName,
   type PrayerTimes,
+  resolvedLocationQueryOptions,
   todayDateString,
 } from '@/lib/prayer';
 import { getPrayerPreferences, PRAYER_PREFERENCES_QUERY_KEY } from '@/lib/prayer-preferences';
@@ -32,11 +32,7 @@ const DISPLAY_ORDER: readonly PrayerName[] = [
 function useTodayQuery() {
   const { i18n } = useTranslation();
 
-  const resolved = useQuery({
-    queryKey: ['resolved-location'],
-    queryFn: getResolvedLocation,
-    staleTime: 1000 * 60 * 5,
-  });
+  const resolved = useQuery(resolvedLocationQueryOptions());
 
   const method = useQuery({
     queryKey: ['prayer-method'],

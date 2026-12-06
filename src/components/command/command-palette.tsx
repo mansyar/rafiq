@@ -10,7 +10,7 @@ import {
   resolveQuranQuery,
 } from '@/lib/commands';
 import { getPrayerLog, LOGGABLE_PRAYERS, logQueryKeys } from '@/lib/log';
-import { getResolvedLocation, todayDateString } from '@/lib/prayer';
+import { resolvedLocationQueryOptions, todayDateString } from '@/lib/prayer';
 import { listSurahs, type Surah } from '@/lib/quran';
 import { commandTranslate, useCommandActions } from './use-command-actions';
 
@@ -74,16 +74,12 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
 
-  const locationQuery = useQuery({
-    queryKey: ['resolved-location'],
-    queryFn: getResolvedLocation,
-    staleTime: 5 * 60 * 1000,
-  });
+  const locationQuery = useQuery(resolvedLocationQueryOptions());
   const today = todayDateString(new Date(), locationQuery.data?.timezone);
   const logQuery = useQuery({
     queryKey: logQueryKeys.range(today, today),
     queryFn: () => getPrayerLog(today, today),
-    enabled: open,
+    enabled: open && !locationQuery.isPending,
   });
   const surahQuery = useQuery({
     // Shares the Quran list page's cache entry instead of fetching a second copy.

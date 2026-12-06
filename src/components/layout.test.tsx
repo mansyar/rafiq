@@ -18,11 +18,20 @@ vi.mock('@/lib/log', async (importOriginal) => ({
   getPrayerLog: vi.fn(),
   logPrayer: vi.fn(),
 }));
-vi.mock('@/lib/prayer', async (importOriginal) => ({
-  ...(await importOriginal()),
-  getResolvedLocation: vi.fn(),
-  todayDateString: vi.fn(() => '2026-08-25'),
-}));
+vi.mock('@/lib/prayer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/prayer')>();
+  const getResolvedLocation = vi.fn();
+  return {
+    ...original,
+    getResolvedLocation,
+    RESOLVED_LOCATION_QUERY_KEY: original.RESOLVED_LOCATION_QUERY_KEY,
+    resolvedLocationQueryOptions: vi.fn(() => ({
+      ...original.resolvedLocationQueryOptions(),
+      queryFn: getResolvedLocation,
+    })),
+    todayDateString: vi.fn(() => '2026-08-25'),
+  };
+});
 vi.mock('@/lib/quran', async (importOriginal) => ({
   ...(await importOriginal()),
   listSurahs: vi.fn(),
@@ -122,6 +131,7 @@ describe('Layout global shortcuts', () => {
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
 
     expect(await screen.findByRole('dialog', { name: 'Command palette' })).toBeTruthy();
+    await waitFor(() => expect(getResolvedLocation).toHaveBeenCalled());
   });
 
   it('opens the shortcut sheet with ? and ignores ? while typing', async () => {

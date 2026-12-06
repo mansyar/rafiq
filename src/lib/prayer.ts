@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query';
 import { invoke } from '@tauri-apps/api/core';
 
 // ── Types mirrored from Rust ──────────────────────────────────────────────
@@ -100,6 +101,21 @@ export interface ResolvedLocation {
 
 export async function getResolvedLocation(): Promise<ResolvedLocation | null> {
   return invoke<ResolvedLocation | null>('get_resolved_location');
+}
+
+export const RESOLVED_LOCATION_QUERY_KEY = ['resolved-location'] as const;
+
+/**
+ * Shared freshness policy. `get_resolved_location` is a local IPC read, so a
+ * five-minute cache would delay device-timezone updates for manual coordinates.
+ */
+export function resolvedLocationQueryOptions() {
+  return queryOptions({
+    queryKey: RESOLVED_LOCATION_QUERY_KEY,
+    queryFn: getResolvedLocation,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
 }
 
 export async function getScheduledNextPrayer(): Promise<{ prayer: string; time: string } | null> {

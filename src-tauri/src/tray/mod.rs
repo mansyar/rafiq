@@ -17,7 +17,8 @@ fn capitalize(s: &str) -> String {
 
 /// Format the disabled info-row text for the next upcoming prayer,
 /// e.g. prefix="Next:", prayer="asr" → `"Next: Asr · 16:12"` rendered in the
-/// user's local offset. FR-3 / AC-3.
+/// supplied display `offset` (the resolved location's zone when available,
+/// otherwise the device offset). FR-3 / AC-3.
 pub fn countdown_row(
     prefix: &str,
     prayer: &str,

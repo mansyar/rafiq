@@ -103,13 +103,16 @@
 - **Covers:** FR-10, FR-11, NFR-4, NFR-6, AC-8
 - **Touches:** `src/lib/packs.ts`, `src/lib/packs.test.ts`, `src/components/content-packs-section.tsx`, `src/components/content-packs-section.test.tsx`, `src/pages/settings.tsx`, `src/pages/settings.test.tsx`, `src/i18n/en.json`, `src/i18n/id.json`, `e2e/helpers/**`, `e2e/content-packs.spec.ts`, `e2e/a11y/settings.a11y.spec.ts`, `e2e/a11y/keyboard.spec.ts`
 - **Verification:** `pnpm verify && pnpm e2e && pnpm test:a11y`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** `6d85703`
+- **Evidence:** `conductor/tracks/20261207-content-packs/verification/phase-5.md`
 
-- [ ] **P5.T1: Add typed frontend IPC wrappers and React Query invalidation helpers** — covers: FR-10
-  - [ ] **P5.T1.1: Create `src/lib/packs.ts` and `src/lib/packs.test.ts` wrapping the 5 pack commands and invalidating Quran/City queries after install, rollback, or reset**
-- [ ] **P5.T2: Build Settings Content packs section with accessible modals and EN/ID i18n** — covers: FR-10, FR-11, NFR-4
-  - [ ] **P5.T2.1: Add `src/components/content-packs-section.tsx` showing `quran` and `cities` status (active/bundled/previous versions, recovery notice), **Import pack** (native dialog → inspect summary → confirm), **Rollback**, and **Reset to bundled** (with Escape-to-close + focus return)**
-  - [ ] **P5.T2.2: Mount in `src/pages/settings.tsx`, add complete `en.json` and `id.json` keys, and cover with Vitest component tests**
-- [ ] **P5.T3: Add Playwright E2E and WCAG 2.2 A/AA axe + keyboard coverage** — covers: AC-8, NFR-4, NFR-6
-  - [ ] **P5.T3.1: Extend E2E mock Tauri layer with the 5 pack commands and add `e2e/content-packs.spec.ts` (import happy path, downgrade/invalid error, rollback, reset, recovery notice)**
-  - [ ] **P5.T3.2: Ensure Settings Content packs states pass `pnpm test:a11y` in both `en` and `id` at zero violations of any impact and add keyboard/Escape focus-return assertions**
+- [x] **P5.T1: Add typed frontend IPC wrappers and React Query invalidation helpers** — covers: FR-10
+  - [x] **P5.T1.1: Create `src/lib/packs.ts` and `src/lib/packs.test.ts` wrapping the 5 pack commands and invalidating Quran/City queries after install, rollback, or reset**
+- [x] **P5.T2: Build Settings Content packs section with accessible modals and EN/ID i18n** — covers: FR-10, FR-11, NFR-4
+  - [x] **P5.T2.1: Add `src/components/content-packs-section.tsx` showing `quran` and `cities` status (active/bundled/previous versions, recovery notice), **Import pack** (native dialog → inspect summary → confirm), **Rollback**, and **Reset to bundled** (with Escape-to-close + focus return)**
+  - [x] **P5.T2.2: Mount in `src/pages/settings.tsx`, add complete `en.json` and `id.json` keys, and cover with Vitest component tests**
+- [x] **P5.T3: Add Playwright E2E and WCAG 2.2 A/AA axe + keyboard coverage** — covers: AC-8, NFR-4, NFR-6
+  - [x] **P5.T3.1: Extend E2E mock Tauri layer with the 5 pack commands and add `e2e/content-packs.spec.ts` (import happy path, downgrade/invalid error, rollback, reset, recovery notice)**
+  - [x] **P5.T3.2: Ensure Settings Content packs states pass `pnpm test:a11y` in both `en` and `id` at zero violations of any impact and add keyboard/Escape focus-return assertions**

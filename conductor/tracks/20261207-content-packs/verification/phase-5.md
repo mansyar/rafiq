@@ -61,3 +61,11 @@
 - Task commits: `804a61a` (P5.T1), `6475151` (P5.T2), `b1afb18` (P5.T3). This evidence file is committed separately.
 - `pnpm verify && pnpm e2e && pnpm test:a11y` was run in the foreground after all fixes and returned exit code 0.
 - Two earlier targeted runs failed (locator/format/type defects) and were fixed; the final full chain is the authoritative result.
+
+
+## Primary verification
+
+- **Command:** `pnpm verify && pnpm e2e && pnpm test:a11y`
+- **Exit code:** `0`
+- **Result:** verified (version check, biome 223 files, tsc, 588 Vitest tests, 6 `test:packs` tests, 29 audit tests, 21 diff-coverage tests, 79 native-smoke tests, 13 schema-compat tests, rustfmt, clippy `-D warnings`, 194 `rafiq` lib tests + 6 storage integration + 289 `rafiq-core` tests, 68 Playwright E2E tests, 15 WCAG 2.2 A/AA axe + keyboard tests).
+- **Checkpoint:** `6d85703`

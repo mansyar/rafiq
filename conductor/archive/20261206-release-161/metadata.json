@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": ["20261206-freshness-gaps", "20261206-backup-restore-sync"],
   "created_at": "2026-12-06T23:20:06+11:00",
-  "updated_at": "2026-12-07T00:06:07+11:00",
+  "updated_at": "2026-12-07T17:05:58+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261206-release-161",
@@ -14,11 +14,11 @@
   "base_sha": "5ed82d8614a7817f195965b1583aba1cf4ec4a8c",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 2,
+    "phases_verified": 4,
     "tasks_total": 41,
-    "tasks_done": 25
+    "tasks_done": 41
   },
-  "last_checkpoint": "b2d914e",
+  "last_checkpoint": "d56c9493615f99034bfc5ec6fae9c8090a68a565",
   "review_verdict": "PASS",
   "review_rounds": 2,
   "doc_sync": "updated",
@@ -27,5 +27,35 @@
   "revert_commit": null,
   "revert_pr_url": null,
   "archived_at": "2026-12-07",
-  "archive_path": "conductor/archive/20261206-release-161"
+  "archive_path": "conductor/archive/20261206-release-161",
+  "release": {
+    "tag": "v1.6.1",
+    "url": "https://github.com/mansyar/rafiq/releases/tag/v1.6.1",
+    "merge_commit": "d56c9493615f99034bfc5ec6fae9c8090a68a565",
+    "workflow_run_id": 47760149670,
+    "workflow_run_url": "https://github.com/mansyar/rafiq/actions/runs/47760149670",
+    "workflow_status": "success",
+    "assets": [
+      "latest.json",
+      "Rafiq_1.6.1_x64-setup.exe",
+      "Rafiq_1.6.1_x64-setup.exe.sig",
+      "Rafiq_1.6.1_aarch64.dmg",
+      "Rafiq_1.6.1_aarch64.app.tar.gz",
+      "Rafiq_1.6.1_aarch64.app.tar.gz.sig",
+      "Rafiq_1.6.1_amd64.AppImage",
+      "Rafiq_1.6.1_amd64.AppImage.sig",
+      "Rafiq_1.6.1_amd64.deb",
+      "Rafiq_1.6.1_amd64.deb.sig",
+      "Rafiq-1.6.1-1.x86_64.rpm",
+      "Rafiq-1.6.1-1.x86_64.rpm.sig"
+    ],
+    "installer_smoke": {
+      "status": "pass",
+      "installer_sha256": "30190484DAD333BEFA3BAB72F7C2B852AE4BA1313E13C896BC1984E72724A91C",
+      "app_version": "Rafiq v1.6.1",
+      "schema_version": 4,
+      "snapshots_created": 0,
+      "authenticode": "NotSigned"
+    }
+  }
 }

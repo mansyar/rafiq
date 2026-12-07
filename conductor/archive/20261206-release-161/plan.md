@@ -59,7 +59,10 @@
 - **Covers:** FR-9, NFR-1, NFR-3, NFR-8, AC-8
 - **Touches:** `conductor/tracks/20261206-release-161/`, `conductor/archive/20261206-release-161/`, `conductor/tracks.md`
 - **Verification:** `gh pr view <release-pr> --json state,mergeable,mergeStateStatus,headRefOid && gh pr checks <release-pr>`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified (PR #31 open and green 11/11 checks at `8a0bb00`, archived with `[x]`)
+- **Checkpoint:** `8a0bb00`
+- **Evidence:** `https://github.com/mansyar/rafiq/pull/31`
 
 - [x] **P3.T1: Open the `1.6.1` release PR against `main`** — covers: FR-9, NFR-8, AC-8
   - [x] **P3.T1.1: Write `pr.md` with the 1.6.1 summary, requirements coverage, verification matrix, and rollback note**
@@ -67,8 +70,8 @@
 - [x] **P3.T2: Archive the track in a single completion commit** — covers: FR-9, NFR-8, AC-8
   - [x] **P3.T2.1: Move `conductor/tracks/20261206-release-161` to `conductor/archive/20261206-release-161`**
   - [x] **P3.T2.2: Mark `conductor/tracks.md` `[x]`, update archived `metadata.json` (`status: complete`, `pr_url`, `archive_path`), and push the completion commit**
-- [ ] **P3.T3: Confirm all 11 release PR CI checks are green and mergeable** — covers: FR-9, NFR-1, AC-8
-  - [ ] **P3.T3.1: Confirm `rust`, `frontend`, `accessibility`, `audit`, `diff-coverage`, 3-OS `e2e`, `native-smoke`, `native-smoke-macos`, and `native-smoke-linux` all pass**
+- [x] **P3.T3: Confirm all 11 release PR CI checks are green and mergeable** — covers: FR-9, NFR-1, AC-8
+  - [x] **P3.T3.1: Confirm `rust`, `frontend`, `accessibility`, `audit`, `diff-coverage`, 3-OS `e2e`, `native-smoke`, `native-smoke-macos`, and `native-smoke-linux` all pass**
 
 ## Phase 4: Merge, Tag `v1.6.1`, Publish, and Verify Installer
 
@@ -77,19 +80,22 @@
 - **Covers:** FR-9, FR-10, FR-11, FR-12, FR-13, NFR-3, NFR-6, NFR-7, NFR-8, AC-8, AC-9, AC-10, AC-11, AC-12
 - **Touches:** `conductor/archive/20261206-release-161/verification/phase-4.md`, `conductor/archive/20261206-release-161/metadata.json`
 - **Verification:** `gh release view v1.6.1 --json tagName,url,assets`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified (PR #31 merged at `d56c949`; tag `v1.6.1` run `47760149670` succeeded 3/3 OSes; all 12 assets + `latest.json` + `.sig` verified; published Windows NSIS installer reported `Rafiq v1.6.1` on schema-v4 data without migration or spurious snapshots)
+- **Checkpoint:** `d56c9493615f99034bfc5ec6fae9c8090a68a565`
+- **Evidence:** `conductor/archive/20261206-release-161/verification/phase-4.md`
 
-- [ ] **P4.T1: Merge the release PR after explicit user approval** — covers: FR-9, NFR-8, AC-8
-  - [ ] **P4.T1.1: Merge with a merge commit, record the merge SHA, sync local `main`, and delete the release branch locally and on `origin`**
-- [ ] **P4.T2: Tag `v1.6.1` and watch the 3-OS release workflow** — covers: FR-10, NFR-3, NFR-7, AC-9
-  - [ ] **P4.T2.1: Create annotated tag `v1.6.1` on the merged `main` commit and push the tag to `origin`**
-  - [ ] **P4.T2.2: Watch `.github/workflows/release.yml` succeed on Windows, macOS, and Linux**
-- [ ] **P4.T3: Verify published GitHub Release assets and updater manifest** — covers: FR-11, NFR-6, NFR-7, AC-10
-  - [ ] **P4.T3.1: Confirm Windows NSIS, macOS DMG + `.app.tar.gz`, Linux AppImage/deb/rpm, `latest.json` (`version: "1.6.1"`), and per-platform `.sig` files**
-  - [ ] **P4.T3.2: Confirm updater artifacts are signed while OS binaries remain unsigned**
-- [ ] **P4.T4: Smoke the published Windows NSIS installer** — covers: FR-12, AC-11
-  - [ ] **P4.T4.1: Install from the published `v1.6.1` NSIS asset and confirm `Rafiq v1.6.1` launches cleanly**
-  - [ ] **P4.T4.2: Confirm an isolated copy of existing schema-v4 data opens and restarts without triggering a migration or creating a snapshot**
-- [ ] **P4.T5: Record post-release evidence in the archive** — covers: FR-13, NFR-3, AC-12
-  - [ ] **P4.T5.1: Write `conductor/archive/20261206-release-161/verification/phase-4.md` and update archived `metadata.json` with release URL, merge SHA, tag, workflow run/status, asset list, and installer smoke results**
-  - [ ] **P4.T5.2: Commit and push the post-release archive evidence to `main`**
+- [x] **P4.T1: Merge the release PR after explicit user approval** — covers: FR-9, NFR-8, AC-8
+  - [x] **P4.T1.1: Merge with a merge commit, record the merge SHA, sync local `main`, and delete the release branch locally and on `origin`**
+- [x] **P4.T2: Tag `v1.6.1` and watch the 3-OS release workflow** — covers: FR-10, NFR-3, NFR-7, AC-9
+  - [x] **P4.T2.1: Create annotated tag `v1.6.1` on the merged `main` commit and push the tag to `origin`**
+  - [x] **P4.T2.2: Watch `.github/workflows/release.yml` succeed on Windows, macOS, and Linux**
+- [x] **P4.T3: Verify published GitHub Release assets and updater manifest** — covers: FR-11, NFR-6, NFR-7, AC-10
+  - [x] **P4.T3.1: Confirm Windows NSIS, macOS DMG + `.app.tar.gz`, Linux AppImage/deb/rpm, `latest.json` (`version: "1.6.1"`), and per-platform `.sig` files**
+  - [x] **P4.T3.2: Confirm updater artifacts are signed while OS binaries remain unsigned**
+- [x] **P4.T4: Smoke the published Windows NSIS installer** — covers: FR-12, AC-11
+  - [x] **P4.T4.1: Install from the published `v1.6.1` NSIS asset and confirm `Rafiq v1.6.1` launches cleanly**
+  - [x] **P4.T4.2: Confirm an isolated copy of existing schema-v4 data opens and restarts without triggering a migration or creating a snapshot**
+- [x] **P4.T5: Record post-release evidence in the archive** — covers: FR-13, NFR-3, AC-12
+  - [x] **P4.T5.1: Write `conductor/archive/20261206-release-161/verification/phase-4.md` and update archived `metadata.json` with release URL, merge SHA, tag, workflow run/status, asset list, and installer smoke results**
+  - [x] **P4.T5.2: Commit and push the post-release archive evidence to `main`**

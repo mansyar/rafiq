@@ -2,8 +2,8 @@
 //!
 //! Nothing in this crate may depend on `tauri`, a `tauri-plugin-*`, or
 //! app-specific OS glue (NFR-3). Bundled assets stay in `src-tauri/assets/` and
-//! are embedded with `include_str!` from the workspace-relative path, so the
-//! packaged bytes are unchanged by the crate split.
+//! are mostly embedded with `include_str!` from the workspace-relative path;
+//! Quran and City data load from signed baseline packs at runtime instead.
 
 pub mod city;
 pub mod daily;

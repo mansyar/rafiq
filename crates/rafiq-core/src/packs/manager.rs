@@ -187,6 +187,67 @@ impl PackManager {
         ])
     }
 
+    /// Construct a manager and seed the live Quran/City stores from its
+    /// active packs. Use this at application startup (FR-3, FR-7).
+    pub fn new_and_sync_stores(
+        bundled_dir: impl Into<PathBuf>,
+        data_dir: impl Into<PathBuf>,
+        verifier: PackVerifier,
+    ) -> Result<Self, PackError> {
+        let manager = Self::new(bundled_dir, data_dir, verifier)?;
+        manager.apply_loaded_to_stores()?;
+        Ok(manager)
+    }
+
+    /// Seed the live stores from the active verified payloads.
+    pub fn apply_loaded_to_stores(&self) -> Result<(), PackError> {
+        for (_, verified) in self.loaded_packs()? {
+            Self::sync_store(&verified)?;
+        }
+        Ok(())
+    }
+
+    /// Push one verified payload into its live domain store.
+    fn sync_store(verified: &VerifiedPack) -> Result<(), PackError> {
+        match verified.manifest.pack_id {
+            PackId::Quran => {
+                let surahs = crate::quran::surahs_from_payload(&verified.payload)
+                    .map_err(|error| PackError::Domain(format!("quran: {error}")))?;
+                crate::quran::reload_surahs(surahs);
+            }
+            PackId::Cities => {
+                let cities = crate::city::cities_from_payload(&verified.payload)
+                    .map_err(|error| PackError::Domain(format!("cities: {error}")))?;
+                crate::city::reload_cities(cities);
+            }
+        }
+        Ok(())
+    }
+
+    /// Install a pack and immediately reload its live domain store.
+    pub fn install_pack_live(
+        &self,
+        path: impl AsRef<Path>,
+    ) -> Result<(PackStatus, VerifiedPack), PackError> {
+        let (status, verified) = self.install_pack(path)?;
+        Self::sync_store(&verified)?;
+        Ok((status, verified))
+    }
+
+    /// Roll back a pack and immediately reload its live domain store.
+    pub fn rollback_pack_live(&self, id: PackId) -> Result<(PackStatus, VerifiedPack), PackError> {
+        let (status, verified) = self.rollback_pack(id)?;
+        Self::sync_store(&verified)?;
+        Ok((status, verified))
+    }
+
+    /// Reset a pack to the bundled baseline and reload its live domain store.
+    pub fn reset_pack_live(&self, id: PackId) -> Result<(PackStatus, VerifiedPack), PackError> {
+        let (status, verified) = self.reset_pack(id)?;
+        Self::sync_store(&verified)?;
+        Ok((status, verified))
+    }
+
     /// Statuses for both pack types in stable `quran`, `cities` order.
     pub fn list_statuses(&self) -> Result<Vec<PackStatus>, PackError> {
         let store = self.internal_lock()?;
@@ -671,6 +732,7 @@ fn io_error(path: &Path, error: io::Error) -> PackError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     const MANAGER_KEY: &str = include_str!("fixtures/manager.pub");
     const QURAN_100: &[u8] = include_bytes!("fixtures/manager-quran-1.0.0.rafiqpack");
@@ -678,6 +740,12 @@ mod tests {
     const QURAN_120: &[u8] = include_bytes!("fixtures/manager-quran-1.2.0.rafiqpack");
     const CITIES_100: &[u8] = include_bytes!("fixtures/manager-cities-1.0.0.rafiqpack");
     const CITIES_110: &[u8] = include_bytes!("fixtures/manager-cities-1.1.0.rafiqpack");
+    const LIVE_QURAN_110: &[u8] = include_bytes!("fixtures/live-quran-1.1.0.rafiqpack");
+    const LIVE_CITIES_110: &[u8] = include_bytes!("fixtures/live-cities-1.1.0.rafiqpack");
+    const BASELINE_QURAN: &[u8] =
+        include_bytes!("../../../../src-tauri/assets/packs/quran.rafiqpack");
+    const BASELINE_CITIES: &[u8] =
+        include_bytes!("../../../../src-tauri/assets/packs/cities.rafiqpack");
 
     fn temp_root(tag: &str) -> PathBuf {
         let stamp = SystemTime::now()
@@ -968,6 +1036,66 @@ mod tests {
                 .pack_id,
             PackId::Cities
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// The upgrade fixtures carry the same domain payload as the baseline, so
+    /// parallel tests always see baseline data. Only the `Arc` identity and the
+    /// active version change, which is what proves live reload here.
+    #[test]
+    fn pack_changes_reload_live_domain_stores() {
+        let root = temp_root("live");
+        let bundled = root.join("bundled");
+        fs::create_dir_all(&bundled).unwrap();
+        fs::write(bundled.join("quran.rafiqpack"), BASELINE_QURAN).unwrap();
+        fs::write(bundled.join("cities.rafiqpack"), BASELINE_CITIES).unwrap();
+
+        let quran_dir = root.join("data").join(CONTENT_PACKS_DIR).join("quran");
+        fs::create_dir_all(&quran_dir).unwrap();
+        fs::write(quran_dir.join(ACTIVE_FILE), LIVE_QURAN_110).unwrap();
+        fs::write(quran_dir.join(PREVIOUS_FILE), BASELINE_QURAN).unwrap();
+        let cities_dir = root.join("data").join(CONTENT_PACKS_DIR).join("cities");
+        fs::create_dir_all(&cities_dir).unwrap();
+        fs::write(cities_dir.join(ACTIVE_FILE), LIVE_CITIES_110).unwrap();
+        fs::write(cities_dir.join(PREVIOUS_FILE), BASELINE_CITIES).unwrap();
+
+        let manager = PackManager::new_and_sync_stores(
+            bundled,
+            root.join("data"),
+            PackVerifier::embedded().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(quran_status(&manager).active_version, "1.1.0");
+        assert!(quran_status(&manager).can_rollback);
+
+        let initial_quran = crate::quran::all_surahs();
+        let initial_cities = crate::city::all_cities();
+        assert_eq!(initial_quran.len(), 114);
+        assert!(!initial_cities.is_empty());
+
+        manager.rollback_pack_live(PackId::Quran).unwrap();
+        let rolled_back = crate::quran::all_surahs();
+        assert!(!Arc::ptr_eq(&initial_quran, &rolled_back));
+        assert_eq!(quran_status(&manager).active_version, "1.0.0");
+
+        manager
+            .install_pack_live(import(&root, LIVE_QURAN_110))
+            .unwrap();
+        let installed = crate::quran::all_surahs();
+        assert!(!Arc::ptr_eq(&rolled_back, &installed));
+        assert_eq!(quran_status(&manager).active_version, "1.1.0");
+
+        manager.reset_pack_live(PackId::Quran).unwrap();
+        let reset = crate::quran::all_surahs();
+        assert!(!Arc::ptr_eq(&installed, &reset));
+        assert_eq!(quran_status(&manager).active_version, "1.0.0");
+
+        manager.reset_pack_live(PackId::Cities).unwrap();
+        let cities_reset = crate::city::all_cities();
+        assert!(!Arc::ptr_eq(&initial_cities, &cities_reset));
+        assert_eq!(cities_reset.len(), initial_cities.len());
+        assert_eq!(manager.list_statuses().unwrap()[1].active_version, "1.0.0");
+
         let _ = fs::remove_dir_all(&root);
     }
 }

@@ -8,9 +8,9 @@ use super::error::PackError;
 use super::manifest::{PackId, PackManifest};
 use super::validate::{validate_cities_payload, validate_quran_payload};
 
-/// Development/repository signing key used by `scripts/pack-content.mjs`
-/// fixtures. Production keys are injected through [`PackVerifier::new`].
-pub const EMBEDDED_PUBLIC_KEY: &str = include_str!("fixtures/dev.pub");
+/// The dedicated content-pack minisign public key. Only the public half lives
+/// in the repository; the signing key stays strictly outside git.
+pub const EMBEDDED_PUBLIC_KEY: &str = include_str!("public_key.pub");
 
 /// A fully verified content pack: signed metadata plus its domain payload.
 #[derive(Debug, Clone)]
@@ -34,7 +34,12 @@ impl PackVerifier {
         Ok(Self { public_key })
     }
 
-    /// Verifier for the repository's development fixtures.
+    /// Alias of [`PackVerifier::new`], for callers that supply a key explicitly.
+    pub fn with_public_key(public_key: impl Into<String>) -> Result<Self, PackError> {
+        Self::new(public_key)
+    }
+
+    /// Verifier for the committed, signed baseline packs.
     pub fn embedded() -> Result<Self, PackError> {
         Self::new(EMBEDDED_PUBLIC_KEY.trim())
     }
@@ -129,6 +134,17 @@ mod tests {
     const QURAN_PACK: &[u8] = include_bytes!("fixtures/quran.rafiqpack");
     const CITIES_PACK: &[u8] = include_bytes!("fixtures/cities.rafiqpack");
     const OTHER_KEY: &str = include_str!("fixtures/other.pub");
+    const DEV_KEY: &str = include_str!("fixtures/dev.pub");
+    const BASELINE_QURAN_PACK: &[u8] =
+        include_bytes!("../../../../src-tauri/assets/packs/quran.rafiqpack");
+    const BASELINE_CITIES_PACK: &[u8] =
+        include_bytes!("../../../../src-tauri/assets/packs/cities.rafiqpack");
+
+    /// Phase 1 fixtures are signed with the development key, not the
+    /// dedicated content-pack key used for the shipped baseline packs.
+    fn dev() -> PackVerifier {
+        PackVerifier::with_public_key(DEV_KEY.trim()).unwrap()
+    }
 
     /// Rebuild an archive with one entry replaced, preserving the other bytes.
     fn replace_entry(bytes: &[u8], name: &str, replacement: &[u8]) -> Vec<u8> {
@@ -163,7 +179,7 @@ mod tests {
 
     #[test]
     fn verifies_script_signed_quran_fixture() {
-        let verified = verify_pack(QURAN_PACK).unwrap();
+        let verified = dev().verify(QURAN_PACK).unwrap();
         assert_eq!(verified.manifest.pack_id, PackId::Quran);
         assert_eq!(verified.manifest.version, "1.0.0");
         assert_eq!(
@@ -174,7 +190,7 @@ mod tests {
 
     #[test]
     fn verifies_script_signed_cities_fixture() {
-        let verified = verify_pack(CITIES_PACK).unwrap();
+        let verified = dev().verify(CITIES_PACK).unwrap();
         assert_eq!(verified.manifest.pack_id, PackId::Cities);
     }
 
@@ -187,7 +203,7 @@ mod tests {
 
         let broken_comment = replace_entry(QURAN_PACK, SIGNATURE_FILE, b"untrusted comment: x\n");
         assert!(matches!(
-            verify_pack(&broken_comment),
+            dev().verify(&broken_comment),
             Err(PackError::MalformedSignature(_))
         ));
     }
@@ -201,13 +217,13 @@ mod tests {
         let bytes = serde_json::to_vec(&manifest).unwrap();
         let tampered = replace_entry(QURAN_PACK, MANIFEST_FILE, &bytes);
         assert!(matches!(
-            verify_pack(&tampered),
+            dev().verify(&tampered),
             Err(PackError::SignatureInvalid)
         ));
 
         let tampered = replace_entry(QURAN_PACK, QURAN_PAYLOAD, b"{}");
         assert!(matches!(
-            verify_pack(&tampered),
+            dev().verify(&tampered),
             Err(PackError::ChecksumMismatch(_) | PackError::Domain(_))
         ));
     }
@@ -234,8 +250,31 @@ mod tests {
             ),
         ]);
         assert!(matches!(
-            verify_pack(&bytes),
+            dev().verify(&bytes),
             Err(PackError::UnexpectedEntry(_))
+        ));
+    }
+
+    #[test]
+    fn embedded_key_verifies_real_baseline_packs() {
+        let verifier = PackVerifier::embedded().unwrap();
+
+        let quran = verifier.verify(BASELINE_QURAN_PACK).unwrap();
+        assert_eq!(quran.manifest.pack_id, PackId::Quran);
+        assert_eq!(quran.manifest.version, "1.0.0");
+        assert_eq!(quran.manifest.payload_file, "quran.json");
+        assert!(!quran.manifest.license.trim().is_empty());
+
+        let cities = verifier.verify(BASELINE_CITIES_PACK).unwrap();
+        assert_eq!(cities.manifest.pack_id, PackId::Cities);
+        assert_eq!(cities.manifest.version, "1.0.0");
+        assert_eq!(cities.manifest.payload_file, "cities.json");
+        assert!(!cities.manifest.license.trim().is_empty());
+
+        // The development key must not verify the dedicated-key baselines.
+        assert!(matches!(
+            dev().verify(BASELINE_QURAN_PACK),
+            Err(PackError::SignatureWrongKey)
         ));
     }
 

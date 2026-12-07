@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
+use std::path::Path;
+use std::sync::{Arc, RwLock};
 
+use crate::packs::verify_pack;
 use crate::prayer::preferences::TimezonePreference;
 
 /// City entry bundled in `src-tauri/assets/cities.json`.
@@ -15,17 +17,40 @@ pub struct City {
     pub timezone: String,
 }
 
-/// Embedded JSON — loaded once at runtime.
-static CITIES_JSON: &str = include_str!("../../../../src-tauri/assets/cities.json");
+static CITIES: RwLock<Option<Arc<[City]>>> = RwLock::new(None);
 
-static CITIES: OnceLock<Vec<City>> = OnceLock::new();
+/// Workspace/test fallback: load the committed, signed baseline pack.
+/// Production initializes the store through `PackManager` instead.
+fn load_bundled_cities() -> Arc<[City]> {
+    let packs_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/assets/packs");
+    let bytes = std::fs::read(packs_dir.join("cities.rafiqpack"))
+        .expect("committed cities.rafiqpack baseline must be readable");
+    let verified = verify_pack(&bytes).expect("committed cities.rafiqpack must verify");
+    cities_from_payload(&verified.payload).expect("verified cities payload must parse")
+}
 
-/// Parse and memoize the embedded dataset. Panics only if the embedded JSON is malformed
-/// (which is a build-time invariant; validated by `dataset_validation` test).
-pub fn all_cities() -> &'static [City] {
-    CITIES.get_or_init(|| {
-        serde_json::from_str(CITIES_JSON).expect("cities.json must be valid JSON array of City")
-    })
+/// Live city store. Returns a cheap `Arc` clone so callers keep a consistent
+/// snapshot even while a pack install swaps the underlying data.
+pub fn all_cities() -> Arc<[City]> {
+    {
+        let guard = CITIES.read().unwrap();
+        if let Some(cities) = guard.as_ref() {
+            return Arc::clone(cities);
+        }
+    }
+    let mut guard = CITIES.write().unwrap();
+    Arc::clone(guard.get_or_insert_with(load_bundled_cities))
+}
+
+/// Replace the live store after a pack install, rollback or reset.
+pub fn reload_cities(cities: Arc<[City]>) {
+    *CITIES.write().unwrap() = Some(cities);
+}
+
+/// Parse an already-verified pack payload into the live store's data shape.
+pub(crate) fn cities_from_payload(payload: &[u8]) -> Result<Arc<[City]>, serde_json::Error> {
+    let cities: Vec<City> = serde_json::from_slice(payload)?;
+    Ok(Arc::from(cities.into_boxed_slice()))
 }
 
 /// Return a cloned vec (convenience for callers that need ownership).
@@ -80,7 +105,8 @@ pub fn search_cities(query: &str, limit: usize) -> Vec<City> {
     // 3 = country exact, 4 = country prefix, 5 = country contains,
     // 6 = country_code exact
     let mut scored: Vec<(i32, usize, &City)> = Vec::new();
-    for city in all_cities() {
+    let cities = all_cities();
+    for city in cities.iter() {
         let name_lower = city.name.to_lowercase();
         let country_lower = city.country.to_lowercase();
         let cc_lower = city.country_code.to_lowercase();
@@ -269,7 +295,7 @@ mod tests {
     #[test]
     fn dataset_required_fields_present_and_coordinates_in_range() {
         let cities = all_cities();
-        for city in cities {
+        for city in cities.iter() {
             assert!(!city.id.trim().is_empty(), "empty id for {:?}", city);
             assert!(
                 !city.name.trim().is_empty(),
@@ -315,7 +341,7 @@ mod tests {
     fn dataset_unique_city_ids() {
         let cities = all_cities();
         let mut seen = HashSet::new();
-        for city in cities {
+        for city in cities.iter() {
             assert!(
                 seen.insert(&city.id),
                 "duplicate city id found: {}",
@@ -413,7 +439,8 @@ mod tests {
     #[test]
     fn find_city_by_id_returns_correct_city() {
         // pick a known Jakarta id dynamically
-        let jakarta = all_cities()
+        let cities = all_cities();
+        let jakarta = cities
             .iter()
             .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
             .expect("Jakarta must exist in dataset");
@@ -447,7 +474,8 @@ mod tests {
 
     #[test]
     fn resolve_location_city_id_valid() {
-        let jakarta = all_cities()
+        let cities = all_cities();
+        let jakarta = cities
             .iter()
             .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
             .unwrap();
@@ -461,7 +489,8 @@ mod tests {
 
     #[test]
     fn resolve_location_city_uses_city_timezone_and_source() {
-        let jakarta = all_cities()
+        let cities = all_cities();
+        let jakarta = cities
             .iter()
             .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
             .unwrap();
@@ -521,7 +550,8 @@ mod tests {
 
     #[test]
     fn resolve_location_city_takes_precedence_over_manual() {
-        let jakarta = all_cities()
+        let cities = all_cities();
+        let jakarta = cities
             .iter()
             .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
             .unwrap();
@@ -535,7 +565,8 @@ mod tests {
 
     #[test]
     fn city_base_sets_location_timezone_and_source() {
-        let jakarta = all_cities()
+        let cities = all_cities();
+        let jakarta = cities
             .iter()
             .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
             .unwrap();
@@ -626,7 +657,8 @@ mod tests {
 
     #[test]
     fn location_preference_restores_base_zone_after_override() {
-        let jakarta = all_cities()
+        let cities = all_cities();
+        let jakarta = cities
             .iter()
             .find(|c| c.name == "Jakarta" && c.country == "Indonesia")
             .unwrap();

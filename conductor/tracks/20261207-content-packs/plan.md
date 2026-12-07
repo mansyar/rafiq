@@ -62,16 +62,19 @@
 - **Covers:** FR-3, FR-7, NFR-5, AC-2, AC-5
 - **Touches:** `crates/rafiq-core/src/quran/**`, `crates/rafiq-core/src/city/**`, `crates/rafiq-core/src/packs/**`, `src-tauri/assets/packs/**`, `src-tauri/tauri.conf.json`, `src/lib/tauri-config.test.ts`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** `a0aa2bb`
+- **Evidence:** `conductor/tracks/20261207-content-packs/verification/phase-3.md`
 
-- [ ] **P3.T1: Generate and commit the dedicated content-pack minisign public key and signed baseline `.rafiqpack` files** — covers: FR-2, FR-3, AC-1, AC-2
-  - [ ] **P3.T1.1: Commit the public key constant in `crates/rafiq-core/src/packs/` (private key stays strictly outside git)**
-  - [ ] **P3.T1.2: Generate signed baseline `quran.rafiqpack` and `cities.rafiqpack` (`version: "1.0.0"`) under `src-tauri/assets/packs/`**
-- [ ] **P3.T2: Refactor `quran` and `city` stores from `include_str!` + `OnceLock` to `RwLock<Arc<...>>`** — covers: FR-3, FR-7, NFR-5, AC-2, AC-5
-  - [ ] **P3.T2.1: Remove `include_str!` for `quran.json` and `cities.json`; initialize stores from the pack manager (with workspace-asset/test initialization helper for `rafiq-core` tests)**
-  - [ ] **P3.T2.2: Wire `install_pack`, `rollback_pack`, and `reset_to_bundled` to reload the live `quran` / `city` store immediately and prove live reload in unit tests**
-- [ ] **P3.T3: Configure Tauri `bundle.resources` for baseline packs** — covers: FR-3, AC-2
-  - [ ] **P3.T3.1: Add `assets/packs/*.rafiqpack` to `bundle.resources` in `src-tauri/tauri.conf.json` and update `src/lib/tauri-config.test.ts`**
+- [x] **P3.T1: Generate and commit the dedicated content-pack minisign public key and signed baseline `.rafiqpack` files** — covers: FR-2, FR-3, AC-1, AC-2
+  - [x] **P3.T1.1: Commit the public key constant in `crates/rafiq-core/src/packs/` (private key stays strictly outside git)**
+  - [x] **P3.T1.2: Generate signed baseline `quran.rafiqpack` and `cities.rafiqpack` (`version: "1.0.0"`) under `src-tauri/assets/packs/`**
+- [x] **P3.T2: Refactor `quran` and `city` stores from `include_str!` + `OnceLock` to `RwLock<Arc<...>>`** — covers: FR-3, FR-7, NFR-5, AC-2, AC-5
+  - [x] **P3.T2.1: Remove `include_str!` for `quran.json` and `cities.json`; initialize stores from the pack manager (with workspace-asset/test initialization helper for `rafiq-core` tests)**
+  - [x] **P3.T2.2: Wire `install_pack`, `rollback_pack`, and `reset_to_bundled` to reload the live `quran` / `city` store immediately and prove live reload in unit tests**
+- [x] **P3.T3: Configure Tauri `bundle.resources` for baseline packs** — covers: FR-3, AC-2
+  - [x] **P3.T3.1: Add `assets/packs/*.rafiqpack` to `bundle.resources` in `src-tauri/tauri.conf.json` and update `src/lib/tauri-config.test.ts`**
 
 ## Phase 4: Tauri IPC Commands, App Startup Wiring & MockRuntime Tests
 

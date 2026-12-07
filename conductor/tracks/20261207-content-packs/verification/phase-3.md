@@ -60,4 +60,4 @@
 - **Command:** `pnpm verify`
 - **Exit code:** `0`
 - **Result:** verified (version check, biome 217 files, tsc, 558 Vitest tests, 6 `test:packs` tests, 29 audit tests, 21 diff-coverage tests, 79 native-smoke tests, 13 schema-compat tests, rustfmt, clippy `-D warnings`, 289 `rafiq-core` tests incl. `embedded_key_verifies_real_baseline_packs` + `pack_changes_reload_live_domain_stores`, 186 `rafiq` tests, 6 integration tests).
-- **Checkpoint:** `4f750c7`
+- **Checkpoint:** `a0aa2bb`

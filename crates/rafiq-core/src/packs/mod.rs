@@ -7,11 +7,13 @@
 
 mod archive;
 mod error;
+mod manager;
 mod manifest;
 mod validate;
 mod verify;
 
 pub use error::PackError;
+pub use manager::{PackInspection, PackManager, PackSource, PackStatus, RecoveryNotice};
 pub use manifest::{
     compare_versions, PackId, PackManifest, FORMAT_VERSION, MAX_UNCOMPRESSED_BYTES,
 };

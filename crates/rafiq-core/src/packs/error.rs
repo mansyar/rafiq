@@ -1,5 +1,7 @@
 use std::fmt;
 
+use super::manifest::PackId;
+
 /// Typed failures for content-pack inspection and verification.
 ///
 /// Keeping each rejection reason distinct lets the IPC layer (Phase 4) turn a
@@ -41,6 +43,18 @@ pub enum PackError {
     PayloadBytesMismatch { expected: u64, actual: u64 },
     /// A domain payload (Quran/Cities) failed its invariant checks.
     Domain(String),
+    /// A filesystem operation failed while reading, staging or committing a pack.
+    Io(String),
+    /// The state sidecar could not be serialized or committed.
+    State(String),
+    /// The process-wide pack lock was poisoned or unavailable.
+    Busy(String),
+    /// A bundled baseline pack is missing or fails verification.
+    BundledUnavailable(String),
+    /// An import is not strictly newer than the active version.
+    Downgrade { requested: String, active: String },
+    /// Rollback was requested but no previous installed version exists.
+    NoPrevious(PackId),
 }
 
 impl fmt::Display for PackError {
@@ -72,6 +86,23 @@ impl fmt::Display for PackError {
                 )
             }
             Self::Domain(detail) => write!(f, "invalid pack payload: {detail}"),
+            Self::Io(detail) => write!(f, "content-pack filesystem error: {detail}"),
+            Self::State(detail) => write!(f, "invalid content-pack state: {detail}"),
+            Self::Busy(detail) => write!(f, "content-pack operation unavailable: {detail}"),
+            Self::BundledUnavailable(detail) => {
+                write!(f, "bundled content pack is unavailable: {detail}")
+            }
+            Self::Downgrade { requested, active } => write!(
+                f,
+                "pack version {requested} is not newer than the active version {active}; \
+                 use rollback or reset instead"
+            ),
+            Self::NoPrevious(id) => {
+                write!(
+                    f,
+                    "no previous installed {id} pack is available to roll back to"
+                )
+            }
         }
     }
 }

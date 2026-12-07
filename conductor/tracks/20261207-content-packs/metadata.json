@@ -6,7 +6,7 @@
   "priority": "low",
   "depends_on": ["20261206-release-160"],
   "created_at": "2026-12-07T17:45:00+11:00",
-  "updated_at": "2026-12-07T18:35:00+11:00",
+  "updated_at": "2026-12-07T19:05:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "refactor/20261207-content-packs",
@@ -14,11 +14,11 @@
   "base_sha": "f2607f1166577146579c349f5a6cbb67f42eb875",
   "progress": {
     "phases_total": 5,
-    "phases_verified": 3,
+    "phases_verified": 4,
     "tasks_total": 45,
-    "tasks_done": 30
+    "tasks_done": 37
   },
-  "last_checkpoint": "a0aa2bb",
+  "last_checkpoint": "8ba1cd6",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

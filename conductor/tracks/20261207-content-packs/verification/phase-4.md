@@ -61,3 +61,11 @@ Targeted checks made while fixing compilation, all synchronous and green:
 - `pnpm verify` was run five times. The first run failed only on `cargo fmt --all --check` diffs, fixed with `cargo fmt --all`. The second failed to compile `packs.rs` with E0106 (missing lifetime specifier on `manager()`), fixed by making the guard lifetime explicit: `fn manager<'a>(state: &'a State<'a, PackState>) -> MutexGuard<'a, PackManager>`. The third run hit three pre-existing backup tests reporting `E_BUSY` under parallel load (they pass in isolation; no code change made). The fourth run hit Vitest worker timeouts under heavy machine load (again unrelated to this change). The fifth and final run passed with exit 0 with no code changes between the fourth and fifth runs.
 - Tests that mutate global Quran/City stores are serialized by a test mutex; install/rollback/reset fixtures are baseline-identical signed packs, so live-reload reachability is asserted with `Arc::ptr_eq`.
 - Startup corruption recovery uses an on-disk pre-seed of active 1.1.0 + previous 1.0.0 packs because no embedded-key 1.2.0 fixture exists.
+
+
+## Primary verification
+
+- **Command:** `pnpm verify`
+- **Exit code:** `0`
+- **Result:** verified (version check, biome, tsc, 558 Vitest tests, 6 `test:packs` tests, 29 audit tests, 21 diff-coverage tests, 79 native-smoke tests, 13 schema-compat tests, rustfmt, clippy `-D warnings`, 194 `rafiq` lib tests including 8 new Phase 4 tests, 6 storage integration tests, 289 `rafiq-core` tests).
+- **Checkpoint:** `8ba1cd6`

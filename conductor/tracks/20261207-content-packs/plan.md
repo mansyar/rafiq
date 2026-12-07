@@ -83,15 +83,18 @@
 - **Covers:** FR-10, NFR-5, AC-2, AC-5, AC-6, AC-7
 - **Touches:** `src-tauri/src/lib.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/commands/packs.rs`, `src-tauri/tests/**`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** `8ba1cd6`
+- **Evidence:** `conductor/tracks/20261207-content-packs/verification/phase-4.md`
 
-- [ ] **P4.T1: Initialize content packs during Tauri app setup** — covers: FR-3, FR-9, NFR-5
-  - [ ] **P4.T1.1: Resolve bundled packs directory via Tauri resource resolver (with dev fallback to `src-tauri/assets/packs/`) and initialize `PackManager` in managed state**
-- [ ] **P4.T2: Add `src-tauri/src/commands/packs.rs` and register 5 IPC commands** — covers: FR-10
-  - [ ] **P4.T2.1: Implement `list_content_packs`, `inspect_content_pack`, `install_content_pack`, `rollback_content_pack`, and `reset_content_pack` (growing the contract from 51 to 56 commands)**
-  - [ ] **P4.T2.2: Register commands in `src-tauri/src/commands.rs` and verify live reload reaches existing `quran` and `location` commands**
-- [ ] **P4.T3: Add MockRuntime IPC tests for pack commands and startup recovery** — covers: AC-5, AC-6, AC-7
-  - [ ] **P4.T3.1: Test list, inspect, install (valid + downgrade rejection), rollback, reset, and startup corruption fallback over Tauri MockRuntime**
+- [x] **P4.T1: Initialize content packs during Tauri app setup** — covers: FR-3, FR-9, NFR-5
+  - [x] **P4.T1.1: Resolve bundled packs directory via Tauri resource resolver (with dev fallback to `src-tauri/assets/packs/`) and initialize `PackManager` in managed state**
+- [x] **P4.T2: Add `src-tauri/src/commands/packs.rs` and register 5 IPC commands** — covers: FR-10
+  - [x] **P4.T2.1: Implement `list_content_packs`, `inspect_content_pack`, `install_content_pack`, `rollback_content_pack`, and `reset_content_pack` (growing the contract from 51 to 56 commands)**
+  - [x] **P4.T2.2: Register commands in `src-tauri/src/commands.rs` and verify live reload reaches existing `quran` and `location` commands**
+- [x] **P4.T3: Add MockRuntime IPC tests for pack commands and startup recovery** — covers: AC-5, AC-6, AC-7
+  - [x] **P4.T3.1: Test list, inspect, install (valid + downgrade rejection), rollback, reset, and startup corruption fallback over Tauri MockRuntime**
 
 ## Phase 5: Settings UI, i18n Parity, E2E & Accessibility Gate
 

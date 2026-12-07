@@ -47,3 +47,11 @@
 - Windows-safe replacement uses sibling `.new` / `.old` temp files because `std::fs::rename` cannot overwrite an existing destination on Windows.
 - Live in-memory query refresh (FR-7) and Tauri IPC / Settings UI (FR-10, FR-11) remain Phase 3 and Phase 4; Phase 2 does not claim them.
 - The only pre-final verification hiccup was `cargo fmt --all --check` failing on the newly edited files; fixed with `cargo fmt --all`. The final required `pnpm verify` passed with exit code 0.
+
+
+## Primary verification
+
+- **Command:** `pnpm verify`
+- **Exit code:** `0`
+- **Result:** verified (version check, biome, tsc, 557 Vitest tests, 6 `test:packs` tests, 29 audit tests, 21 diff-coverage tests, 79 native-smoke tests, 13 schema-compat tests, rustfmt, clippy `-D warnings`, 287 `rafiq-core` tests including all 9 `packs::manager` tests + 186 `rafiq` tests + 6 integration tests).
+- **Checkpoint:** `1137a97`

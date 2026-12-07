@@ -38,19 +38,22 @@
 - **Covers:** FR-5, FR-6, FR-8, FR-9, NFR-2, NFR-3, AC-4, AC-5, AC-6, AC-7
 - **Touches:** `crates/rafiq-core/src/packs/**`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** `1137a97`
+- **Evidence:** `conductor/tracks/20261207-content-packs/verification/phase-2.md`
 
-- [ ] **P2.T1: Implement on-disk pack store layout and `state.json` persistence** — covers: FR-6, NFR-2
-  - [ ] **P2.T1.1: Define `<app_data_dir>/content-packs/<pack_id>/` layout (`active.rafiqpack`, `previous.rafiqpack`, `state.json`) and process-wide mutex serialization**
-- [ ] **P2.T2: Implement `inspect_pack` and atomic `install_pack` with anti-downgrade policy** — covers: FR-5, FR-6, AC-4, AC-5
-  - [ ] **P2.T2.1: Reject imports with `version <= active_version` using a typed downgrade error**
-  - [ ] **P2.T2.2: Stage and verify imported archive into a temp path, rotate current active to previous, and atomically swap active + `state.json` (leaving active untouched on any failure)**
-- [ ] **P2.T3: Implement `rollback_pack` and `reset_to_bundled`** — covers: FR-8, AC-6
-  - [ ] **P2.T3.1: Verify previous pack before activating on rollback; reject cleanly if no previous version exists**
-  - [ ] **P2.T3.2: Clear installed active/previous overrides on reset and re-verify bundled baseline**
-- [ ] **P2.T4: Implement startup loader with automatic corruption recovery** — covers: FR-9, AC-7
-  - [ ] **P2.T4.1: Verify active → previous → bundled on initialization; auto-fallback on corruption/tampering and record structured recovery notice**
-  - [ ] **P2.T4.2: Write unit tests for atomic install, downgrade rejection, rollback, reset, and startup corruption fallback**
+- [x] **P2.T1: Implement on-disk pack store layout and `state.json` persistence** — covers: FR-6, NFR-2
+  - [x] **P2.T1.1: Define `<app_data_dir>/content-packs/<pack_id>/` layout (`active.rafiqpack`, `previous.rafiqpack`, `state.json`) and process-wide mutex serialization**
+- [x] **P2.T2: Implement `inspect_pack` and atomic `install_pack` with anti-downgrade policy** — covers: FR-5, FR-6, AC-4, AC-5
+  - [x] **P2.T2.1: Reject imports with `version <= active_version` using a typed downgrade error**
+  - [x] **P2.T2.2: Stage and verify imported archive into a temp path, rotate current active to previous, and atomically swap active + `state.json` (leaving active untouched on any failure)**
+- [x] **P2.T3: Implement `rollback_pack` and `reset_to_bundled`** — covers: FR-8, AC-6
+  - [x] **P2.T3.1: Verify previous pack before activating on rollback; reject cleanly if no previous version exists**
+  - [x] **P2.T3.2: Clear installed active/previous overrides on reset and re-verify bundled baseline**
+- [x] **P2.T4: Implement startup loader with automatic corruption recovery** — covers: FR-9, AC-7
+  - [x] **P2.T4.1: Verify active → previous → bundled on initialization; auto-fallback on corruption/tampering and record structured recovery notice**
+  - [x] **P2.T4.2: Write unit tests for atomic install, downgrade rejection, rollback, reset, and startup corruption fallback**
 
 ## Phase 3: Live-Reload Stores & Bundled Signed Baseline Packs
 

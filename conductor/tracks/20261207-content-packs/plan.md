@@ -14,19 +14,22 @@
 - **Covers:** FR-1, FR-2, FR-4, NFR-1, NFR-2, NFR-3, AC-1, AC-3
 - **Touches:** `crates/rafiq-core/Cargo.toml`, `Cargo.lock`, `crates/rafiq-core/src/lib.rs`, `crates/rafiq-core/src/packs/**`, `scripts/pack-content.mjs`, `scripts/pack-content.test.mjs`, `package.json`
 - **Verification:** `pnpm verify && pnpm audit:ci`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** `47dc524`
+- **Evidence:** `conductor/tracks/20261207-content-packs/verification/phase-1.md`
 
-- [ ] **P1.T1: Add pure-Rust `minisign-verify` and `zip` dependencies to `rafiq-core`** — covers: FR-4, NFR-1, NFR-2
-  - [ ] **P1.T1.1: Add `minisign-verify` and `zip` (minimal features, no network/OS glue) to `crates/rafiq-core/Cargo.toml` and verify `pnpm audit:ci` stays at zero high/critical advisories**
-- [ ] **P1.T2: Implement manifest schema, semver ordering, and hardened `.rafiqpack` archive reader** — covers: FR-1, FR-4, NFR-3
-  - [ ] **P1.T2.1: Define `PackId` (`quran` | `cities`), `PackManifest` (`format_version: 1`, semver `version`, `created_at`, `payload_file`, `payload_sha256`, `payload_bytes`, `min_app_version`, `license`), and typed `PackError`**
-  - [ ] **P1.T2.2: Implement zip extraction with zip-slip path rejection, symlink/unexpected-entry rejection, and 32 MB uncompressed size cap**
-- [ ] **P1.T3: Implement minisign signature, SHA-256 digest, and Quran/City domain validators** — covers: FR-4, NFR-3, AC-3
-  - [ ] **P1.T3.1: Verify `manifest.json.minisig` against an injected/embedded minisign public key and verify `payload_sha256` and `payload_bytes`**
-  - [ ] **P1.T3.2: Validate Quran payload (114 surahs, 6,236 ayahs, valid Mushaf IDs/order) and Cities payload (non-empty, unique IDs, finite coordinates in range, non-empty required fields)**
-  - [ ] **P1.T3.3: Write unit tests covering valid packs, invalid signatures, wrong key, tampered payloads, zip-slip, oversized archives, and malformed domain payloads**
-- [ ] **P1.T4: Build repository content-pack builder & signer script** — covers: FR-2, AC-1
-  - [ ] **P1.T4.1: Add `scripts/pack-content.mjs` (builds `.rafiqpack` with `manifest.json`, SHA-256, and minisign signature from external key env/path) and `scripts/pack-content.test.mjs`**
+- [x] **P1.T1: Add pure-Rust `minisign-verify` and `zip` dependencies to `rafiq-core`** — covers: FR-4, NFR-1, NFR-2
+  - [x] **P1.T1.1: Add `minisign-verify` and `zip` (minimal features, no network/OS glue) to `crates/rafiq-core/Cargo.toml` and verify `pnpm audit:ci` stays at zero high/critical advisories**
+- [x] **P1.T2: Implement manifest schema, semver ordering, and hardened `.rafiqpack` archive reader** — covers: FR-1, FR-4, NFR-3
+  - [x] **P1.T2.1: Define `PackId` (`quran` | `cities`), `PackManifest` (`format_version: 1`, semver `version`, `created_at`, `payload_file`, `payload_sha256`, `payload_bytes`, `min_app_version`, `license`), and typed `PackError`**
+  - [x] **P1.T2.2: Implement zip extraction with zip-slip path rejection, symlink/unexpected-entry rejection, and 32 MB uncompressed size cap**
+- [x] **P1.T3: Implement minisign signature, SHA-256 digest, and Quran/City domain validators** — covers: FR-4, NFR-3, AC-3
+  - [x] **P1.T3.1: Verify `manifest.json.minisig` against an injected/embedded minisign public key and verify `payload_sha256` and `payload_bytes`**
+  - [x] **P1.T3.2: Validate Quran payload (114 surahs, 6,236 ayahs, valid Mushaf IDs/order) and Cities payload (non-empty, unique IDs, finite coordinates in range, non-empty required fields)**
+  - [x] **P1.T3.3: Write unit tests covering valid packs, invalid signatures, wrong key, tampered payloads, zip-slip, oversized archives, and malformed domain payloads**
+- [x] **P1.T4: Build repository content-pack builder & signer script** — covers: FR-2, AC-1
+  - [x] **P1.T4.1: Add `scripts/pack-content.mjs` (builds `.rafiqpack` with `manifest.json`, SHA-256, and minisign signature from external key env/path) and `scripts/pack-content.test.mjs`**
 
 ## Phase 2: Local Pack Manager, Atomic Install, Rollback & Startup Recovery
 

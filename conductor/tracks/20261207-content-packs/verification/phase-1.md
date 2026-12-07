@@ -52,3 +52,11 @@
 - `quran.json` / `cities.json` domain validators reuse the existing public `Surah`, `Ayah`, `City` and `validate_coordinates`; no behavior change to existing Quran/City queries (all 278 core tests pass).
 - The Node CLI produces standard legacy minisign (`Ed`) signatures; Rust `minisign-verify 0.3.0` verifies them with legacy mode enabled. The two fixture packs are the cross-compatibility proof.
 - The failed verification runs were quality-gate fixes (formatting, clippy), not functional failures; the final required command passed with exit code 0.
+
+
+## Primary verification
+
+- **Command:** `pnpm verify && pnpm audit:ci`
+- **Exit code:** `0`
+- **Result:** verified (version check, biome, tsc, 557 Vitest tests, 6 `test:packs` tests, 29 audit tests, 21 diff-coverage tests, 79 native-smoke tests, 13 schema-compat tests, rustfmt, clippy `-D warnings`, 278 `rafiq-core` tests + 186 `rafiq` tests + 6 integration tests, 0 Cargo and 0 pnpm advisories).
+- **Checkpoint:** `47dc524`

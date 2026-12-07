@@ -5,6 +5,12 @@ All notable changes to Rafiq will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Signed Content Packs (`20261207-content-packs`):** Moved bundled Quran (`quran.json`) and city (`cities.json`) datasets out of compiled binary `include_str!` embeds into minisign-signed `.rafiqpack` application resources with SHA-256 and domain-invariant verification, live in-memory reload, strict anti-downgrade protection, 1-step rollback, reset to bundled, and automatic startup corruption recovery. Added five content-pack IPC commands (bringing the Tauri contract to 56 commands; SQLite stays schema v4) and a **Content packs** management section in Settings with full English and Indonesian localization.
+
 ## [1.6.1] - 2026-12-07
 
 Freshness and Restore Sync - immediate tray and reminder refresh after location, preference, and restore changes, and fresh location resolution across Today, Log, Settings, and the command palette.

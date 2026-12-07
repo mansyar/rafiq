@@ -229,23 +229,17 @@ impl PackManager {
         &self,
         path: impl AsRef<Path>,
     ) -> Result<(PackStatus, VerifiedPack), PackError> {
-        let (status, verified) = self.install_pack(path)?;
-        Self::sync_store(&verified)?;
-        Ok((status, verified))
+        self.install_pack_inner(path.as_ref(), true)
     }
 
     /// Roll back a pack and immediately reload its live domain store.
     pub fn rollback_pack_live(&self, id: PackId) -> Result<(PackStatus, VerifiedPack), PackError> {
-        let (status, verified) = self.rollback_pack(id)?;
-        Self::sync_store(&verified)?;
-        Ok((status, verified))
+        self.rollback_pack_inner(id, true)
     }
 
     /// Reset a pack to the bundled baseline and reload its live domain store.
     pub fn reset_pack_live(&self, id: PackId) -> Result<(PackStatus, VerifiedPack), PackError> {
-        let (status, verified) = self.reset_pack(id)?;
-        Self::sync_store(&verified)?;
-        Ok((status, verified))
+        self.reset_pack_inner(id, true)
     }
 
     /// Statuses for both pack types in stable `quran`, `cities` order.
@@ -285,8 +279,16 @@ impl PackManager {
         &self,
         path: impl AsRef<Path>,
     ) -> Result<(PackStatus, VerifiedPack), PackError> {
+        self.install_pack_inner(path.as_ref(), false)
+    }
+
+    fn install_pack_inner(
+        &self,
+        path: &Path,
+        sync_live: bool,
+    ) -> Result<(PackStatus, VerifiedPack), PackError> {
         let _guard = process_lock()?;
-        let bytes = read_pack_file(path.as_ref())?;
+        let bytes = read_pack_file(path)?;
         let verified = self.verifier.verify(&bytes)?;
         let id = verified.manifest.pack_id;
         let mut store = self.internal_lock()?;
@@ -322,6 +324,9 @@ impl PackManager {
             Change::Write(dir.join(ACTIVE_FILE), bytes),
             Change::Write(dir.join(STATE_FILE), state_bytes(&next)?),
         ])?;
+        if sync_live {
+            Self::sync_store(&verified)?;
+        }
         *store.pack_mut(id) = next;
         Ok((status(store.pack(id), id), store.pack(id).active.clone()))
     }
@@ -329,6 +334,14 @@ impl PackManager {
     /// Switch the installed active back to `previous`. A successful rollback
     /// swaps the two, so the former active stays one step away.
     pub fn rollback_pack(&self, id: PackId) -> Result<(PackStatus, VerifiedPack), PackError> {
+        self.rollback_pack_inner(id, false)
+    }
+
+    fn rollback_pack_inner(
+        &self,
+        id: PackId,
+        sync_live: bool,
+    ) -> Result<(PackStatus, VerifiedPack), PackError> {
         let _guard = process_lock()?;
         let mut store = self.internal_lock()?;
         let current = store.pack(id);
@@ -363,12 +376,23 @@ impl PackManager {
             entry_change(dir.join(PREVIOUS_FILE), next.previous_bytes.clone()),
             Change::Write(dir.join(STATE_FILE), state_bytes(&next)?),
         ])?;
+        if sync_live {
+            Self::sync_store(&previous.0)?;
+        }
         *store.pack_mut(id) = next;
         Ok((status(store.pack(id), id), store.pack(id).active.clone()))
     }
 
     /// Clear installed overrides and re-activate the verified bundled baseline.
     pub fn reset_pack(&self, id: PackId) -> Result<(PackStatus, VerifiedPack), PackError> {
+        self.reset_pack_inner(id, false)
+    }
+
+    fn reset_pack_inner(
+        &self,
+        id: PackId,
+        sync_live: bool,
+    ) -> Result<(PackStatus, VerifiedPack), PackError> {
         let _guard = process_lock()?;
         let mut store = self.internal_lock()?;
         let current = store.pack(id);
@@ -389,6 +413,9 @@ impl PackManager {
             Change::Remove(dir.join(PREVIOUS_FILE)),
             Change::Write(dir.join(STATE_FILE), state_bytes(&next)?),
         ])?;
+        if sync_live {
+            Self::sync_store(&next.active)?;
+        }
         *store.pack_mut(id) = next;
         Ok((status(store.pack(id), id), store.pack(id).active.clone()))
     }
@@ -495,19 +522,25 @@ fn load_pack(
                 Some(notice),
             )
         } else {
-            let notice = if active_raw.is_some() || previous_raw.is_some() {
-                Some(RecoveryNotice {
-                    pack_id: id,
-                    reason: "no valid installed pack was found".to_owned(),
-                    failed_source: PackSource::Installed,
-                    failed_version,
-                    fallback_source: PackSource::Bundled,
-                    fallback_version: bundled.manifest.version.clone(),
-                    detected_at: Utc::now().to_rfc3339(),
-                })
-            } else {
-                None
-            };
+            let notice =
+                if active_raw.is_some() || previous_raw.is_some() || failed_version.is_some() {
+                    let reason = if active_raw.is_some() || previous_raw.is_some() {
+                        "no valid installed pack was found"
+                    } else {
+                        "the active installed pack is missing"
+                    };
+                    Some(RecoveryNotice {
+                        pack_id: id,
+                        reason: reason.to_owned(),
+                        failed_source: PackSource::Installed,
+                        failed_version,
+                        fallback_source: PackSource::Bundled,
+                        fallback_version: bundled.manifest.version.clone(),
+                        detected_at: Utc::now().to_rfc3339(),
+                    })
+                } else {
+                    None
+                };
             (
                 bundled.clone(),
                 PackSource::Bundled,
@@ -1095,6 +1128,34 @@ mod tests {
         assert!(!Arc::ptr_eq(&initial_cities, &cities_reset));
         assert_eq!(cities_reset.len(), initial_cities.len());
         assert_eq!(manager.list_statuses().unwrap()[1].active_version, "1.0.0");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn startup_reports_recovery_when_installed_active_file_is_missing() {
+        let root = temp_root("missing-active");
+        let mgr = manager(&root);
+        mgr.install_pack(import(&root, QURAN_110)).unwrap();
+        drop(mgr);
+
+        fs::remove_file(pack_dir(&root).join(ACTIVE_FILE)).unwrap();
+
+        let restarted = PackManager::new(
+            root.join("bundled"),
+            root.join("data"),
+            PackVerifier::new(MANAGER_KEY.trim()).unwrap(),
+        )
+        .unwrap();
+        let quran = quran_status(&restarted);
+        assert_eq!(quran.active_source, PackSource::Bundled);
+        assert_eq!(quran.active_version, "1.0.0");
+        let notice = quran
+            .recovery_notice
+            .expect("missing active pack must record a recovery notice");
+        assert_eq!(notice.failed_version.as_deref(), Some("1.1.0"));
+        assert_eq!(notice.fallback_source, PackSource::Bundled);
+        assert_eq!(notice.fallback_version, "1.0.0");
 
         let _ = fs::remove_dir_all(&root);
     }

@@ -38,7 +38,8 @@ pub(crate) fn read_pack(bytes: &[u8]) -> Result<ArchiveContents, PackError> {
     let mut signature_bytes = None;
     let mut payload = None;
     let mut payload_name = None;
-    let mut total = 0u64;
+    let mut declared_total = 0u64;
+    let mut actual_total = 0u64;
 
     for index in 0..archive.len() {
         let entry = archive
@@ -90,19 +91,21 @@ pub(crate) fn read_pack(bytes: &[u8]) -> Result<ArchiveContents, PackError> {
                 "entry {name} declares {declared} bytes"
             )));
         }
-        total = total.saturating_add(declared);
-        if total > MAX_UNCOMPRESSED_BYTES {
+        declared_total = declared_total.saturating_add(declared);
+        if declared_total > MAX_UNCOMPRESSED_BYTES {
             return Err(PackError::TooLarge(
                 "combined entries exceed 32 MiB".to_owned(),
             ));
         }
 
-        let mut buffer = Vec::with_capacity(declared.min(usize::MAX as u64) as usize);
+        let remaining = MAX_UNCOMPRESSED_BYTES.saturating_sub(actual_total);
+        let mut buffer = Vec::with_capacity(declared.min(remaining) as usize);
         entry
-            .take(MAX_UNCOMPRESSED_BYTES.saturating_add(1))
+            .take(remaining.saturating_add(1))
             .read_to_end(&mut buffer)
             .map_err(|error| PackError::Archive(format!("cannot read {name}: {error}")))?;
-        if buffer.len() as u64 > MAX_UNCOMPRESSED_BYTES {
+        actual_total = actual_total.saturating_add(buffer.len() as u64);
+        if actual_total > MAX_UNCOMPRESSED_BYTES {
             return Err(PackError::TooLarge(format!(
                 "entry {name} expanded beyond 32 MiB"
             )));
@@ -112,6 +115,9 @@ pub(crate) fn read_pack(bytes: &[u8]) -> Result<ArchiveContents, PackError> {
             MANIFEST_FILE => manifest_bytes = Some(buffer),
             SIGNATURE_FILE => signature_bytes = Some(buffer),
             QURAN_PAYLOAD | CITIES_PAYLOAD => {
+                if payload.is_some() {
+                    return Err(PackError::UnexpectedEntry(name));
+                }
                 payload_name = Some(name);
                 payload = Some(buffer);
             }
@@ -280,5 +286,16 @@ mod tests {
         // 32 MiB + 1 declared for the payload, while the actual bytes stay tiny.
         patch_central_size(&mut bytes, 2, (MAX_UNCOMPRESSED_BYTES + 1) as u32);
         assert!(matches!(read_pack(&bytes), Err(PackError::TooLarge(_))));
+    }
+
+    #[test]
+    fn rejects_dual_payload_archive() {
+        let mut entries = valid_entries();
+        entries.push((CITIES_PAYLOAD, b"[]", CompressionMethod::Stored));
+        let bytes = build_zip(&entries);
+        assert!(matches!(
+            read_pack(&bytes),
+            Err(PackError::UnexpectedEntry(name)) if name == CITIES_PAYLOAD
+        ));
     }
 }

@@ -7,6 +7,7 @@ mod backup;
 mod hijri;
 mod location;
 mod log;
+mod packs;
 mod prayer;
 mod quran;
 mod quran_notes;
@@ -14,6 +15,7 @@ mod recitation;
 mod settings;
 mod tray;
 
+use rafiq_core::packs::PackManager;
 use rusqlite::Connection;
 use std::sync::Mutex;
 
@@ -85,7 +87,12 @@ pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
         backup::inspect_backup,
         backup::restore_backup,
         backup::list_snapshots,
-        backup::restore_snapshot
+        backup::restore_snapshot,
+        packs::list_content_packs,
+        packs::inspect_content_pack,
+        packs::install_content_pack,
+        packs::rollback_content_pack,
+        packs::reset_content_pack
     ])
 }
 
@@ -94,6 +101,10 @@ pub struct AppState {
     pub conn: Mutex<Connection>,
     pub data_dir: std::path::PathBuf,
 }
+
+/// Managed content-pack runtime: its mutex serializes every pack command so
+/// list/inspect cannot observe an install mid-commit (NFR-5).
+pub struct PackState(pub Mutex<PackManager>);
 
 /// Test-only helpers shared by more than one command family.
 #[cfg(test)]
@@ -153,7 +164,7 @@ pub(crate) mod test_support {
 /// fails these tests (FR-4, FR-6, AC-1).
 #[cfg(test)]
 mod contract_tests {
-    const EXPECTED_COMMANDS: [&str; 51] = [
+    const EXPECTED_COMMANDS: [&str; 56] = [
         "get_setting",
         "set_setting",
         "db_status",
@@ -205,6 +216,11 @@ mod contract_tests {
         "restore_backup",
         "list_snapshots",
         "restore_snapshot",
+        "list_content_packs",
+        "inspect_content_pack",
+        "install_content_pack",
+        "rollback_content_pack",
+        "reset_content_pack",
     ];
 
     /// Extracts the command names from the production `generate_handler!` list.
@@ -263,7 +279,7 @@ mod contract_tests {
 mod size_tests {
     const MAX_PRODUCTION_LINES: usize = 400;
 
-    const SOURCES: [(&str, &str); 11] = [
+    const SOURCES: [(&str, &str); 12] = [
         ("commands.rs", include_str!("commands.rs")),
         ("commands/backup.rs", include_str!("commands/backup.rs")),
         ("commands/settings.rs", include_str!("commands/settings.rs")),
@@ -276,6 +292,7 @@ mod size_tests {
         ),
         ("commands/hijri.rs", include_str!("commands/hijri.rs")),
         ("commands/log.rs", include_str!("commands/log.rs")),
+        ("commands/packs.rs", include_str!("commands/packs.rs")),
         (
             "commands/recitation.rs",
             include_str!("commands/recitation.rs"),

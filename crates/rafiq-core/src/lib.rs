@@ -10,6 +10,7 @@ pub mod daily;
 pub mod hijri;
 pub mod hijri_events;
 pub mod log;
+pub mod packs;
 pub mod prayer;
 pub mod quran;
 pub mod recitation;

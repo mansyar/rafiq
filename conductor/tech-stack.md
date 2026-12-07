@@ -136,11 +136,38 @@ the coverage/target layout aligned.
   > every `languageChanged` event.
 
 ## Data & Content
-- **City DB:** bundled ~3,000 cities (embedded SQLite/JSON asset, shipped with
+- **City DB:** bundled ~3,000 cities (signed `.rafiqpack` resource, shipped with
   installer) + manual lat/long fallback
 - **Quran text + translations:** bundled local assets (Tanzil Uthmani Quran text,
   JSON translations: Rowwad Translation Center, The Clear Quran, Indonesian
-  Kemenag). Terms are recorded in the root `ATTRIBUTION.md`.
+  Kemenag) packaged as a signed `.rafiqpack` resource. Terms are recorded in the
+  root `ATTRIBUTION.md`.
+  > **Note (2026-12-07):** Track `20261207-content-packs` moved `quran.json`
+  > (~4.9 MB) and `cities.json` (~644 KB) out of Rust `include_str!` binary
+  > embeds into versioned, minisign-signed `.rafiqpack` (zip) archives shipped
+  > via Tauri `bundle.resources` (`assets/packs/*.rafiqpack`). `rafiq-core`
+  > adds pure-Rust `minisign-verify` 0.3.0 and `zip` 9.9.0 (deflate-only,
+  > Tauri-free, zero new advisories) and a new `packs` module: dedicated
+  > content-pack minisign public key (`crates/rafiq-core/src/packs/public_key.pub`;
+  > private key stays outside git), SHA-256 + byte-length + zip-slip + 32 MB
+  > size-cap + domain-invariant verification (114 surahs / 6,236 ayahs in Mushaf
+  > order; valid unique cities & coordinates), strict anti-downgrade version
+  > checks, atomic staged install under `<app_data_dir>/content-packs/<pack_id>/`
+  > retaining active + previous + bundled baseline, 1-step rollback, reset to
+  > bundled, and startup corruption fallback (`active` → `previous` → `bundled`)
+  > with a structured recovery notice. `quran` and `city` stores now use
+  > `RwLock<Option<Arc<[T]>>>` for immediate live reload without restarting.
+  > `scripts/pack-content.mjs` (zero-dependency Node.js) builds and signs packs
+  > (`pnpm test:packs` chained into `pnpm verify`). Five new Tauri IPC commands
+  > in `src-tauri/src/commands/packs.rs` (`list_content_packs`,
+  > `inspect_content_pack`, `install_content_pack`, `rollback_content_pack`,
+  > `reset_content_pack`) grow the contract from **51 to 56 commands** while
+  > SQLite remains **schema v4** and `rafiq.backup` stays independent of packs.
+  > Settings adds a **Content packs** section with native file picking,
+  > inspect-before-confirm modal, rollback/reset confirmations, EN/ID parity,
+  > 6 new E2E tests (`e2e/content-packs.spec.ts`, 68 total), and zero-impact
+  > WCAG 2.2 A/AA axe + keyboard coverage (`e2e/a11y/settings.a11y.spec.ts`, 15
+  > total).
 - **Recitation:** Mishary Alafasy, download-on-demand, cached forever locally
   > **Note (2026-08-20, amended 2026-12-02):** Recitation source confirmed for the
   > audio-recitation track: Islamic Network CDN, per-ayah MP3 at

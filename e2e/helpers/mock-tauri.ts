@@ -1,6 +1,55 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 
+export type MockPackId = 'quran' | 'cities';
+
+export type MockPackState = {
+  active_version: string;
+  active_source: 'bundled' | 'installed';
+  previous_version: string | null;
+  recovery_notice: Record<string, unknown> | null;
+};
+
+export const DEFAULT_MOCK_PACKS: Record<MockPackId, MockPackState> = {
+  quran: {
+    active_version: '1.1.0',
+    active_source: 'bundled',
+    previous_version: null,
+    recovery_notice: null,
+  },
+  cities: {
+    active_version: '2.1.0',
+    active_source: 'bundled',
+    previous_version: null,
+    recovery_notice: null,
+  },
+};
+
+/** Seeds pack state in the running mock without a reload. Test-only. */
+export async function seedContentPacks(
+  page: Page,
+  overrides: Partial<Record<MockPackId, Partial<MockPackState>>>,
+): Promise<void> {
+  await page.evaluate((patch) => {
+    const w = window as unknown as {
+      __RAFIQ_MOCK_PACKS__?: Record<string, Record<string, unknown>>;
+    };
+    const packs = w.__RAFIQ_MOCK_PACKS__ ?? {};
+    for (const [id, value] of Object.entries(patch)) {
+      packs[id] = { ...(packs[id] ?? {}), ...(value ?? {}) };
+    }
+    w.__RAFIQ_MOCK_PACKS__ = packs;
+    // Mirror the mock's own persistence so a reload keeps the seeded state.
+    try {
+      const key = 'rafiq:e2e:mock';
+      const raw = localStorage.getItem(key);
+      const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      saved.contentPacks = packs;
+      localStorage.setItem(key, JSON.stringify(saved));
+    } catch {}
+  }, overrides);
+}
+
 /**
  * Installs a full in-browser mock for `window.__TAURI__.core.invoke` so
  * `pnpm e2e` (Vite at 1420) can run the critical-path specs without a real
@@ -46,9 +95,10 @@ export async function installMockTauri(page: Page): Promise<void> {
   const citiesPayload = JSON.stringify(citiesData);
   const ayahsPayload = JSON.stringify(ayahsData);
   const hadithsPayload = JSON.stringify(hadithsData);
+  const packsPayload = JSON.stringify(DEFAULT_MOCK_PACKS);
 
   await page.addInitScript(
-    ({ quranJson, citiesJson, ayahsJson, hadithsJson }) => {
+    ({ quranJson, citiesJson, ayahsJson, hadithsJson, packsJson }) => {
       // @ts-expect-error
       if (window.__TAURI__?.core?.invoke) return;
 
@@ -72,6 +122,7 @@ export async function installMockTauri(page: Page): Promise<void> {
         }>;
         quranSurahNotes: Array<{ surah_id: number; note: string; updated_at: string }>;
         quranProgress: Array<{ surah_id: number; last_ayah: number; updated_at: string }>;
+        contentPacks: Record<MockPackId, MockPackState>;
       };
 
       type MockPrayerPreferences = {
@@ -145,6 +196,8 @@ export async function installMockTauri(page: Page): Promise<void> {
               quranBookmarks: parsed.quranBookmarks ?? [],
               quranSurahNotes: parsed.quranSurahNotes ?? [],
               quranProgress: parsed.quranProgress ?? [],
+              contentPacks:
+                parsed.contentPacks ?? (JSON.parse(packsJson) as Persisted['contentPacks']),
             };
           }
         } catch {}
@@ -157,6 +210,7 @@ export async function installMockTauri(page: Page): Promise<void> {
           quranBookmarks: [],
           quranSurahNotes: [],
           quranProgress: [],
+          contentPacks: JSON.parse(packsJson) as Persisted['contentPacks'],
         };
       }
       function savePersisted(p: Persisted) {
@@ -173,6 +227,10 @@ export async function installMockTauri(page: Page): Promise<void> {
       const quranBookmarks: Persisted['quranBookmarks'] = persisted.quranBookmarks;
       const quranSurahNotes: Persisted['quranSurahNotes'] = persisted.quranSurahNotes;
       const quranProgress: Persisted['quranProgress'] = persisted.quranProgress;
+      const w = window as unknown as {
+        __RAFIQ_MOCK_PACKS__?: Record<MockPackId, MockPackState>;
+      };
+      w.__RAFIQ_MOCK_PACKS__ ??= persisted.contentPacks;
       const recitationIndex: Map<
         number,
         { global_ayah: number; file_path: string; size_bytes: number }
@@ -193,6 +251,7 @@ export async function installMockTauri(page: Page): Promise<void> {
           quranBookmarks,
           quranSurahNotes,
           quranProgress,
+          contentPacks: w.__RAFIQ_MOCK_PACKS__ ?? persisted.contentPacks,
         });
       }
 
@@ -352,6 +411,75 @@ export async function installMockTauri(page: Page): Promise<void> {
       /** Mirrors the Rust error contract: a `{ code, message }` rejection. */
       function backupError(code: string, detail: string): never {
         throw { code, message: `${code}: ${detail}` };
+      }
+
+      // ── content packs (FR-10, FR-11) ──────────────────────────────────────
+      // The mock cannot verify real signatures; path hints drive the error
+      // branches and a fixed path shape supplies a version. State lives in
+      // `window.__RAFIQ_MOCK_PACKS__` so a spec can seed rollback/recovery.
+      function packError(code: string, detail: string): never {
+        throw { code, message: `${code}: ${detail}` };
+      }
+      function compareVersions(a: string, b: string): number {
+        const left = a.split('.').map(Number);
+        const right = b.split('.').map(Number);
+        for (let i = 0; i < 3; i += 1) {
+          const diff = (left[i] ?? 0) - (right[i] ?? 0);
+          if (diff !== 0) return diff;
+        }
+        return 0;
+      }
+      function packIdFromPath(path: string): MockPackId {
+        return /cities/i.test(path) ? 'cities' : 'quran';
+      }
+      function versionFromPath(path: string): string {
+        return path.match(/(\d+\.\d+\.\d+)/)?.[1] ?? '1.2.0';
+      }
+      function packStatus(id: MockPackId) {
+        const state = w.__RAFIQ_MOCK_PACKS__![id];
+        const bundled = id === 'quran' ? '1.1.0' : '2.1.0';
+        return {
+          pack_id: id,
+          active_version: state.active_version,
+          active_source: state.active_source,
+          bundled_version: bundled,
+          previous_version: state.previous_version,
+          can_rollback: state.previous_version !== null,
+          can_reset: state.active_source === 'installed',
+          recovery_notice: state.recovery_notice,
+          active_created_at: '2026-01-01T00:00:00Z',
+          active_license: id === 'quran' ? 'CC BY-SA 3.0' : 'ODbL 1.0',
+        };
+      }
+      function packInspection(path: string) {
+        const p = String(path);
+        if (/archive|corrupt|invalid/i.test(p))
+          packError('E_ARCHIVE', 'not a valid Rafiq content pack');
+        if (/incomplete|validation/i.test(p)) {
+          packError('E_VALIDATION', 'the pack manifest is incomplete or not supported');
+        }
+        if (/unsigned|signature/i.test(p))
+          packError('E_SIGNATURE', 'the signature could not be verified');
+        if (/digest|checksum/i.test(p)) packError('E_DIGEST', 'the checksum does not match');
+        if (/io-error/i.test(p)) packError('E_IO', 'the pack file could not be read');
+        if (/busy/i.test(p)) packError('E_BUSY', 'another pack operation is still running');
+        const id = packIdFromPath(p);
+        const state = w.__RAFIQ_MOCK_PACKS__![id];
+        const version = versionFromPath(p);
+        if (compareVersions(version, state.active_version) < 0) {
+          packError('E_DOWNGRADE', 'the pack is older than the active version');
+        }
+        return {
+          pack_id: id,
+          version,
+          created_at: '2026-02-01T00:00:00Z',
+          payload_bytes: 4096,
+          payload_sha256: 'mock-sha256',
+          license: id === 'quran' ? 'CC BY-SA 3.0' : 'ODbL 1.0',
+          min_app_version: '1.5.0',
+          current_active_version: state.active_version,
+          is_upgrade: compareVersions(version, state.active_version) > 0,
+        };
       }
 
       function readBackupFile(path: string): MockBackupEnvelope {
@@ -1440,6 +1568,50 @@ export async function installMockTauri(page: Page): Promise<void> {
             if (!snapshot.data) backupError('E_IO', 'snapshot is not restorable in the mock');
             return restoreFrom(snapshot.data, SCHEMA_VERSION, 'pre-restore');
           }
+          case 'list_content_packs':
+            return (['quran', 'cities'] as MockPackId[]).map(packStatus);
+          case 'inspect_content_pack':
+            return packInspection(String(args.path));
+          case 'install_content_pack': {
+            const inspection = packInspection(String(args.path));
+            const state = w.__RAFIQ_MOCK_PACKS__![inspection.pack_id];
+            const previous = state.active_source === 'installed' ? state.active_version : null;
+            w.__RAFIQ_MOCK_PACKS__![inspection.pack_id] = {
+              active_version: inspection.version,
+              active_source: 'installed',
+              previous_version: previous,
+              recovery_notice: null,
+            };
+            persist();
+            return packStatus(inspection.pack_id);
+          }
+          case 'rollback_content_pack': {
+            const id = String(args.packId) as MockPackId;
+            const state = w.__RAFIQ_MOCK_PACKS__![id];
+            if (!state?.previous_version) {
+              packError('E_NO_PREVIOUS', 'no previous version is available');
+            }
+            w.__RAFIQ_MOCK_PACKS__![id] = {
+              active_version: state.previous_version as string,
+              active_source: 'installed',
+              previous_version: null,
+              recovery_notice: null,
+            };
+            persist();
+            return packStatus(id);
+          }
+          case 'reset_content_pack': {
+            const id = String(args.packId) as MockPackId;
+            const bundled = id === 'quran' ? '1.1.0' : '2.1.0';
+            w.__RAFIQ_MOCK_PACKS__![id] = {
+              active_version: bundled,
+              active_source: 'bundled',
+              previous_version: null,
+              recovery_notice: null,
+            };
+            persist();
+            return packStatus(id);
+          }
           default:
             throw new Error(`mock missing for Tauri command: ${cmd}`);
         }
@@ -1527,6 +1699,7 @@ export async function installMockTauri(page: Page): Promise<void> {
       citiesJson: citiesPayload,
       ayahsJson: ayahsPayload,
       hadithsJson: hadithsPayload,
+      packsJson: packsPayload,
     },
   );
 }

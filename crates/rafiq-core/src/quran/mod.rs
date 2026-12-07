@@ -1,6 +1,9 @@
-use std::sync::OnceLock;
+use std::path::Path;
+use std::sync::{Arc, RwLock};
 
 use serde::{Deserialize, Serialize};
+
+use crate::packs::verify_pack;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ayah {
@@ -28,18 +31,40 @@ struct QuranFile {
     surahs: Vec<Surah>,
 }
 
-static QURAN_JSON: &str = include_str!("../../../../src-tauri/assets/quran/quran.json");
-static QURAN: OnceLock<Vec<Surah>> = OnceLock::new();
+static SURAHS: RwLock<Option<Arc<[Surah]>>> = RwLock::new(None);
 
-fn load_inner() -> Vec<Surah> {
-    // Bundled asset invariant: quran.json is generated at build-time (4.9 MB, 114/6236).
-    // Parse failure is a build-time defect → panic is intentional to surface early.
-    let file: QuranFile = serde_json::from_str(QURAN_JSON).expect("quran.json parse");
-    file.surahs
+/// Workspace/test fallback: load the committed, signed baseline pack.
+/// Production initializes the store through `PackManager` instead.
+fn load_bundled_surahs() -> Arc<[Surah]> {
+    let packs_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/assets/packs");
+    let bytes = std::fs::read(packs_dir.join("quran.rafiqpack"))
+        .expect("committed quran.rafiqpack baseline must be readable");
+    let verified = verify_pack(&bytes).expect("committed quran.rafiqpack must verify");
+    surahs_from_payload(&verified.payload).expect("verified quran payload must parse")
 }
 
-pub fn all_surahs() -> &'static [Surah] {
-    QURAN.get_or_init(load_inner)
+/// Live Quran store. Returns a cheap `Arc` clone so callers keep a consistent
+/// snapshot even while a pack install swaps the underlying data.
+pub fn all_surahs() -> Arc<[Surah]> {
+    {
+        let guard = SURAHS.read().unwrap();
+        if let Some(surahs) = guard.as_ref() {
+            return Arc::clone(surahs);
+        }
+    }
+    let mut guard = SURAHS.write().unwrap();
+    Arc::clone(guard.get_or_insert_with(load_bundled_surahs))
+}
+
+/// Replace the live store after a pack install, rollback or reset.
+pub fn reload_surahs(surahs: Arc<[Surah]>) {
+    *SURAHS.write().unwrap() = Some(surahs);
+}
+
+/// Parse an already-verified pack payload into the live store's data shape.
+pub(crate) fn surahs_from_payload(payload: &[u8]) -> Result<Arc<[Surah]>, serde_json::Error> {
+    let file: QuranFile = serde_json::from_slice(payload)?;
+    Ok(Arc::from(file.surahs.into_boxed_slice()))
 }
 
 pub fn load_quran() -> Vec<Surah> {
@@ -79,7 +104,7 @@ pub fn list_surahs() -> Vec<Surah> {
 /// `None` for an unknown surah or an ayah number outside that surah.
 pub fn global_ayah(surah_id: u8, ayah_number: u16) -> Option<u32> {
     let mut offset: u32 = 0;
-    for surah in all_surahs() {
+    for surah in all_surahs().iter() {
         if surah.id == surah_id {
             if ayah_number == 0 || (ayah_number as usize) > surah.ayah_count {
                 return None;
@@ -98,7 +123,8 @@ pub fn search_surahs(query: &str, limit: usize) -> Vec<Surah> {
     }
     let q_lower = q.to_ascii_lowercase();
     let mut scored: Vec<(u8, &Surah)> = Vec::new();
-    for s in all_surahs() {
+    let surahs = all_surahs();
+    for s in surahs.iter() {
         let transliteration_lower = s.name_transliteration.to_ascii_lowercase();
         let name_en_lower = s.name_en.to_ascii_lowercase();
         let name_id_lower = s.name_id.to_ascii_lowercase();
@@ -173,7 +199,7 @@ mod tests {
     #[test]
     fn every_ayah_has_arabic_and_translations() {
         assert!(!all_surahs().is_empty());
-        for s in all_surahs() {
+        for s in all_surahs().iter() {
             assert_eq!(
                 s.ayah_count,
                 s.ayahs.len(),
@@ -221,7 +247,7 @@ mod tests {
     #[test]
     fn all_surahs_have_names_and_type() {
         assert!(!all_surahs().is_empty());
-        for s in all_surahs() {
+        for s in all_surahs().iter() {
             assert!(!s.name_ar.trim().is_empty());
             assert!(!s.name_transliteration.trim().is_empty());
             assert!(!s.name_id.trim().is_empty());
@@ -358,7 +384,7 @@ mod tests {
     #[test]
     fn global_ayah_is_continuous_across_all_surahs() {
         let mut end_of_previous: u32 = 0;
-        for surah in all_surahs() {
+        for surah in all_surahs().iter() {
             assert_eq!(
                 global_ayah(surah.id, 1),
                 Some(end_of_previous + 1),

@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import adhanSrc from '@/assets/audio/adhan.mp3';
 import { AttributionSection } from '@/components/attribution-section';
 import { DataBackupSection } from '@/components/backup/data-backup-section';
+import { ContentPacksSection } from '@/components/content-packs-section';
 import { LocationPicker } from '@/components/location-picker';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -490,6 +491,8 @@ export function Settings() {
           <Separator />
           <AttributionSection />
           <DataBackupSection />
+          <Separator />
+          <ContentPacksSection />
         </CardContent>
       </Card>
 

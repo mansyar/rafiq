@@ -49,6 +49,17 @@ vi.mock('@/lib/recitation-cache', () => ({
 
 vi.mock('@/lib/tauri', () => ({ isTauri: () => false, setSetting: async () => {} }));
 
+vi.mock('@/lib/packs', () => ({
+  CONTENT_PACKS_QUERY_KEY: ['content-packs'],
+  listContentPacks: vi.fn(async () => []),
+  inspectContentPack: vi.fn(),
+  installContentPack: vi.fn(),
+  rollbackContentPack: vi.fn(),
+  resetContentPack: vi.fn(),
+  invalidateAfterPackChange: vi.fn(async () => {}),
+  packErrorMessage: vi.fn(() => 'Could not complete the operation.'),
+}));
+
 vi.mock('@/lib/ipc', () => ({
   exportBackup: vi.fn(),
   inspectBackup: vi.fn(),
@@ -141,6 +152,12 @@ describe('Settings', () => {
     expect(await screen.findByTestId('attribution-text')).toBeInTheDocument();
     expect(resolvedLocationQueryOptions).toHaveBeenCalled();
     expect(screen.getByTestId('attribution-text').textContent).toContain('Tanzil Project');
+  });
+
+  it('mounts the signed content packs section', async () => {
+    renderSettings();
+
+    expect(await screen.findByRole('heading', { name: 'Content packs' })).toBeInTheDocument();
   });
 
   it('renders every prayer preference control with an accessible name', async () => {

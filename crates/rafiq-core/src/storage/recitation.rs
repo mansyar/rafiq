@@ -156,7 +156,7 @@ pub fn cache_summary(conn: &Connection) -> rusqlite::Result<RecitationCacheSumma
     };
     let mut idx = 0;
     let mut offset: u32 = 0; // globals consumed by preceding surahs
-    for surah in crate::quran::all_surahs() {
+    for surah in crate::quran::all_surahs().iter() {
         let last_global = offset + surah.ayah_count as u32;
         offset = last_global;
         if idx >= rows.len() {

@@ -40,8 +40,10 @@ export async function waitForSettled(page: Page, content: Locator): Promise<void
 }
 
 /** Run axe against the WCAG 2.2 A/AA tags and return every finding. */
-export async function scanPage(page: Page): Promise<A11yViolation[]> {
-  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+export async function scanPage(page: Page, scope?: string): Promise<A11yViolation[]> {
+  const builder = new AxeBuilder({ page }).withTags(WCAG_TAGS);
+  if (scope) builder.include(scope);
+  const results = await builder.analyze();
   return results.violations.map((violation) => ({
     id: violation.id,
     impact: violation.impact ?? null,

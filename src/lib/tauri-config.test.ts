@@ -9,6 +9,9 @@ interface TauriConfig {
       csp: string | null;
     };
   };
+  bundle?: {
+    resources?: string[];
+  };
 }
 
 /** Read a Tauri config straight from disk, independent of the working directory. */
@@ -52,6 +55,12 @@ describe('production Tauri CSP (AC-1)', () => {
     expect(productionCsp).not.toContain('localhost:1420');
     expect(productionCsp).not.toMatch(/\bwss?:/);
     expect(remoteOrigins(productionCsp)).toEqual([]);
+  });
+});
+
+describe('bundled signed content packs', () => {
+  it('ships the baseline rafiqpack resources in production (AC-2, AC-5)', () => {
+    expect(production.bundle?.resources).toContain('assets/packs/*.rafiqpack');
   });
 });
 

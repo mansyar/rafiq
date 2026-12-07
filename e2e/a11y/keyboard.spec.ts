@@ -9,7 +9,7 @@ import {
   waitForSettled,
 } from '../helpers/a11y';
 import { type AuditLocale, runLocaleMatrix, skipLabel } from '../helpers/locale';
-import { installMockTauri } from '../helpers/mock-tauri';
+import { installMockTauri, seedContentPacks } from '../helpers/mock-tauri';
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -26,6 +26,11 @@ const LABELS = {
     saveNote: /^save note$/i,
     savingNote: /^saving/i,
     quranNav: /^quran$/i,
+    packImport: /^Import pack Quran$/i,
+    packRollback: /^Roll back Quran$/i,
+    packReset: /^Reset to bundled Quran$/i,
+    packInstall: /^Install pack$/i,
+    packInstallDialog: /^Install this pack\?$/i,
   },
   id: {
     today: /^hari ini$/i,
@@ -38,6 +43,11 @@ const LABELS = {
     saveNote: /^simpan catatan$/i,
     savingNote: /^menyimpan/i,
     quranNav: /^al-qur/i,
+    packImport: /^Impor paket Al-Qur'an$/i,
+    packRollback: /^Kembalikan Al-Qur'an$/i,
+    packReset: /^Kembalikan ke bawaan Al-Qur'an$/i,
+    packInstall: /^Pasang paket$/i,
+    packInstallDialog: /^Pasang paket ini\?$/i,
   },
 } satisfies Record<AuditLocale, Record<string, RegExp>>;
 
@@ -61,7 +71,9 @@ interface TauriWindow {
   __TAURI__: { core: { invoke: Invoke } };
   __TAURI_INTERNALS__: { invoke: Invoke };
   __A11Y_RELEASE_SAVE__?: boolean;
+  __A11Y_RELEASE_INSTALL__?: boolean;
   __RAFIQ_MOCK_TODAY__?: string;
+  __RAFIQ_MOCK_OPEN_PATH__?: string;
 }
 
 /** Reach the app's real entry point via onboarding Skip, with the mock installed. */
@@ -120,6 +132,32 @@ async function releaseNoteSave(page: Page): Promise<void> {
   await page.evaluate(() => {
     (window as unknown as TauriWindow).__A11Y_RELEASE_SAVE__ = true;
   });
+}
+
+/** Holds `install_content_pack` so mid-action Escape can be asserted. */
+async function holdPackInstall(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as TauriWindow;
+    const original = w.__TAURI_INTERNALS__.invoke;
+    const held: Invoke = (command, args) => {
+      if (command !== 'install_content_pack') return original(command, args);
+      return new Promise<unknown>((resolve) => {
+        const poll = () => {
+          if (w.__A11Y_RELEASE_INSTALL__) resolve(original(command, args));
+          else requestAnimationFrame(poll);
+        };
+        poll();
+      });
+    };
+    w.__TAURI__.core.invoke = held;
+    w.__TAURI_INTERNALS__.invoke = held;
+  });
+}
+
+async function choosePack(page: Page, path: string): Promise<void> {
+  await page.evaluate((value) => {
+    (window as unknown as TauriWindow).__RAFIQ_MOCK_OPEN_PATH__ = value;
+  }, path);
 }
 
 test('P4.T1/P4.T2 onboarding is fully traversable with visible focus', async ({ browser }) => {
@@ -344,5 +382,73 @@ test('P4.T2.1 command palette keyboard model and single-dialog guard', async ({ 
     await expect(page.getByRole('dialog')).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(palette).toHaveCount(0);
+  });
+});
+
+test('P5.T2 Content packs keyboard traversal and Escape focus return', async ({ browser }) => {
+  await runLocaleMatrix(browser, async (page, locale) => {
+    const labels = LABELS[locale];
+    await enterApp(page, locale);
+    await seedContentPacks(page, {
+      quran: { active_source: 'installed', previous_version: '1.0.0' },
+    });
+    await page.goto('/settings');
+    const section = page.locator('section[aria-labelledby="content-packs-title"]');
+    await waitForSettled(page, section.getByRole('heading', { level: 3 }).first());
+
+    // All three pack actions are reachable with real Tab presses. The settings
+    // page has a long tab order, so target each named control instead of relying
+    // on a full-page traversal that can wrap before reaching this section.
+    await tabToNamedControl(page, labels.packImport, `${locale}/content-packs/import`, 120);
+    await tabToNamedControl(page, labels.packRollback, `${locale}/content-packs/rollback`, 120);
+    await tabToNamedControl(page, labels.packReset, `${locale}/content-packs/reset`, 120);
+
+    // Keyboard activation opens the inspect-before-install modal; Escape closes
+    // it and returns focus to the Import pack button that opened it.
+    const imported = section.getByRole('button', { name: labels.packImport });
+    await tabToNamedControl(page, labels.packImport, `${locale}/content-packs/import`, 120);
+    await choosePack(page, '/tmp/packs/quran-1.2.0.rafiqpack');
+    // Tab back to Import: the traversal assertions ended on the Reset button.
+    await tabToNamedControl(page, labels.packImport, `${locale}/content-packs/import-again`, 120);
+    await page.keyboard.press('Enter');
+    const installDialog = page.getByRole('dialog', { name: labels.packInstallDialog });
+    await expect(installDialog).toBeVisible();
+    await expectEscapeRestoresFocus(
+      page,
+      installDialog,
+      imported,
+      `${locale}/content-packs/install/escape`,
+    );
+
+    // Escape must also work while an install is pending, keeping focus inside
+    // the dialog and restoring it to the still-visible opener afterwards.
+    await holdPackInstall(page);
+    try {
+      await imported.focus();
+      await page.keyboard.press('Enter');
+      await expect(installDialog).toBeVisible();
+      await tabToNamedControl(
+        page,
+        labels.packInstall,
+        `${locale}/content-packs/install/confirm`,
+        120,
+      );
+      await page.keyboard.press('Enter');
+      await expect
+        .poll(async () => installDialog.evaluate((node) => node.contains(document.activeElement)))
+        .toBe(true);
+      const focused = await readFocus(page);
+      expect(focused.tag, `pending dialog lost focus (${describeFocus(focused)})`).not.toBe('body');
+      await expectEscapeRestoresFocus(
+        page,
+        installDialog,
+        imported,
+        `${locale}/content-packs/install/mid-action`,
+      );
+    } finally {
+      await page.evaluate(() => {
+        (window as unknown as TauriWindow).__A11Y_RELEASE_INSTALL__ = true;
+      });
+    }
   });
 });

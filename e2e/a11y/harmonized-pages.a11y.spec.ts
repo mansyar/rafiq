@@ -11,7 +11,8 @@ import { installMockTauri } from '../helpers/mock-tauri';
 
 /**
  * Axe gate for the Mihrab-redesign pages (Phase 3): Today (with its hero) and
- * the harmonized Calendar, Quran list, and Quran bookmarks pages. The prayer
+ * the harmonized Calendar, Quran list, and Quran bookmarks pages, plus
+ * dark-theme variants for Today and Calendar (P3.T3). The prayer
  * log is already covered by prayer-log.a11y.spec.ts. Scans are full-page so
  * the shared shell (sidebar + content measure) is audited with each page.
  */
@@ -24,7 +25,15 @@ async function auditStep(page: Page, step: string): Promise<A11yViolation[]> {
   return violations.map((violation) => ({ ...violation, step }));
 }
 
-async function openApp(page: Page, locale: AuditLocale): Promise<void> {
+async function openApp(page: Page, locale: AuditLocale, opts?: { dark?: boolean }): Promise<void> {
+  if (opts?.dark) {
+    // Dark is class-based (src/index.css `@custom-variant dark`): add the
+    // `dark` class to <html> before the first navigation so every load in
+    // this test renders with the .dark tokens.
+    await page.addInitScript(() => {
+      document.documentElement.classList.add('dark');
+    });
+  }
   await installMockTauri(page);
   await page.goto('/onboarding');
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
@@ -66,6 +75,35 @@ test.describe('Harmonized pages accessibility', () => {
       const violations = await auditStep(page, `${locale}-calendar`);
       expectNoBlockingViolations(violations, `${locale}-calendar`);
       expectNoViolationsOfAnyImpact(violations, `${locale}-calendar`);
+    });
+  });
+
+  test('today hero passes in dark theme in en and id', async ({ browser }) => {
+    await runLocaleMatrix(browser, async (page, locale) => {
+      await openApp(page, locale, { dark: true });
+      await page.goto('/');
+      await waitForSettled(page, page.locator('#page-today'));
+      // The dark class from the init script is engaged (guards against a
+      // silently-light scan), and the hero is populated as in the light test.
+      await expect(page.locator('html')).toHaveClass(/dark/);
+      await expect(page.locator('time').first()).toBeVisible();
+      await expect(page.getByText(/Jakarta/i).first()).toBeVisible();
+      const violations = await auditStep(page, `${locale}-today-dark`);
+      expectNoBlockingViolations(violations, `${locale}-today-dark`);
+      expectNoViolationsOfAnyImpact(violations, `${locale}-today-dark`);
+    });
+  });
+
+  test('calendar passes in dark theme in en and id', async ({ browser }) => {
+    await runLocaleMatrix(browser, async (page, locale) => {
+      await openApp(page, locale, { dark: true });
+      await page.goto('/calendar');
+      await waitForSettled(page, page.locator('#page-calendar'));
+      await expect(page.locator('html')).toHaveClass(/dark/);
+      await expect(page.locator('[aria-current="date"]')).toBeVisible();
+      const violations = await auditStep(page, `${locale}-calendar-dark`);
+      expectNoBlockingViolations(violations, `${locale}-calendar-dark`);
+      expectNoViolationsOfAnyImpact(violations, `${locale}-calendar-dark`);
     });
   });
 

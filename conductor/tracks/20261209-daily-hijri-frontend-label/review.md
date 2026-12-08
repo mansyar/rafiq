@@ -135,7 +135,9 @@ exclusion.
 
 ## Doc sync
 
-`pending` — post-review sync updates this line.
+`updated` — the tech-stack content-packs note records the completed
+frontend contract, including R1's exhaustive `PACK_QUERY_KEYS` routing
+(docs sync commit). No `product.md` or README changes needed.
 
 ## History
 

@@ -32,16 +32,16 @@
 - **Covers:** FR-4, FR-5, FR-6, FR-8, NFR-2, NFR-5, AC-4, AC-5, AC-6
 - **Touches:** `src/pages/today.tsx`, new countdown hook under `src/lib/`, `src/pages/today.test.tsx`, i18n catalogs (EN/ID)
 - **Verification:** `pnpm verify` (incl. fake-timer countdown tests)
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Countdown hook** — covers: FR-5, NFR-5
-  - [ ] **P2.T1.1:** Pure helper computing seconds-to-next-prayer + day progress from existing prayer-times data (incl. after-Isha → tomorrow's Fajr semantics from `getNextPrayer`)
-  - [ ] **P2.T1.2:** Hook ticking at 1s with interval cleanup on unmount; ticking state isolated to the hero so the list does not re-render every second
-- [ ] **P2.T2: Hero + two-column Today** — covers: FR-4, FR-6, FR-8
-  - [ ] **P2.T2.1:** Hero panel per `design-reference.html` option A: serif prayer name, large tabular time, countdown text, SVG progress ring, emerald surface in both themes; location/method/timezone demoted to quiet meta under the hero
-  - [ ] **P2.T2.2:** Two-column body: prayer list card (done/next/upcoming states, larger numerals) left; daily reflection + upcoming events right, stacking below at narrow widths; existing loading/error states preserved
-- [ ] **P2.T3: Boundary tests** — covers: AC-4, AC-5
-  - [ ] **P2.T3.1:** Fake-timer tests: countdown decrements, flips at the prayer boundary, after-Isha completed state; hero renders correct next prayer from fixtures
+- [x] **P2.T1: Countdown hook** — covers: FR-5, NFR-5
+  - [x] **P2.T1.1:** Pure helper computing seconds-to-next-prayer + day progress from existing prayer-times data (incl. after-Isha → tomorrow's Fajr semantics from `getNextPrayer`)
+  - [x] **P2.T1.2:** Hook ticking at 1s with interval cleanup on unmount; ticking state isolated to the hero so the list does not re-render every second
+- [x] **P2.T2: Hero + two-column Today** — covers: FR-4, FR-6, FR-8
+  - [x] **P2.T2.1:** Hero panel per `design-reference.html` option A: serif prayer name, large tabular time, countdown text, SVG progress ring, emerald surface in both themes; location/method/timezone demoted to quiet meta under the hero
+  - [x] **P2.T2.2:** Two-column body: prayer list card (done/next/upcoming states, larger numerals) left; daily reflection + upcoming events right, stacking below at narrow widths; existing loading/error states preserved
+- [x] **P2.T3: Boundary tests** — covers: AC-4, AC-5
+  - [x] **P2.T3.1:** Fake-timer tests: countdown decrements, flips at the prayer boundary, after-Isha completed state; hero renders correct next prayer from fixtures
 
 ## Phase 3: All-pages harmonization + gates
 

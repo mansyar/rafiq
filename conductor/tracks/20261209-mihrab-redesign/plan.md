@@ -32,7 +32,7 @@
 - **Covers:** FR-4, FR-5, FR-6, FR-8, NFR-2, NFR-5, AC-4, AC-5, AC-6
 - **Touches:** `src/pages/today.tsx`, new countdown hook under `src/lib/`, `src/pages/today.test.tsx`, i18n catalogs (EN/ID)
 - **Verification:** `pnpm verify` (incl. fake-timer countdown tests)
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Countdown hook** — covers: FR-5, NFR-5
   - [ ] **P2.T1.1:** Pure helper computing seconds-to-next-prayer + day progress from existing prayer-times data (incl. after-Isha → tomorrow's Fajr semantics from `getNextPrayer`)

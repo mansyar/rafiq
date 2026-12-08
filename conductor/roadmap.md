@@ -1,6 +1,6 @@
 # Conductor Roadmap
 
-<!-- next-rm-id: 20 -->
+<!-- next-rm-id: 21 -->
 
 > Planned and future work. The roadmap stores **intent** — ordering, priority,
 > and dependencies — not live state. `conductor-status` joins every entry whose
@@ -21,6 +21,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
+| RM-20 | Add frontend `PackId` member and `names.daily_hijri` i18n label for the new pack status | bug | medium | 20261209-daily-hijri-packs | — | implement:20261209-daily-hijri-packs |
 
 ## Later
 

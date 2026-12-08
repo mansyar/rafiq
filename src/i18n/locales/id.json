@@ -18,6 +18,10 @@
     "calendar": "Kalender",
     "settings": "Pengaturan"
   },
+  "sidebar": {
+    "hijriLabel": "Hari ini dalam Hijriah",
+    "paletteHint": "ke mana saja"
+  },
   "commands": {
     "title": "Palette perintah",
     "placeholder": "Cari perintah…",

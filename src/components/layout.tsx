@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { getVersion } from '@tauri-apps/api/app';
 import { BookOpenText, CalendarDays, NotebookPen, Settings, Sun } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -7,7 +8,16 @@ import rafiqMark from '@/assets/brand/rafiq-mark.svg';
 import { CommandPalette } from '@/components/command/command-palette';
 import { ShortcutSheet } from '@/components/command/shortcut-sheet';
 import { useGlobalShortcuts } from '@/components/command/use-global-shortcuts';
+import { todayHijri } from '@/lib/hijri';
+import { resolvedLocationQueryOptions } from '@/lib/prayer';
 import { setWindowTitle } from '@/lib/tauri';
+
+const ARABIC_INDIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+
+/** Renders Western digits as Arabic-Indic digits for the Hijri chip's Arabic line. */
+function toArabicIndicDigits(value: number): string {
+  return String(value).replace(/\d/g, (digit) => ARABIC_INDIC_DIGITS[Number(digit)] ?? digit);
+}
 
 const NAV_ITEMS = [
   { to: '/', icon: Sun, key: 'today', end: true },
@@ -30,6 +40,23 @@ export function Layout() {
     onOpenPalette: openPalette,
     onOpenShortcuts: openShortcuts,
   });
+
+  // Sidebar Hijri chip: same shared queries the Calendar page uses, so the
+  // values always match the app's existing Hijri conversion (no new IPC).
+  const hijriQuery = useQuery({
+    queryKey: ['hijri-today'],
+    queryFn: todayHijri,
+    staleTime: 1000 * 60 * 5,
+  });
+  const locationQuery = useQuery(resolvedLocationQueryOptions());
+  const hijri = hijriQuery.data ?? null;
+  const city = locationQuery.data?.city?.name ?? null;
+  const hijriArabic = hijri
+    ? `${toArabicIndicDigits(hijri.day)} ${t(`calendar.monthsArabic.${hijri.month}`)} ${toArabicIndicDigits(hijri.year)}هـ`
+    : null;
+  const hijriLatin = hijri
+    ? `${t(`calendar.months.${hijri.month}`)} ${hijri.year}${city ? ` · ${city}` : ''}`
+    : null;
 
   useEffect(() => {
     const title = t('appTitle');
@@ -54,10 +81,10 @@ export function Layout() {
   }, []);
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
+    <div className="flex h-screen overflow-hidden bg-background text-foreground">
       <aside
         aria-label="Primary"
-        className="flex w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
+        className="flex h-full w-52 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
       >
         <div className="flex items-center gap-3 px-5 py-5">
           <img src={rafiqMark} alt="" aria-hidden="true" className="size-6 shrink-0" />
@@ -67,7 +94,7 @@ export function Layout() {
           </div>
         </div>
 
-        <nav aria-label="Primary navigation" className="mt-2 flex-1 px-3">
+        <nav aria-label="Primary navigation" className="mt-2 px-3">
           <ul className="space-y-1">
             {NAV_ITEMS.map(({ to, icon: Icon, key, end }) => (
               <li key={key}>
@@ -84,13 +111,42 @@ export function Layout() {
           </ul>
         </nav>
 
-        <p data-testid="app-version" className="px-5 py-4 text-xs text-sidebar-foreground/80">
-          {version === null ? 'Rafiq' : `Rafiq v${version}`}
-        </p>
+        <div className="mt-auto border-t border-sidebar-border px-3 pb-4 pt-3">
+          {hijri !== null && hijriArabic !== null && hijriLatin !== null ? (
+            <div
+              data-testid="hijri-chip"
+              className="rounded-md border border-sidebar-border bg-sidebar-accent/40 px-3 py-2"
+            >
+              <p className="sr-only">{t('sidebar.hijriLabel')}</p>
+              <p
+                lang="ar"
+                dir="rtl"
+                className="text-right font-arabic text-base leading-snug text-sidebar-accent-foreground"
+              >
+                {hijriArabic}
+              </p>
+              <p className="mt-0.5 text-[11px] text-sidebar-foreground/80">{hijriLatin}</p>
+            </div>
+          ) : null}
+          <p className="mt-2.5 px-1 text-[11px] text-sidebar-foreground/70">
+            <kbd className="rounded border border-sidebar-border border-b-2 bg-sidebar-accent px-1 py-px font-sans text-[10px] font-medium text-sidebar-accent-foreground">
+              Ctrl
+            </kbd>{' '}
+            <kbd className="rounded border border-sidebar-border border-b-2 bg-sidebar-accent px-1 py-px font-sans text-[10px] font-medium text-sidebar-accent-foreground">
+              K
+            </kbd>{' '}
+            {t('sidebar.paletteHint')}
+          </p>
+          <p data-testid="app-version" className="px-1 pt-2 text-xs text-sidebar-foreground/80">
+            {version === null ? 'Rafiq' : `Rafiq v${version}`}
+          </p>
+        </div>
       </aside>
 
-      <main className="flex-1 overflow-y-auto p-8">
-        <Outlet />
+      <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-8">
+        <div className="mx-auto w-full max-w-content">
+          <Outlet />
+        </div>
       </main>
 
       <CommandPalette

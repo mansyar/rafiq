@@ -18,6 +18,10 @@
     "calendar": "Calendar",
     "settings": "Settings"
   },
+  "sidebar": {
+    "hijriLabel": "Today in Hijri",
+    "paletteHint": "jump anywhere"
+  },
   "commands": {
     "title": "Command palette",
     "placeholder": "Search commands…",

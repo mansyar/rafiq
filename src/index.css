@@ -39,6 +39,16 @@
   /* Typography — strong serif + Arabic-friendly pairing */
   --font-serif: 'Source Serif 4', 'Noto Serif', Georgia, 'Times New Roman', serif;
   --font-arabic: 'Noto Naskh Arabic', 'Amiri', 'Scheherazade New', 'Traditional Arabic', serif;
+
+  /* Shared wider content measure for every page except the Quran reader and
+     onboarding (spec FR-3). Applied once in Layout's main region; the reader
+     keeps its own narrower readable measure inside it. */
+  --content-measure: 72rem;
+}
+
+/* Utility form of the shared content measure: `max-w-content` */
+@utility max-w-content {
+  max-width: var(--content-measure, 72rem);
 }
 
 @theme inline {

@@ -1,0 +1,31 @@
+{
+  "id": "20261209-enforce-min-app-version",
+  "title": "Enforce min_app_version in verify_contents for quran/cities packs",
+  "type": "chore",
+  "status": "complete",
+  "priority": "low",
+  "depends_on": [],
+  "created_at": "2026-12-09T07:21:09+11:00",
+  "updated_at": "2026-12-09T07:36:07+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "t3/enforce-min-app-version",
+  "base_branch": "main",
+  "base_sha": "4a23b34235df6fe6e7c44fe16806feb4c7e578e8",
+  "progress": {
+    "phases_total": 1,
+    "phases_verified": 1,
+    "tasks_total": 2,
+    "tasks_done": 2
+  },
+  "last_checkpoint": "da5c00b7b345cfed8e19abf7dbe68173dc4b5106",
+  "review_verdict": "pass",
+  "review_rounds": 1,
+  "doc_sync": "updated",
+  "pr_url": "https://github.com/mansyar/rafiq/pull/38",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-09T07:36:07+11:00",
+  "archive_path": "conductor/archive/20261209-enforce-min-app-version"
+}

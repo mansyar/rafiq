@@ -188,6 +188,17 @@ the coverage/target layout aligned.
 > `PACK_QUERY_KEYS` Record in `packs.ts` (`daily_hijri` → daily-content,
 > hijri-grid, upcoming-hijri-events), unit-tested in
 > `src/lib/packs.test.ts`. Frontend only — no Rust/IPC change.
+> **Note (2026-12-09):** Track `20261209-enforce-min-app-version` (RM-21)
+> hoists `min_app_version` enforcement in `PackVerifier::verify_contents`
+> above the `manifest.pack_id` match as one shared, fail-closed gate for
+> quran, cities, and daily-hijri: a manifest whose `min_app_version` is
+> greater than the running app version is rejected with
+> `PackError::Domain` (`"<pack-id> pack requires app version >= <min>
+> (running <app>)"`); equal/lower proceed to payload validation. The gate
+> sits after signature, checksum, and byte-length checks and before
+> payload validation; `compare_versions` semantics are unchanged (reject
+> only on `Greater`), and there is no manifest-schema, IPC, or frontend
+> change.
 - **Recitation:** Mishary Alafasy, download-on-demand, cached forever locally
   > **Note (2026-08-20, amended 2026-12-02):** Recitation source confirmed for the
   > audio-recitation track: Islamic Network CDN, per-ayah MP3 at

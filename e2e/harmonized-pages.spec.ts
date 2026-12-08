@@ -78,4 +78,43 @@ test.describe('Harmonized pages have no horizontal overflow', () => {
       await expectNoHorizontalOverflow(page, `quran bookmarks at ${width}px`);
     }
   });
+
+  test('sidebar stays stationary at 900x600 while main scrolls', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 600 });
+    // Log is a long page (history table) at this height, so the main
+    // scroll region overflows while the sidebar must not move.
+    await page.goto('/log');
+    await expect(page.locator('#page-log-title')).toBeVisible();
+
+    const sidebar = page.locator('aside');
+    const versionFooter = page.getByTestId('app-version');
+    await expect(sidebar).toBeVisible();
+    await expect(versionFooter).toBeVisible();
+
+    const sidebarBefore = await sidebar.boundingBox();
+    const footerBefore = await versionFooter.boundingBox();
+    expect(sidebarBefore).not.toBeNull();
+    expect(footerBefore).not.toBeNull();
+
+    const scrollRegion = page.locator('[data-scroll-region]');
+    const { scrollTopBefore, scrollable } = await scrollRegion.evaluate((el) => ({
+      scrollTopBefore: el.scrollTop,
+      scrollable: el.scrollHeight - el.clientHeight,
+    }));
+    expect(scrollable, 'main scroll region should overflow at 900x600').toBeGreaterThan(200);
+
+    await scrollRegion.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await expect
+      .poll(async () => scrollRegion.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(scrollTopBefore + 200);
+
+    const sidebarAfter = await sidebar.boundingBox();
+    const footerAfter = await versionFooter.boundingBox();
+    expect(sidebarAfter).toEqual(sidebarBefore);
+    expect(footerAfter).toEqual(footerBefore);
+    await expect(sidebar).toBeVisible();
+    await expect(versionFooter).toBeVisible();
+  });
 });

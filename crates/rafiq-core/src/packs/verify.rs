@@ -166,11 +166,75 @@ mod tests {
     const MINAPP_HIGH_PACK: &[u8] = include_bytes!("fixtures/minapp-daily-hijri-high.rafiqpack");
     const MINAPP_EQUAL_PACK: &[u8] = include_bytes!("fixtures/minapp-daily-hijri-equal.rafiqpack");
     const MINAPP_LOW_PACK: &[u8] = include_bytes!("fixtures/minapp-daily-hijri-low.rafiqpack");
+    // Separate throwaway key for the quran/cities min_app_version
+    // fixtures below; only its public half is committed, as a
+    // constant, so the phase diff stays inside this file. Each
+    // fixture is rebuilt at test time from its signed
+    // manifest/signature pair plus the payload of the existing
+    // dev-key pack, so the signature verifies against this key
+    // over the already-validated baseline payload bytes.
+    const MINAPP2_KEY: &str = "RWT5PjgJ98PCEmmXeSf0suJ8FAIqKGOZDtbEEg+IOxogSnPEEG5sj/6M";
+    const MINAPP_QURAN_HIGH_MANIFEST: &str = r##"{"format_version":1,"pack_id":"quran","version":"1.0.0","created_at":"2026-12-07T07:11:45Z","payload_file":"quran.json","payload_sha256":"1345a71e189bf4382b961282be9179da5b598d13db6b43b8a0ae29f118c40c4e","payload_bytes":551971,"min_app_version":"99.0.0","license":"MIT OR Apache-2.0"}"##;
+    const MINAPP_QURAN_HIGH_SIGNATURE: &str = r##"untrusted comment: rafiq content pack signature
+RWT5PjgJ98PCEuoM5Xr7+RXBEjlZ/S0GGXgDA6dgk6hIhSzATXuJslXIf1P4/YQnEAsQEPLmipKr7virSUjPYy+ywvDhZHQcYAA=
+trusted comment: rafiq content pack
+7tplJws+MUqGe1TYiLIFA8iKYK45LdwsXSYqHjdaT2vx77uxMX39b5/TY7h7YDgzMUqesaE3nFWeNR/ExXaXAw==
+"##;
+    const MINAPP_QURAN_EQUAL_MANIFEST: &str = r##"{"format_version":1,"pack_id":"quran","version":"1.0.0","created_at":"2026-12-07T07:11:45Z","payload_file":"quran.json","payload_sha256":"1345a71e189bf4382b961282be9179da5b598d13db6b43b8a0ae29f118c40c4e","payload_bytes":551971,"min_app_version":"1.6.1","license":"MIT OR Apache-2.0"}"##;
+    const MINAPP_QURAN_EQUAL_SIGNATURE: &str = r##"untrusted comment: rafiq content pack signature
+RWT5PjgJ98PCEv05XAKJ06kxe8ucF87IMsFEUTMq/EpS2S24zB4QRpxqZnFffcMe+Sz9jC7uujzcAcaFqcXy2MorPnHPVY+psww=
+trusted comment: rafiq content pack
+ziCY3VskrGoI1HwyIFy0kQllWm6aC+LlqQyvQap/5qL7iz8Zmu7+KZsu7WzL1W3KCtbx6cqZlGLH0r+nlm9xDQ==
+"##;
+    const MINAPP_QURAN_LOW_MANIFEST: &str = r##"{"format_version":1,"pack_id":"quran","version":"1.0.0","created_at":"2026-12-07T07:11:45Z","payload_file":"quran.json","payload_sha256":"1345a71e189bf4382b961282be9179da5b598d13db6b43b8a0ae29f118c40c4e","payload_bytes":551971,"min_app_version":"1.0.0","license":"MIT OR Apache-2.0"}"##;
+    const MINAPP_QURAN_LOW_SIGNATURE: &str = r##"untrusted comment: rafiq content pack signature
+RWT5PjgJ98PCEhiFVuH+jG8C+g1CSxPYpMAmajSS+o4X9VdKoLTx9di/XNdyaw+DxWvVAdLpbJrF/ftYOhbxr3zDiccjbAZe7gE=
+trusted comment: rafiq content pack
+81kLsSPursKn6/yAi89V9b4kTf+1P9DkTyQ/V9KQshOdyQ47Igs9J6iXyyt4ZnFUwPIeflUTZj+9au2QQIgbAw==
+"##;
+    const MINAPP_CITIES_HIGH_MANIFEST: &str = r##"{"format_version":1,"pack_id":"cities","version":"1.0.0","created_at":"2026-12-07T07:11:45Z","payload_file":"cities.json","payload_sha256":"c1a78bbb5cfb8813ef318b1ddc8a15d76a1edde0e23efcea49140866f9cb0774","payload_bytes":277,"min_app_version":"99.0.0","license":"MIT OR Apache-2.0"}"##;
+    const MINAPP_CITIES_HIGH_SIGNATURE: &str = r##"untrusted comment: rafiq content pack signature
+RWT5PjgJ98PCEmfxpVcwnRvnUxLnTY5a0T/HsQ9b4Nh05bspuX9AEo/f2O1l5gMyn4t0QeLmewW3WlYk7QhSh7+OvaZAUh3S4Ak=
+trusted comment: rafiq content pack
+xaW+qs7dJ/LvEvYuzhT8Cusg+A+IJVVZQ+VHk1w8yzIqMMInRCCdepFAGhnYG7cvd3uOFEzuQuTZJkMnW5/DBw==
+"##;
+    const MINAPP_CITIES_EQUAL_MANIFEST: &str = r##"{"format_version":1,"pack_id":"cities","version":"1.0.0","created_at":"2026-12-07T07:11:45Z","payload_file":"cities.json","payload_sha256":"c1a78bbb5cfb8813ef318b1ddc8a15d76a1edde0e23efcea49140866f9cb0774","payload_bytes":277,"min_app_version":"1.6.1","license":"MIT OR Apache-2.0"}"##;
+    const MINAPP_CITIES_EQUAL_SIGNATURE: &str = r##"untrusted comment: rafiq content pack signature
+RWT5PjgJ98PCEuV/cs+XspFdXha0A+TxzGEdOZy2rr8Xul12zURJQs478gj0JurFwqk5iJ6aCUEDlg/Vko8VgYctIB2zH+5kSgc=
+trusted comment: rafiq content pack
+ZkQY607UYby/+iHU9uPVJyK2uJBo9qTk26+EYz5PaoYsuamijokArxIojHlWXd80TCPI5X+ciVdQ/9bbMe4vAQ==
+"##;
+    const MINAPP_CITIES_LOW_MANIFEST: &str = r##"{"format_version":1,"pack_id":"cities","version":"1.0.0","created_at":"2026-12-07T07:11:45Z","payload_file":"cities.json","payload_sha256":"c1a78bbb5cfb8813ef318b1ddc8a15d76a1edde0e23efcea49140866f9cb0774","payload_bytes":277,"min_app_version":"1.0.0","license":"MIT OR Apache-2.0"}"##;
+    const MINAPP_CITIES_LOW_SIGNATURE: &str = r##"untrusted comment: rafiq content pack signature
+RWT5PjgJ98PCEs8d/1vpdUA9G0UTSPCwZBZhsSkqfsjsxLiMpG1BW5r/YllryRmBpjfDw1vNtOTersbPHV4qMn18vSb8hwmwPgs=
+trusted comment: rafiq content pack
+iVZfb5FZ2iY/cEpAp4vsaa14qHDlHfR6xB3PCY1pTap2L9nkPwIYRGcWL4OVQAeZRx1VsQYdMRrgROTMaboJCA==
+"##;
 
     /// Phase 1 fixtures are signed with the development key, not the
     /// dedicated content-pack key used for the shipped baseline packs.
     fn dev() -> PackVerifier {
         PackVerifier::with_public_key(DEV_KEY.trim()).unwrap()
+    }
+
+    /// Rebuild a signed min_app_version fixture pack from its
+    /// manifest/signature pair and the payload of the matching dev-key
+    /// fixture, whose bytes the manifest's checksum covers.
+    fn minapp2_pack(source_pack: &[u8], manifest: &str, signature: &str) -> Vec<u8> {
+        let contents = read_pack(source_pack).expect("source fixture pack reads");
+        build_zip(&[
+            (MANIFEST_FILE, manifest.as_bytes(), CompressionMethod::Deflated),
+            (
+                SIGNATURE_FILE,
+                signature.as_bytes(),
+                CompressionMethod::Deflated,
+            ),
+            (
+                &contents.payload_name,
+                &contents.payload,
+                CompressionMethod::Deflated,
+            ),
+        ])
     }
 
     /// Rebuild an archive with one entry replaced, preserving the other bytes.
@@ -322,6 +386,74 @@ mod tests {
         // both verify; a future version bump only turns equal into lower.
         assert!(verifier.verify(MINAPP_EQUAL_PACK).is_ok());
         assert!(verifier.verify(MINAPP_LOW_PACK).is_ok());
+    }
+
+    #[test]
+    fn quran_min_app_version_above_current_is_rejected() {
+        let verifier = PackVerifier::with_public_key(MINAPP2_KEY.trim()).unwrap();
+        let high = minapp2_pack(
+            QURAN_PACK,
+            MINAPP_QURAN_HIGH_MANIFEST,
+            MINAPP_QURAN_HIGH_SIGNATURE,
+        );
+        assert!(matches!(
+            verifier.verify(&high),
+            Err(PackError::Domain(message)) if message.contains("quran") && message.contains("requires app version")
+        ));
+        // Equal to the current version (`1.6.1` at fixture time) and lower
+        // both verify; a future version bump only turns equal into lower.
+        assert!(
+            verifier
+                .verify(&minapp2_pack(
+                    QURAN_PACK,
+                    MINAPP_QURAN_EQUAL_MANIFEST,
+                    MINAPP_QURAN_EQUAL_SIGNATURE,
+                ))
+                .is_ok()
+        );
+        assert!(
+            verifier
+                .verify(&minapp2_pack(
+                    QURAN_PACK,
+                    MINAPP_QURAN_LOW_MANIFEST,
+                    MINAPP_QURAN_LOW_SIGNATURE,
+                ))
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn cities_min_app_version_above_current_is_rejected() {
+        let verifier = PackVerifier::with_public_key(MINAPP2_KEY.trim()).unwrap();
+        let high = minapp2_pack(
+            CITIES_PACK,
+            MINAPP_CITIES_HIGH_MANIFEST,
+            MINAPP_CITIES_HIGH_SIGNATURE,
+        );
+        assert!(matches!(
+            verifier.verify(&high),
+            Err(PackError::Domain(message)) if message.contains("cities") && message.contains("requires app version")
+        ));
+        // Equal to the current version (`1.6.1` at fixture time) and lower
+        // both verify; a future version bump only turns equal into lower.
+        assert!(
+            verifier
+                .verify(&minapp2_pack(
+                    CITIES_PACK,
+                    MINAPP_CITIES_EQUAL_MANIFEST,
+                    MINAPP_CITIES_EQUAL_SIGNATURE,
+                ))
+                .is_ok()
+        );
+        assert!(
+            verifier
+                .verify(&minapp2_pack(
+                    CITIES_PACK,
+                    MINAPP_CITIES_LOW_MANIFEST,
+                    MINAPP_CITIES_LOW_SIGNATURE,
+                ))
+                .is_ok()
+        );
     }
 
     #[test]

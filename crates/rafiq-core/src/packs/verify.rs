@@ -223,7 +223,11 @@ iVZfb5FZ2iY/cEpAp4vsaa14qHDlHfR6xB3PCY1pTap2L9nkPwIYRGcWL4OVQAeZRx1VsQYdMRrgROTM
     fn minapp2_pack(source_pack: &[u8], manifest: &str, signature: &str) -> Vec<u8> {
         let contents = read_pack(source_pack).expect("source fixture pack reads");
         build_zip(&[
-            (MANIFEST_FILE, manifest.as_bytes(), CompressionMethod::Deflated),
+            (
+                MANIFEST_FILE,
+                manifest.as_bytes(),
+                CompressionMethod::Deflated,
+            ),
             (
                 SIGNATURE_FILE,
                 signature.as_bytes(),
@@ -402,24 +406,20 @@ iVZfb5FZ2iY/cEpAp4vsaa14qHDlHfR6xB3PCY1pTap2L9nkPwIYRGcWL4OVQAeZRx1VsQYdMRrgROTM
         ));
         // Equal to the current version (`1.6.1` at fixture time) and lower
         // both verify; a future version bump only turns equal into lower.
-        assert!(
-            verifier
-                .verify(&minapp2_pack(
-                    QURAN_PACK,
-                    MINAPP_QURAN_EQUAL_MANIFEST,
-                    MINAPP_QURAN_EQUAL_SIGNATURE,
-                ))
-                .is_ok()
-        );
-        assert!(
-            verifier
-                .verify(&minapp2_pack(
-                    QURAN_PACK,
-                    MINAPP_QURAN_LOW_MANIFEST,
-                    MINAPP_QURAN_LOW_SIGNATURE,
-                ))
-                .is_ok()
-        );
+        assert!(verifier
+            .verify(&minapp2_pack(
+                QURAN_PACK,
+                MINAPP_QURAN_EQUAL_MANIFEST,
+                MINAPP_QURAN_EQUAL_SIGNATURE,
+            ))
+            .is_ok());
+        assert!(verifier
+            .verify(&minapp2_pack(
+                QURAN_PACK,
+                MINAPP_QURAN_LOW_MANIFEST,
+                MINAPP_QURAN_LOW_SIGNATURE,
+            ))
+            .is_ok());
     }
 
     #[test]
@@ -436,24 +436,20 @@ iVZfb5FZ2iY/cEpAp4vsaa14qHDlHfR6xB3PCY1pTap2L9nkPwIYRGcWL4OVQAeZRx1VsQYdMRrgROTM
         ));
         // Equal to the current version (`1.6.1` at fixture time) and lower
         // both verify; a future version bump only turns equal into lower.
-        assert!(
-            verifier
-                .verify(&minapp2_pack(
-                    CITIES_PACK,
-                    MINAPP_CITIES_EQUAL_MANIFEST,
-                    MINAPP_CITIES_EQUAL_SIGNATURE,
-                ))
-                .is_ok()
-        );
-        assert!(
-            verifier
-                .verify(&minapp2_pack(
-                    CITIES_PACK,
-                    MINAPP_CITIES_LOW_MANIFEST,
-                    MINAPP_CITIES_LOW_SIGNATURE,
-                ))
-                .is_ok()
-        );
+        assert!(verifier
+            .verify(&minapp2_pack(
+                CITIES_PACK,
+                MINAPP_CITIES_EQUAL_MANIFEST,
+                MINAPP_CITIES_EQUAL_SIGNATURE,
+            ))
+            .is_ok());
+        assert!(verifier
+            .verify(&minapp2_pack(
+                CITIES_PACK,
+                MINAPP_CITIES_LOW_MANIFEST,
+                MINAPP_CITIES_LOW_SIGNATURE,
+            ))
+            .is_ok());
     }
 
     #[test]

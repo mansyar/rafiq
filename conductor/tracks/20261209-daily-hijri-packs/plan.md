@@ -40,13 +40,17 @@
 - **Covers:** F1 (FR-4), F2 (FR-3), F3
 - **Touches:** `crates/rafiq-core/src/packs/validate.rs`, `crates/rafiq-core/src/packs/verify.rs`, `crates/rafiq-core/src/hijri_events/mod.rs`, `crates/rafiq-core/src/daily/mod.rs` (only if F3 caching requires), `crates/rafiq-core/src/packs/**` (tests/fixtures only)
 - **Verification:** `pnpm test:packs && cargo test -p rafiq-core`; phase gate (workflow `verify_phase`): `pnpm check:versions && pnpm check:ui && pnpm test && pnpm test:audit && pnpm test:diff-coverage && pnpm test:native-smoke && pnpm test:schema-compat && pnpm check:rust && cargo test --workspace`; evidence in `verification/phase-R1.md`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **R1.T1: Strengthen `validate_daily_hijri_payload`** — covers: F1
-  - [ ] Count-independent invariants mirroring the embedded-asset tests: unique ids in hadiths/ayahs/events, `hijri_month` 1..=12, `hijri_day` 1..=30, non-empty trimmed hadith text fields, content `event_id`s covering event defs exactly once, ayah refs resolving via `crate::quran::global_ayah`; no hard-coded 40/365/8 counts
-  - [ ] Tests rejecting duplicate event id, out-of-range month/day, orphan content entry, unresolvable ayah ref
-- [ ] **R1.T2: Enforce `min_app_version` for DailyHijri** — covers: F2
-  - [ ] In the DailyHijri arm of `verify_contents`, reject when `manifest.min_app_version` exceeds `env!("CARGO_PKG_VERSION")` via the existing `compare_versions` helper (covers manager and direct-loader paths through `verify_pack`)
-  - [ ] Test: dev-key-signed fixture with higher `min_app_version` fails verification and falls back to embedded data
-- [ ] **R1.T3: Cache the baseline aggregate once** — covers: F3
-  - [ ] `load_initial_daily_hijri` backed by a single cached load (static `OnceLock`) so the four stores do not each re-read/re-verify/re-parse under their write locks
+- [x] **R1.T1: Strengthen `validate_daily_hijri_payload`** — covers: F1
+  - [x] Count-independent invariants mirroring the embedded-asset tests: unique ids in hadiths/ayahs/events, `hijri_month` 1..=12, `hijri_day` 1..=30, non-empty trimmed hadith text fields, content `event_id`s covering event defs exactly once, ayah refs resolving via `crate::quran::global_ayah`; no hard-coded 40/365/8 counts
+  - [x] Tests rejecting duplicate event id, out-of-range month/day, orphan content entry, unresolvable ayah ref
+- [x] **R1.T2: Enforce `min_app_version` for DailyHijri** — covers: F2
+  - [x] In the DailyHijri arm of `verify_contents`, reject when `manifest.min_app_version` exceeds `env!("CARGO_PKG_VERSION")` via the existing `compare_versions` helper (covers manager and direct-loader paths through `verify_pack`)
+  - [x] Test: dev-key-signed fixture with higher `min_app_version` fails verification and falls back to embedded data
+- [x] **R1.T3: Cache the baseline aggregate once** — covers: F3
+  - [x] `load_initial_daily_hijri` backed by a single cached load (static `OnceLock`) so the four stores do not each re-read/re-verify/re-parse under their write locks
+
+**Result:** verified
+**Checkpoint:** d5abd8e
+**Evidence:** conductor/tracks/20261209-daily-hijri-packs/verification/phase-R1.md

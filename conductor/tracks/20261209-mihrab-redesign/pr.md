@@ -30,7 +30,7 @@ Full evidence: `verification/integrated.md`, `verification/phase-1.md` … `phas
 
 ## Media
 
-![Today page in dark theme](.conductor/media/20261209-mihrab-redesign/today.png#Today page in dark theme — frozen sidebar with Hijri chip, next-prayer hero with countdown and progress ring, prayer list, daily reflection)
+![Today page in dark theme](https://github.com/user-attachments/assets/fc90f30d-6430-4944-a842-53e8f9f511d0)
 
 Dark theme, mock Tauri data (Jakarta), captured at the head commit of this PR. The app's default system theme is used at runtime; light-theme parity is covered by the dark/light token variants and axe checks above.
 

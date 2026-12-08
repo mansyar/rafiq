@@ -403,7 +403,6 @@ export function Today() {
                           />
                         )}
                         {prayerLabel}
-                        {isDone && <span className="sr-only">{t('today.done')}</span>}
                         {reminderOff && (
                           <span
                             role="img"
@@ -414,6 +413,7 @@ export function Today() {
                           </span>
                         )}
                       </span>
+                      {isDone && <span className="sr-only">{t('today.done')}</span>}
                       <time
                         dateTime={iso}
                         className={cn(

@@ -45,3 +45,7 @@ Primary re-runs on the fix tree (head `1b4e177`):
 
 Final dispositions: F-1 resolved, F-2 resolved, F-3 resolved, F-4 resolved, F-5 resolved.
 Verdict stands: **PASS WITH FINDINGS** (all findings fixed in round 1; no round 2 needed).
+
+### Post-PR CI fix (F-2 follow-up)
+
+- First PR CI run: 11/12 checks pass; Windows native smoke fails validation (`Today UI is missing the Fajr prayer row`). Root cause: the Windows smoke parser takes the first span's textContent in each prayer row as the prayer name, and the F-2 sr-only `done` span sat inside that name span (`Fajrdone`). Fix: the sr-only span moves out of the name span to a sibling (still inside the row for assistive technology); the first span's text is again exactly the prayer name. Verified locally: targeted vitest `today.test.tsx` 25/25, `pnpm native:smoke` exit 0 ("All native smoke assertions passed"). PR CI re-run is the authority.

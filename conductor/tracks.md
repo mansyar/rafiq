@@ -26,5 +26,5 @@
 - [x] **Track: Release 1.6.1 - Freshness and Restore Sync** — [20261206-release-161](./archive/20261206-release-161/index.md) — chore — high
 - [x] **Track: Move Quran and city data into content packs with signed manifests and rollback** — [20261207-content-packs](./archive/20261207-content-packs/index.md) — refactor — low
 - [x] **Track: Move daily and hijri-events data into a combined signed content pack with embedded fallback** — [20261209-daily-hijri-packs](./archive/20261209-daily-hijri-packs/index.md) — refactor — medium
-- [ ] **Track: Add frontend `PackId` member and `names.daily_hijri` i18n label for the new pack status** — [20261209-daily-hijri-frontend-label](./tracks/20261209-daily-hijri-frontend-label/index.md) — bug — medium
+- [~] **Track: Add frontend `PackId` member and `names.daily_hijri` i18n label for the new pack status** — [20261209-daily-hijri-frontend-label](./tracks/20261209-daily-hijri-frontend-label/index.md) — bug — medium
 

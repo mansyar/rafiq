@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 
-import { getNextPrayer, PRAYER_ORDER, type PrayerName, type PrayerTimes } from '@/lib/prayer';
+import {
+  getNextPrayer,
+  PRAYER_ORDER,
+  type PrayerName,
+  type PrayerTimes,
+  todayDateString,
+} from '@/lib/prayer';
 
 export interface CountdownTarget {
   name: PrayerName;
@@ -71,6 +77,21 @@ export function getCountdownState(args: {
     secondsRemaining: Math.max(0, Math.floor((fajrMs - nowMs) / 1000)),
     progress: 1,
   };
+}
+
+/**
+ * Identity of a countdown boundary: the location-local date of `now`, the
+ * target prayer, and its instant. Stable while the hero ticks within one
+ * segment; changes at a prayer boundary or at local midnight, which is when
+ * the parent page must recompute its prayer list and date.
+ */
+export function getCountdownBoundaryKey(args: {
+  now: Date;
+  timeZone: string;
+  target: CountdownTarget | null;
+}): string {
+  const { now, timeZone, target } = args;
+  return `${todayDateString(now, timeZone)}|${target?.name ?? 'completed'}|${target?.time ?? ''}`;
 }
 
 /** Formats raw seconds as `H:MM:SS` (e.g. `1:23:45`); never negative. */

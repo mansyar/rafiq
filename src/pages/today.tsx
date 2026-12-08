@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { BellOff, Check } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { DailyReflectionCard } from '@/components/daily-reflection-card';
@@ -16,7 +17,13 @@ import {
   resolvedLocationQueryOptions,
   todayDateString,
 } from '@/lib/prayer';
-import { formatCountdown, getCountdownState, nextDateString, useNow } from '@/lib/prayer-countdown';
+import {
+  formatCountdown,
+  getCountdownBoundaryKey,
+  getCountdownState,
+  nextDateString,
+  useNow,
+} from '@/lib/prayer-countdown';
 import { getPrayerPreferences, PRAYER_PREFERENCES_QUERY_KEY } from '@/lib/prayer-preferences';
 import { cn } from '@/lib/utils';
 
@@ -89,6 +96,7 @@ function NextPrayerHero(props: {
   tomorrowTimes?: PrayerTimes | null;
   locale: string;
   timeZone: string;
+  onBoundaryChange?: (boundaryKey: string, now: Date) => void;
 }) {
   const { t } = useTranslation();
   const now = useNow(1000);
@@ -97,6 +105,19 @@ function NextPrayerHero(props: {
     tomorrowTimes: props.tomorrowTimes ?? null,
     now,
   });
+
+  // Notify the parent only when the countdown crosses a boundary (prayer
+  // change or local midnight), so the list/date recompute then — not every tick.
+  const boundaryKey = getCountdownBoundaryKey({
+    now,
+    timeZone: props.timeZone,
+    target: state.target,
+  });
+  const onBoundaryChange = props.onBoundaryChange;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: notify only on boundary change, not every tick
+  useEffect(() => {
+    onBoundaryChange?.(boundaryKey, now);
+  }, [boundaryKey]);
 
   const eyebrow = state.completed ? t('today.allCompleted') : t('today.nextPrayerLabel');
   const prayerLabel = state.target ? t(`prayer.${state.target.name}` as const) : null;
@@ -139,11 +160,7 @@ function NextPrayerHero(props: {
               {formatPrayerTime(state.target.time, props.locale, props.timeZone)}
             </time>
           </>
-        ) : (
-          <p className="font-heading text-2xl leading-tight text-ink-900 dark:text-ink-50">
-            {t('today.allCompleted')}
-          </p>
-        )}
+        ) : null}
         {subLineParts.length > 0 && (
           <p className="text-sm text-emerald-900/80 dark:text-emerald-100/80">
             {subLineParts.join(' • ')}
@@ -189,6 +206,18 @@ export function Today() {
   const { t } = useTranslation();
   const { resolved, method, preferences, times, tomorrowTimes, date, locale } = useTodayQuery();
 
+  // Boundary state reported by the hero's per-second tick, but only updated
+  // when the countdown crosses a prayer boundary or local midnight. The
+  // `now` snapshot recomputes `next`/`isDone` below and, by triggering this
+  // rerender, lets `useTodayQuery` re-derive the location-local date.
+  const [boundary, setBoundary] = useState<{ key: string; now: number }>(() => ({
+    key: '',
+    now: Date.now(),
+  }));
+  const handleBoundaryChange = useCallback((key: string, now: Date) => {
+    setBoundary((prev) => (prev.key === key ? prev : { key, now: now.getTime() }));
+  }, []);
+
   const isLoading = resolved.isLoading || method.isLoading || times.isLoading;
   const isError = resolved.isError || method.isError || times.isError;
   const errorMessage =
@@ -197,8 +226,9 @@ export function Today() {
     (method.error as Error | undefined)?.message ??
     null;
 
-  // Next prayer computed only when times are available
-  const next = times.data ? getNextPrayer(times.data as PrayerTimes) : null;
+  // Next prayer computed only when times are available, as of the last
+  // countdown boundary reported by the hero.
+  const next = times.data ? getNextPrayer(times.data as PrayerTimes, new Date(boundary.now)) : null;
 
   // Location label
   let locationLabel: string | null = null;
@@ -254,6 +284,7 @@ export function Today() {
           tomorrowTimes={tomorrowTimes.data as PrayerTimes | undefined}
           locale={locale}
           timeZone={timeZone}
+          onBoundaryChange={handleBoundaryChange}
         />
       )}
       {/* Meta: location + method */}
@@ -337,7 +368,7 @@ export function Today() {
                 {DISPLAY_ORDER.map((name) => {
                   const iso = (times.data as PrayerTimes)[name];
                   const isNext = next?.name === name;
-                  const isDone = !isNext && new Date(iso).getTime() <= Date.now();
+                  const isDone = !isNext && new Date(iso).getTime() <= boundary.now;
                   const timeLabel = formatPrayerTime(iso, locale, timeZone);
                   const prayerLabel = t(`prayer.${name}` as const);
                   const reminderOff =
@@ -372,6 +403,7 @@ export function Today() {
                           />
                         )}
                         {prayerLabel}
+                        {isDone && <span className="sr-only">{t('today.done')}</span>}
                         {reminderOff && (
                           <span
                             role="img"

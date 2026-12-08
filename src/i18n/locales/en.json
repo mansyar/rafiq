@@ -365,6 +365,7 @@
     "countdownIn": "in {{countdown}}",
     "tomorrow": "tomorrow",
     "allCompleted": "All prayers completed for today",
+    "done": "done",
     "location": "Location",
     "method": "Method",
     "notSet": "No location set — choose a city or enter coordinates in Settings.",

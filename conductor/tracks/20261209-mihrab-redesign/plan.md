@@ -50,7 +50,7 @@
 - **Covers:** FR-3, FR-7, FR-8, NFR-2, NFR-3, NFR-4, AC-3, AC-6, AC-7
 - **Touches:** `src/pages/log.tsx`, `src/pages/calendar.tsx`, `src/pages/quran-list.tsx`, `src/pages/quran-bookmarks.tsx`, related page tests, `e2e/`
 - **Verification:** `pnpm verify` + `pnpm e2e` + `pnpm test:a11y` (integrated verification in conductor-implement)
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Page harmonization** — covers: FR-3, FR-7
   - [ ] **P3.T1.1:** Replace per-page `max-w-2xl`/`3xl mx-auto` columns with the shared measure; align page-title display scale; no content/feature changes

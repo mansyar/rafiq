@@ -102,6 +102,27 @@ pub fn validate_cities_payload(bytes: &[u8]) -> Result<(), PackError> {
     Ok(())
 }
 
+/// Validate a DailyHijri aggregate payload: it must deserialize into the
+/// domain shapes and every dataset must be non-empty (an empty dataset would
+/// leave the corresponding daily/hijri loaders with nothing to serve).
+pub fn validate_daily_hijri_payload(bytes: &[u8]) -> Result<(), PackError> {
+    let data = crate::hijri_events::daily_hijri_from_payload(bytes)
+        .map_err(|error| PackError::Domain(format!("daily-hijri JSON parse: {error}")))?;
+    for (name, count) in [
+        ("hadiths", data.hadiths.len()),
+        ("ayahs", data.ayahs.len()),
+        ("events", data.events.len()),
+        ("content", data.content.len()),
+    ] {
+        if count == 0 {
+            return Err(PackError::Domain(format!(
+                "daily-hijri payload has empty {name}"
+            )));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,6 +148,24 @@ mod tests {
         ));
         assert!(validate_cities_payload(city_json(true, false).as_bytes()).is_err());
         assert!(validate_cities_payload(city_json(false, true).as_bytes()).is_err());
+    }
+
+    fn daily_hijri_json(hadiths: &str) -> String {
+        format!(
+            r#"{{"hadiths":{hadiths},"ayahs":[{{"id":"a1","surah_id":36,"ayah_number":65}}],"events":[{{"id":"e1","hijri_month":9,"hijri_day":1,"estimated":false}}],"content":[{{"event_id":"e1","ayah":{{"id":"a1","surah_id":36,"ayah_number":65}},"hadith":{{"id":"h1","arabic":"x","en":"y","id_translation":"z","source":"s"}}}}]}}"#
+        )
+    }
+
+    #[test]
+    fn daily_hijri_validation_accepts_valid_and_rejects_empty_datasets() {
+        let hadith = r#"[{"id":"h1","arabic":"x","en":"y","id_translation":"z","source":"s"}]"#;
+        assert!(validate_daily_hijri_payload(daily_hijri_json(hadith).as_bytes()).is_ok());
+        assert!(matches!(
+            validate_daily_hijri_payload(daily_hijri_json("[]").as_bytes()),
+            Err(PackError::Domain(_))
+        ));
+        assert!(validate_daily_hijri_payload(b"not json").is_err());
+        assert!(validate_daily_hijri_payload(b"{\"hadiths\":{}}").is_err());
     }
 
     #[test]

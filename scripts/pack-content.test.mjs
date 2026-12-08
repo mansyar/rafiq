@@ -113,6 +113,31 @@ test('buildPack writes a signed, checksummed manifest', () => {
   assert.match(entries.get('manifest.json.minisig').toString('utf8'), /^untrusted comment: /);
 });
 
+test('buildPack writes a signed daily-hijri pack over the aggregate payload', () => {
+  const payload = fixturePayload('daily-hijri');
+  const key = generateKeyPair();
+  const pack = buildPack({
+    payload,
+    packId: 'daily-hijri',
+    version: '1.0.0',
+    minAppVersion: '1.6.1',
+    license: 'MIT',
+    key,
+  });
+  const entries = readLocalEntries(pack);
+  assert.deepEqual([...entries.keys()], ['manifest.json', 'manifest.json.minisig', 'daily-hijri.json']);
+  const manifest = JSON.parse(entries.get('manifest.json').toString('utf8'));
+  assert.equal(manifest.pack_id, 'daily_hijri');
+  assert.equal(manifest.payload_file, 'daily-hijri.json');
+  assert.equal(manifest.payload_sha256, sha256Hex(payload));
+  const aggregate = JSON.parse(entries.get('daily-hijri.json').toString('utf8'));
+  assert.deepEqual(Object.keys(aggregate).sort(), ['ayahs', 'content', 'events', 'hadiths']);
+  assert.equal(aggregate.hadiths.length, 40);
+  assert.equal(aggregate.ayahs.length, 365);
+  assert.equal(aggregate.events.length, 8);
+  assert.equal(aggregate.content.length, 8);
+});
+
 test('fixture payloads satisfy the Rust domain invariants', () => {
   const quran = JSON.parse(fixturePayload('quran').toString('utf8'));
   assert.equal(quran.surahs.length, 114);

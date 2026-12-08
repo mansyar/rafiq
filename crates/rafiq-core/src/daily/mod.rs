@@ -1,9 +1,10 @@
-use std::sync::OnceLock;
+use std::sync::RwLock;
 
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
-/// Hadith entry bundled in `src-tauri/assets/daily/hadiths.json`.
+/// Hadith entry carried by the `daily-hijri` content pack (embedded fallback:
+/// `src-tauri/assets/daily/hadiths.json`).
 ///
 /// Note: JSON key `id_translation` holds the Indonesian translation (locale `id`).
 /// The spec shorthand `id, arabic, en, id, source` uses `id` for both the
@@ -70,27 +71,82 @@ pub struct DailyContent {
     pub event: Option<EventOverride>,
 }
 
-// Bundled assets — validated at generation time.
-static HADITHS_JSON: &str = include_str!("../../../../src-tauri/assets/daily/hadiths.json");
-static AYAHS_JSON: &str = include_str!("../../../../src-tauri/assets/daily/ayahs.json");
+// Embedded fallback assets — validated at generation time. The live stores
+// below are seeded pack-first from the verified `daily-hijri` baseline pack
+// (see `hijri_events`) and reloaded by `PackManager` whenever that pack
+// changes; the public `&'static [T]` signatures are preserved by leaking each
+// reloaded snapshot (reloads are rare and the datasets are small).
+pub(crate) static HADITHS_JSON: &str =
+    include_str!("../../../../src-tauri/assets/daily/hadiths.json");
+pub(crate) static AYAHS_JSON: &str = include_str!("../../../../src-tauri/assets/daily/ayahs.json");
 
-static HADITHS: OnceLock<Vec<Hadith>> = OnceLock::new();
-static AYAHS: OnceLock<Vec<AyahRef>> = OnceLock::new();
+static HADITHS: RwLock<Option<&'static [Hadith]>> = RwLock::new(None);
+static AYAHS: RwLock<Option<&'static [AyahRef]>> = RwLock::new(None);
 
-fn load_hadiths_inner() -> Vec<Hadith> {
+pub(crate) fn load_hadiths_inner() -> Vec<Hadith> {
     serde_json::from_str(HADITHS_JSON).expect("hadiths.json must be valid JSON array of Hadith")
 }
 
-fn load_ayahs_inner() -> Vec<AyahRef> {
+pub(crate) fn load_ayahs_inner() -> Vec<AyahRef> {
     serde_json::from_str(AYAHS_JSON).expect("ayahs.json must be valid JSON array of AyahRef")
 }
 
+fn leak_slice<T>(items: Vec<T>) -> &'static [T] {
+    Box::leak(items.into_boxed_slice())
+}
+
 pub fn all_hadiths() -> &'static [Hadith] {
-    HADITHS.get_or_init(load_hadiths_inner)
+    {
+        let guard = HADITHS.read().unwrap();
+        if let Some(hadiths) = *guard {
+            return hadiths;
+        }
+    }
+    let mut guard = HADITHS.write().unwrap();
+    match *guard {
+        Some(hadiths) => hadiths,
+        None => {
+            let hadiths = leak_slice(crate::hijri_events::load_initial_daily_hijri().hadiths);
+            *guard = Some(hadiths);
+            hadiths
+        }
+    }
 }
 
 pub fn all_ayahs() -> &'static [AyahRef] {
-    AYAHS.get_or_init(load_ayahs_inner)
+    {
+        let guard = AYAHS.read().unwrap();
+        if let Some(ayahs) = *guard {
+            return ayahs;
+        }
+    }
+    let mut guard = AYAHS.write().unwrap();
+    match *guard {
+        Some(ayahs) => ayahs,
+        None => {
+            let ayahs = leak_slice(crate::hijri_events::load_initial_daily_hijri().ayahs);
+            *guard = Some(ayahs);
+            ayahs
+        }
+    }
+}
+
+/// Replace the live hadith store (mirrors `quran::reload_surahs`). An empty
+/// replacement is ignored so a bad pack can never blank the daily content.
+pub fn reload_hadiths(hadiths: Vec<Hadith>) {
+    if hadiths.is_empty() {
+        return;
+    }
+    *HADITHS.write().unwrap() = Some(leak_slice(hadiths));
+}
+
+/// Replace the live ayah store (mirrors `quran::reload_surahs`). An empty
+/// replacement is ignored so a bad pack can never blank the daily content.
+pub fn reload_ayahs(ayahs: Vec<AyahRef>) {
+    if ayahs.is_empty() {
+        return;
+    }
+    *AYAHS.write().unwrap() = Some(leak_slice(ayahs));
 }
 
 pub fn load_hadiths() -> Vec<Hadith> {
@@ -211,6 +267,16 @@ mod tests {
     use super::*;
     use chrono::NaiveDate;
     use std::collections::HashSet;
+
+    #[test]
+    fn reload_with_empty_keeps_current_stores() {
+        let hadiths_before = all_hadiths().len();
+        let ayahs_before = all_ayahs().len();
+        reload_hadiths(Vec::new());
+        reload_ayahs(Vec::new());
+        assert_eq!(all_hadiths().len(), hadiths_before);
+        assert_eq!(all_ayahs().len(), ayahs_before);
+    }
 
     #[test]
     fn hadiths_exactly_40_items() {

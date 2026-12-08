@@ -18,9 +18,13 @@ use tauri_plugin_autostart::MacosLauncher;
 /// A release bundle has the packs in its `Resource` directory; development
 /// builds (`pnpm tauri:dev`) and tests have no such resource, so fall back to
 /// the committed `src-tauri/assets/packs` directory. A resource dir that does
-/// not contain both baselines is treated the same way.
+/// not contain all baselines is treated the same way.
 fn resolve_bundled_packs_dir(resolved: PathBuf) -> PathBuf {
-    const BASELINES: [&str; 2] = ["quran.rafiqpack", "cities.rafiqpack"];
+    const BASELINES: [&str; 3] = [
+        "quran.rafiqpack",
+        "cities.rafiqpack",
+        "daily-hijri.rafiqpack",
+    ];
     if BASELINES.iter().all(|name| resolved.join(name).is_file()) {
         resolved
     } else {
@@ -117,6 +121,8 @@ mod tests {
         let dir = temp_bundled_dir();
         fs::write(dir.join("quran.rafiqpack"), b"quran").expect("write quran pack");
         fs::write(dir.join("cities.rafiqpack"), b"cities").expect("write cities pack");
+        fs::write(dir.join("daily-hijri.rafiqpack"), b"daily-hijri")
+            .expect("write daily-hijri pack");
         assert_eq!(resolve_bundled_packs_dir(dir.clone()), dir);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -126,6 +132,7 @@ mod tests {
         let expected = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/packs");
         assert!(expected.join("quran.rafiqpack").is_file());
         assert!(expected.join("cities.rafiqpack").is_file());
+        assert!(expected.join("daily-hijri.rafiqpack").is_file());
 
         let incomplete = temp_bundled_dir();
         fs::write(incomplete.join("quran.rafiqpack"), b"quran").expect("write quran pack");

@@ -130,6 +130,7 @@ mod tests {
 
     const BASELINE_QURAN: &[u8] = include_bytes!("../../assets/packs/quran.rafiqpack");
     const BASELINE_CITIES: &[u8] = include_bytes!("../../assets/packs/cities.rafiqpack");
+    const BASELINE_DAILY_HIJRI: &[u8] = include_bytes!("../../assets/packs/daily-hijri.rafiqpack");
     const LIVE_QURAN_110: &[u8] =
         include_bytes!("../../../crates/rafiq-core/src/packs/fixtures/live-quran-1.1.0.rafiqpack");
     const LIVE_CITIES_110: &[u8] =
@@ -157,6 +158,8 @@ mod tests {
         fs::write(bundled.join("quran.rafiqpack"), BASELINE_QURAN).expect("write quran baseline");
         fs::write(bundled.join("cities.rafiqpack"), BASELINE_CITIES)
             .expect("write cities baseline");
+        fs::write(bundled.join("daily-hijri.rafiqpack"), BASELINE_DAILY_HIJRI)
+            .expect("write daily-hijri baseline");
         fs::create_dir_all(root.join("imports")).expect("create imports dir");
         root
     }
@@ -284,7 +287,7 @@ mod tests {
         let view = webview(&app);
 
         let list = invoke(&view, "list_content_packs", json!({})).expect("list packs");
-        assert_eq!(list.as_array().expect("two packs").len(), 2);
+        assert_eq!(list.as_array().expect("three packs").len(), 3);
         let quran = status_for(&list, "quran");
         assert_eq!(quran["active_version"].as_str(), Some("1.0.0"));
         assert_eq!(quran["active_source"].as_str(), Some("bundled"));

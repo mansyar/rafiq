@@ -15,6 +15,7 @@ pub(crate) const MANIFEST_FILE: &str = "manifest.json";
 pub(crate) const SIGNATURE_FILE: &str = "manifest.json.minisig";
 pub(crate) const QURAN_PAYLOAD: &str = "quran.json";
 pub(crate) const CITIES_PAYLOAD: &str = "cities.json";
+pub(crate) const DAILY_HIJRI_PAYLOAD: &str = "daily-hijri.json";
 
 /// The three entries extracted from a verified archive shape.
 #[derive(Debug)]
@@ -58,6 +59,7 @@ pub(crate) fn read_pack(bytes: &[u8]) -> Result<ArchiveContents, PackError> {
             && name != SIGNATURE_FILE
             && name != QURAN_PAYLOAD
             && name != CITIES_PAYLOAD
+            && name != DAILY_HIJRI_PAYLOAD
         {
             return Err(PackError::UnexpectedEntry(name));
         }
@@ -114,7 +116,7 @@ pub(crate) fn read_pack(bytes: &[u8]) -> Result<ArchiveContents, PackError> {
         match name.as_str() {
             MANIFEST_FILE => manifest_bytes = Some(buffer),
             SIGNATURE_FILE => signature_bytes = Some(buffer),
-            QURAN_PAYLOAD | CITIES_PAYLOAD => {
+            QURAN_PAYLOAD | CITIES_PAYLOAD | DAILY_HIJRI_PAYLOAD => {
                 if payload.is_some() {
                     return Err(PackError::UnexpectedEntry(name));
                 }

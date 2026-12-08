@@ -8,7 +8,7 @@
 //
 // The signing key may also be supplied via RAFIQ_PACK_SIGNING_KEY (a path to a
 // key file or the key blob itself, base64 encoded). Fixture generation with
-// `--fixture quran|cities` is used by the Rust cross-compatibility tests.
+// `--fixture quran|cities|daily-hijri` is used by the Rust tests.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -191,13 +191,16 @@ export function sha256Hex(bytes) {
 }
 
 export function buildPack({ payload, packId, version, minAppVersion, license, createdAt, key }) {
-  if (packId !== 'quran' && packId !== 'cities') {
+  if (packId !== 'quran' && packId !== 'cities' && packId !== 'daily-hijri') {
     throw new Error(`unknown pack id: ${packId}`);
   }
-  const payloadName = `${packId === 'quran' ? 'quran' : 'cities'}.json`;
+  const payloadName = `${packId}.json`;
+  // Manifest ids are the serde snake_case names; CLI/fixture ids and payload
+  // file names use the hyphenated form (`daily-hijri` vs `daily_hijri`).
+  const manifestPackId = packId === 'daily-hijri' ? 'daily_hijri' : packId;
   const manifest = {
     format_version: 1,
-    pack_id: packId,
+    pack_id: manifestPackId,
     version,
     created_at: createdAt ?? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
     payload_file: payloadName,
@@ -265,6 +268,17 @@ export function fixturePayload(kind) {
       ]),
       'utf8',
     );
+  }
+  if (kind === 'daily-hijri') {
+    const readAsset = (relative) =>
+      JSON.parse(fs.readFileSync(new URL(relative, import.meta.url), 'utf8'));
+    const aggregate = {
+      hadiths: readAsset('../src-tauri/assets/daily/hadiths.json'),
+      ayahs: readAsset('../src-tauri/assets/daily/ayahs.json'),
+      events: readAsset('../src-tauri/assets/hijri-events/events.json'),
+      content: readAsset('../src-tauri/assets/hijri-events/content.json'),
+    };
+    return Buffer.from(JSON.stringify(aggregate), 'utf8');
   }
   throw new Error(`unknown fixture: ${kind}`);
 }

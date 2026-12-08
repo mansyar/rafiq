@@ -14,16 +14,16 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-8, NFR-1, NFR-2, NFR-5, AC-1, AC-2, AC-6
 - **Touches:** `src/components/layout.tsx`, `src/index.css`, i18n catalogs (EN/ID), `src/components/layout.test.tsx`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P1.T1: Frozen shell restructure** — covers: FR-1, FR-3, NFR-5
-  - [ ] **P1.T1.1:** Make the app root fixed-height (`h-screen` flex); sidebar pinned full-height with its own column layout; `<main>` gains `overflow-y-auto` as the sole scroll region; verify no page-level horizontal overflow at 900px
-  - [ ] **P1.T1.2:** Define the shared content measure (width token/utility) and apply it in `Layout`'s main region so pages inherit it; Quran reader keeps its own readable measure
-- [ ] **P1.T2: Sidebar glanceables** — covers: FR-1, FR-2, NFR-2
-  - [ ] **P1.T2.1:** Add the Hijri chip using existing `src/lib/hijri.ts` conversion; Arabic string carries `lang="ar"`/`dir="rtl"` with Latin line below; EN+ID catalog entries
-  - [ ] **P1.T2.2:** Add visible ⌃K palette hint and pin the version footer to the sidebar bottom; keep palette/shortcut wiring and focus behavior unchanged
-- [ ] **P1.T3: Shell tests** — covers: AC-1, AC-2
-  - [ ] **P1.T3.1:** Update/extend layout tests: sidebar present with Hijri chip + hint, main is the scroll region, version pinned
+- [x] **P1.T1: Frozen shell restructure** — covers: FR-1, FR-3, NFR-5
+  - [x] **P1.T1.1:** Make the app root fixed-height (`h-screen` flex); sidebar pinned full-height with its own column layout; `<main>` gains `overflow-y-auto` as the sole scroll region; verify no page-level horizontal overflow at 900px
+  - [x] **P1.T1.2:** Define the shared content measure (width token/utility) and apply it in `Layout`'s main region so pages inherit it; Quran reader keeps its own readable measure
+- [x] **P1.T2: Sidebar glanceables** — covers: FR-1, FR-2, NFR-2
+  - [x] **P1.T2.1:** Add the Hijri chip using existing `src/lib/hijri.ts` conversion; Arabic string carries `lang="ar"`/`dir="rtl"` with Latin line below; EN+ID catalog entries
+  - [x] **P1.T2.2:** Add visible ⌃K palette hint and pin the version footer to the sidebar bottom; keep palette/shortcut wiring and focus behavior unchanged
+- [x] **P1.T3: Shell tests** — covers: AC-1, AC-2
+  - [x] **P1.T3.1:** Update/extend layout tests: sidebar present with Hijri chip + hint, main is the scroll region, version pinned
 
 ## Phase 2: Today hero + live countdown
 

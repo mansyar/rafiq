@@ -133,7 +133,7 @@ export function CalendarPage() {
     null;
 
   return (
-    <section aria-labelledby="page-calendar" className="mx-auto max-w-3xl space-y-6">
+    <section aria-labelledby="page-calendar" className="space-y-6">
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">

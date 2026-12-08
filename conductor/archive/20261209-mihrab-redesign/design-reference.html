@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #101010; font-family: "Segoe UI", system-ui, sans-serif; padding: 28px; }
+  .caption { color: #e8e2d4; font-size: 15px; margin: 26px 4px 10px; }
+  .caption b { color: #d2a84a; }
+  .caption span { color: #9a958a; font-size: 13px; }
+  .serif { font-family: Georgia, "Source Serif 4", "Times New Roman", serif; }
+  .arabic { font-family: "Noto Naskh Arabic", "Amiri", Georgia, serif; }
+  .num { font-variant-numeric: tabular-nums; }
+  svg { display: block; }
+
+  /* ============ shared window chrome ============ */
+  .win { border-radius: 14px; overflow: hidden; display: flex; height: 560px; box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+
+  /* ============ A · Mihrab (dark, evolved identity) ============ */
+  .a-win { background: #171614; color: #ece7db; border: 1px solid #33302a; }
+  .a-side { width: 208px; flex: 0 0 208px; background: #1e1c19; border-right: 1px solid #2e2b26; padding: 20px 14px; display: flex; flex-direction: column; }
+  .a-brand { display: flex; gap: 10px; align-items: center; padding: 0 6px 18px; }
+  .a-brand .t { font-size: 17px; font-weight: 600; line-height: 1.15; }
+  .a-brand .s { font-size: 11px; color: #a39b8a; }
+  .a-nav { display: flex; flex-direction: column; gap: 2px; }
+  .a-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; font-size: 13.5px; color: #b7b0a1; border-left: 3px solid transparent; }
+  .a-item.on { background: #2a251c; color: #f3ead2; border-left-color: #d2a84a; }
+  .a-sidefoot { margin-top: auto; }
+  .a-hijri { background: #242019; border: 1px solid #3a3325; border-radius: 10px; padding: 10px 12px; }
+  .a-hijri .h1 { font-size: 15px; color: #eacf8f; }
+  .a-hijri .h2 { font-size: 11px; color: #a39b8a; margin-top: 2px; }
+  .a-kbd { margin-top: 10px; font-size: 11px; color: #8d8674; padding: 0 4px; }
+  .a-kbd kbd { background: #2c2822; border: 1px solid #453e31; border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; font-family: inherit; font-size: 10px; color: #d8cfba; }
+  .a-main { flex: 1; padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .a-eyebrow { font-size: 11px; letter-spacing: .18em; color: #c9a24b; font-weight: 600; }
+  .a-hero { position: relative; border-radius: 16px; padding: 20px 24px; background: linear-gradient(120deg, #14302a 0%, #1b2b24 45%, #241d12 100%); border: 1px solid #37503f; overflow: hidden; display: flex; justify-content: space-between; align-items: center; }
+  .a-hero .lbl { font-size: 12px; letter-spacing: .14em; color: #9fc4ae; font-weight: 600; }
+  .a-hero .name { font-size: 34px; margin-top: 2px; color: #f5efdd; }
+  .a-hero .time { font-size: 52px; line-height: 1; margin-top: 4px; color: #ffffff; }
+  .a-hero .sub { font-size: 13px; color: #bcd3c2; margin-top: 6px; }
+  .a-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; flex: 1; min-height: 0; }
+  .a-card { background: #1f1d1a; border: 1px solid #2e2b26; border-radius: 14px; padding: 14px 16px; }
+  .a-card h4 { font-size: 11px; letter-spacing: .14em; color: #a39b8a; font-weight: 600; margin-bottom: 8px; }
+  .a-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 10px; border-radius: 8px; font-size: 14px; color: #cfc8b8; }
+  .a-row .tm { font-size: 15px; }
+  .a-row.done { color: #7e7768; }
+  .a-row.next { background: #2c2414; color: #f3ead2; box-shadow: inset 0 0 0 1px #57471f; }
+  .a-row.next .tm { color: #e8cf8e; font-weight: 600; }
+  .a-dot { width: 7px; height: 7px; border-radius: 50%; background: #d2a84a; display: inline-block; margin-right: 8px; }
+  .a-right { display: flex; flex-direction: column; gap: 16px; }
+  .a-reflect { flex: 1; }
+  .a-reflect q { font-size: 16.5px; line-height: 1.55; color: #e9e2cf; font-style: italic; }
+  .a-reflect .src { font-size: 11.5px; color: #a39b8a; margin-top: 8px; }
+  .a-event { display: flex; justify-content: space-between; align-items: center; }
+  .a-event .d { font-size: 12px; color: #a39b8a; }
+
+  /* ============ B · Mushaf editorial (light paper) ============ */
+  .b-win { background: #faf6ec; color: #29241a; border: 1px solid #e3d9c2; }
+  .b-side { width: 196px; flex: 0 0 196px; background: #f4eedd; border-right: 1px solid #e0d3b2; padding: 22px 14px; display: flex; flex-direction: column; }
+  .b-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 6px; font-size: 13.5px; color: #6d6046; }
+  .b-item.on { background: #efe3c2; color: #4a3a12; font-weight: 600; }
+  .b-main { flex: 1; padding: 26px 34px; overflow: hidden; }
+  .b-top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #ddd0ac; padding-bottom: 16px; }
+  .b-top .date { font-size: 12px; letter-spacing: .2em; color: #93742a; font-weight: 600; }
+  .b-top .ttl { font-size: 30px; margin-top: 4px; }
+  .b-hijri { text-align: right; color: #37503f; }
+  .b-hijri .ar { font-size: 34px; line-height: 1.5; }
+  .b-hijri .lt { font-size: 11.5px; color: #8a7a52; letter-spacing: .08em; }
+  .b-cols { display: grid; grid-template-columns: 1.5fr 1fr; gap: 36px; margin-top: 20px; }
+  .b-row { display: flex; justify-content: space-between; align-items: baseline; padding: 11px 2px; border-bottom: 1px solid #e9dfc4; }
+  .b-row .pn { font-size: 16px; }
+  .b-row .pt { font-size: 20px; }
+  .b-row.next .pn, .b-row.next .pt { color: #8a6414; font-weight: 700; }
+  .b-row .tag { font-size: 10px; letter-spacing: .12em; color: #93742a; border: 1px solid #cbb277; border-radius: 20px; padding: 2px 8px; margin-left: 10px; vertical-align: 3px; }
+  .b-quote { border-left: 3px solid #c9a24b; padding-left: 18px; margin-top: 30px; }
+  .b-quote q { font-size: 18px; line-height: 1.65; }
+  .b-quote .src { font-size: 12px; color: #8a7a52; margin-top: 8px; font-style: normal; }
+  .b-next { margin-top: 26px; background: #37503f; color: #f4eedd; border-radius: 10px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; }
+  .b-next .l { font-size: 11px; letter-spacing: .16em; color: #bcd3c2; }
+  .b-next .r { font-size: 22px; }
+
+  /* ============ C · Night desk (dark, dense, tray-native) ============ */
+  .c-win { background: #0d1114; color: #dbe4e6; border: 1px solid #26323a; font-family: Consolas, "Segoe UI", monospace; }
+  .c-rail { width: 64px; flex: 0 0 64px; background: #10161a; border-right: 1px solid #223039; display: flex; flex-direction: column; align-items: center; padding: 16px 0; gap: 6px; }
+  .c-ic { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #7d919c; font-size: 9px; }
+  .c-ic.on { background: #16302a; color: #57d9a8; box-shadow: inset 0 0 0 1px #23594a; }
+  .c-main { flex: 1; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .c-top { display: flex; justify-content: space-between; align-items: baseline; }
+  .c-top .d { font-size: 15px; color: #eaf2f4; }
+  .c-top .loc { font-size: 11px; color: #7d919c; }
+  .c-arc { background: #10161a; border: 1px solid #223039; border-radius: 12px; padding: 12px 18px 4px; }
+  .c-tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .c-tile { background: #10161a; border: 1px solid #223039; border-radius: 12px; padding: 12px 12px 10px; }
+  .c-tile .n { font-size: 11px; letter-spacing: .1em; color: #8fa6b0; }
+  .c-tile .t { font-size: 21px; margin-top: 4px; color: #eaf2f4; }
+  .c-tile .s { font-size: 10px; margin-top: 4px; color: #5f7681; }
+  .c-tile.next { border-color: #2e7d63; background: #12241e; }
+  .c-tile.next .t { color: #6fe3b4; }
+  .c-tile.next .s { color: #57d9a8; }
+  .c-tile.done .t { color: #61767f; text-decoration: line-through; text-decoration-color: #3d565f; }
+  .c-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; }
+  .c-card { background: #10161a; border: 1px solid #223039; border-radius: 12px; padding: 12px 16px; }
+  .c-card h5 { font-size: 10px; letter-spacing: .16em; color: #7d919c; font-weight: 600; margin-bottom: 8px; }
+  .c-card p { font-size: 13px; line-height: 1.55; color: #c3d2d8; }
+</style>
+</head>
+<body>
+
+<div class="caption"><b>A · Mihrab</b> — the current identity, restructured. <span>Dark-first hero with countdown, two-column Today, Hijri + palette in the sidebar. Least disruptive, most gain.</span></div>
+<div class="win a-win">
+  <aside class="a-side">
+    <div class="a-brand">
+      <svg width="30" height="30" viewBox="0 0 256 256"><g fill="none" stroke-linecap="round"><path d="M128 22 234 128 128 234 22 128Z" stroke="#D7AA4B" stroke-width="18"/><rect x="57" y="57" width="142" height="142" rx="34" stroke="#3d9c7d" stroke-width="18"/><path d="m128 92 36 36-36 36-36-36Z" stroke="#F5EBD9" stroke-width="8"/></g></svg>
+      <div><div class="t serif">Rafiq</div><div class="s">Muslim Companion</div></div>
+    </div>
+    <nav class="a-nav">
+      <div class="a-item on">☀&nbsp; Today</div>
+      <div class="a-item">▦&nbsp; Quran</div>
+      <div class="a-item">✎&nbsp; Prayer log</div>
+      <div class="a-item">▤&nbsp; Calendar</div>
+      <div class="a-item">⚙&nbsp; Settings</div>
+    </nav>
+    <div class="a-sidefoot">
+      <div class="a-hijri">
+        <div class="h1 arabic" lang="ar" dir="rtl">٢٩ جمادى الآخرة ١٤٤٨هـ</div>
+        <div class="h2">Jumadilakhir 1448 · Jakarta</div>
+      </div>
+      <div class="a-kbd"><kbd>Ctrl</kbd> <kbd>K</kbd> jump anywhere</div>
+    </div>
+  </aside>
+  <main class="a-main">
+    <div class="a-eyebrow">RABU · 9 DESEMBER 2026</div>
+    <div class="a-hero">
+      <svg style="position:absolute; right:-30px; top:-30px; opacity:.10;" width="230" height="230" viewBox="0 0 200 200"><g fill="none" stroke="#e8cf8e" stroke-width="2"><rect x="55" y="55" width="90" height="90"/><rect x="55" y="55" width="90" height="90" transform="rotate(45 100 100)"/><circle cx="100" cy="100" r="62"/></g></svg>
+      <div>
+        <div class="lbl">NEXT PRAYER</div>
+        <div class="name serif">Maghrib</div>
+        <div class="time serif num">18:04</div>
+        <div class="sub">in <span class="num">1:23:45</span> · adhan on · Jakarta, WIB</div>
+      </div>
+      <svg width="108" height="108" viewBox="0 0 108 108">
+        <circle cx="54" cy="54" r="46" fill="none" stroke="#2c4638" stroke-width="7"/>
+        <circle cx="54" cy="54" r="46" fill="none" stroke="#d2a84a" stroke-width="7" stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="72" transform="rotate(-90 54 54)"/>
+        <text x="54" y="59" text-anchor="middle" fill="#f5efdd" font-size="17" font-family="Georgia,serif">75%</text>
+      </svg>
+    </div>
+    <div class="a-grid">
+      <div class="a-card">
+        <h4>TODAY'S PRAYERS</h4>
+        <div class="a-row done"><span>✓ Fajr</span><span class="tm num">04:31</span></div>
+        <div class="a-row done"><span>✓ Sunrise</span><span class="tm num">05:49</span></div>
+        <div class="a-row done"><span>✓ Dhuhr</span><span class="tm num">11:52</span></div>
+        <div class="a-row done"><span>✓ Asr</span><span class="tm num">15:14</span></div>
+        <div class="a-row next"><span><span class="a-dot"></span>Maghrib</span><span class="tm num">18:04</span></div>
+        <div class="a-row"><span>Isha</span><span class="tm num">19:18</span></div>
+      </div>
+      <div class="a-right">
+        <div class="a-card a-reflect">
+          <h4>DAILY REFLECTION</h4>
+          <q class="serif">Verily, in the remembrance of Allah do hearts find rest.</q>
+          <div class="src">Qur'an 13:28 · Kemenag</div>
+        </div>
+        <div class="a-card a-event">
+          <div><h4 style="margin:0">COMING UP</h4><div style="font-size:14px; margin-top:4px;">Isra Mi'raj</div></div>
+          <div class="d num">in 38 days</div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="caption"><b>B · Mushaf editorial</b> — paper, serif, whitespace. <span>Light-first and calm; Hijri date as calligraphy, prayer times as an elegant ruled table. Closest to a printed mushaf.</span></div>
+<div class="win b-win">
+  <aside class="b-side">
+    <div class="a-brand" style="padding-bottom:20px">
+      <svg width="28" height="28" viewBox="0 0 256 256"><g fill="none" stroke-linecap="round"><path d="M128 22 234 128 128 234 22 128Z" stroke="#b98c2e" stroke-width="18"/><rect x="57" y="57" width="142" height="142" rx="34" stroke="#287C69" stroke-width="18"/><path d="m128 92 36 36-36 36-36-36Z" stroke="#29241a" stroke-width="8"/></g></svg>
+      <div><div class="t serif" style="font-size:17px; font-weight:600;">Rafiq</div><div class="s" style="font-size:11px; color:#8a7a52;">Sahabat Muslim</div></div>
+    </div>
+    <nav class="a-nav">
+      <div class="b-item on">Today</div>
+      <div class="b-item">Quran</div>
+      <div class="b-item">Prayer log</div>
+      <div class="b-item">Calendar</div>
+      <div class="b-item">Settings</div>
+    </nav>
+    <div style="margin-top:auto; font-size:11px; color:#a08c5e; padding:0 6px;">Rafiq v1.7.0</div>
+  </aside>
+  <main class="b-main">
+    <div class="b-top">
+      <div>
+        <div class="date">WEDNESDAY · 9 DECEMBER 2026</div>
+        <div class="ttl serif">Today</div>
+      </div>
+      <div class="b-hijri">
+        <div class="ar arabic" lang="ar" dir="rtl">٢٩ جمادى الآخرة ١٤٤٨هـ</div>
+        <div class="lt">JUMADILAKHIR 1448 H</div>
+      </div>
+    </div>
+    <div class="b-cols">
+      <div>
+        <div class="b-row"><span class="pn">Fajr</span><span class="pt serif num">04:31</span></div>
+        <div class="b-row"><span class="pn">Sunrise</span><span class="pt serif num">05:49</span></div>
+        <div class="b-row"><span class="pn">Dhuhr</span><span class="pt serif num">11:52</span></div>
+        <div class="b-row"><span class="pn">Asr</span><span class="pt serif num">15:14</span></div>
+        <div class="b-row next"><span class="pn">Maghrib<span class="tag">NEXT · IN 1:23:45</span></span><span class="pt serif num">18:04</span></div>
+        <div class="b-row"><span class="pn">Isha</span><span class="pt serif num">19:18</span></div>
+        <div class="b-next"><span><div class="l">NEXT PRAYER</div><div class="serif" style="font-size:17px;">Maghrib — Jakarta</div></span><span class="r serif num">18:04</span></div>
+      </div>
+      <div>
+        <div class="b-quote">
+          <q class="serif" style="quotes:none;">Verily, in the remembrance of Allah do hearts find rest.</q>
+          <div class="src serif">Qur'an 13:28 · Kemenag translation</div>
+        </div>
+        <div class="b-quote" style="border-left-color:#37503f;">
+          <div style="font-size:12px; letter-spacing:.14em; color:#93742a; font-weight:600;">COMING UP</div>
+          <div class="serif" style="font-size:19px; margin-top:4px;">Isra Mi'raj</div>
+          <div style="font-size:12.5px; color:#8a7a52; margin-top:2px;">27 Rajab 1448 · in 38 days</div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="caption"><b>C · Night desk</b> — dark, dense, instrument-like. <span>Icon rail, sun-path arc with prayer markers, six prayer tiles, streaks at a glance. For power users who live in the tray.</span></div>
+<div class="win c-win">
+  <aside class="c-rail">
+    <svg width="26" height="26" viewBox="0 0 256 256" style="margin-bottom:14px"><g fill="none" stroke-linecap="round"><path d="M128 22 234 128 128 234 22 128Z" stroke="#D7AA4B" stroke-width="18"/><rect x="57" y="57" width="142" height="142" rx="34" stroke="#3d9c7d" stroke-width="18"/></g></svg>
+    <div class="c-ic on">TODAY</div>
+    <div class="c-ic">QURAN</div>
+    <div class="c-ic">LOG</div>
+    <div class="c-ic">CAL</div>
+    <div style="margin-top:auto" class="c-ic">SET</div>
+  </aside>
+  <main class="c-main">
+    <div class="c-top">
+      <span class="d num">Wed 9 Dec 2026 · <span class="arabic" lang="ar" dir="rtl">٢٩ جمادى الآخرة</span></span>
+      <span class="loc">JAKARTA · WIB · MWL</span>
+    </div>
+    <div class="c-arc">
+      <svg width="100%" height="118" viewBox="0 0 760 118" preserveAspectRatio="none">
+        <path d="M20 104 Q380 -40 740 104" fill="none" stroke="#223039" stroke-width="2"/>
+        <path d="M20 104 Q380 -40 470 37" fill="none" stroke="#2e7d63" stroke-width="2"/>
+        <g font-family="Consolas,monospace" font-size="10" fill="#7d919c" text-anchor="middle">
+          <circle cx="40" cy="96" r="4" fill="#57d9a8"/><text x="40" y="118">FAJR</text>
+          <circle cx="150" cy="62" r="4" fill="#57d9a8"/><text x="150" y="118">SUNRISE</text>
+          <circle cx="270" cy="39" r="4" fill="#57d9a8"/><text x="270" y="118">DHUHR</text>
+          <circle cx="380" cy="32" r="4" fill="#57d9a8"/><text x="380" y="118">ASR</text>
+          <circle cx="470" cy="37" r="6" fill="#d2a84a"/><text x="470" y="118" fill="#e8cf8e">MAGHRIB 18:04</text>
+          <circle cx="700" cy="89" r="4" fill="#3d565f"/><text x="700" y="118">ISHA</text>
+        </g>
+        <line x1="470" y1="37" x2="470" y2="104" stroke="#d2a84a" stroke-width="1" stroke-dasharray="3 3"/>
+      </svg>
+    </div>
+    <div class="c-tiles">
+      <div class="c-tile done"><div class="n">FAJR</div><div class="t num">04:31</div><div class="s">✓ prayed</div></div>
+      <div class="c-tile done"><div class="n">SUNRISE</div><div class="t num">05:49</div><div class="s">—</div></div>
+      <div class="c-tile done"><div class="n">DHUHR</div><div class="t num">11:52</div><div class="s">✓ prayed</div></div>
+      <div class="c-tile done"><div class="n">ASR</div><div class="t num">15:14</div><div class="s">✓ prayed</div></div>
+      <div class="c-tile next"><div class="n">MAGHRIB</div><div class="t num">18:04</div><div class="s">in 1:23:45</div></div>
+      <div class="c-tile"><div class="n">ISHA</div><div class="t num">19:18</div><div class="s">queued</div></div>
+    </div>
+    <div class="c-bottom">
+      <div class="c-card">
+        <h5>THIS WEEK</h5>
+        <svg width="100%" height="52" viewBox="0 0 300 52" preserveAspectRatio="none">
+          <g fill="#2e7d63"><rect x="4" y="14" width="30" height="34" rx="4"/><rect x="48" y="14" width="30" height="34" rx="4"/><rect x="92" y="14" width="30" height="34" rx="4"/><rect x="136" y="14" width="30" height="34" rx="4"/><rect x="180" y="14" width="30" height="34" rx="4"/><rect x="224" y="22" width="30" height="26" rx="4" fill="#8a6414"/><rect x="268" y="40" width="30" height="8" rx="4" fill="#223039"/></g>
+        </svg>
+        <p>Streak <span class="num">6 days</span> · best 21</p>
+      </div>
+      <div class="c-card">
+        <h5>DAILY REFLECTION</h5>
+        <p class="serif" style="font-style:italic;">“Verily, in the remembrance of Allah do hearts find rest.”</p>
+        <p style="font-size:11px; color:#7d919c; margin-top:6px;">Qur'an 13:28 · Kemenag</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+</body>
+</html>

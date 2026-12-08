@@ -251,7 +251,7 @@ export function QuranBookmarks() {
     : null;
 
   return (
-    <section aria-labelledby="page-quran-bookmarks" className="mx-auto max-w-3xl space-y-6">
+    <section aria-labelledby="page-quran-bookmarks" className="space-y-6">
       <Card>
         <CardHeader className="space-y-3">
           <div className="flex items-start justify-between gap-3">

@@ -297,7 +297,7 @@ test.describe('Recitation follow-scroll (FR-1..FR-4)', () => {
     });
     // Clicking the footer can leave the viewport below the cards; align with
     // ayah 1 so following starts engaged rather than suspended (FR-2).
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => document.querySelector('[data-scroll-region]')?.scrollTo(0, 0));
 
     // Wait for the second ayah to become active, then confirm it is on screen.
     await expect(positionLabel(page)).toHaveText('1 : 2', { timeout: 15_000 });
@@ -318,7 +318,10 @@ test.describe('Recitation follow-scroll (FR-1..FR-4)', () => {
     await expect(positionLabel(page)).toHaveText(/1 : [1-7]/, { timeout: 15_000 });
 
     // Scroll far below the recited verse; the chase suspends and the pill appears.
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.evaluate(() => {
+      const region = document.querySelector<HTMLElement>('[data-scroll-region]');
+      region?.scrollTo(0, region.scrollHeight);
+    });
     const jump = page.getByTestId('jump-to-recitation');
     await expect(jump).toBeVisible({ timeout: 5_000 });
 
@@ -341,11 +344,14 @@ test.describe('Recitation follow-scroll (FR-1..FR-4)', () => {
     });
     await expect(positionLabel(page)).toHaveText(/1 : [1-7]/, { timeout: 15_000 });
 
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.evaluate(() => {
+      const region = document.querySelector<HTMLElement>('[data-scroll-region]');
+      region?.scrollTo(0, region.scrollHeight);
+    });
     await expect(page.getByTestId('jump-to-recitation')).toBeVisible({ timeout: 5_000 });
 
     // Returning without touching the pill re-engages the chase on its own.
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => document.querySelector('[data-scroll-region]')?.scrollTo(0, 0));
     await expect(page.getByTestId('jump-to-recitation')).toBeHidden({ timeout: 5_000 });
   });
 
@@ -362,7 +368,10 @@ test.describe('Recitation follow-scroll (FR-1..FR-4)', () => {
     });
     await expect(positionLabel(page)).toHaveText(/1 : [1-7]/, { timeout: 15_000 });
 
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.evaluate(() => {
+      const region = document.querySelector<HTMLElement>('[data-scroll-region]');
+      region?.scrollTo(0, region.scrollHeight);
+    });
     await expect(page.getByTestId('jump-to-recitation')).toBeVisible({ timeout: 5_000 });
 
     // Paused playback keeps the escape hatch available...

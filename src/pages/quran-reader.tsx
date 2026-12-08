@@ -277,10 +277,11 @@ export function QuranReader() {
       else if (inView && followPhase === 'suspended') dispatchFollow({ type: 'activeInView' });
     };
     evaluate();
-    window.addEventListener('scroll', evaluate, { passive: true });
+    const scrollRegion = document.querySelector<HTMLElement>('[data-scroll-region]') ?? window;
+    scrollRegion.addEventListener('scroll', evaluate, { passive: true });
     window.addEventListener('resize', evaluate);
     return () => {
-      window.removeEventListener('scroll', evaluate);
+      scrollRegion.removeEventListener('scroll', evaluate);
       window.removeEventListener('resize', evaluate);
     };
   }, [playerActive, playerCurrent, followPhase]);
@@ -325,9 +326,10 @@ export function QuranReader() {
         if (topmost !== null) reporterRef.current?.schedule(surahId, topmost);
       });
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
+    const scrollRegion = document.querySelector<HTMLElement>('[data-scroll-region]') ?? window;
+    scrollRegion.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      window.removeEventListener('scroll', onScroll);
+      scrollRegion.removeEventListener('scroll', onScroll);
       if (frame !== null) window.cancelAnimationFrame(frame);
     };
   }, [surah, surahId]);

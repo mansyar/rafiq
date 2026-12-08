@@ -18,6 +18,10 @@
     "calendar": "Kalender",
     "settings": "Pengaturan"
   },
+  "sidebar": {
+    "hijriLabel": "Hari ini dalam Hijriah",
+    "paletteHint": "ke mana saja"
+  },
   "commands": {
     "title": "Palette perintah",
     "placeholder": "Cari perintah…",
@@ -357,7 +361,11 @@
   "today": {
     "prayerTimes": "Waktu salat",
     "nextPrayer": "Selanjutnya: {{name}} pukul {{time}}",
+    "nextPrayerLabel": "Salat berikutnya",
+    "countdownIn": "dalam {{countdown}}",
+    "tomorrow": "besok",
     "allCompleted": "Semua salat hari ini selesai",
+    "done": "selesai",
     "location": "Lokasi",
     "method": "Metode",
     "notSet": "Belum ada lokasi — pilih kota atau masukkan koordinat di Pengaturan.",

@@ -255,7 +255,7 @@ export async function resetFocus(page: Page): Promise<void> {
   await page.evaluate(() => {
     const active = document.activeElement;
     if (active instanceof HTMLElement) active.blur();
-    window.scrollTo(0, 0);
+    document.querySelector('[data-scroll-region]')?.scrollTo(0, 0);
   });
 }
 

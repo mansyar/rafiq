@@ -18,6 +18,10 @@
     "calendar": "Calendar",
     "settings": "Settings"
   },
+  "sidebar": {
+    "hijriLabel": "Today in Hijri",
+    "paletteHint": "jump anywhere"
+  },
   "commands": {
     "title": "Command palette",
     "placeholder": "Search commands…",
@@ -357,7 +361,11 @@
   "today": {
     "prayerTimes": "Prayer times",
     "nextPrayer": "Next: {{name}} at {{time}}",
+    "nextPrayerLabel": "Next prayer",
+    "countdownIn": "in {{countdown}}",
+    "tomorrow": "tomorrow",
     "allCompleted": "All prayers completed for today",
+    "done": "done",
     "location": "Location",
     "method": "Method",
     "notSet": "No location set — choose a city or enter coordinates in Settings.",

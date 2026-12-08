@@ -29,9 +29,13 @@ async function openApp(page: Page, locale: AuditLocale, opts?: { dark?: boolean 
   if (opts?.dark) {
     // Dark is class-based (src/index.css `@custom-variant dark`): add the
     // `dark` class to <html> before the first navigation so every load in
-    // this test renders with the .dark tokens.
+    // this test renders with the .dark tokens. At document-start
+    // `documentElement` can still be null (the init script would throw
+    // silently), so also apply on DOMContentLoaded before the app settles.
     await page.addInitScript(() => {
-      document.documentElement.classList.add('dark');
+      const apply = () => document.documentElement?.classList.add('dark');
+      apply();
+      document.addEventListener('DOMContentLoaded', apply, { once: true });
     });
   }
   await installMockTauri(page);

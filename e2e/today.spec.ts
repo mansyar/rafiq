@@ -84,6 +84,40 @@ test.describe('Today + Daily Reflection', () => {
     });
     await expect(page.getByText(/fajr/i).first()).toBeVisible();
   });
+
+  test('today shell and hero have no horizontal overflow at 900px and 1600px', async ({ page }) => {
+    await page.evaluate(async () => {
+      const w = window as unknown as {
+        __TAURI__?: { core: { invoke: (c: string, a?: unknown) => Promise<unknown> } };
+      };
+      await w.__TAURI__!.core.invoke('set_location', {
+        location: { city_id: 'jakarta-id-1', latitude: null, longitude: null },
+      });
+    });
+    await page.goto('/');
+    await expect(page.locator('#page-today')).toBeVisible();
+    await expect(page.getByText(/Jakarta/i).first()).toBeVisible();
+
+    for (const width of [900, 1600] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(page.locator('#page-today')).toBeVisible();
+      const overflow = await page.evaluate(() => {
+        const main = document.querySelector('main');
+        return {
+          document: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          main: main ? main.scrollWidth - main.clientWidth : 0,
+        };
+      });
+      expect(
+        overflow.document,
+        `today at ${width}px: document overflows horizontally by ${overflow.document}px`,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        overflow.main,
+        `today at ${width}px: main overflows horizontally by ${overflow.main}px`,
+      ).toBeLessThanOrEqual(1);
+    }
+  });
 });
 
 // Regression: the selected city zone — not the device zone — drives both the

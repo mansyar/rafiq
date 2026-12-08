@@ -58,4 +58,14 @@ Note: one intermediate `cargo test -p rafiq-core` run failed (12 tests) because 
 - Frontend follow-up (outside Touches, and NFR-2 forbids frontend changes in this phase): `src/lib/packs.ts` `PackId` is still `'quran' | 'cities'` and there is no `names.daily_hijri` i18n label, so the new third status returned by `list_statuses()` will render with a missing-key label until a follow-up adds the type member and label.
 - Signing: the production baseline/live packs were signed with the existing content-pack key via `--key` (path outside the repo; the key was never copied into the worktree or committed). The temporary manager-fixture key used for the fixture rotation was deleted after use.
 - Startup path: `PackManager::new_and_sync_stores` now also seeds the daily/hijri stores from the verified active DailyHijri pack before any command runs; the bundled-file initial load in `hijri_events::load_initial_daily_hijri` mirrors `quran::load_bundled_surahs` for direct core consumers, with embedded fallback on any failure. `tauri.conf.json` untouched per above.
-- `cargo fmt --all` was run once; it reformatted only the two touched files that needed it (`packs/manager.rs`, `src-tauri/src/commands/packs.rs`) — no unrelated files changed.
+- `cargo fmt --all` was run once; it reformatted only the two touched files that needed it (`packs/manager.rs`, `src-tauri/src/commands/packs.rs`) - no unrelated files changed.
+
+## Primary verification
+
+- Date: 2026-12-09. Primary agent, tree `d5aea29` (subagent head; identical tree to the squash checkpoint).
+- Command: `pnpm test:packs && cargo test -p rafiq-core && pnpm check:versions && pnpm check:ui && pnpm test && pnpm test:audit && pnpm test:diff-coverage && pnpm test:native-smoke && pnpm test:schema-compat && pnpm check:rust && cargo test --workspace`
+- Exit code: 0. Results: pack scripts 7/7; `rafiq-core` 295 passed; vitest 588 passed; workspace tauri lib 194, storage 6, core 295 passed.
+- Deterministic phase guard: `ok: true` — working tree clean, no state/secret violations, no files outside Touches except the reported deviations, `can_squash: true`, evidence present.
+- AC-4 manual smoke: user ran the dev build (`pnpm tauri dev`) on 2026-12-09 against the checklist (Daily tab ayah + hadith and locale switching, Hijri Events / special dates, observance-day override) and reported "smoke passed" with no caveats. AC-4: verified (manual, by user).
+- Deviations accepted: `packs/**` production wiring (`archive.rs` allowlist entry, `validate_daily_hijri_payload`, `verify.rs` dispatch + baseline-pack assertion, `manager.rs` third-pack wiring, `packs/mod.rs` re-export) and the manager-fixture key rotation with payload-byte-identical re-signed fixtures. These are the smallest changes a third `PackId` requires. The frontend `PackId`/`names.daily_hijri` follow-up is routed to the roadmap per implement §4.10 (NFR-2 forbids frontend changes here).
+- Result: phase verified — AC-1 through AC-5 satisfied.

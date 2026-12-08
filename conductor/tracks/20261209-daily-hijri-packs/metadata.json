@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": ["20261207-content-packs"],
   "created_at": "2026-12-09T04:49:46+11:00",
-  "updated_at": "2026-12-09T05:04:24+11:00",
+  "updated_at": "2026-12-09T05:17:30+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "refactor/20261209-daily-hijri-packs",
@@ -14,11 +14,11 @@
   "base_sha": "79579efdbd1b716a651996c76add6687199cb719",
   "progress": {
     "phases_total": 1,
-    "phases_verified": 0,
+    "phases_verified": 1,
     "tasks_total": 3,
-    "tasks_done": 0
+    "tasks_done": 3
   },
-  "last_checkpoint": null,
+  "last_checkpoint": "db20281",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

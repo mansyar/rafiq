@@ -21,7 +21,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-20 | Add frontend `PackId` member and `names.daily_hijri` i18n label for the new pack status | bug | medium | 20261209-daily-hijri-packs | — | implement:20261209-daily-hijri-packs |
+| RM-20 | Add frontend `PackId` member and `names.daily_hijri` i18n label for the new pack status | bug | medium | 20261209-daily-hijri-packs | 20261209-daily-hijri-frontend-label | implement:20261209-daily-hijri-packs |
 
 ## Later
 

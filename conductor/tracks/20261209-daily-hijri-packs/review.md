@@ -5,7 +5,7 @@
 - **Branch:** `refactor/20261209-daily-hijri-packs`
 - **Range:** `79579efdbd1b716a651996c76add6687199cb719..4517624`
 - **Date:** `2026-12-09`
-- **Verdict:** `PASS WITH FINDINGS`
+- **Verdict:** `PASS` (round 2 delta re-review; round 1 was PASS WITH FINDINGS — see History)
 
 ## Summary
 
@@ -18,7 +18,8 @@ Medium), `min_app_version` never enforced for the new pack (F2, Low), and repeat
 baseline loads on the direct-loader path (F3, Low). The reviewer left one `needs`
 verification — byte-identity of re-signed manager fixtures — which the primary ran:
 `manifest.json` and payload entries are byte-identical between base and HEAD for all
-five fixtures; only signatures changed.
+five fixtures; only signatures changed. Phase R1 (`d5abd8e`) fixed F1–F3, and the
+round-2 delta re-review confirmed all three resolved with no new findings.
 
 ## Verification
 
@@ -124,3 +125,4 @@ rather than absorbed (NFR-2).
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 | 0 | 1 | 2 | 0 (Phase R1 appended) |
+| 2 | PASS | 0 | 0 | 0 | 0 | 3 (F1, F2, F3 confirmed fixed) |

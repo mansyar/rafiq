@@ -21,7 +21,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-22 | Ship v1.7.0 "Signed Content Packs" release | chore | medium | 20261209-mihrab-redesign | — | user |
+| RM-22 | Ship v1.7.0 "Signed Content Packs" release | chore | medium | 20261209-mihrab-redesign | 20261209-release-170 | user |
 ## Later
 
 | id | title | type | priority | depends_on | track | origin |

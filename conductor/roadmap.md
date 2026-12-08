@@ -26,7 +26,7 @@
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
 | RM-16 | Run a recurring dependency and toolchain review cadence | chore | low | - | - | user |
-| RM-21 | Enforce `min_app_version` in `verify_contents` for quran/cities packs (daily-hijri arm enforced in 20261209-daily-hijri-packs R1) | chore | low | - | — | implement:20261209-daily-hijri-packs |
+| RM-21 | Enforce `min_app_version` in `verify_contents` for quran/cities packs (daily-hijri arm enforced in 20261209-daily-hijri-packs R1) | chore | low | - | 20261209-enforce-min-app-version | implement:20261209-daily-hijri-packs |
 
 ## Dropped
 

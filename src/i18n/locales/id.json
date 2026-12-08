@@ -361,6 +361,9 @@
   "today": {
     "prayerTimes": "Waktu salat",
     "nextPrayer": "Selanjutnya: {{name}} pukul {{time}}",
+    "nextPrayerLabel": "Salat berikutnya",
+    "countdownIn": "dalam {{countdown}}",
+    "tomorrow": "besok",
     "allCompleted": "Semua salat hari ini selesai",
     "location": "Lokasi",
     "method": "Metode",

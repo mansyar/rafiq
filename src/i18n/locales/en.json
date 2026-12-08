@@ -361,6 +361,9 @@
   "today": {
     "prayerTimes": "Prayer times",
     "nextPrayer": "Next: {{name}} at {{time}}",
+    "nextPrayerLabel": "Next prayer",
+    "countdownIn": "in {{countdown}}",
+    "tomorrow": "tomorrow",
     "allCompleted": "All prayers completed for today",
     "location": "Location",
     "method": "Method",

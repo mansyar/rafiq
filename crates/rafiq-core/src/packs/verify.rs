@@ -104,22 +104,24 @@ fn verify_contents(
         });
     }
 
+    // `rafiq-core`'s package version tracks the app version (the
+    // version-lockstep check keeps them equal) and is the same source
+    // `storage::backup` uses for its `app_version` envelope field. The
+    // `min_app_version` floor gates every pack type here, above the
+    // pack-id match, so no arm can bypass it; equal or lower minimums
+    // fall through to per-pack payload validation unchanged.
+    let app_version = env!("CARGO_PKG_VERSION");
+    if compare_versions(&manifest.min_app_version, app_version) == std::cmp::Ordering::Greater {
+        return Err(PackError::Domain(format!(
+            "{} pack requires app version >= {} (running {app_version})",
+            manifest.pack_id, manifest.min_app_version
+        )));
+    }
+
     match manifest.pack_id {
         PackId::Quran => validate_quran_payload(&contents.payload)?,
         PackId::Cities => validate_cities_payload(&contents.payload)?,
         PackId::DailyHijri => {
-            // `rafiq-core`'s package version tracks the app version (the
-            // version-lockstep check keeps them equal) and is the same source
-            // `storage::backup` uses for its `app_version` envelope field.
-            let app_version = env!("CARGO_PKG_VERSION");
-            if compare_versions(&manifest.min_app_version, app_version)
-                == std::cmp::Ordering::Greater
-            {
-                return Err(PackError::Domain(format!(
-                    "daily-hijri pack requires app version >= {} (running {app_version})",
-                    manifest.min_app_version
-                )));
-            }
             validate_daily_hijri_payload(&contents.payload)?;
         }
     }

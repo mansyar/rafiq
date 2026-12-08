@@ -28,6 +28,14 @@ test.describe('Content packs', () => {
     await expect(page.getByRole('heading', { name: 'Content packs' })).toBeVisible();
   });
 
+  test('lists all three packs with localized names and no raw i18n keys', async ({ page }) => {
+    const section = sectionOf(page);
+    await expect(section.getByRole('heading', { name: 'Quran' })).toBeVisible();
+    await expect(section.getByRole('heading', { name: 'Cities' })).toBeVisible();
+    await expect(section.getByRole('heading', { name: 'Daily & Hijri events' })).toBeVisible();
+    expect(await section.textContent()).not.toContain('names.daily_hijri');
+  });
+
   test('import inspects the pack and installs it only after confirmation', async ({ page }) => {
     await choosePack(page, '/tmp/packs/quran-1.2.0.rafiqpack');
     await page.getByRole('button', { name: 'Import pack Quran' }).click();
@@ -56,6 +64,26 @@ test.describe('Content packs', () => {
     await dialog.getByRole('button', { name: 'Install pack' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Pack installed.' })).toBeVisible();
     await expect(page.getByText('Active version 1.2.0 (installed)')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('inspects and installs a daily/Hijri pack chosen by its daily path', async ({ page }) => {
+    await choosePack(page, '/tmp/packs/daily-hijri-1.1.0.rafiqpack');
+    await page.getByRole('button', { name: 'Import pack Daily & Hijri events' }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Install this pack?' })).toBeVisible();
+    await expect(dialog.getByText('Daily & Hijri events', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('version 1.1.0')).toBeVisible();
+    await expect(dialog.getByText('Newer than the active version')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Install pack' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Pack installed.' })).toBeVisible();
+    const dailyPack = sectionOf(page)
+      .locator(':scope > div.rounded-card')
+      .filter({ has: page.getByRole('heading', { name: 'Daily & Hijri events', exact: true }) });
+    await expect(dailyPack.getByText('Active version 1.1.0 (installed)')).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
@@ -122,7 +150,7 @@ test.describe('Content packs', () => {
       page.getByRole('status').filter({ hasText: 'Bundled version restored.' }),
     ).toBeVisible();
     await expect(page.getByText('Active version 1.1.0 (bundled)')).toBeVisible();
-    await expect(page.getByText('No previous version')).toHaveCount(2);
+    await expect(page.getByText('No previous version')).toHaveCount(3);
   });
 
   test('shows a recovery notice after a failed pack is ignored', async ({ page }) => {

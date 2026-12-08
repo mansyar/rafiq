@@ -42,6 +42,11 @@ test.describe('Settings accessibility', () => {
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
       const settled = await auditStep(page, `${locale}-content-packs-settled`);
 
+      // The third listed pack must show its localized label, never the raw key.
+      const dailyLabel = locale === 'en' ? 'Daily & Hijri events' : 'Peristiwa harian & Hijri';
+      await expect(section.getByRole('heading', { name: dailyLabel })).toBeVisible();
+      expect(await section.textContent()).not.toContain('names.daily_hijri');
+
       // Inspect-before-install confirmation.
       await choosePack(page, '/tmp/packs/quran-1.2.0.rafiqpack');
       await section
@@ -78,10 +83,25 @@ test.describe('Settings accessibility', () => {
             detected_at: '2026-12-07T00:00:00Z',
           },
         },
+        daily_hijri: {
+          recovery_notice: {
+            pack_id: 'daily_hijri',
+            reason: 'validation',
+            failed_source: 'installed',
+            failed_version: '0.9.0',
+            fallback_source: 'bundled',
+            fallback_version: '1.0.0',
+            detected_at: '2026-12-07T00:00:00Z',
+          },
+        },
       });
       await page.reload();
       await waitForSettled(page, section.locator('h3').first());
       const recovery = await auditStep(page, `${locale}-content-packs-recovery`);
+
+      // Recovery copy goes through packName too: the daily label must be localized.
+      await expect(section.getByRole('status').filter({ hasText: dailyLabel })).toBeVisible();
+      expect(await section.textContent()).not.toContain('names.daily_hijri');
 
       const all = [...settled, ...installDialog, ...error, ...recovery];
       expectNoBlockingViolations(all, `${locale} content packs`);

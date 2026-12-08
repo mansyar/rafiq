@@ -109,6 +109,18 @@ describe('invalidateAfterPackChange', () => {
     expect(keys).toContainEqual(['resolved-location']);
     expect(keys.some((key) => key[0] === 'quran-surah')).toBe(false);
   });
+
+  it('refreshes pack status and only daily/Hijri data for daily_hijri', async () => {
+    const client = stubClient();
+    await invalidateAfterPackChange(client as unknown as QueryClient, 'daily_hijri');
+    const keys = client.invalidateQueries.mock.calls.map(([options]) => options.queryKey);
+    expect(keys).toContainEqual([...CONTENT_PACKS_QUERY_KEY]);
+    expect(keys).toContainEqual(['daily-content']);
+    expect(keys).toContainEqual(['hijri-grid']);
+    expect(keys).toContainEqual(['upcoming-hijri-events']);
+    expect(keys.some((key) => key[0] === 'city-search')).toBe(false);
+    expect(keys.some((key) => key[0] === 'quran-surah')).toBe(false);
+  });
 });
 
 describe('packErrorMessage', () => {

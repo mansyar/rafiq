@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { TFunction } from 'i18next';
 
 /** Pack identifiers shared with the signed manifest (FR-10). */
-export type PackId = 'quran' | 'cities';
+export type PackId = 'quran' | 'cities' | 'daily_hijri';
 
 /** Where the verified active payload came from. */
 export type PackSource = 'bundled' | 'installed';
@@ -68,8 +68,18 @@ const CITY_QUERY_KEYS: readonly (readonly string[])[] = [
   ['resolved-location'],
   ['prayer-times'],
 ];
+const DAILY_HIJRI_QUERY_KEYS: readonly (readonly string[])[] = [
+  ['daily-content'],
+  ['hijri-grid'],
+  ['upcoming-hijri-events'],
+];
+const PACK_QUERY_KEYS: Record<PackId, readonly (readonly string[])[]> = {
+  quran: QURAN_QUERY_KEYS,
+  cities: CITY_QUERY_KEYS,
+  daily_hijri: DAILY_HIJRI_QUERY_KEYS,
+};
 
-/** Lists the current status of both pack types. */
+/** Lists the current status of all three pack types. */
 export function listContentPacks(): Promise<PackStatus[]> {
   return invoke<PackStatus[]>('list_content_packs');
 }
@@ -95,15 +105,16 @@ export function resetContentPack(packId: PackId): Promise<PackStatus> {
 }
 
 /**
- * Refreshes the status list and only the live store this pack owns. A Quran
- * install must never invalidate city data, and vice versa.
+ * Refreshes the status list and only the live store this pack owns. Each of
+ * the three packs routes to its own keys, so a change to one never refreshes
+ * another pack's data.
  */
 export async function invalidateAfterPackChange(
   queryClient: QueryClient,
   packId: PackId,
 ): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: CONTENT_PACKS_QUERY_KEY });
-  const keys = packId === 'quran' ? QURAN_QUERY_KEYS : CITY_QUERY_KEYS;
+  const keys = PACK_QUERY_KEYS[packId];
   await Promise.all(
     keys.map((queryKey) => queryClient.invalidateQueries({ queryKey: [...queryKey] })),
   );

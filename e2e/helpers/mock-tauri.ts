@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 
-export type MockPackId = 'quran' | 'cities';
+export type MockPackId = 'quran' | 'cities' | 'daily_hijri';
 
 export type MockPackState = {
   active_version: string;
@@ -19,6 +19,12 @@ export const DEFAULT_MOCK_PACKS: Record<MockPackId, MockPackState> = {
   },
   cities: {
     active_version: '2.1.0',
+    active_source: 'bundled',
+    previous_version: null,
+    recovery_notice: null,
+  },
+  daily_hijri: {
+    active_version: '1.0.0',
     active_source: 'bundled',
     previous_version: null,
     recovery_notice: null,
@@ -429,26 +435,38 @@ export async function installMockTauri(page: Page): Promise<void> {
         }
         return 0;
       }
+      /** Bundled versions mirror the signed fixtures (daily-hijri is 1.0.0). */
+      const PACK_BUNDLED_VERSIONS: Record<MockPackId, string> = {
+        quran: '1.1.0',
+        cities: '2.1.0',
+        daily_hijri: '1.0.0',
+      };
+      const PACK_LICENSES: Record<MockPackId, string> = {
+        quran: 'CC BY-SA 3.0',
+        cities: 'ODbL 1.0',
+        daily_hijri: 'CC BY-SA 3.0',
+      };
       function packIdFromPath(path: string): MockPackId {
-        return /cities/i.test(path) ? 'cities' : 'quran';
+        if (/cities/i.test(path)) return 'cities';
+        if (/daily|hijri/i.test(path)) return 'daily_hijri';
+        return 'quran';
       }
       function versionFromPath(path: string): string {
         return path.match(/(\d+\.\d+\.\d+)/)?.[1] ?? '1.2.0';
       }
       function packStatus(id: MockPackId) {
         const state = w.__RAFIQ_MOCK_PACKS__![id];
-        const bundled = id === 'quran' ? '1.1.0' : '2.1.0';
         return {
           pack_id: id,
           active_version: state.active_version,
           active_source: state.active_source,
-          bundled_version: bundled,
+          bundled_version: PACK_BUNDLED_VERSIONS[id],
           previous_version: state.previous_version,
           can_rollback: state.previous_version !== null,
           can_reset: state.active_source === 'installed',
           recovery_notice: state.recovery_notice,
           active_created_at: '2026-01-01T00:00:00Z',
-          active_license: id === 'quran' ? 'CC BY-SA 3.0' : 'ODbL 1.0',
+          active_license: PACK_LICENSES[id],
         };
       }
       function packInspection(path: string) {
@@ -475,7 +493,7 @@ export async function installMockTauri(page: Page): Promise<void> {
           created_at: '2026-02-01T00:00:00Z',
           payload_bytes: 4096,
           payload_sha256: 'mock-sha256',
-          license: id === 'quran' ? 'CC BY-SA 3.0' : 'ODbL 1.0',
+          license: PACK_LICENSES[id],
           min_app_version: '1.5.0',
           current_active_version: state.active_version,
           is_upgrade: compareVersions(version, state.active_version) > 0,
@@ -1569,7 +1587,7 @@ export async function installMockTauri(page: Page): Promise<void> {
             return restoreFrom(snapshot.data, SCHEMA_VERSION, 'pre-restore');
           }
           case 'list_content_packs':
-            return (['quran', 'cities'] as MockPackId[]).map(packStatus);
+            return (['quran', 'cities', 'daily_hijri'] as MockPackId[]).map(packStatus);
           case 'inspect_content_pack':
             return packInspection(String(args.path));
           case 'install_content_pack': {
@@ -1602,7 +1620,7 @@ export async function installMockTauri(page: Page): Promise<void> {
           }
           case 'reset_content_pack': {
             const id = String(args.packId) as MockPackId;
-            const bundled = id === 'quran' ? '1.1.0' : '2.1.0';
+            const bundled = PACK_BUNDLED_VERSIONS[id];
             w.__RAFIQ_MOCK_PACKS__![id] = {
               active_version: bundled,
               active_source: 'bundled',

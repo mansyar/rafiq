@@ -178,8 +178,16 @@ the coverage/target layout aligned.
 > (mirroring quran/cities access) with the embedded `include_str!`
 > copies as fallback on missing/invalid/unparseable packs; public APIs,
 > IPC (still 56 commands), and SQLite schema v4 are unchanged. A
-> follow-up (RM-20) adds the frontend `PackId` member and
-> `names.daily_hijri` i18n label for the new status.
+> **Note (2026-12-09):** Track `20261209-daily-hijri-frontend-label`
+> (RM-20) completes the frontend contract: the TS `PackId` union in
+> `src/lib/packs.ts` includes `daily_hijri`, both catalogs carry
+> `names.daily_hijri` (EN "Daily & Hijri events", ID "Peristiwa harian
+> & Hijri"), every Settings label flows through `packName`, and the
+> hint copy mentions Quran, city, and daily/Hijri-event data; pack
+> mutations invalidate each pack's own query keys through the exhaustive
+> `PACK_QUERY_KEYS` Record in `packs.ts` (`daily_hijri` → daily-content,
+> hijri-grid, upcoming-hijri-events), unit-tested in
+> `src/lib/packs.test.ts`. Frontend only — no Rust/IPC change.
 - **Recitation:** Mishary Alafasy, download-on-demand, cached forever locally
   > **Note (2026-08-20, amended 2026-12-02):** Recitation source confirmed for the
   > audio-recitation track: Islamic Network CDN, per-ayah MP3 at

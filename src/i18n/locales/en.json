@@ -200,12 +200,13 @@
     },
     "contentPacks": {
       "title": "Content packs",
-      "hint": "Quran and city data come from signed packs. Installing one replaces the active data on this device; the previous version is kept when available.",
+      "hint": "Quran, city, and daily/Hijri-event data come from signed packs. Installing one replaces the active data on this device; the previous version is kept when available.",
       "loading": "Loading content packs…",
       "loadError": "Could not load content pack status.",
       "names": {
         "quran": "Quran",
-        "cities": "Cities"
+        "cities": "Cities",
+        "daily_hijri": "Daily & Hijri events"
       },
       "sources": {
         "bundled": "bundled",

@@ -50,11 +50,15 @@
 - **Covers:** FR-3, FR-7, FR-8, NFR-2, NFR-3, NFR-4, AC-3, AC-6, AC-7
 - **Touches:** `src/pages/log.tsx`, `src/pages/calendar.tsx`, `src/pages/quran-list.tsx`, `src/pages/quran-bookmarks.tsx`, related page tests, `e2e/`
 - **Verification:** `pnpm verify` + `pnpm e2e` + `pnpm test:a11y` (integrated verification in conductor-implement)
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Page harmonization** — covers: FR-3, FR-7
-  - [ ] **P3.T1.1:** Replace per-page `max-w-2xl`/`3xl mx-auto` columns with the shared measure; align page-title display scale; no content/feature changes
-  - [ ] **P3.T1.2:** Confirm Quran reader measure and plain sacred presentation untouched (NFR-4); onboarding untouched
-- [ ] **P3.T2: A11y + viewport evidence** — covers: AC-3, AC-6, NFR-2
-  - [ ] **P3.T2.1:** Axe EN+ID green on Today + harmonized pages; keyboard cases for any changed interactive elements; no horizontal overflow at 900px/1600px (e2e today spec extended or equivalent evidence)
-  - [ ] **P3.T2.2:** Light + dark visual check of hero/shell on Today and one harmonized page
+- [x] **P3.T1: Page harmonization** — covers: FR-3, FR-7
+  - [x] **P3.T1.1:** Replace per-page `max-w-2xl`/`3xl mx-auto` columns with the shared measure; align page-title display scale; no content/feature changes
+  - [x] **P3.T1.2:** Confirm Quran reader measure and plain sacred presentation untouched (NFR-4); onboarding untouched
+- [x] **P3.T2: A11y + viewport evidence** — covers: AC-3, AC-6, NFR-2
+  - [x] **P3.T2.1:** Axe EN+ID green on Today + harmonized pages; keyboard cases for any changed interactive elements; no horizontal overflow at 900px/1600px (e2e today spec extended or equivalent evidence)
+  - [x] **P3.T2.2:** Light + dark visual check of hero/shell on Today and one harmonized page
+- [x] **P3.T3 (remediation): Frozen-shell scroll compatibility + dark axe** — covers: FR-1, FR-6, FR-8, AC-6, AC-7
+  - [x] **P3.T3.1:** Reader scroll listeners retargeted to the `[data-scroll-region]` `<main>` (commits `d1d1638`); no reader presentation change
+  - [x] **P3.T3.2:** E2e scroll helpers target the shell region (commit `03eec73`)
+  - [x] **P3.T3.3:** Dark-theme axe EN+ID for Today + Calendar (commits `de95b2f`, `f12042b`)

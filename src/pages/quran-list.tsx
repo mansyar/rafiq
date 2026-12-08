@@ -104,7 +104,7 @@ export function QuranList() {
     : '';
 
   return (
-    <section aria-labelledby="page-quran" className="mx-auto max-w-3xl space-y-6">
+    <section aria-labelledby="page-quran" className="space-y-6">
       <Card>
         <CardHeader>
           <div className="flex items-start justify-between gap-3">

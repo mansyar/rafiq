@@ -202,10 +202,10 @@ export function LogPage() {
 
   if (locationQuery.data === null) {
     return (
-      <section aria-labelledby="page-log-title" className="mx-auto max-w-2xl space-y-6">
+      <section aria-labelledby="page-log-title" className="space-y-6">
         <Card>
           <CardHeader>
-            <h1 id="page-log-title" className="font-heading text-2xl leading-snug font-medium">
+            <h1 id="page-log-title" className="font-heading text-2xl">
               {t('page.log.title')}
             </h1>
             <CardDescription>{t('page.log.subtitle')}</CardDescription>
@@ -229,10 +229,10 @@ export function LogPage() {
   const todayComplete = PRAYERS.every((p) => prayerStatus(entries, today, p) !== 'missed');
 
   return (
-    <section aria-labelledby="page-log-title" className="mx-auto max-w-2xl space-y-6">
+    <section aria-labelledby="page-log-title" className="space-y-6">
       <Card>
         <CardHeader>
-          <h1 id="page-log-title" className="font-heading text-2xl leading-snug font-medium">
+          <h1 id="page-log-title" className="font-heading text-2xl">
             {t('page.log.title')}
           </h1>
           <CardDescription>{t('page.log.subtitle')}</CardDescription>

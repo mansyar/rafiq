@@ -50,10 +50,13 @@ The primary appends after acceptance:
   Touches; F1's test gap requires a unit test for
   `invalidateAfterPackChange`.
 - **Verification:** `pnpm check:ui && pnpm exec vitest run src/lib/packs.test.ts src/lib/locale.test.ts && pnpm exec playwright test e2e/content-packs.spec.ts && pnpm exec playwright test --project=a11y e2e/a11y/settings.a11y.spec.ts`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 6087c9b
+- **Evidence:** conductor/tracks/20261209-daily-hijri-frontend-label/verification/phase-R1.md
 
-- [ ] **R1.T1: Route `daily_hijri` invalidation to its own query keys** — covers: F1
-  - [ ] Replace the binary ternary in `invalidateAfterPackChange` with an exhaustive `Record<PackId, readonly (readonly string[])[]>` (or switch with `never` check) plus `DAILY_HIJRI_QUERY_KEYS = [['daily-content'], ['hijri-grid'], ['upcoming-hijri-events']]`; update the stale "both pack types" comments (`packs.ts:72`, `packs.ts:97-100`)
-  - [ ] Add `src/lib/packs.test.ts`: `daily_hijri` invalidates `CONTENT_PACKS_QUERY_KEY`, `daily-content`, `hijri-grid`, `upcoming-hijri-events` and not `city-search`/`quran-surah` (must fail on the old ternary — record the pre-fix failure)
-- [ ] **R1.T2: Exercise the daily-path inspect/install flow in E2E** — covers: F2
-  - [ ] In `e2e/content-packs.spec.ts`, choose `/tmp/packs/daily-hijri-1.1.0.rafiqpack`, open the import dialog, and assert it shows the localized daily pack name ("Daily & Hijri events"); confirm install if the mock flow supports it end-to-end
+- [x] **R1.T1: Route `daily_hijri` invalidation to its own query keys** — covers: F1
+  - [x] Replace the binary ternary in `invalidateAfterPackChange` with an exhaustive `Record<PackId, readonly (readonly string[])[]>` (or switch with `never` check) plus `DAILY_HIJRI_QUERY_KEYS = [['daily-content'], ['hijri-grid'], ['upcoming-hijri-events']]`; update the stale "both pack types" comments (`packs.ts:72`, `packs.ts:97-100`)
+  - [x] Add `src/lib/packs.test.ts`: `daily_hijri` invalidates `CONTENT_PACKS_QUERY_KEY`, `daily-content`, `hijri-grid`, `upcoming-hijri-events` and not `city-search`/`quran-surah` (must fail on the old ternary — record the pre-fix failure)
+- [x] **R1.T2: Exercise the daily-path inspect/install flow in E2E** — covers: F2
+  - [x] In `e2e/content-packs.spec.ts`, choose `/tmp/packs/daily-hijri-1.1.0.rafiqpack`, open the import dialog, and assert it shows the localized daily pack name ("Daily & Hijri events"); confirm install if the mock flow supports it end-to-end

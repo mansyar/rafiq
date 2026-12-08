@@ -1,6 +1,6 @@
 # Enforce min_app_version in verify_contents for quran/cities packs — Implementation Plan
 
-> **Branch:** `chore/20261209-enforce-min-app-version`
+> **Branch:** `t3/enforce-min-app-version`
 > **Base:** `main` @ `4a23b34235df6fe6e7c44fe16806feb4c7e578e8`
 >
 > Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.

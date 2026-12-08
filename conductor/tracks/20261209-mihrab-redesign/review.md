@@ -30,5 +30,18 @@ boundaries; parent list/midnight do not recompute, F-1), NFR-2 (F-2, F-5), NFR-3
 
 ## Fix-round verification
 
-To be appended after round 1: commits, commands + exits, and final dispositions.
-No Critical/High findings; PASS WITH FINDINGS stands if F-1..F-5 land as above.
+Round 1 landed at `969f698` (F-1/F-2/F-5) and `1b4e177` (F-3); F-4 fixed by the primary in
+`verification/integrated.md` (AC-1/AC-4/AC-5 rows rewritten to spec wording). Evidence:
+`verification/review-fix.md`.
+
+Primary re-runs on the fix tree (head `1b4e177`):
+
+| Command | Exit | Summary |
+| --- | --- | --- |
+| `pnpm exec vitest run src/pages/today.test.tsx src/components/layout.test.tsx` | 0 | 38 passed — F-1 list flip at boundary, F-2 sr-only done text, F-5 single completed message |
+| `pnpm verify` | 0 | biome, tsc, vitest 614, script gates, cargo 194 + 6 + 297 |
+| `pnpm exec playwright test e2e/today.spec.ts e2e/harmonized-pages.spec.ts` | 0 | 10 passed — incl. F-3 900×600 stationary-sidebar test |
+| `pnpm test:coverage` + `pnpm coverage:diff --base origin/main` | 0 | 81/85 (95.3%) — NFR-3 local PASS (reviewer `needs` item closed; PR CI remains authoritative) |
+
+Final dispositions: F-1 resolved, F-2 resolved, F-3 resolved, F-4 resolved, F-5 resolved.
+Verdict stands: **PASS WITH FINDINGS** (all findings fixed in round 1; no round 2 needed).

@@ -25,13 +25,27 @@ Run by the primary agent synchronously, foreground, on the final tree at `ada1a4
 
 | ID | Criterion | Evidence | Status |
 | --- | --- | --- | --- |
-| AC-1 | Frozen shell; sidebar/nav/Hijri chip unchanged by scrolling | `verification/phase-1.md`; layout tests; e2e Today overflow/shell tests green in integrated `pnpm e2e` | pass |
-| AC-2 | Hijri chip Arabic RTL + Latin line, EN+ID | `verification/phase-1.md`; `layout.test.tsx`; a11y arabic spec green | pass |
-| AC-3 | Shared wider measure; no horizontal overflow at 900px/1600px on Today/Log/Calendar/Quran list/bookmarks | `verification/phase-3.md`; `e2e/harmonized-pages.spec.ts`, Today overflow test in integrated e2e | pass |
-| AC-4 | Hero next prayer + countdown ticks without remounting the list | `verification/phase-2.md`; `today.test.tsx` fake-timer tests; hero tick isolated in `NextPrayerHero` | pass |
-| AC-5 | After-Isha completed state; countdown to tomorrow's Fajr; no invented times on loading/error | `verification/phase-2.md`; pure-helper + component tests | pass |
+| AC-1 | At 900×600, scrolling the Quran reader or Log page leaves the sidebar fully visible and stationary (e2e or documented manual evidence) | `verification/phase-1.md`; layout tests; e2e `sidebar stays stationary at 900x600 while main scrolls` in `e2e/harmonized-pages.spec.ts` (review fix round 1, F-3) | pass |
+| AC-2 | Hijri chip matches the app's Hijri conversion for the current date in EN and ID | `verification/phase-1.md`; `layout.test.tsx`; a11y arabic spec green | pass |
+| AC-3 | Today, Log, Calendar, Quran list/bookmarks render in the shared wider measure with no horizontal overflow at 900px and 1600px | `verification/phase-3.md`; `e2e/harmonized-pages.spec.ts`, Today overflow test in integrated e2e | pass |
+| AC-4 | Hero shows the correct next prayer, its time, and a countdown that decreases each second and flips at the boundary (fake-timer unit tests incl. after-Isha) | `verification/phase-2.md` + `verification/review-fix.md` (F-1 boundary recompute of hero and list); `today.test.tsx` fake-timer tests | pass |
+| AC-5 | Prayer rows show done/next states with tabular times; reflection/events column stacks below the list at narrow widths | `verification/phase-2.md` + `verification/review-fix.md` (F-1 `aria-current`/done flip at boundary, F-2 sr-only done text); two-column grid in `today.tsx` | pass |
 | AC-6 | Light + dark axe pass for Today and one harmonized page; no contrast regressions | `verification/phase-3.md` P3.T3.3; dark-theme axe EN+ID (Today, Calendar) in integrated `pnpm test:a11y`; no binary screenshots committed (repo convention) | pass |
-| AC-7 | `pnpm verify`, `pnpm e2e`, `pnpm test:a11y` green; coverage gate passes | Integrated runs above (all exit 0); diff-coverage script tests inside `pnpm verify`; CI diff-coverage job enforces 80% changed-line coverage on the PR | pass |
+| AC-7 | `pnpm verify`, `pnpm e2e`, `pnpm test:a11y` green; coverage gate passes | Integrated runs above (all exit 0) + fix-round reruns below; local `pnpm coverage:diff --base origin/main` PASS (81/85, 95.3% vs 80% threshold); CI diff-coverage job enforces 80% changed-line coverage on the PR | pass |
+
+## Review fix round 1 (post-integrated, primary-run)
+
+Review `PASS WITH FINDINGS` (F-1 Medium, F-2..F-5 Low) on `4a23b34..29559b3`; fixes at
+`969f698` (boundary recompute + sr-only done + single completed message) and `1b4e177`
+(900×600 stationary-sidebar e2e). Evidence: `verification/review-fix.md`. Dispositions in
+`review.md`.
+
+| Layer | Command | Exit | Summary |
+| --- | --- | --- | --- |
+| unit | `pnpm exec vitest run src/pages/today.test.tsx src/components/layout.test.tsx` | 0 | 38 passed (incl. F-1 boundary flip, F-2 sr done, F-5 single completed message) |
+| gate | `pnpm verify` | 0 | vitest 54 files / 614 tests; cargo 194 + 6 + 297; all script gates |
+| e2e | `pnpm exec playwright test e2e/today.spec.ts e2e/harmonized-pages.spec.ts` | 0 | 10 passed, incl. 900×600 stationary-sidebar test (F-3) |
+| coverage | `pnpm test:coverage` then `pnpm coverage:diff --base origin/main` | 0 | TypeScript 81/85 covered (95.3%) — PASS vs 80% |
 
 ## Evidence
 

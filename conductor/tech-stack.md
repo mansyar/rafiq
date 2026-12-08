@@ -168,6 +168,18 @@ the coverage/target layout aligned.
   > 6 new E2E tests (`e2e/content-packs.spec.ts`, 68 total), and zero-impact
   > WCAG 2.2 A/AA axe + keyboard coverage (`e2e/a11y/settings.a11y.spec.ts`, 15
   > total).
+> **Note (2026-12-09):** Track `20261209-daily-hijri-packs` adds a third
+> signed pack, `daily-hijri` (`PackId::DailyHijri`, payload
+> `daily-hijri.json`), aggregating the daily ayahs/hadiths and
+> hijri-events events/content JSONs (built/signed by
+> `scripts/pack-content.mjs`; baseline
+> `src-tauri/assets/packs/daily-hijri.rafiqpack`). The `daily::` and
+> `hijri_events::` loaders now read the verified pack payload first
+> (mirroring quran/cities access) with the embedded `include_str!`
+> copies as fallback on missing/invalid/unparseable packs; public APIs,
+> IPC (still 56 commands), and SQLite schema v4 are unchanged. A
+> follow-up (RM-20) adds the frontend `PackId` member and
+> `names.daily_hijri` i18n label for the new status.
 - **Recitation:** Mishary Alafasy, download-on-demand, cached forever locally
   > **Note (2026-08-20, amended 2026-12-02):** Recitation source confirmed for the
   > audio-recitation track: Islamic Network CDN, per-ayah MP3 at

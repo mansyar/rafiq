@@ -8,9 +8,14 @@
 //! - `src-tauri/assets/hijri-events/content.json` — per-event thematic Daily
 //!   Reflection override pair (ayah reference into bundled Quran + hadith).
 //!
-//! Loader pattern mirrors `daily::` (`include_str!` + `OnceLock`).
+//! Loader pattern mirrors `daily::`: the live stores are seeded pack-first
+//! from the verified `daily-hijri` baseline payload (one aggregate document:
+//! `hadiths`, `ayahs`, `events`, `content`) and fall back to the embedded
+//! `include_str!` assets when the pack is missing or invalid. `PackManager`
+//! reloads the stores whenever the pack changes.
 
-use std::sync::OnceLock;
+use std::path::Path;
+use std::sync::{OnceLock, RwLock};
 
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -49,12 +54,16 @@ pub struct UpcomingEvent {
     pub estimated: bool,
 }
 
-// Bundled assets — validated by tests in this module.
+// Embedded fallback assets — validated by tests in this module. The live
+// stores below are seeded pack-first from the verified `daily-hijri` baseline
+// pack and reloaded by `PackManager` whenever that pack changes; the public
+// `&'static [T]` signatures are preserved by leaking each reloaded snapshot
+// (reloads are rare and the datasets are small).
 static EVENTS_JSON: &str = include_str!("../../../../src-tauri/assets/hijri-events/events.json");
 static CONTENT_JSON: &str = include_str!("../../../../src-tauri/assets/hijri-events/content.json");
 
-static EVENT_DEFS: OnceLock<Vec<HijriEventDef>> = OnceLock::new();
-static EVENT_CONTENT: OnceLock<Vec<EventContent>> = OnceLock::new();
+static EVENT_DEFS: RwLock<Option<&'static [HijriEventDef]>> = RwLock::new(None);
+static EVENT_CONTENT: RwLock<Option<&'static [EventContent]>> = RwLock::new(None);
 
 fn load_event_defs_inner() -> Vec<HijriEventDef> {
     serde_json::from_str(EVENTS_JSON)
@@ -66,12 +75,156 @@ fn load_event_content_inner() -> Vec<EventContent> {
         .expect("content.json must be valid JSON array of EventContent")
 }
 
+fn leak_slice<T>(items: Vec<T>) -> &'static [T] {
+    Box::leak(items.into_boxed_slice())
+}
+
+/// Aggregate payload carried by the `daily-hijri` content pack: the four
+/// daily/hijri datasets under one signed document.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DailyHijriData {
+    pub hadiths: Vec<Hadith>,
+    pub ayahs: Vec<AyahRef>,
+    pub events: Vec<HijriEventDef>,
+    pub content: Vec<EventContent>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DailyHijriFile {
+    hadiths: Vec<Hadith>,
+    ayahs: Vec<AyahRef>,
+    events: Vec<HijriEventDef>,
+    content: Vec<EventContent>,
+}
+
+/// Parse a `daily-hijri.json` aggregate payload into the domain shapes.
+pub(crate) fn daily_hijri_from_payload(
+    payload: &[u8],
+) -> Result<DailyHijriData, serde_json::Error> {
+    let file: DailyHijriFile = serde_json::from_slice(payload)?;
+    Ok(DailyHijriData {
+        hadiths: file.hadiths,
+        ayahs: file.ayahs,
+        events: file.events,
+        content: file.content,
+    })
+}
+
+fn embedded_daily_hijri() -> DailyHijriData {
+    DailyHijriData {
+        hadiths: crate::daily::load_hadiths_inner(),
+        ayahs: crate::daily::load_ayahs_inner(),
+        events: load_event_defs_inner(),
+        content: load_event_content_inner(),
+    }
+}
+
+/// Pack-first resolution: a parseable payload with all four datasets
+/// non-empty wins; anything else (absent, corrupt, empty dataset) falls back
+/// to the embedded assets as a whole aggregate.
+pub(crate) fn resolve_daily_hijri(payload: Option<&[u8]>) -> DailyHijriData {
+    if let Some(bytes) = payload {
+        if let Ok(data) = daily_hijri_from_payload(bytes) {
+            if !data.hadiths.is_empty()
+                && !data.ayahs.is_empty()
+                && !data.events.is_empty()
+                && !data.content.is_empty()
+            {
+                return data;
+            }
+        }
+    }
+    embedded_daily_hijri()
+}
+
+/// Process-wide cache of the initial aggregate: the four live stores each
+/// seed from `load_initial_daily_hijri` on first access, and they must share
+/// one read/verify/parse (and one snapshot) instead of repeating it under
+/// their write locks.
+static INITIAL_DAILY_HIJRI: OnceLock<DailyHijriData> = OnceLock::new();
+
+/// Initial live data: the committed, signature-verified baseline
+/// `daily-hijri.rafiqpack` when readable, else the embedded fallback.
+/// Production startup normally seeds the stores through `PackManager`
+/// (`new_and_sync_stores`); this mirrors `quran::load_bundled_surahs` for
+/// direct library/test use, keeping the embedded fallback instead of a panic.
+/// The result is computed once per process and cloned for each caller.
+pub(crate) fn load_initial_daily_hijri() -> DailyHijriData {
+    INITIAL_DAILY_HIJRI
+        .get_or_init(|| {
+            let pack_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../src-tauri/assets/packs/daily-hijri.rafiqpack");
+            let payload = std::fs::read(&pack_path)
+                .ok()
+                .and_then(|bytes| crate::packs::verify_pack(&bytes).ok())
+                .filter(|verified| verified.manifest.pack_id == crate::packs::PackId::DailyHijri)
+                .map(|verified| verified.payload);
+            resolve_daily_hijri(payload.as_deref())
+        })
+        .clone()
+}
+
+/// Replace the live event-definition store (mirrors `quran::reload_surahs`).
+/// An empty replacement is ignored so a bad pack cannot blank the calendar.
+pub fn reload_event_defs(defs: Vec<HijriEventDef>) {
+    if defs.is_empty() {
+        return;
+    }
+    *EVENT_DEFS.write().unwrap() = Some(leak_slice(defs));
+}
+
+/// Replace the live event-content store (mirrors `quran::reload_surahs`).
+/// An empty replacement is ignored so a bad pack cannot blank the calendar.
+pub fn reload_event_content(content: Vec<EventContent>) {
+    if content.is_empty() {
+        return;
+    }
+    *EVENT_CONTENT.write().unwrap() = Some(leak_slice(content));
+}
+
+/// Reload every daily/hijri live store from one aggregate payload (called by
+/// `PackManager` after a pack install, rollback or reset).
+pub fn reload_daily_hijri(data: DailyHijriData) {
+    crate::daily::reload_hadiths(data.hadiths);
+    crate::daily::reload_ayahs(data.ayahs);
+    reload_event_defs(data.events);
+    reload_event_content(data.content);
+}
+
 pub fn all_event_defs() -> &'static [HijriEventDef] {
-    EVENT_DEFS.get_or_init(load_event_defs_inner)
+    {
+        let guard = EVENT_DEFS.read().unwrap();
+        if let Some(defs) = *guard {
+            return defs;
+        }
+    }
+    let mut guard = EVENT_DEFS.write().unwrap();
+    match *guard {
+        Some(defs) => defs,
+        None => {
+            let defs = leak_slice(load_initial_daily_hijri().events);
+            *guard = Some(defs);
+            defs
+        }
+    }
 }
 
 pub fn all_event_content() -> &'static [EventContent] {
-    EVENT_CONTENT.get_or_init(load_event_content_inner)
+    {
+        let guard = EVENT_CONTENT.read().unwrap();
+        if let Some(content) = *guard {
+            return content;
+        }
+    }
+    let mut guard = EVENT_CONTENT.write().unwrap();
+    match *guard {
+        Some(content) => content,
+        None => {
+            let content = leak_slice(load_initial_daily_hijri().content);
+            *guard = Some(content);
+            content
+        }
+    }
 }
 
 /// Internal matcher: the observance for a civil date plus its computed
@@ -177,6 +330,31 @@ mod tests {
         "arafah",
         "eid_al_adha",
     ];
+
+    #[test]
+    fn resolve_prefers_sentinel_pack_payload() {
+        let sentinel = r#"{"hadiths":[{"id":"sentinel-hadith","arabic":"أ","en":"s","id_translation":"s","source":"s"}],"ayahs":[{"id":"sentinel-ayah","surah_id":36,"ayah_number":65}],"events":[{"id":"sentinel-event","hijri_month":9,"hijri_day":1,"estimated":false}],"content":[{"event_id":"sentinel-event","ayah":{"id":"sentinel-ayah","surah_id":36,"ayah_number":65},"hadith":{"id":"sentinel-hadith","arabic":"أ","en":"s","id_translation":"s","source":"s"}}]}"#;
+        let data = resolve_daily_hijri(Some(sentinel.as_bytes()));
+        assert_eq!(data.hadiths[0].id, "sentinel-hadith");
+        assert_eq!(data.ayahs[0].id, "sentinel-ayah");
+        assert_eq!(data.events[0].id, "sentinel-event");
+        assert_eq!(data.content[0].event_id, "sentinel-event");
+        assert_eq!(data.content[0].hadith.id, "sentinel-hadith");
+    }
+
+    #[test]
+    fn resolve_falls_back_to_embedded_when_pack_absent_corrupt_or_empty() {
+        let embedded = embedded_daily_hijri();
+        for payload in [
+            None,
+            Some(&b""[..]),
+            Some(&b"not json"[..]),
+            Some(&br#"{"hadiths":[],"ayahs":[],"events":[],"content":[]}"#[..]),
+            Some(&br#"{"hadiths":{"id":"x"}}"#[..]),
+        ] {
+            assert_eq!(resolve_daily_hijri(payload), embedded);
+        }
+    }
 
     #[test]
     fn events_exactly_8() {

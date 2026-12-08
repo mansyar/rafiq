@@ -102,6 +102,141 @@ pub fn validate_cities_payload(bytes: &[u8]) -> Result<(), PackError> {
     Ok(())
 }
 
+/// Validate a DailyHijri aggregate payload: it must deserialize into the
+/// domain shapes, every dataset must be non-empty, and the structural
+/// invariants the embedded assets are tested against must hold — unique ids
+/// within hadiths/ayahs/events, in-range Hijri month/day, non-empty trimmed
+/// hadith text fields, content entries covering every event exactly once,
+/// and ayah refs resolving against the Quran. Counts are deliberately not
+/// pinned, so legitimate dataset revisions stay installable.
+pub fn validate_daily_hijri_payload(bytes: &[u8]) -> Result<(), PackError> {
+    let data = crate::hijri_events::daily_hijri_from_payload(bytes)
+        .map_err(|error| PackError::Domain(format!("daily-hijri JSON parse: {error}")))?;
+    for (name, count) in [
+        ("hadiths", data.hadiths.len()),
+        ("ayahs", data.ayahs.len()),
+        ("events", data.events.len()),
+        ("content", data.content.len()),
+    ] {
+        if count == 0 {
+            return Err(PackError::Domain(format!(
+                "daily-hijri payload has empty {name}"
+            )));
+        }
+    }
+
+    let mut hadith_ids = HashSet::with_capacity(data.hadiths.len());
+    for hadith in &data.hadiths {
+        for (field, value) in [
+            ("id", hadith.id.as_str()),
+            ("arabic", hadith.arabic.as_str()),
+            ("en", hadith.en.as_str()),
+            ("id_translation", hadith.id_translation.as_str()),
+            ("source", hadith.source.as_str()),
+        ] {
+            if value.trim().is_empty() {
+                return Err(PackError::Domain(format!(
+                    "hadith {} has an empty {field}",
+                    hadith.id
+                )));
+            }
+        }
+        if !hadith_ids.insert(hadith.id.as_str()) {
+            return Err(PackError::Domain(format!(
+                "duplicate hadith id: {}",
+                hadith.id
+            )));
+        }
+    }
+
+    let mut ayah_ids = HashSet::with_capacity(data.ayahs.len());
+    for ayah in &data.ayahs {
+        if ayah.id.trim().is_empty() {
+            return Err(PackError::Domain(format!(
+                "ayah ref {}:{} has an empty id",
+                ayah.surah_id, ayah.ayah_number
+            )));
+        }
+        if !ayah_ids.insert(ayah.id.as_str()) {
+            return Err(PackError::Domain(format!("duplicate ayah id: {}", ayah.id)));
+        }
+        if crate::quran::global_ayah(ayah.surah_id, ayah.ayah_number).is_none() {
+            return Err(PackError::Domain(format!(
+                "ayah {} ({}:{}) does not resolve against the Quran",
+                ayah.id, ayah.surah_id, ayah.ayah_number
+            )));
+        }
+    }
+
+    let mut event_ids = HashSet::with_capacity(data.events.len());
+    for event in &data.events {
+        if event.id.trim().is_empty() {
+            return Err(PackError::Domain("event has an empty id".to_owned()));
+        }
+        if !(1..=12).contains(&event.hijri_month) {
+            return Err(PackError::Domain(format!(
+                "event {} has hijri_month {} outside 1..=12",
+                event.id, event.hijri_month
+            )));
+        }
+        if !(1..=30).contains(&event.hijri_day) {
+            return Err(PackError::Domain(format!(
+                "event {} has hijri_day {} outside 1..=30",
+                event.id, event.hijri_day
+            )));
+        }
+        if !event_ids.insert(event.id.as_str()) {
+            return Err(PackError::Domain(format!(
+                "duplicate event id: {}",
+                event.id
+            )));
+        }
+    }
+
+    let mut uncovered = event_ids;
+    for entry in &data.content {
+        let hadith = &entry.hadith;
+        for (field, value) in [
+            ("id", hadith.id.as_str()),
+            ("arabic", hadith.arabic.as_str()),
+            ("en", hadith.en.as_str()),
+            ("id_translation", hadith.id_translation.as_str()),
+            ("source", hadith.source.as_str()),
+        ] {
+            if value.trim().is_empty() {
+                return Err(PackError::Domain(format!(
+                    "content for {} has an empty hadith {field}",
+                    entry.event_id
+                )));
+            }
+        }
+        if entry.ayah.id.trim().is_empty() {
+            return Err(PackError::Domain(format!(
+                "content for {} has an empty ayah id",
+                entry.event_id
+            )));
+        }
+        if crate::quran::global_ayah(entry.ayah.surah_id, entry.ayah.ayah_number).is_none() {
+            return Err(PackError::Domain(format!(
+                "content ayah {} ({}:{}) for event {} does not resolve against the Quran",
+                entry.ayah.id, entry.ayah.surah_id, entry.ayah.ayah_number, entry.event_id
+            )));
+        }
+        if !uncovered.remove(entry.event_id.as_str()) {
+            return Err(PackError::Domain(format!(
+                "content event_id '{}' is an orphan or duplicate",
+                entry.event_id
+            )));
+        }
+    }
+    if !uncovered.is_empty() {
+        return Err(PackError::Domain(format!(
+            "events without content: {uncovered:?}"
+        )));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,6 +262,70 @@ mod tests {
         ));
         assert!(validate_cities_payload(city_json(true, false).as_bytes()).is_err());
         assert!(validate_cities_payload(city_json(false, true).as_bytes()).is_err());
+    }
+
+    const DH_HADITH: &str =
+        r#"[{"id":"h1","arabic":"x","en":"y","id_translation":"z","source":"s"}]"#;
+    const DH_AYAH: &str = r#"[{"id":"a1","surah_id":36,"ayah_number":65}]"#;
+    const DH_EVENT: &str = r#"[{"id":"e1","hijri_month":9,"hijri_day":1,"estimated":false}]"#;
+    const DH_CONTENT: &str = r#"[{"event_id":"e1","ayah":{"id":"a1","surah_id":36,"ayah_number":65},"hadith":{"id":"h1","arabic":"x","en":"y","id_translation":"z","source":"s"}}]"#;
+
+    fn daily_hijri_parts(hadiths: &str, ayahs: &str, events: &str, content: &str) -> String {
+        format!(r#"{{"hadiths":{hadiths},"ayahs":{ayahs},"events":{events},"content":{content}}}"#)
+    }
+
+    fn daily_hijri_json(hadiths: &str) -> String {
+        daily_hijri_parts(hadiths, DH_AYAH, DH_EVENT, DH_CONTENT)
+    }
+
+    #[test]
+    fn daily_hijri_validation_accepts_valid_and_rejects_empty_datasets() {
+        assert!(validate_daily_hijri_payload(daily_hijri_json(DH_HADITH).as_bytes()).is_ok());
+        assert!(matches!(
+            validate_daily_hijri_payload(daily_hijri_json("[]").as_bytes()),
+            Err(PackError::Domain(_))
+        ));
+        assert!(validate_daily_hijri_payload(b"not json").is_err());
+        assert!(validate_daily_hijri_payload(b"{\"hadiths\":{}}").is_err());
+    }
+
+    #[test]
+    fn daily_hijri_validation_rejects_structural_invariant_violations() {
+        let valid = |hadiths, ayahs, events, content| {
+            validate_daily_hijri_payload(
+                daily_hijri_parts(hadiths, ayahs, events, content).as_bytes(),
+            )
+        };
+        // Duplicate event id.
+        let dup_events = r#"[{"id":"e1","hijri_month":9,"hijri_day":1,"estimated":false},{"id":"e1","hijri_month":10,"hijri_day":1,"estimated":false}]"#;
+        assert!(matches!(
+            valid(DH_HADITH, DH_AYAH, dup_events, DH_CONTENT),
+            Err(PackError::Domain(_))
+        ));
+        // Out-of-range Hijri month and day.
+        let bad_month = r#"[{"id":"e1","hijri_month":13,"hijri_day":1,"estimated":false}]"#;
+        assert!(valid(DH_HADITH, DH_AYAH, bad_month, DH_CONTENT).is_err());
+        let bad_day = r#"[{"id":"e1","hijri_month":9,"hijri_day":99,"estimated":false}]"#;
+        assert!(valid(DH_HADITH, DH_AYAH, bad_day, DH_CONTENT).is_err());
+        // Orphan content entry (event_id matches no event def).
+        let orphan = r#"[{"event_id":"nope","ayah":{"id":"a1","surah_id":36,"ayah_number":65},"hadith":{"id":"h1","arabic":"x","en":"y","id_translation":"z","source":"s"}}]"#;
+        assert!(valid(DH_HADITH, DH_AYAH, DH_EVENT, orphan).is_err());
+        // Event def without content.
+        let two_events = r#"[{"id":"e1","hijri_month":9,"hijri_day":1,"estimated":false},{"id":"e2","hijri_month":10,"hijri_day":10,"estimated":false}]"#;
+        assert!(valid(DH_HADITH, DH_AYAH, two_events, DH_CONTENT).is_err());
+        // Unresolvable ayah refs, top-level and in content.
+        let bad_ayah = r#"[{"id":"a1","surah_id":200,"ayah_number":1}]"#;
+        assert!(valid(DH_HADITH, bad_ayah, DH_EVENT, DH_CONTENT).is_err());
+        let bad_content_ayah = r#"[{"event_id":"e1","ayah":{"id":"a1","surah_id":200,"ayah_number":1},"hadith":{"id":"h1","arabic":"x","en":"y","id_translation":"z","source":"s"}}]"#;
+        assert!(valid(DH_HADITH, DH_AYAH, DH_EVENT, bad_content_ayah).is_err());
+        // Duplicate hadith / ayah ids and blank (whitespace-only) text fields.
+        let dup_hadith = r#"[{"id":"h1","arabic":"x","en":"y","id_translation":"z","source":"s"},{"id":"h1","arabic":"x","en":"y","id_translation":"z","source":"s"}]"#;
+        assert!(valid(dup_hadith, DH_AYAH, DH_EVENT, DH_CONTENT).is_err());
+        let dup_ayah = r#"[{"id":"a1","surah_id":36,"ayah_number":65},{"id":"a1","surah_id":36,"ayah_number":66}]"#;
+        assert!(valid(DH_HADITH, dup_ayah, DH_EVENT, DH_CONTENT).is_err());
+        let blank_hadith =
+            r#"[{"id":"h1","arabic":"x","en":"  ","id_translation":"z","source":"s"}]"#;
+        assert!(valid(blank_hadith, DH_AYAH, DH_EVENT, DH_CONTENT).is_err());
     }
 
     #[test]

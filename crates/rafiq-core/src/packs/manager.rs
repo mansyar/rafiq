@@ -126,6 +126,7 @@ struct LoadedPack {
 struct PackStore {
     quran: LoadedPack,
     cities: LoadedPack,
+    daily_hijri: LoadedPack,
 }
 
 impl PackStore {
@@ -133,6 +134,7 @@ impl PackStore {
         match id {
             PackId::Quran => &self.quran,
             PackId::Cities => &self.cities,
+            PackId::DailyHijri => &self.daily_hijri,
         }
     }
 
@@ -140,6 +142,7 @@ impl PackStore {
         match id {
             PackId::Quran => &mut self.quran,
             PackId::Cities => &mut self.cities,
+            PackId::DailyHijri => &mut self.daily_hijri,
         }
     }
 }
@@ -153,7 +156,7 @@ pub struct PackManager {
 }
 
 impl PackManager {
-    /// Verify both bundled baselines and load each pack's active installed
+    /// Verify all bundled baselines and load each pack's active installed
     /// version, falling back active → previous → bundled on corruption (FR-9).
     pub fn new(
         bundled_dir: impl Into<PathBuf>,
@@ -164,15 +167,20 @@ impl PackManager {
         let data_dir = data_dir.into();
         let quran = load_pack(PackId::Quran, &bundled_dir, &data_dir, &verifier)?;
         let cities = load_pack(PackId::Cities, &bundled_dir, &data_dir, &verifier)?;
+        let daily_hijri = load_pack(PackId::DailyHijri, &bundled_dir, &data_dir, &verifier)?;
         Ok(Self {
             data_dir,
             verifier,
-            state: Mutex::new(PackStore { quran, cities }),
+            state: Mutex::new(PackStore {
+                quran,
+                cities,
+                daily_hijri,
+            }),
         })
     }
 
     /// Startup payloads paired with their statuses, so callers can seed the
-    /// live `RwLock<Arc<...>>` Quran/City stores without re-verifying.
+    /// live Quran/City/DailyHijri stores without re-verifying.
     pub fn loaded_packs(&self) -> Result<Vec<(PackStatus, VerifiedPack)>, PackError> {
         let store = self.internal_lock()?;
         Ok(vec![
@@ -184,10 +192,14 @@ impl PackManager {
                 status(&store.cities, PackId::Cities),
                 store.cities.active.clone(),
             ),
+            (
+                status(&store.daily_hijri, PackId::DailyHijri),
+                store.daily_hijri.active.clone(),
+            ),
         ])
     }
 
-    /// Construct a manager and seed the live Quran/City stores from its
+    /// Construct a manager and seed the live Quran/City/DailyHijri stores from its
     /// active packs. Use this at application startup (FR-3, FR-7).
     pub fn new_and_sync_stores(
         bundled_dir: impl Into<PathBuf>,
@@ -220,6 +232,11 @@ impl PackManager {
                     .map_err(|error| PackError::Domain(format!("cities: {error}")))?;
                 crate::city::reload_cities(cities);
             }
+            PackId::DailyHijri => {
+                let data = crate::hijri_events::daily_hijri_from_payload(&verified.payload)
+                    .map_err(|error| PackError::Domain(format!("daily-hijri: {error}")))?;
+                crate::hijri_events::reload_daily_hijri(data);
+            }
         }
         Ok(())
     }
@@ -242,12 +259,13 @@ impl PackManager {
         self.reset_pack_inner(id, true)
     }
 
-    /// Statuses for both pack types in stable `quran`, `cities` order.
+    /// Statuses for all pack types in stable `quran`, `cities`, `daily_hijri` order.
     pub fn list_statuses(&self) -> Result<Vec<PackStatus>, PackError> {
         let store = self.internal_lock()?;
         Ok(vec![
             status(&store.quran, PackId::Quran),
             status(&store.cities, PackId::Cities),
+            status(&store.daily_hijri, PackId::DailyHijri),
         ])
     }
 
@@ -773,12 +791,16 @@ mod tests {
     const QURAN_120: &[u8] = include_bytes!("fixtures/manager-quran-1.2.0.rafiqpack");
     const CITIES_100: &[u8] = include_bytes!("fixtures/manager-cities-1.0.0.rafiqpack");
     const CITIES_110: &[u8] = include_bytes!("fixtures/manager-cities-1.1.0.rafiqpack");
+    const DAILY_HIJRI_100: &[u8] = include_bytes!("fixtures/manager-daily-hijri-1.0.0.rafiqpack");
     const LIVE_QURAN_110: &[u8] = include_bytes!("fixtures/live-quran-1.1.0.rafiqpack");
     const LIVE_CITIES_110: &[u8] = include_bytes!("fixtures/live-cities-1.1.0.rafiqpack");
+    const LIVE_DAILY_HIJRI_110: &[u8] = include_bytes!("fixtures/live-daily-hijri-1.1.0.rafiqpack");
     const BASELINE_QURAN: &[u8] =
         include_bytes!("../../../../src-tauri/assets/packs/quran.rafiqpack");
     const BASELINE_CITIES: &[u8] =
         include_bytes!("../../../../src-tauri/assets/packs/cities.rafiqpack");
+    const BASELINE_DAILY_HIJRI: &[u8] =
+        include_bytes!("../../../../src-tauri/assets/packs/daily-hijri.rafiqpack");
 
     fn temp_root(tag: &str) -> PathBuf {
         let stamp = SystemTime::now()
@@ -794,6 +816,11 @@ mod tests {
     fn manager(root: &Path) -> PackManager {
         fs::write(root.join("bundled").join("quran.rafiqpack"), QURAN_100).unwrap();
         fs::write(root.join("bundled").join("cities.rafiqpack"), CITIES_100).unwrap();
+        fs::write(
+            root.join("bundled").join("daily-hijri.rafiqpack"),
+            DAILY_HIJRI_100,
+        )
+        .unwrap();
         PackManager::new(
             root.join("bundled"),
             root.join("data"),
@@ -878,7 +905,8 @@ mod tests {
         assert_eq!(state.previous.unwrap().version, "1.1.0");
 
         let loaded = manager.loaded_packs().unwrap();
-        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded.len(), 3);
+        assert_eq!(loaded[2].0.pack_id, PackId::DailyHijri);
         assert_eq!(loaded[0].0.active_version, "1.2.0");
         assert_eq!(
             loaded[0].1.payload.len() as u64,
@@ -1082,6 +1110,7 @@ mod tests {
         fs::create_dir_all(&bundled).unwrap();
         fs::write(bundled.join("quran.rafiqpack"), BASELINE_QURAN).unwrap();
         fs::write(bundled.join("cities.rafiqpack"), BASELINE_CITIES).unwrap();
+        fs::write(bundled.join("daily-hijri.rafiqpack"), BASELINE_DAILY_HIJRI).unwrap();
 
         let quran_dir = root.join("data").join(CONTENT_PACKS_DIR).join("quran");
         fs::create_dir_all(&quran_dir).unwrap();
@@ -1091,6 +1120,13 @@ mod tests {
         fs::create_dir_all(&cities_dir).unwrap();
         fs::write(cities_dir.join(ACTIVE_FILE), LIVE_CITIES_110).unwrap();
         fs::write(cities_dir.join(PREVIOUS_FILE), BASELINE_CITIES).unwrap();
+        let daily_hijri_dir = root
+            .join("data")
+            .join(CONTENT_PACKS_DIR)
+            .join("daily-hijri");
+        fs::create_dir_all(&daily_hijri_dir).unwrap();
+        fs::write(daily_hijri_dir.join(ACTIVE_FILE), LIVE_DAILY_HIJRI_110).unwrap();
+        fs::write(daily_hijri_dir.join(PREVIOUS_FILE), BASELINE_DAILY_HIJRI).unwrap();
 
         let manager = PackManager::new_and_sync_stores(
             bundled,
@@ -1103,6 +1139,7 @@ mod tests {
 
         let initial_quran = crate::quran::all_surahs();
         let initial_cities = crate::city::all_cities();
+        let initial_hadiths_ptr = crate::daily::all_hadiths().as_ptr();
         assert_eq!(initial_quran.len(), 114);
         assert!(!initial_cities.is_empty());
 
@@ -1128,6 +1165,14 @@ mod tests {
         assert!(!Arc::ptr_eq(&initial_cities, &cities_reset));
         assert_eq!(cities_reset.len(), initial_cities.len());
         assert_eq!(manager.list_statuses().unwrap()[1].active_version, "1.0.0");
+
+        manager.reset_pack_live(PackId::DailyHijri).unwrap();
+        assert_ne!(initial_hadiths_ptr, crate::daily::all_hadiths().as_ptr());
+        assert_eq!(crate::daily::all_hadiths().len(), 40);
+        assert_eq!(crate::hijri_events::all_event_defs().len(), 8);
+        let daily_status = &manager.list_statuses().unwrap()[2];
+        assert_eq!(daily_status.pack_id, PackId::DailyHijri);
+        assert_eq!(daily_status.active_version, "1.0.0");
 
         let _ = fs::remove_dir_all(&root);
     }

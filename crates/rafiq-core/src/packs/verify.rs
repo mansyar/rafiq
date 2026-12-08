@@ -5,8 +5,10 @@ use super::archive::{read_pack, ArchiveContents};
 #[cfg(test)]
 use super::archive::{MANIFEST_FILE, SIGNATURE_FILE};
 use super::error::PackError;
-use super::manifest::{PackId, PackManifest};
-use super::validate::{validate_cities_payload, validate_quran_payload};
+use super::manifest::{compare_versions, PackId, PackManifest};
+use super::validate::{
+    validate_cities_payload, validate_daily_hijri_payload, validate_quran_payload,
+};
 
 /// The dedicated content-pack minisign public key. Only the public half lives
 /// in the repository; the signing key stays strictly outside git.
@@ -105,6 +107,21 @@ fn verify_contents(
     match manifest.pack_id {
         PackId::Quran => validate_quran_payload(&contents.payload)?,
         PackId::Cities => validate_cities_payload(&contents.payload)?,
+        PackId::DailyHijri => {
+            // `rafiq-core`'s package version tracks the app version (the
+            // version-lockstep check keeps them equal) and is the same source
+            // `storage::backup` uses for its `app_version` envelope field.
+            let app_version = env!("CARGO_PKG_VERSION");
+            if compare_versions(&manifest.min_app_version, app_version)
+                == std::cmp::Ordering::Greater
+            {
+                return Err(PackError::Domain(format!(
+                    "daily-hijri pack requires app version >= {} (running {app_version})",
+                    manifest.min_app_version
+                )));
+            }
+            validate_daily_hijri_payload(&contents.payload)?;
+        }
     }
 
     Ok(VerifiedPack {
@@ -139,6 +156,14 @@ mod tests {
         include_bytes!("../../../../src-tauri/assets/packs/quran.rafiqpack");
     const BASELINE_CITIES_PACK: &[u8] =
         include_bytes!("../../../../src-tauri/assets/packs/cities.rafiqpack");
+    const BASELINE_DAILY_HIJRI_PACK: &[u8] =
+        include_bytes!("../../../../src-tauri/assets/packs/daily-hijri.rafiqpack");
+    // Dedicated throwaway key for the min_app_version fixtures below; only
+    // its public half is committed (same pattern as the dev/manager keys).
+    const MINAPP_KEY: &str = include_str!("fixtures/minapp.pub");
+    const MINAPP_HIGH_PACK: &[u8] = include_bytes!("fixtures/minapp-daily-hijri-high.rafiqpack");
+    const MINAPP_EQUAL_PACK: &[u8] = include_bytes!("fixtures/minapp-daily-hijri-equal.rafiqpack");
+    const MINAPP_LOW_PACK: &[u8] = include_bytes!("fixtures/minapp-daily-hijri-low.rafiqpack");
 
     /// Phase 1 fixtures are signed with the development key, not the
     /// dedicated content-pack key used for the shipped baseline packs.
@@ -271,11 +296,30 @@ mod tests {
         assert_eq!(cities.manifest.payload_file, "cities.json");
         assert!(!cities.manifest.license.trim().is_empty());
 
+        let daily_hijri = verifier.verify(BASELINE_DAILY_HIJRI_PACK).unwrap();
+        assert_eq!(daily_hijri.manifest.pack_id, PackId::DailyHijri);
+        assert_eq!(daily_hijri.manifest.version, "1.0.0");
+        assert_eq!(daily_hijri.manifest.payload_file, "daily-hijri.json");
+        assert!(!daily_hijri.manifest.license.trim().is_empty());
+
         // The development key must not verify the dedicated-key baselines.
         assert!(matches!(
             dev().verify(BASELINE_QURAN_PACK),
             Err(PackError::SignatureWrongKey)
         ));
+    }
+
+    #[test]
+    fn daily_hijri_min_app_version_above_current_is_rejected() {
+        let verifier = PackVerifier::with_public_key(MINAPP_KEY.trim()).unwrap();
+        assert!(matches!(
+            verifier.verify(MINAPP_HIGH_PACK),
+            Err(PackError::Domain(message)) if message.contains("requires app version")
+        ));
+        // Equal to the current version (`1.6.1` at fixture time) and lower
+        // both verify; a future version bump only turns equal into lower.
+        assert!(verifier.verify(MINAPP_EQUAL_PACK).is_ok());
+        assert!(verifier.verify(MINAPP_LOW_PACK).is_ok());
     }
 
     #[test]

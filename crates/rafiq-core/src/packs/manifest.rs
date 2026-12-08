@@ -16,6 +16,7 @@ pub const MAX_UNCOMPRESSED_BYTES: u64 = 32 * 1024 * 1024;
 pub enum PackId {
     Quran,
     Cities,
+    DailyHijri,
 }
 
 impl PackId {
@@ -24,6 +25,7 @@ impl PackId {
         match self {
             Self::Quran => "quran.json",
             Self::Cities => "cities.json",
+            Self::DailyHijri => "daily-hijri.json",
         }
     }
 }
@@ -33,6 +35,7 @@ impl std::fmt::Display for PackId {
         match self {
             Self::Quran => write!(f, "quran"),
             Self::Cities => write!(f, "cities"),
+            Self::DailyHijri => write!(f, "daily-hijri"),
         }
     }
 }

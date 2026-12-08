@@ -1,6 +1,6 @@
 # Conductor Roadmap
 
-<!-- next-rm-id: 20 -->
+<!-- next-rm-id: 22 -->
 
 > Planned and future work. The roadmap stores **intent** — ordering, priority,
 > and dependencies — not live state. `conductor-status` joins every entry whose
@@ -21,12 +21,14 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
+| RM-20 | Add frontend `PackId` member and `names.daily_hijri` i18n label for the new pack status | bug | medium | 20261209-daily-hijri-packs | — | implement:20261209-daily-hijri-packs |
 
 ## Later
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
 | RM-16 | Run a recurring dependency and toolchain review cadence | chore | low | - | - | user |
+| RM-21 | Enforce `min_app_version` in `verify_contents` for quran/cities packs (daily-hijri arm enforced in 20261209-daily-hijri-packs R1) | chore | low | - | — | implement:20261209-daily-hijri-packs |
 
 ## Dropped
 

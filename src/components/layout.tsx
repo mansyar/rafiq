@@ -143,7 +143,7 @@ export function Layout() {
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-8">
+      <main data-scroll-region className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-8">
         <div className="mx-auto w-full max-w-content">
           <Outlet />
         </div>

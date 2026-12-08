@@ -67,6 +67,26 @@ test.describe('Content packs', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
+  test('inspects and installs a daily/Hijri pack chosen by its daily path', async ({ page }) => {
+    await choosePack(page, '/tmp/packs/daily-hijri-1.1.0.rafiqpack');
+    await page.getByRole('button', { name: 'Import pack Daily & Hijri events' }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Install this pack?' })).toBeVisible();
+    await expect(dialog.getByText('Daily & Hijri events', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('version 1.1.0')).toBeVisible();
+    await expect(dialog.getByText('Newer than the active version')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Install pack' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Pack installed.' })).toBeVisible();
+    const dailyPack = sectionOf(page)
+      .locator(':scope > div.rounded-card')
+      .filter({ has: page.getByRole('heading', { name: 'Daily & Hijri events', exact: true }) });
+    await expect(dailyPack.getByText('Active version 1.1.0 (installed)')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
   test('rejects a downgrade with a calm localized message', async ({ page }) => {
     await choosePack(page, '/tmp/packs/quran-0.9.0.rafiqpack');
     await page.getByRole('button', { name: 'Import pack Quran' }).click();

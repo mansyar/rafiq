@@ -28,6 +28,14 @@ test.describe('Content packs', () => {
     await expect(page.getByRole('heading', { name: 'Content packs' })).toBeVisible();
   });
 
+  test('lists all three packs with localized names and no raw i18n keys', async ({ page }) => {
+    const section = sectionOf(page);
+    await expect(section.getByRole('heading', { name: 'Quran' })).toBeVisible();
+    await expect(section.getByRole('heading', { name: 'Cities' })).toBeVisible();
+    await expect(section.getByRole('heading', { name: 'Daily & Hijri events' })).toBeVisible();
+    expect(await section.textContent()).not.toContain('names.daily_hijri');
+  });
+
   test('import inspects the pack and installs it only after confirmation', async ({ page }) => {
     await choosePack(page, '/tmp/packs/quran-1.2.0.rafiqpack');
     await page.getByRole('button', { name: 'Import pack Quran' }).click();
@@ -122,7 +130,7 @@ test.describe('Content packs', () => {
       page.getByRole('status').filter({ hasText: 'Bundled version restored.' }),
     ).toBeVisible();
     await expect(page.getByText('Active version 1.1.0 (bundled)')).toBeVisible();
-    await expect(page.getByText('No previous version')).toHaveCount(2);
+    await expect(page.getByText('No previous version')).toHaveCount(3);
   });
 
   test('shows a recovery notice after a failed pack is ignored', async ({ page }) => {

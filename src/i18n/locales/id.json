@@ -200,12 +200,13 @@
     },
     "contentPacks": {
       "title": "Paket konten",
-      "hint": "Data Al-Qur'an dan kota berasal dari paket bertanda tangan. Memasang paket mengganti data aktif di perangkat ini; versi sebelumnya disimpan jika tersedia.",
+      "hint": "Data Al-Qur'an, kota, dan peristiwa harian/Hijri berasal dari paket bertanda tangan. Memasang paket mengganti data aktif di perangkat ini; versi sebelumnya disimpan jika tersedia.",
       "loading": "Memuat paket konten…",
       "loadError": "Tidak dapat memuat status paket konten.",
       "names": {
         "quran": "Al-Qur'an",
-        "cities": "Kota"
+        "cities": "Kota",
+        "daily_hijri": "Peristiwa harian & Hijri"
       },
       "sources": {
         "bundled": "bawaan",

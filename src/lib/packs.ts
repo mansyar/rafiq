@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { TFunction } from 'i18next';
 
 /** Pack identifiers shared with the signed manifest (FR-10). */
-export type PackId = 'quran' | 'cities';
+export type PackId = 'quran' | 'cities' | 'daily_hijri';
 
 /** Where the verified active payload came from. */
 export type PackSource = 'bundled' | 'installed';

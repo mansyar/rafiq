@@ -6,7 +6,7 @@
 
 **Type:** `feature`
 **Priority:** `medium`
-**Branch:** `feat/20261209-mihrab-redesign`
+**Branch:** `t3/mihrab-redesign`
 **Depends on:** `none`
 
 ## Artifacts

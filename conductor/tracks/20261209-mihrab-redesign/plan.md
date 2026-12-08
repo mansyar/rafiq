@@ -1,6 +1,6 @@
 # Mihrab UI redesign: frozen shell, Today hero, all-pages harmonization — Implementation Plan
 
-> **Branch:** `feat/20261209-mihrab-redesign`
+> **Branch:** `t3/mihrab-redesign`
 > **Base:** `main` @ `4a23b34235df6fe6e7c44fe16806feb4c7e578e8`
 >
 > Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.

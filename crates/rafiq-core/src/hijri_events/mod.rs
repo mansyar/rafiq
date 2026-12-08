@@ -15,7 +15,7 @@
 //! reloads the stores whenever the pack changes.
 
 use std::path::Path;
-use std::sync::RwLock;
+use std::sync::{OnceLock, RwLock};
 
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -137,20 +137,31 @@ pub(crate) fn resolve_daily_hijri(payload: Option<&[u8]>) -> DailyHijriData {
     embedded_daily_hijri()
 }
 
+/// Process-wide cache of the initial aggregate: the four live stores each
+/// seed from `load_initial_daily_hijri` on first access, and they must share
+/// one read/verify/parse (and one snapshot) instead of repeating it under
+/// their write locks.
+static INITIAL_DAILY_HIJRI: OnceLock<DailyHijriData> = OnceLock::new();
+
 /// Initial live data: the committed, signature-verified baseline
 /// `daily-hijri.rafiqpack` when readable, else the embedded fallback.
 /// Production startup normally seeds the stores through `PackManager`
 /// (`new_and_sync_stores`); this mirrors `quran::load_bundled_surahs` for
 /// direct library/test use, keeping the embedded fallback instead of a panic.
+/// The result is computed once per process and cloned for each caller.
 pub(crate) fn load_initial_daily_hijri() -> DailyHijriData {
-    let pack_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../src-tauri/assets/packs/daily-hijri.rafiqpack");
-    let payload = std::fs::read(&pack_path)
-        .ok()
-        .and_then(|bytes| crate::packs::verify_pack(&bytes).ok())
-        .filter(|verified| verified.manifest.pack_id == crate::packs::PackId::DailyHijri)
-        .map(|verified| verified.payload);
-    resolve_daily_hijri(payload.as_deref())
+    INITIAL_DAILY_HIJRI
+        .get_or_init(|| {
+            let pack_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../src-tauri/assets/packs/daily-hijri.rafiqpack");
+            let payload = std::fs::read(&pack_path)
+                .ok()
+                .and_then(|bytes| crate::packs::verify_pack(&bytes).ok())
+                .filter(|verified| verified.manifest.pack_id == crate::packs::PackId::DailyHijri)
+                .map(|verified| verified.payload);
+            resolve_daily_hijri(payload.as_deref())
+        })
+        .clone()
 }
 
 /// Replace the live event-definition store (mirrors `quran::reload_surahs`).

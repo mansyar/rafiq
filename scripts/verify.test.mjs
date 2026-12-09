@@ -188,3 +188,78 @@ test('all-pass run yields exit code zero', async () => {
   assert.equal(exitCode, 0);
   assert.deepEqual(failures, []);
 });
+
+test('per-step timing lines and summary are logged in pass and fail shapes', async () => {
+  const lines = [];
+  const log = (line) => lines.push(line);
+
+  const failing = await runVerify({
+    executeStep: (step) =>
+      Promise.resolve({
+        code: step === 'pnpm check:ui' ? 1 : 0,
+        signal: null,
+      }),
+    log,
+  });
+  assert.equal(failing.exitCode, 1);
+  assert.ok(
+    lines.some((line) =>
+      /^\[verify\] pnpm check:versions \.\.\. ok \(\d+\.\d\d?s\)$/.test(line),
+    ),
+    'expected an ok timing line for a passing step',
+  );
+  assert.ok(
+    lines.some((line) =>
+      /^\[verify\] pnpm check:ui \.\.\. FAILED \(exit 1, \d+\.\d\d?s\)$/.test(
+        line,
+      ),
+    ),
+    'expected a FAILED timing line naming the exit code and duration',
+  );
+  assert.ok(
+    lines.some((line) =>
+      /^\[verify\] summary: FAILED 1 step\(s\) after \d+\/10 executed/.test(
+        line,
+      ),
+    ),
+    'expected the FAILED summary line',
+  );
+
+  lines.length = 0;
+  const passing = await runVerify({
+    executeStep: () => Promise.resolve({ code: 0, signal: null }),
+    log,
+  });
+  assert.equal(passing.exitCode, 0);
+  assert.ok(
+    lines.some((line) =>
+      /^\[verify\] summary: 10\/10 steps passed in \d+\.\d\d?s$/.test(line),
+    ),
+    'expected the all-pass summary line',
+  );
+});
+
+test('a rejecting executor fails its lane, stops it, and lets the other lane settle', async () => {
+  const started = [];
+  const executeStep = (step) => {
+    started.push(step);
+    if (step === 'pnpm check:rust') {
+      return Promise.reject(new Error('spawn boom'));
+    }
+    return Promise.resolve({ code: 0, signal: null });
+  };
+
+  const { exitCode, failures } = await runVerify({
+    executeStep,
+    log: silentLog,
+  });
+  assert.equal(exitCode, 1);
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0].lane, 'B');
+  assert.equal(failures[0].step, 'pnpm check:rust');
+  assert.equal(failures[0].error, 'spawn boom');
+  // Lane B stopped at the rejecting step…
+  assert.ok(!started.includes('cargo test --workspace'));
+  // …while lane A ran to completion.
+  assert.ok(started.includes('pnpm test:schema-compat'));
+});

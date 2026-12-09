@@ -11,10 +11,11 @@
 | Requirement | Status | Evidence |
 | --- | --- | --- |
 | FR-1: `pnpm verify` runs Lane A and Lane B concurrently | implemented | `scripts/verify.mjs` (`LANES`, `runVerify` via `Promise.all`); concurrency unit test |
-| FR-2: serial within lanes; Lane B `cargo` steps never overlap | implemented | `runLane` awaits each step; Lane B non-overlap unit test |
-| FR-3: within-lane stop at first failure; other lane settles; failures aggregated; non-zero exit on any failure | implemented | unit tests for within-lane stop, both-lane aggregation, signal/no-code failure, all-pass zero |
-| FR-4: per-step timing lines + final summary; inherited stdio | implemented | `[verify] <step> ... ok (Xs)` lines and `[verify] summary: ...` in the parallel run log below |
-| FR-5: `conductor/workflow.md` synced (`verify_phase: "pnpm verify"`, lane model, `test:packs` in phase gate) | implemented | docs commit below |
+| FR-2: within-lane stop at first failure; other lane settles; failures aggregated; non-zero exit on any failure; steps within a lane serial (Lane B `cargo` steps never overlap) | implemented | `runLane` awaits each step and breaks on failure; unit tests for within-lane stop, both-lane aggregation, signal/no-code failure, all-pass zero, Lane B non-overlap |
+| FR-3: cross-platform spawning (Windows `pnpm` `.cmd` shim via shell, mirroring `scripts/native-smoke.mjs`) | implemented | `executeStep` spawns the command string with `shell: true`, `stdio: 'inherit'`, `cwd: ROOT`; exercised by repeated real Windows `pnpm verify` runs (exit 0) |
+| FR-4: per-step timing lines + final summary; inherited stdio | implemented | `[verify] <step> ... ok (Xs)` lines and `[verify] summary: ...` in the parallel run log below; log-format unit test added in review-fix round |
+| FR-5: `scripts/verify.test.mjs` injected-executor tests (gate-set parity, concurrency, Lane B serialization, stop, aggregation/exit codes), wired into `test:audit` | implemented | `node --test scripts/verify.test.mjs` and `pnpm test:audit` runs below |
+| FR-6: `conductor/workflow.md` synced (`verify_phase: "pnpm verify"`, lane model, `test:packs` in phase gate) | implemented | docs commit below |
 
 ## Timing (warm, same machine)
 

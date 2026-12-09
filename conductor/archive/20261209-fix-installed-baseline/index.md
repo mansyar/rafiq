@@ -1,7 +1,7 @@
 # 20261209-fix-installed-baseline — Fix installed-app startup panic and ship 1.7.1
 
 - **Type / Priority:** bugfix / medium
-- **Status:** in_progress
+- **Status:** complete
 - **Branch:** `bugfix/20261209-fix-installed-baseline` (base `main` @ `e5d6595`)
 - **Depends on:** `20261209-release-170`
 

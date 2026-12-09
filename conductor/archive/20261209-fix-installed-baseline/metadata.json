@@ -1,13 +1,14 @@
 {
   "track_id": "20261209-fix-installed-baseline",
   "type": "bugfix",
-  "status": "in_progress",
+  "status": "complete",
   "created_at": "2026-12-09T00:04:21Z",
-  "updated_at": "2026-12-09T01:26:00Z",
+  "updated_at": "2026-12-09T02:20:00Z",
   "description": "Fix installed-app startup panic and ship 1.7.1",
   "branch": "bugfix/20261209-fix-installed-baseline",
   "base_branch": "main",
   "pr": null,
-  "phases_completed": 1,
-  "phases_total": 2
+  "phases_completed": 2,
+  "phases_total": 2,
+  "review_verdict": "PASS_WITH_FINDINGS"
 }

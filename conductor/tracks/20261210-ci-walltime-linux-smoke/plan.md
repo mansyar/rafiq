@@ -20,12 +20,12 @@
 
 ### Tasks
 
-- [ ] **P1.T1: Record baseline and apply the overrides** — covers: FR-1, FR-2, FR-4
-  - [ ] **P1.T1.1: Record baseline timings** — pull Linux job + step durations
+- [x] **P1.T1: Record baseline and apply the overrides** — covers: FR-1, FR-2, FR-4
+  - [x] **P1.T1.1: Record baseline timings** — pull Linux job + step durations
     for the latest completed `main` CI run via `gh api` (reference run
     48313415119: job 6.97m, build+drive 5.57m, apt 0.78m) into
     `verification/phase-1.md`.
-  - [ ] **P1.T1.2: Add override env to the Linux job** — insert the four
+  - [x] **P1.T1.2: Add override env to the Linux job** — insert the four
     `CARGO_PROFILE_RELEASE_*` entries (opt-level `"0"`, codegen-units `"256"`,
     LTO `"false"`, split-debuginfo `"off"`) into the `native-smoke-linux` job
     env in `ci.yml`, mirroring ci.yml:198-201. Then prove scope:

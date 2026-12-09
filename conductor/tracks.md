@@ -40,5 +40,5 @@
 - [x] **Track: Coverage expansion: worst-covered modules and threshold ratchet** - [20261209-coverage-expansion](./archive/20261209-coverage-expansion/index.md) - chore - medium
 - [x] **Track: E2E CI wall time: parallelise the three OS legs** - [20261209-e2e-ci-walltime](./tracks/20261209-e2e-ci-walltime/index.md) - chore - medium
 - [x] **Track: Dev dependency majors: vitest 5 and jest-dom 8 upgrade** - [20261209-dev-majors-upgrade](./archive/20261209-dev-majors-upgrade/index.md) - chore - low
-- [ ] **Track: CI wall time: fast-build profile for the Linux native smoke job** - [20261210-ci-walltime-linux-smoke](./tracks/20261210-ci-walltime-linux-smoke/index.md) - chore - medium
+- [~] **Track: CI wall time: fast-build profile for the Linux native smoke job** - [20261210-ci-walltime-linux-smoke](./tracks/20261210-ci-walltime-linux-smoke/index.md) - chore - medium
 

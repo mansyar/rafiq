@@ -34,5 +34,5 @@
 - [x] **Track: Add installed-layout packaged smoke to the PR gate** - [20261209-ci-packaged-smoke](./archive/20261209-ci-packaged-smoke/index.md) - chore - medium
 - [~] **Track: Harden pack fallbacks: gate cities/daily-hijri workspace paths** - [20261209-harden-pack-fallbacks](./tracks/20261209-harden-pack-fallbacks/index.md) - bugfix - low
 - [x] **Track: Dependency and toolchain sweep (RM-16)** - [20261209-dependency-sweep](./archive/20261209-dependency-sweep/index.md) - chore - low
-- [~] **Track: Fast inner test loop: tiered lanes and parallel e2e** - [20261209-fast-test-loop](./tracks/20261209-fast-test-loop/index.md) - chore - medium
+- [x] **Track: Fast inner test loop: tiered lanes and parallel e2e** - [20261209-fast-test-loop](./archive/20261209-fast-test-loop/index.md) - chore - medium
 

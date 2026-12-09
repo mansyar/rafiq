@@ -2,11 +2,11 @@
   "id": "20261209-fast-test-loop",
   "title": "Fast inner test loop: tiered lanes and parallel e2e",
   "type": "chore",
-  "status": "in_progress",
+  "status": "complete",
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-09T17:16:01+11:00",
-  "updated_at": "2026-12-09T06:17:56Z",
+  "updated_at": "2026-12-09T06:52:19Z",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261209-fast-test-loop",
@@ -14,18 +14,18 @@
   "base_sha": "cbbc19ab767ff73caba277c6cf1754305ccda3c3",
   "progress": {
     "phases_total": 1,
-    "phases_verified": 0,
+    "phases_verified": 1,
     "tasks_total": 3,
-    "tasks_done": 0
+    "tasks_done": 3
   },
-  "last_checkpoint": null,
-  "review_verdict": null,
-  "review_rounds": 0,
-  "doc_sync": "pending",
-  "pr_url": null,
+  "last_checkpoint": "be41ccb",
+  "review_verdict": "PASS WITH FINDINGS",
+  "review_rounds": 1,
+  "doc_sync": "done",
+  "pr_url": "https://github.com/mansyar/rafiq/pull/46",
   "reverted_at": null,
   "revert_commit": null,
   "revert_pr_url": null,
-  "archived_at": null,
-  "archive_path": null
+  "archived_at": "2026-12-09T06:52:19Z",
+  "archive_path": "conductor/archive/20261209-fast-test-loop"
 }

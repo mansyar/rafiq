@@ -527,7 +527,7 @@ the coverage/target layout aligned.
 > parallel 62–99s for 76 tests) — safe because every test gets a fresh
 > page/context with its own mocked-Tauri localStorage behind a read-only
 > shared Vite server. The E2E workflow caches the headless-shell browser
-> download (`actions/cache`, keyed by OS + lockfile) and installs
+> download (`actions/cache`, keyed by OS + arch + lockfile) and installs
 > `--only-shell` on a miss, since CI is headless-only — local headed/`e2e:ui`
 > installs are unaffected. CI workflows and every required check are otherwise
 > unchanged; coverage semantics (`all: true`) unchanged.

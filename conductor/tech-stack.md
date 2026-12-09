@@ -522,11 +522,15 @@ the coverage/target layout aligned.
 > `pnpm test:diff-coverage` before pushing product-code changes, `pnpm e2e`
 > when UI/e2e-relevant, and full `pnpm verify` (13 steps incl. Rust
 > fmt/clippy + `cargo test --workspace`) before a PR. Playwright is parallel
-> (`fullyParallel: true`, workers 4 locally / 2 in CI, retries/trace
-> unchanged; measured serial 348.8s → parallel 62–99s for 76 tests) — safe
-> because every test gets a fresh page/context with its own mocked-Tauri
-> localStorage behind a read-only shared Vite server. CI workflows and every
-> required check are unchanged; coverage semantics (`all: true`) unchanged.
+> (`fullyParallel: true`, workers 4 everywhere — CI raised from 2 in
+> 20261209-e2e-ci-walltime, retries/trace unchanged; measured serial 348.8s →
+> parallel 62–99s for 76 tests) — safe because every test gets a fresh
+> page/context with its own mocked-Tauri localStorage behind a read-only
+> shared Vite server. The E2E workflow caches the headless-shell browser
+> download (`actions/cache`, keyed by OS + lockfile) and installs
+> `--only-shell` on a miss, since CI is headless-only — local headed/`e2e:ui`
+> installs are unaffected. CI workflows and every required check are otherwise
+> unchanged; coverage semantics (`all: true`) unchanged.
 
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),

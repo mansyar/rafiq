@@ -356,6 +356,28 @@ the coverage/target layout aligned.
   > cities/daily-hijri — daily-hijri ayahs are validated via `global_ayah`
   > against that seeded store. SQLite stays schema v4, the Tauri contract stays
   > 56 commands, and no dependencies changed.
+  > **Note (2026-12-09):** Track `20261209-dependency-sweep` (RM-16) landed the
+  > Dependabot pile-up on one branch behind green gates: the 12 npm minor/patch
+  > updates from PR #44 (incl. vite 8.4.1, `@biomejs/biome` 2.6.10, lucide-react
+  > 1.88.0), `actions/cache` v6 in `ci.yml` from PR #32, and PR #33's Cargo
+  > companions (rfd 0.18.0, pollster 1.0.3, tauri-plugin-fs 2.8.0,
+  > objc2-uniform-type-identifiers 0.3.2). **Cadence rule:** never land one side
+  > of a Tauri plugin pair alone — the Tauri CLI aborts before building when an
+  > `@tauri-apps/plugin-*` JS package and its Rust crate differ in minor, which
+  > is exactly how PRs #44 and #33 each failed only native-smoke. Bump both
+  > ecosystems to the same minor in one sweep and let native-smoke prove the
+  > pair; Dependabot groups are per-ecosystem by design, so no grouping config
+  > can pair them (the pin comment in `src-tauri/Cargo.toml` records this).
+  > **Trigger:** sweep monthly, or sooner when open Dependabot PRs exceed five
+  > or any Dependabot PR goes red; red dependency PRs are bisected within that
+  > sweep cycle, never landed red.
+  > `tauri-plugin-dialog` 2.9.0 (JS `~2.9.0` + Rust `=2.9.0`) requires Rust 1.94;
+  > CI's `dtolnay/rust-toolchain@stable` and the local stable override satisfy
+  > it, so the old 2.8.4/1.92 pin is gone. Deferred majors with reasons:
+  > `vitest` 5.1.2 + `@vitest/coverage-v8` 5.1.2 (needs its own evaluation) and
+  > `@testing-library/jest-dom` 8.0.0. `biome.json` `$schema` moved to 2.6.10
+  > alongside the CLI bump (review fix F1).
+  > App version stays 1.7.1, SQLite schema v4, 56 Tauri commands.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +

@@ -26,10 +26,13 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
-# 2.9.0 requires Rust 1.94 (this toolchain is 1.92). The GTK backend is
-# disabled so 2.8.4 resolves beside tauri 2.13's gtk 0.19 on Linux; the
-# xdg-portal backend keeps the Linux file picker working.
-tauri-plugin-dialog = { version = "=2.8.4", default-features = false, features = ["xdg-portal"] }
+# 2.9.0 requires Rust 1.94; the local rustup override and CI's dtolnay
+# stable toolchains satisfy it. The GTK backend is disabled so 2.9.0
+# resolves beside tauri 2.13's gtk 0.19 on Linux; the xdg-portal backend
+# keeps the Linux file picker working. Keep this in lockstep with
+# @tauri-apps/plugin-dialog (~2.9.0): the Tauri CLI aborts on a JS/Rust
+# minor-version mismatch.
+tauri-plugin-dialog = { version = "=2.9.0", default-features = false, features = ["xdg-portal"] }
 rafiq-core = { path = "../crates/rafiq-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

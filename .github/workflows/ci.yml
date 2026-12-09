@@ -14,10 +14,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  rust:
-    name: Rust (fmt, clippy, test, coverage)
+  rust-lint:
+    name: Rust lint (fmt, clippy)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     env:
       # CI builds are throwaway; incremental artifacts only bloat the cache.
       CARGO_INCREMENTAL: "0"
@@ -47,6 +47,34 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+  rust-test:
+    name: Rust test + coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # CI builds are throwaway; incremental artifacts only bloat the cache.
+      CARGO_INCREMENTAL: "0"
+      # The workspace profiles already set debug = 1 (line tables only).
+      # State it explicitly so CI does not silently produce full debug info.
+      CARGO_PROFILE_DEV_DEBUG: "1"
+      CARGO_PROFILE_TEST_DEBUG: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      # The workspace target directory (~10.8 GiB warm) exceeds the repository
+      # cache budget, so only registry/git dependency state is cached. Pull
+      # requests restore that cache; only main saves it.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> src-tauri/target"
+          cache-targets: "false"
+          save-if: "${{ github.ref == 'refs/heads/main' }}"
+      - name: Install Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev patchelf libsoup-3.0-dev
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
       # Single instrumented compile: this step runs the Rust test suite under
@@ -155,7 +183,7 @@ jobs:
     timeout-minutes: 5
     # Uses the PR base, so it only has meaning for pull requests.
     if: github.event_name == 'pull_request'
-    needs: [rust, frontend]
+    needs: [rust-test, frontend]
     steps:
       - uses: actions/checkout@v7
         with:

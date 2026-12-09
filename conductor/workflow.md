@@ -281,7 +281,8 @@ finish):
 
 | Job | Runner | Timeout | What it proves |
 | --- | --- | --- | --- |
-| `rust` | ubuntu | 45 min | workspace rustfmt, Clippy `-D warnings`, one llvm-cov test/coverage compile; uploads `coverage/cobertura.xml` |
+| `rust-lint` | ubuntu | 20 min | workspace rustfmt, Clippy `-D warnings` |
+| `rust-test` | ubuntu | 45 min | one llvm-cov test/coverage compile; uploads `coverage/cobertura.xml` as `rust-coverage` |
 | `frontend` | ubuntu | 20 min | version consistency, Biome, `tsc`, `test:coverage`; uploads `coverage/frontend/lcov.info` |
 | `audit` | ubuntu | 15 min | `test:audit` then `audit:ci` |
 | `diff-coverage` | ubuntu | 5 min | PR only: downloads both reports and enforces 80% changed-line coverage against `origin/<base>` |

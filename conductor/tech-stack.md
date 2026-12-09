@@ -522,8 +522,9 @@ the coverage/target layout aligned.
 > `pnpm test:diff-coverage` before pushing product-code changes, `pnpm e2e`
 > when UI/e2e-relevant, and full `pnpm verify` (13 steps incl. Rust
 > fmt/clippy + `cargo test --workspace`) before a PR. Playwright is parallel
-> (`fullyParallel: true`, workers 4 everywhere — CI raised from 2 in
-> 20261209-e2e-ci-walltime, retries/trace unchanged; measured serial 348.8s →
+> (`fullyParallel: true`, CI workers 4 on Windows/Ubuntu and 2×2 shards on
+> the macOS Intel leg — workers=4 timed out heavy specs there; retries/trace
+> unchanged; measured serial 348.8s →
 > parallel 62–99s for 76 tests) — safe because every test gets a fresh
 > page/context with its own mocked-Tauri localStorage behind a read-only
 > shared Vite server. The E2E workflow caches the headless-shell browser

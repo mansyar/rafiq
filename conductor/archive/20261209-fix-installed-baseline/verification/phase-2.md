@@ -102,3 +102,10 @@ throwaway keypair (real baseline Quran payload). Evidence:
 - Smoke was not re-run externally: the script's two internal attempts failed deterministically with identical panics; the cause is code ordering, not flake or version data.
 - Phase 1's cities finding (`load_bundled_cities` `.expect()` on workspace reads) remains report-only and untouched.
 - Worktree state at handback: clean except this evidence file, left uncommitted for the primary-agent state commit (per brief allowance).
+
+## Post-merge release (2026-12-09, tower-approved execution)
+
+- PR #41 merged (merge method) 2026-12-09T02:27:44Z → merge commit `8cba0aab926751df761e6e6c9c9258fd8011e69a`; all 11 CI checks SUCCESS on approved head `0692661af4600de861321ff457e077257f3d5c03`. AC-5 verified.
+- Annotated tag `v1.7.1` pushed on the merge commit; release workflow run `48213317640` concluded success. Release https://github.com/mansyar/rafiq/releases/tag/v1.7.1 published (not draft); assets include `Rafiq_1.7.1_x64-setup.exe` (+ sig), DMG/AppImage/deb/rpm; `latest.json` version 1.7.1 with windows-x86_64 endpoints.
+- v1.7.0 untouched: release still draft, tag unmoved (`366b28601af77f77f0172a496fd424adb6972148` / peeled `af77ff6b1ce816318c034935cfb15ec6267e48ca`).
+- Published-installer smoke (AC-6 verified): downloaded published `Rafiq_1.7.1_x64-setup.exe` (FileVersion 1.7.1), silent install exit 0 → `%LOCALAPPDATA%\Rafiq\rafiq.exe` (1.7.1); launched against an isolated copy of the live schema-v4 profile (`%TEMP%\rafiq-171-smoke\com.rafiqcompanion.app`) — alive after 15 s, window title `Rafiq - Muslim Companion`, responding. No setup panic.

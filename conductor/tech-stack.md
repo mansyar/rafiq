@@ -373,9 +373,10 @@ the coverage/target layout aligned.
   > sweep cycle, never landed red.
   > `tauri-plugin-dialog` 2.9.0 (JS `~2.9.0` + Rust `=2.9.0`) requires Rust 1.94;
   > CI's `dtolnay/rust-toolchain@stable` and the local stable override satisfy
-  > it, so the old 2.8.4/1.92 pin is gone. Deferred majors with reasons:
-  > `vitest` 5.1.2 + `@vitest/coverage-v8` 5.1.2 (needs its own evaluation) and
-  > `@testing-library/jest-dom` 8.0.0. `biome.json` `$schema` moved to 2.6.10
+  > it, so the old 2.8.4/1.92 pin is gone. The deferred dev majors then on the
+  > list — `vitest` 5.1.2 + `@vitest/coverage-v8` 5.1.2 and
+  > `@testing-library/jest-dom` 8.0.0 — landed in track
+  > `20261209-dev-majors-upgrade` (see note below). `biome.json` `$schema` moved to 2.6.10
   > alongside the CLI bump (review fix F1).
   > App version stays 1.7.1, SQLite schema v4, 56 Tauri commands.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
@@ -532,6 +533,18 @@ the coverage/target layout aligned.
 > `--only-shell` on a miss, since CI is headless-only — local headed/`e2e:ui`
 > installs are unaffected. CI workflows and every required check are otherwise
 > unchanged; coverage semantics (`all: true`) unchanged.
+
+> **Note (2026-12-10):** Track `20261209-dev-majors-upgrade` landed the two
+> deferred dev-only majors with proven parity: `vitest` ^5.1.2 +
+> `@vitest/coverage-v8` ^5.1.2 (lockstep) and `@testing-library/jest-dom` ^8.0.0.
+> Baseline was recorded before the bump (FR-1): 733 tests, coverage
+> 93.61/86.57/94.33/95.77 vs thresholds 90/84/91/93. After the bump the numbers
+> are identical (0.00pt delta, 733 tests), no compat edits were needed (pool
+> `threads` and the jest-dom `/vitest` entry are both still valid in the new
+> majors; `vite.config.ts` and `src/test/setup.ts` untouched), jsdom stayed at
+> ^31.0.1 because vitest 5.1.2 declares peer `jsdom: *`, and thresholds +
+> entry-shell exclusions (`src/App.tsx`/`src/main.tsx`) are unchanged. Diff was
+> `package.json` + `pnpm-lock.yaml` only.
 
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),

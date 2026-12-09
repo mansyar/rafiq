@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initI18n } from '@/i18n';
@@ -11,8 +11,8 @@ vi.mock('@/components/location-picker', () => ({
 }));
 
 vi.mock('@/lib/autostart', () => ({
-  getLaunchAtLogin: async () => false,
-  setLaunchAtLogin: async () => {},
+  getLaunchAtLogin: vi.fn(async () => false),
+  setLaunchAtLogin: vi.fn(async () => {}),
 }));
 
 vi.mock('@/lib/prayer', async (importOriginal) => {
@@ -29,9 +29,9 @@ vi.mock('@/lib/prayer', async (importOriginal) => {
       ...original.resolvedLocationQueryOptions(),
       queryFn: getResolvedLocation,
     })),
-    setAdhanEnabled: async () => {},
-    setCalculationMethod: async () => {},
-    setNotificationEnabled: async () => {},
+    setAdhanEnabled: vi.fn(async () => {}),
+    setCalculationMethod: vi.fn(async () => {}),
+    setNotificationEnabled: vi.fn(async () => {}),
   };
 });
 
@@ -42,12 +42,15 @@ vi.mock('@/lib/prayer-preferences', async (importOriginal) => ({
 }));
 
 vi.mock('@/lib/recitation-cache', () => ({
-  deleteRecitationCache: async () => 0,
+  deleteRecitationCache: vi.fn(async () => 0),
   formatCacheSize: (n: number) => `${n} B`,
-  getRecitationCacheSummary: async () => ({ total_bytes: 0, surahs: [] }),
+  getRecitationCacheSummary: vi.fn(async () => ({ total_bytes: 0, surahs: [] as never[] })),
 }));
 
-vi.mock('@/lib/tauri', () => ({ isTauri: () => false, setSetting: async () => {} }));
+vi.mock('@/lib/tauri', () => ({
+  isTauri: () => false,
+  setSetting: vi.fn(async () => {}),
+}));
 
 vi.mock('@/lib/packs', () => ({
   CONTENT_PACKS_QUERY_KEY: ['content-packs'],
@@ -74,27 +77,41 @@ vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn(async () => () => {}),
 }));
 
+const playerMock = vi.hoisted(() => ({
+  stop: vi.fn(),
+  status: 'idle' as string,
+  current: null as { surahId: number } | null,
+}));
+
+const updateMock = vi.hoisted(() => ({ manualCheck: vi.fn(async () => {}) }));
+
 vi.mock('@/lib/player-store', () => {
-  const store = { getState: () => ({ stop: vi.fn() }) };
-  return { useRecitationPlayer: Object.assign(() => store, store) };
+  const store = { getState: () => playerMock };
+  return { useRecitationPlayer: Object.assign(() => playerMock, store) };
 });
 
 vi.mock('@/lib/update-store', () => ({
   useUpdateStore: (
-    selector: (s: { status: { kind: string }; manualCheck: () => void }) => unknown,
-  ) => selector({ status: { kind: 'idle' }, manualCheck: vi.fn() }),
+    selector: (s: { status: { kind: string }; manualCheck: () => Promise<void> }) => unknown,
+  ) => selector({ status: { kind: 'idle' }, manualCheck: updateMock.manualCheck }),
 }));
 
+import { setLaunchAtLogin } from '@/lib/autostart';
 import {
   getResolvedLocation,
   type ResolvedLocation,
   resolvedLocationQueryOptions,
+  setAdhanEnabled,
+  setCalculationMethod,
+  setNotificationEnabled,
 } from '@/lib/prayer';
 import {
   getPrayerPreferences,
   type PrayerPreferences,
   setPrayerPreferences,
 } from '@/lib/prayer-preferences';
+import { deleteRecitationCache, getRecitationCacheSummary } from '@/lib/recitation-cache';
+import { setSetting } from '@/lib/tauri';
 
 const DEFAULT_PREFERENCES: PrayerPreferences = {
   version: 1,
@@ -137,6 +154,15 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  playerMock.status = 'idle';
+  playerMock.current = null;
+  vi.mocked(setLaunchAtLogin).mockResolvedValue(undefined);
+  vi.mocked(setCalculationMethod).mockResolvedValue(undefined);
+  vi.mocked(setNotificationEnabled).mockResolvedValue(undefined);
+  vi.mocked(setAdhanEnabled).mockResolvedValue(undefined);
+  vi.mocked(setSetting).mockResolvedValue(undefined);
+  vi.mocked(deleteRecitationCache).mockResolvedValue(0);
+  vi.mocked(getRecitationCacheSummary).mockResolvedValue({ total_bytes: 0, surahs: [] });
   vi.mocked(getResolvedLocation).mockResolvedValue(RESOLVED_LOCATION);
   vi.mocked(getPrayerPreferences).mockResolvedValue(DEFAULT_PREFERENCES);
   vi.mocked(setPrayerPreferences).mockImplementation(async (patch) => ({
@@ -368,6 +394,128 @@ describe('Settings', () => {
     // Master switches are independent of the preferences payload.
     expect(screen.getByRole('button', { name: 'Prayer notifications' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Adhan sound' })).toBeEnabled();
+    expect(setPrayerPreferences).not.toHaveBeenCalled();
+  });
+
+  it('persists a language switch and tolerates a failed persist', async () => {
+    const first = renderSettings();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Fajr' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Bahasa Indonesia' }));
+    await waitFor(() => expect(setSetting).toHaveBeenCalledWith('locale', 'id'));
+    // Restore English for the remaining tests in this file.
+    await initI18n('en');
+    first.unmount();
+
+    vi.mocked(setSetting).mockRejectedValueOnce(new Error('readonly'));
+    renderSettings();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Fajr' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Bahasa Indonesia' }));
+    await waitFor(() => expect(setSetting).toHaveBeenCalledTimes(2));
+    await initI18n('en');
+  });
+
+  it('saves the calculation method', async () => {
+    await renderReady();
+    fireEvent.click(screen.getByRole('button', { name: /MuslimWorldLeague/ }));
+    await waitFor(() => expect(setCalculationMethod).toHaveBeenCalledWith('MuslimWorldLeague'));
+  });
+
+  it('toggles notifications, adhan, and launch at login', async () => {
+    await renderReady();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Prayer notifications' }));
+    await waitFor(() => expect(setNotificationEnabled).toHaveBeenCalledWith(true));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Adhan sound' }));
+    await waitFor(() => expect(setAdhanEnabled).toHaveBeenCalledWith(true));
+
+    const row = screen.getByText('Launch at login').parentElement?.parentElement;
+    expect(row).toBeTruthy();
+    fireEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Off' }));
+    await waitFor(() => expect(setLaunchAtLogin).toHaveBeenCalledWith(true));
+  });
+
+  it('runs a manual update check and the setup-again navigation', async () => {
+    await renderReady();
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+    await waitFor(() => expect(updateMock.manualCheck).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run setup again' }));
+  });
+
+  it('deletes one surah cache row and stops playback of that surah', async () => {
+    vi.mocked(getRecitationCacheSummary).mockResolvedValue({
+      total_bytes: 2048,
+      surahs: [{ surah_id: 1, ayah_count: 7, size_bytes: 2048 }],
+    });
+    playerMock.status = 'playing';
+    playerMock.current = { surahId: 1 };
+    await renderReady();
+
+    expect(await screen.findByText('Surah 1 · 7 ayahs · 2048 B')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Surah 1 downloads' }));
+    await waitFor(() => expect(deleteRecitationCache).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(playerMock.stop).toHaveBeenCalledTimes(1));
+  });
+
+  it('confirms and cancels clearing the whole recitation cache', async () => {
+    vi.mocked(getRecitationCacheSummary).mockResolvedValue({
+      total_bytes: 2048,
+      surahs: [{ surah_id: 1, ayah_count: 7, size_bytes: 2048 }],
+    });
+    await renderReady();
+    expect(await screen.findByText('Surah 1 · 7 ayahs · 2048 B')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    expect(await screen.findByText('Delete all downloaded recitations?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Delete all downloaded recitations?')).not.toBeInTheDocument(),
+    );
+    expect(deleteRecitationCache).not.toHaveBeenCalled();
+
+    playerMock.status = 'playing';
+    playerMock.current = { surahId: 2 };
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, delete' }));
+    await waitFor(() => expect(deleteRecitationCache).toHaveBeenCalledWith(undefined));
+    await waitFor(() => expect(playerMock.stop).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the preview stopped when playback rejects', async () => {
+    await renderReady();
+    const audio = screen.getByTestId('adhan-preview') as HTMLAudioElement;
+    const play = vi.fn().mockRejectedValue(new Error('autoplay blocked'));
+    Object.defineProperty(audio, 'play', { value: play, configurable: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview adhan' }));
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: 'Preview adhan' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('ends the preview when the audio finishes', async () => {
+    await renderReady();
+    const audio = screen.getByTestId('adhan-preview') as HTMLAudioElement;
+    const play = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(audio, 'play', { value: play, configurable: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview adhan' }));
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    fireEvent(audio, new Event('ended'));
+    expect(screen.getByRole('button', { name: 'Preview adhan' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('does not save when the committed volume is unchanged', async () => {
+    await renderReady();
+    const slider = screen.getByLabelText<HTMLInputElement>('Volume');
+    fireEvent.change(slider, { target: { value: '100' } });
+    fireEvent.keyUp(slider, { key: 'ArrowLeft' });
     expect(setPrayerPreferences).not.toHaveBeenCalled();
   });
 });

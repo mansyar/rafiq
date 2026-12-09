@@ -62,6 +62,15 @@ fn new_seeds_quran_before_validating_daily_hijri() {
     assert_eq!(seeded_len, 114);
     assert_eq!(all_surahs().len(), 114);
 
+    // Capture the lazy-initialized daily-hijri slices before startup
+    // seeding. Their counts match the fixture payload by construction, so
+    // counts alone cannot prove seeding happened; slice identity can: a
+    // no-op daily sync arm would leave these exact allocations in place.
+    let defs_before = all_event_defs().as_ptr();
+    let content_before = all_event_content().as_ptr();
+    let hadiths_before = all_hadiths().as_ptr();
+    let ayahs_before = all_ayahs().as_ptr();
+
     // Production startup (`new_and_sync_stores`) then seeds the cities and
     // daily-hijri stores from the same loaded packs.
     manager
@@ -81,9 +90,15 @@ fn new_seeds_quran_before_validating_daily_hijri() {
     assert_eq!(cities.active_version, "1.0.0");
     assert_eq!(cities.active_source, PackSource::Bundled);
 
-    // Daily-hijri: all four live stores load from the seeded payload.
-    // (Fixture counts match the embedded baseline by construction; the
-    // bundled-status assertion below is what ties them to the payload.)
+    // Daily-hijri: all four live stores were replaced by the seeded
+    // payload (fresh allocations, not the lazy-initialized slices captured
+    // above) and carry the payload counts. Together with the
+    // bundled-status assertion below, this proves PackManager seeding —
+    // not the lazy fallback — populated the stores.
+    assert_ne!(all_event_defs().as_ptr(), defs_before);
+    assert_ne!(all_event_content().as_ptr(), content_before);
+    assert_ne!(all_hadiths().as_ptr(), hadiths_before);
+    assert_ne!(all_ayahs().as_ptr(), ayahs_before);
     assert_eq!(all_event_defs().len(), 8);
     assert_eq!(all_event_content().len(), 8);
     assert_eq!(all_hadiths().len(), 40);

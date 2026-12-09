@@ -772,10 +772,12 @@ mod tests {
         let load_idx = stripped
             .find("fnload_bundled_cities")
             .expect("fallback loader definition must exist");
-        let window_start = load_idx.saturating_sub(80);
+        let gate_idx = stripped[..load_idx]
+            .rfind(gate)
+            .expect("fallback loader must be cfg(test/debug)-gated");
         assert!(
-            stripped[window_start..load_idx].contains(gate),
-            "fallback loader must be cfg(test/debug)-gated"
+            !stripped[gate_idx + gate.len()..load_idx].contains("fn"),
+            "test/debug gate must apply to the loader itself, not an earlier item"
         );
 
         let all_idx = stripped
@@ -786,12 +788,18 @@ mod tests {
         // Every workspace-path lookup sits inside the gated loader, i.e.
         // before the accessor that production builds compile.
         let needle = concat!("CARGO", "_MANIFEST_DIR");
+        let mut found = false;
         for (idx, _) in stripped.match_indices(needle) {
             assert!(
                 idx > load_idx && idx < all_idx,
                 "workspace fallback lookup outside the gated loader at {idx}"
             );
+            found = true;
         }
+        assert!(
+            found,
+            "workspace fallback lookup must exist inside the gated loader"
+        );
 
         // The production accessor branch is the cfg'd-out counterpart.
         assert!(

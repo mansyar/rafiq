@@ -2,11 +2,11 @@
   "id": "20261210-ci-walltime-rust-job-split",
   "title": "CI wall time: split the Rust job into parallel lint and coverage-test jobs",
   "type": "chore",
-  "status": "in_progress",
+  "status": "complete",
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-10T02:30:20+11:00",
-  "updated_at": "2026-12-10T02:30:20+11:00",
+  "updated_at": "2026-12-10T02:50:19+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261210-ci-walltime-rust-job-split",
@@ -22,10 +22,10 @@
   "review_verdict": "PASS",
   "review_rounds": 1,
   "doc_sync": "complete",
-  "pr_url": null,
+  "pr_url": "https://github.com/mansyar/rafiq/pull/53",
   "reverted_at": null,
   "revert_commit": null,
   "revert_pr_url": null,
-  "archived_at": null,
-  "archive_path": null
+  "archived_at": "2026-12-10T02:50:19+11:00",
+  "archive_path": "conductor/archive/20261210-ci-walltime-rust-job-split"
 }

@@ -1,7 +1,7 @@
 # 20261209-ci-packaged-smoke — Add installed-layout packaged smoke to the PR gate
 
 - **Type / Priority:** chore / medium
-- **Status:** in_progress
+- **Status:** complete
 - **Branch:** `chore/20261209-ci-packaged-smoke` (base `main` @ `9ab29e0`)
 - **Depends on:** none (parallel-safe with `20261209-harden-pack-fallbacks`)
 

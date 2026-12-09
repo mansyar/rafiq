@@ -104,7 +104,7 @@ Deferred-major (3, still listed by `pnpm outdated` after the sweep — explicit 
 
 - This file: `conductor/tracks/20261209-dependency-sweep/verification/phase-1.md`
 - PR #44 failing run: https://github.com/mansyar/rafiq/actions/runs/48234208562 (native-smoke jobs)
-- Commits: `8b17045` (package.json/pnpm-lock.yaml), `acc2f7b` (src-tauri/Cargo.toml/Cargo.lock), `e7a0251` (.github/workflows/ci.yml)
+- Checkpoint: `8aa58e4` (primary squash of subagent commits `8b17045` package.json/pnpm-lock.yaml, `acc2f7b` src-tauri/Cargo.toml/Cargo.lock, `e7a0251` .github/workflows/ci.yml; evidence commit `8bea949` folded in)
 
 ## Deviations
 
@@ -120,9 +120,9 @@ Deferred-major (3, still listed by `pnpm outdated` after the sweep — explicit 
 
 ### Supersede-and-close rationale lines (for the primary to post; subagent must not comment/close)
 
-- PR #44: "Superseded by `chore/20261209-dependency-sweep` (`8b17045` + `acc2f7b`): all 12 updates landed there — react-query 5.108.6, radix-ui 1.8.4, lefthook 2.3.2 (later patches than this PR froze) — with `@tauri-apps/plugin-dialog` ~2.9.0 paired with Rust `tauri-plugin-dialog` =2.9.0, which fixes the native-smoke version-mismatch abort. Closing as superseded; please do not merge this branch (it would re-land JS 2.9.0 against Rust 2.8.4)."
-- PR #33: "Superseded by `chore/20261209-dependency-sweep` (`acc2f7b`): `tauri-plugin-dialog` =2.9.0 landed with its companions (rfd 0.18.0, pollster 1.0.3, tauri-plugin-fs 2.8.0, objc2-uniform-type-identifiers 0.3.2), paired with JS ~2.9.0 so native-smoke passes. Closing as superseded; this PR alone fails native-smoke on the JS/Rust mismatch."
-- PR #32: "Superseded by `chore/20261209-dependency-sweep` (`e7a0251`): `actions/cache` v6 landed with path/key unchanged. Closing as superseded (content identical, landed on the sweep branch behind green gates)."
+- PR #44: "Superseded by `chore/20261209-dependency-sweep` (`8aa58e4`): all 12 updates landed there — react-query 5.108.6, radix-ui 1.8.4, lefthook 2.3.2 (later patches than this PR froze) — with `@tauri-apps/plugin-dialog` ~2.9.0 paired with Rust `tauri-plugin-dialog` =2.9.0, which fixes the native-smoke version-mismatch abort. Closing as superseded; please do not merge this branch (it would re-land JS 2.9.0 against Rust 2.8.4)."
+- PR #33: "Superseded by `chore/20261209-dependency-sweep` (`8aa58e4`): `tauri-plugin-dialog` =2.9.0 landed with its companions (rfd 0.18.0, pollster 1.0.3, tauri-plugin-fs 2.8.0, objc2-uniform-type-identifiers 0.3.2), paired with JS ~2.9.0 so native-smoke passes. Closing as superseded; this PR alone fails native-smoke on the JS/Rust mismatch."
+- PR #32: "Superseded by `chore/20261209-dependency-sweep` (`8aa58e4`): `actions/cache` v6 landed with path/key unchanged. Closing as superseded (content identical, landed on the sweep branch behind green gates)."
 
 ### Cadence recommendation (for primary's tech-stack.md note at doc-sync; RM-16)
 
@@ -130,3 +130,12 @@ Deferred-major (3, still listed by `pnpm outdated` after the sweep — explicit 
 2. **No `.github/dependabot.yml` grouping change made.** Dependabot groups are per-ecosystem by design; no grouping config can pair an npm PR with a cargo PR, so the split is inherent, not a grouping misconfiguration. The fix is cadence (sweep pairing, above), not config. If the pile-up recurs, the primary may consider documenting the pairing rule next to the dialog pin in `src-tauri/Cargo.toml` (done in this phase) rather than adding ignores, which would also suppress security updates for the plugin.
 3. **Keep the weekly minor/patch groups, but sweep regularly** so groups land before they stack up alongside majors; majors (`vitest` 5, `@testing-library/jest-dom` 8 today) stay deferred-major with a written reason until someone evaluates them.
 4. Small follow-up: run `biome migrate` to move `biome.json` `$schema` from 2.6.9 to 2.6.10 (currently info-only noise in `check:ui`).
+
+## Primary verification
+
+- Date: 2026-12-09
+- Verified tree: `8bea949743ed6031f729507bf77dc340b7bb3a8c` (pre-squash head; code tree identical to the phase checkpoint recorded in `plan.md`)
+- Guard (corrected phase base `2a559a4`, explicit touches): `ok: true`, no state/secret violations, no outside-touches files, squash guard `can_squash: true`
+- Command: `pnpm verify && pnpm audit:ci`
+- Exit code: 0
+- Result: **pass** — versions all 1.7.1; biome check (235 files, info-only `$schema` 2.6.9 vs CLI 2.6.10) + `tsc --noEmit`; 614 vitest tests; pack-content 7; audit-script tests 29; diff-coverage 21; native-smoke harness tests 89 (incl. installed-layout); schema-compat 13; `cargo fmt --check` + clippy `-D warnings`; `cargo test --workspace` (194 + 6 + 303 + 1); `pnpm audit:ci` (Cargo 0 vulnerabilities, pnpm 0 vulnerabilities). This `pnpm verify` chain is a superset of the configured `verify_phase` (adds `test:packs`); track-PR GitHub CI remains the AC-3 confirmation after push.

@@ -17,16 +17,23 @@
   - `conductor/tech-stack.md` (dated cadence note, applied by primary
     agent at doc-sync)
 - **Tasks:**
-  - [ ] P1.T1: Bisect PR #44's 12 updates against the native-smoke jobs;
+  - [x] P1.T1: Bisect PR #44's 12 updates against the native-smoke jobs;
     land safe updates, fix harness breakage or pin/exclude offenders with
     rationale; record per-update dispositions. covers: FR-1, AC-1
-  - [ ] P1.T2: Triage PR #32 (`actions/cache` v6) and PR #33
+  - [x] P1.T2: Triage PR #32 (`actions/cache` v6) and PR #33
     (`tauri-plugin-dialog` 2.9.0): verify gates/flows, merge or supersede
     or close with rationale. covers: FR-2, AC-2
-  - [ ] P1.T3: Apply remaining `pnpm outdated` patches (+ in-scope cargo
+  - [x] P1.T3: Apply remaining `pnpm outdated` patches (+ in-scope cargo
     updates); run full verification; write the cadence note for
     `tech-stack.md`. covers: FR-3, FR-4, AC-3, AC-4
 - **Verification:** `pnpm verify`; `pnpm audit:ci`; track PR CI fully
   green incl. all native-smoke jobs; evidence lists every update's
   disposition and the smoke root cause.
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified — all 12 PR #44 npm updates and the paired
+  `tauri-plugin-dialog` 2.9.0 (JS + Rust) landed with clean local gates;
+  PR #32 `actions/cache` v6 landed; the native-smoke breakage was the
+  unpaired dialog minor mismatch, not a harness defect. Track-PR GitHub
+  CI (AC-3) confirms after push.
+- **Checkpoint:** `8aa58e4`
+- **Evidence:** `conductor/tracks/20261209-dependency-sweep/verification/phase-1.md`

@@ -99,8 +99,11 @@ pre-existing result field is preserved.
 - The Swatinem rust-cache step is untouched, including `cache-targets: "false"`
   and the main-only `save-if` policy. The new sccache cache uses a
   `${{ github.run_id }}-${{ github.run_attempt }}` key suffix, forcing a fresh
-  save every run while `restore-keys` supply the previous store; it is keyed by
-  `hashFiles('Cargo.lock')` so a dependency change invalidates it.
+  save every run while `restore-keys` supply the previous store. The primary
+  restore-key carries the `hashFiles('Cargo.lock')` hash; a generic-prefix
+  fallback intentionally still restores the prior store after a lock change —
+  stale entries are misses, never wrong artifacts, because sccache is
+  content-addressed (reviewer F2 correction to an earlier "invalidates" claim).
 - The Cargo profile settings are job-scoped env vars in `native-smoke-macos`
   only: no `[profile.release]` was added to any `Cargo.toml`, so the shipped
   release profile and `release.yml` are unchanged (NFR-1).
@@ -110,7 +113,14 @@ pre-existing result field is preserved.
 
 ## Post-change CI (pending primary)
 
-Reserved for the primary agent, to be appended after the track PR opens:
+Reserved for the primary agent, to be appended after the track PR opens.
+Cold/warm protocol (review F1): the first PR run is necessarily
+sccache-cold (nothing has saved this key yet; PR runs restore from the base
+branch), so AC-2 is judged on a subsequent warm run on the same PR branch
+(run 1 saves the branch cache), with each run's `sccache --show-stats`
+output and cache state recorded here. The first post-merge main run is
+likewise cold for the new lockfile/profile key and is expected to be
+slower; that caveat belongs in the tech-stack note at doc sync.
 
 - PR / run URL and head SHA: _pending_
 - `native-smoke-macos` job wall time: _pending_ (target ≤ 8 min, from 16.1 min)

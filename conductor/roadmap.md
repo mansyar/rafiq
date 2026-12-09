@@ -25,7 +25,7 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-16 | Run a recurring dependency and toolchain review cadence | chore | low | - | - | user |
+| RM-16 | Run a recurring dependency and toolchain review cadence | chore | low | - | 20261209-dependency-sweep | user |
 
 ## Dropped
 

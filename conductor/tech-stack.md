@@ -335,6 +335,16 @@ the coverage/target layout aligned.
   > Tauri contract stays 51 commands, no dependencies changed, and OS binaries
   > remain unsigned while updater artifacts remain signed with the existing
   > release key via `tauri-apps/tauri-action@v1`.
+  > **Note (2026-12-09):** Release `20261209-release-170` (1.7.0 "Signed
+  > Content Packs and Mihrab") records the shipped baseline: version 1.7.0,
+  > SQLite schema v4, and 56 Tauri commands. Signed content packs now cover
+  > `quran`, `cities`, and `daily-hijri` (PR #35–#37), with fail-closed
+  > `min_app_version` enforcement in `verify_contents` across all three pack
+  > types (PR #38). The Mihrab redesign (PR #39) freezes the application
+  > shell, adds a Today hero with a live prayer countdown, and harmonizes the
+  > Log, Calendar, and Quran pages. OS binaries remain unsigned while updater
+  > artifacts remain signed with the existing release key via
+  > `tauri-apps/tauri-action@v1`.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +

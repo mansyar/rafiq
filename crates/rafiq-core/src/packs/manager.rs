@@ -166,6 +166,10 @@ impl PackManager {
         let bundled_dir = bundled_dir.into();
         let data_dir = data_dir.into();
         let quran = load_pack(PackId::Quran, &bundled_dir, &data_dir, &verifier)?;
+        // Seed the live Quran store from the active payload before loading
+        // daily-hijri: its ayahs are validated against the store
+        // (`global_ayah`), which is empty until seeded in production.
+        Self::sync_store(&quran.active)?;
         let cities = load_pack(PackId::Cities, &bundled_dir, &data_dir, &verifier)?;
         let daily_hijri = load_pack(PackId::DailyHijri, &bundled_dir, &data_dir, &verifier)?;
         Ok(Self {

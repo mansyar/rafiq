@@ -7,7 +7,9 @@ pub mod tray;
 // re-exported so existing `rafiq_lib::storage` callers keep working.
 pub use rafiq_core::storage;
 
-use std::path::{Path, PathBuf};
+#[cfg(any(test, debug_assertions))]
+use std::path::Path;
+use std::path::PathBuf;
 
 use rafiq_core::packs::{PackManager, PackVerifier};
 use tauri::Manager;
@@ -28,7 +30,17 @@ fn resolve_bundled_packs_dir(resolved: PathBuf) -> PathBuf {
     if BASELINES.iter().all(|name| resolved.join(name).is_file()) {
         resolved
     } else {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/packs")
+        #[cfg(any(test, debug_assertions))]
+        {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/packs")
+        }
+        #[cfg(not(any(test, debug_assertions)))]
+        {
+            // Production: never fall back to the development workspace
+            // layout. Return the resolved dir as-is so `PackManager` fails
+            // cleanly on a broken bundle instead of reading a workspace path.
+            resolved
+        }
     }
 }
 

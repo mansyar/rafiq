@@ -345,6 +345,17 @@ the coverage/target layout aligned.
   > Log, Calendar, and Quran pages. OS binaries remain unsigned while updater
   > artifacts remain signed with the existing release key via
   > `tauri-apps/tauri-action@v1`.
+  > **Note (2026-12-09):** Track `20261209-fix-installed-baseline` (1.7.1)
+  > records the shipped baseline fixing the installed-app startup panic that
+  > withdrew 1.7.0 (its GitHub release remains drafted): the Quran loader's
+  > `CARGO_MANIFEST_DIR` workspace fallback is `cfg(any(test, debug_assertions))`-only
+  > (production `all_surahs()` on an empty store returns an uncached empty
+  > snapshot, never a workspace read), `src-tauri`'s `resolve_bundled_packs_dir`
+  > fallback is gated the same way, and `PackManager::new` seeds the live Quran
+  > store from the active Quran payload immediately after loading it, before
+  > cities/daily-hijri — daily-hijri ayahs are validated via `global_ayah`
+  > against that seeded store. SQLite stays schema v4, the Tauri contract stays
+  > 56 commands, and no dependencies changed.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +

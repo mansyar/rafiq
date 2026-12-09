@@ -15,17 +15,17 @@
   - tests in `crates/rafiq-core` (regression: store loads without workspace
     packs; architecture assertion that the fallback is cfg(test/dev)-only)
 - **Tasks:**
-  - [ ] P1.T1: cfg-gate `load_bundled_surahs` to test/dev builds; make the
+  - [x] P1.T1: cfg-gate `load_bundled_surahs` to test/dev builds; make the
     production `all_surahs()` path workspace-free and panic-free; verify
     `PackManager` resource initialization precedes reader calls in startup.
     covers: FR-1, FR-2
-  - [ ] P1.T2: Add regression tests (installed-layout load without
+  - [x] P1.T2: Add regression tests (installed-layout load without
     workspace packs; fallback reachability assertion) and a grep check for
     the same fallback class in cities/daily-hijri paths, reported in
     evidence. covers: FR-3
 - **Verification:** `cargo test -p rafiq-core`; `pnpm verify`; quick grep
   for `CARGO_MANIFEST_DIR` in the Quran load path shows test/dev-only use.
-- **Status:** pending
+- **Status:** verified
 
 ## Phase 2: Ship 1.7.1
 

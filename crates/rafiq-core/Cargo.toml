@@ -1,6 +1,6 @@
 [package]
 name = "rafiq-core"
-version = "1.6.1"
+version = "1.7.0"
 description = "Rafiq core domain logic (Tauri-free)"
 authors = ["Ansyar"]
 edition = "2021"

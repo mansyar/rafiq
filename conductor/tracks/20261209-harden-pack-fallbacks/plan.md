@@ -16,14 +16,14 @@
   - any other site FR-2 finds production-reachable (disposition in
     evidence; gate only if reachable)
 - **Tasks:**
-  - [ ] P1.T1: Cfg-gate the `city/mod.rs:25` and `hijri_events/mod.rs:155`
+  - [x] P1.T1: Cfg-gate the `city/mod.rs:25` and `hijri_events/mod.rs:155`
     fallbacks to test/dev; production empty-store paths panic-free without
     workspace files. covers: FR-1
-  - [ ] P1.T2: Audit all `CARGO_MANIFEST_DIR` sites in `crates/` +
+  - [x] P1.T2: Audit all `CARGO_MANIFEST_DIR` sites in `crates/` +
     `src-tauri/` (`quran/mod.rs:44/447`, `recitation/mod.rs:126`,
     `src-tauri/src/lib.rs:35/144`); gate any production-reachable site;
     record the disposition table in Phase 1 evidence. covers: FR-2
-  - [ ] P1.T3: Extend startup-seeding regression tests to prove
+  - [x] P1.T3: Extend startup-seeding regression tests to prove
     cities/daily-hijri stores load without workspace packs and assert the
     fallbacks are test/dev-only. covers: FR-3
 - **Verification:** `cargo test -p rafiq-core`; `pnpm verify`; grep proof

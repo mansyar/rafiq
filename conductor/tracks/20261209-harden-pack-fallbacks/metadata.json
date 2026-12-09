@@ -6,7 +6,7 @@
   "priority": "low",
   "depends_on": ["20261209-fix-installed-baseline"],
   "created_at": "2026-12-09T13:48:51+11:00",
-  "updated_at": "2026-12-09T13:48:51+11:00",
+  "updated_at": "2026-12-09T14:07:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "bugfix/20261209-harden-pack-fallbacks",
@@ -14,9 +14,9 @@
   "base_sha": "9ab29e0be1d529530d830c0b5d546ac31881c7bd",
   "progress": {
     "phases_total": 1,
-    "phases_verified": 0,
+    "phases_verified": 1,
     "tasks_total": 3,
-    "tasks_done": 0
+    "tasks_done": 3
   },
   "last_checkpoint": null,
   "review_verdict": null,

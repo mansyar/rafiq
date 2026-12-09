@@ -68,3 +68,17 @@ Line numbers are post-change, counted at verification time.
 - No version bump anywhere (`package.json`, `Cargo.toml`, `tauri.conf.json` untouched).
 - Dev/test ergonomics unchanged under `cargo test` (303 existing unit tests pass unmodified in behavior).
 - No push, amend, or branch switch; work stayed on `bugfix/20261209-harden-pack-fallbacks` from base `8ba5a1b`.
+
+## Primary verification
+
+Independent re-verification by the primary agent on the subagent's final tree (head `0281327`):
+
+- **Phase guard:** not available — no `phase_guard.py` exists anywhere in this repository (glob `**/phase_guard.py` found nothing). Scope was audited manually instead.
+- **Working tree:** clean (`git status --porcelain` empty) before verification.
+- **Scope audit:** `git diff --name-only 8ba5a1b..HEAD` = exactly the 4 declared files (3 Touches code/test files + this evidence file). No version files, no schema/Tauri/format changes.
+- **Code inspection:** both module diffs mirror the PR #41 Quran pattern — fallback-only imports and loaders under `#[cfg(any(test, debug_assertions))]`; city production branch returns an uncached empty `Arc` (no panic, later seeding observed); hijri production branch resolves `resolve_daily_hijri(None)` with `OnceLock` caching unchanged. Architecture guard tests present in both modules.
+- **`cargo test -p rafiq-core`:** exit 0 — 303 unit tests passed, 1 integration test (`pack_startup_seeding`) passed, 0 failed. Matches the subagent report.
+- **`cargo check -p rafiq-core --release`:** exit 0 — production cfg branches compile.
+- **AC-1 grep proof (independent):** `CARGO_MANIFEST_DIR` over `crates/` + `src-tauri/src/` (`*.rs`) returns exactly the 7 hits in the FR-2 table, at the same line numbers — city:30 and hijri_events:160 now inside cfg-gated blocks (verified in diff).
+
+Verdict: PASS. Phase accepted for squash.

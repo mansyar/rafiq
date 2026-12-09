@@ -19,14 +19,14 @@ Phase 3 and never merges on its own authority.
 
 ### Tasks
 
-- [ ] **P1.T1** Bump the six version values `1.6.1 → 1.7.0` (FR-1).
+- [x] **P1.T1** Bump the six version values `1.6.1 → 1.7.0` (FR-1).
   - covers: FR-1
-- [ ] **P1.T2** Promote `[Unreleased]` to `## [1.7.0] - 2026-12-09`
+- [x] **P1.T2** Promote `[Unreleased]` to `## [1.7.0] - 2026-12-09`
   *Signed Content Packs and Mihrab* with PR #35–#39 entries and the
   schema/contract/signing restatement; verify `release.yml` extracts the body
   via `releaseBody`; leave an empty `[Unreleased]` (FR-2).
   - covers: FR-2, AC-2
-- [ ] **P1.T3** Add the dated v1.7.0 baseline note to
+- [x] **P1.T3** Add the dated v1.7.0 baseline note to
   `conductor/tech-stack.md` (FR-3).
   - covers: FR-3
 

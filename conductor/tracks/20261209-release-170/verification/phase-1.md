@@ -42,3 +42,10 @@ None. Only the files listed under the phase `Touches` were changed, plus this ev
 - `pnpm verify` was run synchronously in the foreground exactly as written, before the task commits were grouped; the commits contain the identical file contents that were verified.
 - The signed baseline packs carry `min_app_version` `1.6.1`, which remains ≤ `1.7.0`; the pack `verify` tests that use 1.6.1 equal-version fixtures pass at 1.7.0 (equal becomes lower), as their comments anticipate.
 - Commits were not pushed, per the phase brief.
+
+## Primary verification
+
+- **Verifier:** primary agent (independent re-run, 2026-12-09T11:06+11:00)
+- **Guard:** `.conductor/scripts/phase_guard.py` is absent from this repository (skill-referenced path does not exist); manual equivalent applied — `git status --short` clean, phase commits `85c6aff`, `3a4e66c`, `bfbe47f`, `4b3edc2` confined to the phase `Touches` list plus this evidence file.
+- **Command:** `pnpm verify` — exit 0 (identical results: version-check all `1.7.0` `ok:true`; Biome 231 files; Vitest 54 files / 614 tests; packs 7; audit 29; diff-coverage 21; native-smoke 79; schema-compat 13; cargo fmt/clippy clean; cargo tests 194 + 6 + 299).
+- **Checkpoint:** task commits recorded as-is under a git note on `4b3edc2` (squash-or-record); not pushed.

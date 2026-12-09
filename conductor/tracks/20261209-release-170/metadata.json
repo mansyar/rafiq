@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": ["20261209-mihrab-redesign"],
   "created_at": "2026-12-09T10:58:51+11:00",
-  "updated_at": "2026-12-09T11:00:21+11:00",
+  "updated_at": "2026-12-09T11:07:13+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "t3/6c770d31",
@@ -14,11 +14,11 @@
   "base_sha": "5ff3d4e1d17412faa1303d04d4736e1215ca856c",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 0,
+    "phases_verified": 1,
     "tasks_total": 8,
-    "tasks_done": 0
+    "tasks_done": 3
   },
-  "last_checkpoint": null,
+  "last_checkpoint": "4b3edc23d10459793ef8d89a5b4286433ddac88d",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

@@ -32,4 +32,5 @@
 - [x] **Track: Ship v1.7.0 "Signed Content Packs and Mihrab" release** - [20261209-release-170](./archive/20261209-release-170/index.md) - chore - medium
 - [x] **Track: Fix installed-app startup panic and ship 1.7.1** - [20261209-fix-installed-baseline](./archive/20261209-fix-installed-baseline/index.md) - bugfix - medium
 - [x] **Track: Add installed-layout packaged smoke to the PR gate** - [20261209-ci-packaged-smoke](./tracks/20261209-ci-packaged-smoke/index.md) - chore - medium
+- [~] **Track: Harden pack fallbacks: gate cities/daily-hijri workspace paths** - [20261209-harden-pack-fallbacks](./tracks/20261209-harden-pack-fallbacks/index.md) - bugfix - low
 

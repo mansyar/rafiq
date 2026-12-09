@@ -9,6 +9,9 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const isCI = !!process.env.CI;
 const isNative = !!process.env.TAURI_E2E_NATIVE;
+// Per-leg CI worker count from the e2e.yml matrix (PW_WORKERS). Default 4;
+// the macOS Intel leg pins 2 (workers=4 timed out heavy specs there).
+const ciWorkers = Number(process.env.PW_WORKERS) || 4;
 
 // `pnpm test:a11y` is `playwright test --project=a11y`. The a11y project is
 // registered with an empty match set for every other invocation, so the 3-OS
@@ -27,11 +30,18 @@ export default defineConfig({
   // Parallelism is safe here: every test gets a fresh Playwright page/context
   // with its own mocked-Tauri localStorage, and the shared Vite webServer is
   // read-only. Measured locally: serial 348.8s (75/76, one goto timeout under
-  // load) vs --workers=4 97s (76/76). CI keeps retries:1 on top.
+  // load) vs --workers=4 97s (76/76); workers=2 93.8s vs workers=4 50.1s
+  // (both 76/76, no retries/flakes) in the 20261209-e2e-ci-walltime sweep.
+  // CI keeps retries:1 on top; workers default to PW_WORKERS (matrix: 4 on
+  // Windows/Ubuntu, 2 on macOS Intel which is sharded 1/2×2 instead — see
+  // e2e.yml). Browser downloads are cached in e2e.yml (no extra runner
+  // minutes on the unsharded legs).
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
-  workers: isCI ? 2 : 4,
+  // PW_WORKERS lets e2e.yml dial the macOS Intel runner down to 2 (it flakes
+  // at 4 under load and is sharded instead); unset/0 falls back to 4.
+  workers: isCI ? ciWorkers : 4,
   reporter: isCI ? [['html', { open: 'never' }], ['list']] : 'list',
   use: {
     baseURL: 'http://localhost:1420',

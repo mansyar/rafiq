@@ -13,15 +13,15 @@
   - `scripts/native-smoke.test.mjs`, `scripts/native-smoke-installed.test.mjs`
   - `src-tauri/Cargo.toml` (smoke-isolated profile only)
 - **Tasks:**
-  - [ ] P1.T1: Step-level profile of both jobs on a PR run: cache restore
+  - [x] P1.T1: Step-level profile of both jobs on a PR run: cache restore
     vs compile vs NSIS bundle/install vs launch/IPC timings, cold vs warm;
     record the dominant cost and the lever decision for each candidate
     (target caching, smoke profile, dedupe). covers: FR-1, AC-1
-  - [ ] P1.T2: Optimize both jobs per profile evidence (cache/profile
+  - [x] P1.T2: Optimize both jobs per profile evidence (cache/profile
     changes confined to the Touches list); keep both proofs, evidence
     uploads, and self-tests intact. covers: FR-1, FR-2, FR-3, AC-1, AC-2,
     AC-3
-  - [ ] P1.T3: Verify on the track PR: both Windows jobs ≤ 6 min warm
+  - [x] P1.T3: Verify on the track PR: both Windows jobs ≤ 6 min warm
     (cold time recorded), full proofs green, PR CI 12/12, release profile
     diff-clean. covers: FR-2, AC-2, AC-3, AC-4
 - **Verification:** track PR CI job durations (Windows jobs warm);

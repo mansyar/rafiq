@@ -36,4 +36,5 @@
 - [x] **Track: Dependency and toolchain sweep (RM-16)** - [20261209-dependency-sweep](./archive/20261209-dependency-sweep/index.md) - chore - low
 - [x] **Track: Fast inner test loop: tiered lanes and parallel e2e** - [20261209-fast-test-loop](./archive/20261209-fast-test-loop/index.md) - chore - medium
 - [x] **Track: CI wall time: cut the macOS native-smoke job** - [20261209-ci-walltime-macos-smoke](./archive/20261209-ci-walltime-macos-smoke/index.md) - chore - medium
+- [ ] **Track: Coverage expansion: worst-covered modules and threshold ratchet** - [20261209-coverage-expansion](./tracks/20261209-coverage-expansion/index.md) - chore - medium
 

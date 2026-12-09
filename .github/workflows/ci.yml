@@ -371,6 +371,14 @@ jobs:
     timeout-minutes: 40
     env:
       CARGO_INCREMENTAL: "0"
+      # Smoke-only tuning: these env vars are job-scoped, so the shipped
+      # release profile and release.yml are unaffected. What the job proves
+      # (release binary driven via WebDriver/Xvfb, seeded migration, real
+      # IPC, restart persistence) is unchanged.
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "0"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: "off"
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

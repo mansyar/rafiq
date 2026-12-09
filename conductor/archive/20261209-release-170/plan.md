@@ -87,7 +87,7 @@ Phase 3 and never merges on its own authority.
 
 ### Tasks
 
-- [ ] **P4.T1** Merge-commit the PR, push annotated tag `v1.7.0`, confirm
+- [x] **P4.T1** Merge-commit the PR, push annotated tag `v1.7.0`, confirm
   `release.yml` publishes all assets (NSIS, DMG, `.app.tar.gz`,
   AppImage/deb/rpm, `latest.json`, `.sig`) (FR-6).
   - covers: FR-6, AC-4

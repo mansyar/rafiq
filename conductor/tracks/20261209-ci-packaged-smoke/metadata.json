@@ -19,9 +19,9 @@
     "tasks_done": 3
   },
   "last_checkpoint": null,
-  "review_verdict": null,
-  "review_rounds": 0,
-  "doc_sync": null,
+  "review_verdict": "PASS WITH FINDINGS",
+  "review_rounds": 1,
+  "doc_sync": "README.md updated with native:smoke:installed (2026-12-09)",
   "pr_url": null,
   "reverted_at": null,
   "revert_commit": null,

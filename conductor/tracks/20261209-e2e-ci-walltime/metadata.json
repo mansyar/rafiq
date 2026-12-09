@@ -2,7 +2,7 @@
   "id": "20261209-e2e-ci-walltime",
   "title": "E2E CI wall time: parallelise the three OS legs",
   "type": "chore",
-  "status": "new",
+  "status": "in_progress",
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-09T22:47:32+11:00",

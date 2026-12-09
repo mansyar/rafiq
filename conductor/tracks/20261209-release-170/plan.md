@@ -15,7 +15,7 @@ Phase 3 and never merges on its own authority.
   `src-tauri/Cargo.toml`, `crates/rafiq-core/Cargo.toml`, `Cargo.lock`,
   `CHANGELOG.md`, `conductor/tech-stack.md`
 - **Verification:** `pnpm verify` (version-check catches any missed value)
-- **Status:** pending
+- **Status:** verified
 
 ### Tasks
 
@@ -42,14 +42,14 @@ Phase 3 and never merges on its own authority.
   `pnpm test:a11y`, ≥80% changed-line coverage (`scripts/diff-coverage.mjs`),
   unsigned packaging (`scripts/tauri-unsigned.json` config),
   `pnpm native:smoke`, `pnpm native:compat`
-- **Status:** pending
+- **Status:** verified
 
 ### Tasks
 
-- [ ] **P2.T1** Run the full local gate and record results in
+- [x] **P2.T1** Run the full local gate and record results in
   `verification/phase-2.md` (FR-4).
   - covers: FR-4, AC-3
-- [ ] **P2.T2** Build unsigned release artifacts and run packaged smoke +
+- [x] **P2.T2** Build unsigned release artifacts and run packaged smoke +
   compatibility checks; record evidence (FR-4).
   - covers: FR-4, AC-3
 

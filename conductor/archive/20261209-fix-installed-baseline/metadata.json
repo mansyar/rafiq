@@ -7,7 +7,7 @@
   "description": "Fix installed-app startup panic and ship 1.7.1",
   "branch": "bugfix/20261209-fix-installed-baseline",
   "base_branch": "main",
-  "pr": null,
+  "pr": "https://github.com/mansyar/rafiq/pull/41",
   "phases_completed": 2,
   "phases_total": 2,
   "review_verdict": "PASS_WITH_FINDINGS"

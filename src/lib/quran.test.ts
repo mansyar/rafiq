@@ -1,12 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DEFAULT_QURAN_TRANSLATION,
+  displayTranslation,
+  formatAyahNumber,
+  getQuranTranslation,
+  getSurah,
   isQuranTranslation,
+  listSurahs,
   QURAN_TRANSLATIONS,
+  searchSurahs,
+  setQuranTranslation,
   shouldShowBismillah,
   translationKey,
 } from './quran';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+
+const invokeMock = vi.mocked(invoke);
 
 describe('quran helpers', () => {
   it('recognizes valid translations', () => {
@@ -37,5 +49,51 @@ describe('quran helpers', () => {
     expect(shouldShowBismillah(2)).toBe(true);
     expect(shouldShowBismillah(9)).toBe(false);
     expect(shouldShowBismillah(114)).toBe(true);
+  });
+
+  it('displayTranslation preserves text verbatim (footnote markers included)', () => {
+    expect(displayTranslation('In His name [1]')).toBe('In His name [1]');
+    expect(displayTranslation('')).toBe('');
+  });
+
+  it('formatAyahNumber stringifies the number', () => {
+    expect(formatAyahNumber(1)).toBe('1');
+    expect(formatAyahNumber(286)).toBe('286');
+  });
+});
+
+describe('quran Tauri invoke wrappers', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    invokeMock.mockResolvedValue(undefined);
+  });
+
+  it('listSurahs / getSurah pass results through', async () => {
+    invokeMock.mockResolvedValue([{ id: 1, name_transliteration: 'Al-Fatihah' }]);
+    await expect(listSurahs()).resolves.toEqual([{ id: 1, name_transliteration: 'Al-Fatihah' }]);
+    expect(invokeMock).toHaveBeenLastCalledWith('list_surahs');
+
+    invokeMock.mockResolvedValue({ id: 2, ayah_count: 286 });
+    await expect(getSurah(2)).resolves.toEqual({ id: 2, ayah_count: 286 });
+    expect(invokeMock).toHaveBeenLastCalledWith('get_surah', { id: 2 });
+  });
+
+  it('searchSurahs sends limit null by default and the explicit limit when given', async () => {
+    invokeMock.mockResolvedValue([]);
+    await searchSurahs('fati');
+    expect(invokeMock).toHaveBeenLastCalledWith('search_surahs', { query: 'fati', limit: null });
+    await searchSurahs('fati', 4);
+    expect(invokeMock).toHaveBeenLastCalledWith('search_surahs', { query: 'fati', limit: 4 });
+  });
+
+  it('getQuranTranslation / setQuranTranslation round-trip', async () => {
+    invokeMock.mockResolvedValue('clear');
+    await expect(getQuranTranslation()).resolves.toBe('clear');
+    expect(invokeMock).toHaveBeenLastCalledWith('get_quran_translation');
+
+    await setQuranTranslation('kemenag');
+    expect(invokeMock).toHaveBeenLastCalledWith('set_quran_translation', {
+      translation: 'kemenag',
+    });
   });
 });

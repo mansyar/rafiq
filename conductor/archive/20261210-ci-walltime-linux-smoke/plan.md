@@ -16,7 +16,11 @@
   ≤ 3m30s; `gh api` step durations before/after recorded in
   `verification/phase-1.md`; `git diff --name-only` confined to `ci.yml` +
   conductor artifacts; native smoke self-tests pass locally.
-- **Status:** pending
+- **Status:** verified
+- **Result:** PR run 48323566490 Linux job 3m27s (baseline 6.97m), build+drive
+  143s (baseline 334s), 15/15 checks green, evidence artifact uploaded.
+- **Checkpoint:** 3cddeca
+- **Evidence:** `verification/phase-1.md`, `verification/integrated.md`, `review.md`
 
 ### Tasks
 
@@ -34,8 +38,8 @@
     smoke self-tests locally using the same command as the CI "Native smoke
     self-tests" step, plus `pnpm check:ui`.
 
-- [ ] **P1.T2: Prove parity and timing on the PR run** — covers: FR-3
-  - [ ] **P1.T2.1: PR CI evidence** — after PR creation, watch CI; pull the PR
+- [x] **P1.T2: Prove parity and timing on the PR run** — covers: FR-3
+  - [x] **P1.T2.1: PR CI evidence** — after PR creation, watch CI; pull the PR
     run's Linux job step durations via `gh api`; confirm 15/15 checks green,
     evidence artifact uploaded, job ≤ 3m30s (record actuals and cache state);
     append before/after table to `verification/phase-1.md`. A red Linux job

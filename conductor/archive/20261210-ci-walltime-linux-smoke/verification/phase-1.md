@@ -6,7 +6,7 @@
 - **Branch:** chore/20261210-ci-walltime-linux-smoke
 - **Base commit:** 963a94a77e7098bf1176772b96ff91bc576bc994
 - **Head commit:** (recorded after commit in final report; baseline recorded before ci.yml edit)
-- **Result:** partial — P1.T1 local verification; AC-2/AC-3 pending PR run (P1.T2)
+- **Result:** verified — P1.T1 local + P1.T2 PR-run evidence (below)
 
 ## Baseline timing (P1.T1.1, recorded before editing ci.yml)
 
@@ -66,8 +66,8 @@ Per-step durations (computed from `started_at`/`completed_at`):
 | ID | Criterion | Evidence | Status |
 | --- | --- | --- | --- |
 | AC-1 | `git diff` shows only the Linux job env additions in `ci.yml` (plus conductor artifacts); `release.yml` / `Cargo.toml` untouched | Scope commands above; single-hunk diff in `native-smoke-linux` env | verified |
-| AC-2 | PR CI Linux native smoke job green with all 15 checks passing and evidence artifact uploaded | Not yet runnable locally; completes on the PR run under P1.T2 | pending-PR-run |
-| AC-3 | PR-run Linux job duration ≤ 3m30s, with before/after step durations recorded (baseline per FR-1) | Baseline recorded above (6.97m job / 5.57m build+drive / 0.78m apt); PR-run duration pending under P1.T2 | pending-PR-run |
+| AC-2 | PR CI Linux native smoke job green with all 15 checks passing and evidence artifact uploaded | PR run 48323566490 job 148372403200 success; artifact result.json ok:true, 15/15 checks passed (see P1.T2) | verified |
+| AC-3 | PR-run Linux job duration ≤ 3m30s, with before/after step durations recorded (baseline per FR-1) | PR job 207s = 3m27s vs baseline 418s = 6.97m (see P1.T2) | verified |
 | AC-4 | Native smoke self-tests pass locally and `pnpm check:ui` stays clean | `pnpm test:native-smoke` 89/89 pass; `pnpm check:ui` exit 0 | verified |
 
 NFR-1 (surgical scope: no script logic, no other jobs, no threshold/check changes) and NFR-2 (profile-dir contract: env overrides do not rename the Cargo profile directory; `target/release/rafiq` resolution unchanged in the untouched script) are satisfied by the confined diff above.
@@ -87,4 +87,20 @@ NFR-1 (surgical scope: no script logic, no other jobs, no threshold/check change
 - Result is `partial` at phase level only because AC-2/AC-3 are pending the PR run (P1.T2, driven by the primary after PR creation); they are not claimed verified here. P1.T1 itself (baseline-before-edit, Linux-job-only overrides, scope proof, local self-tests + `check:ui`) is complete.
 - Baseline-first ordering was honored: the baseline table above was written to this file before `ci.yml` was edited.
 - Per the brief, no push was performed; the primary creates the PR and runs P1.T2, which must show 15/15 checks and job duration ≤ 3m30s on the PR run.
+
+## P1.T2 — PR-run evidence (appended by primary, 2026-12-10)
+
+- PR: https://github.com/mansyar/rafiq/pull/52 (head at CI: a5e1593)
+- CI run: **48323566490** (success; all 13 checks passed incl. `Linux native smoke (WebDriver, Xvfb)`, `Rust (fmt, clippy, test, coverage)`, `Changed-line coverage (80%)`)
+- Linux job: **148372403200**, 2026-12-09T14:25:05Z → 14:28:32Z = **207s (3m27s) ≤ 3m30s**; conclusion success
+- Checks: evidence artifact `native-smoke-linux-evidence` (id 16296531707, 8118 bytes); `result.json` ok:true, **15/15 checks passed** (seed ×3, migration ×2, today/fajr/bookmark UI+DB ×5, restart ×5), binary `src-tauri/target/release/rafiq`
+- Cache state: tauri-driver served from cache (Install step skipped); Swatinem rust-cache restore on(PR runs restore-only per `save-if: main`)
+
+| Step | Baseline (run 48313415119) | PR run (48323566490) |
+| --- | ---: | ---: |
+| Job total | 418s (6.97m) | 207s (3m27s) |
+| Build, drive WebDriver and verify persistence | 334s (5.57m) | 143s (2m23s) |
+| Install WebKitGTK, WebDriver and Xvfb | 47s (0.78m) | 28s |
+
+Build+drive step cut 334s → 143s (−57%); job total 6.97m → 3m27s (−51%), inside the ≤3m30s target. AC-2/AC-3 verified; no hard-stop triggered (job green first attempt, no fallback values improvised).
 

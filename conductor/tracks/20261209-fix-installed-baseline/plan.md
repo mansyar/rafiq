@@ -39,7 +39,7 @@
   `CHANGELOG.md` (`[1.7.1]` section noting the v1.7.0 withdrawal),
   `conductor/tech-stack.md` (dated baseline note, applied by primary agent)
 - **Tasks:**
-  - [ ] P2.T1: Bump versions to `1.7.1`; write the `[1.7.1]` changelog
+  - [x] P2.T1: Bump versions to `1.7.1`; write the `[1.7.1]` changelog
     section (fix summary + v1.7.0 withdrawn/drafted note); confirm the
     `v1.7.0` release remains drafted and the tag untouched. covers: FR-4
   - [ ] P2.T2: Full local gate (`pnpm verify`, `pnpm audit:ci`, `pnpm
@@ -52,4 +52,5 @@
 - **Verification:** all CI checks green on the release PR; published
   installer launches and renders Quran content (AC-6); release assets
   complete with valid signatures.
-- **Status:** pending
+- **Status:** verified (local preparation; archive/PR/tag/published-installer
+  smoke are post-merge steps pending explicit approval)

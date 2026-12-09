@@ -14,7 +14,7 @@ Installed-app startup fix - production builds no longer take the workspace fallb
 ### Fixed
 
 - **Installed-app startup panic:** Production builds no longer take the `CARGO_MANIFEST_DIR` workspace fallback in the Quran load path. The installed 1.7.0 app could panic on startup with `committed quran.rafiqpack baseline must be readable: NotFound` because that fallback resolved the committed baseline pack through a path that exists only in the development workspace. Production now initializes the Quran store from the bundled resource pack and never performs a workspace filesystem read on the empty-store path. Regression coverage was added proving the store loads outside the workspace layout and that the fallback is test/dev-only.
-- **1.7.0 withdrawn:** Version 1.7.0 was withdrawn before publication — its GitHub release remains drafted and was never published. Install 1.7.1 instead.
+- **1.7.0 withdrawn:** Version 1.7.0 was published on 2026-12-09 and withdrawn the same day after the installed-app startup panic was reproduced; its GitHub release is now drafted (unpublished) and the `v1.7.0` tag is retained as history. Install 1.7.1 instead.
 
 The SQLite schema stays v4 and the Tauri command contract is unchanged at 56 commands. OS binaries remain unsigned (SmartScreen and Gatekeeper may warn on first run), while updater artifacts are signed with the existing release key.
 

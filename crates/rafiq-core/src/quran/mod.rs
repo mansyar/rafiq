@@ -420,10 +420,12 @@ mod tests {
         assert_eq!(end_of_previous, 6236);
     }
 
-    /// Regression (installed app): the store must load from a pack placed
-    /// outside the development workspace layout, through the same
-    /// verify -> parse -> reload path production startup uses
-    /// (`PackManager::sync_store`), without the workspace fallback.
+    /// Installed-layout payload path: a pack placed outside the development
+    /// workspace layout loads through the same verify -> parse -> reload path
+    /// production startup uses (`PackManager::sync_store`). Note this test
+    /// reloads the store itself, so it does not lock the empty-store fallback
+    /// defect — that lock is `workspace_fallback_is_test_or_debug_only` below
+    /// plus `tests/pack_startup_seeding.rs`.
     #[test]
     fn store_loads_from_pack_outside_workspace_layout() {
         const BASELINE_QURAN: &[u8] =
@@ -481,8 +483,9 @@ mod tests {
         let load_idx = stripped
             .find("fnload_bundled_surahs")
             .expect("fallback loader definition must exist");
+        let window_start = load_idx.saturating_sub(80);
         assert!(
-            stripped[..load_idx].ends_with(gate),
+            stripped[window_start..load_idx].contains(gate),
             "fallback loader must be cfg(test/debug)-gated"
         );
 

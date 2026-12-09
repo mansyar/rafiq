@@ -39,5 +39,5 @@
 - [x] **Track: CI wall time: cut the Windows native-smoke jobs** - [20261209-ci-walltime-windows-smoke](./archive/20261209-ci-walltime-windows-smoke/index.md) - chore - medium
 - [x] **Track: Coverage expansion: worst-covered modules and threshold ratchet** - [20261209-coverage-expansion](./archive/20261209-coverage-expansion/index.md) - chore - medium
 - [x] **Track: E2E CI wall time: parallelise the three OS legs** - [20261209-e2e-ci-walltime](./tracks/20261209-e2e-ci-walltime/index.md) - chore - medium
-- [~] **Track: Dev dependency majors: vitest 5 and jest-dom 8 upgrade** - [20261209-dev-majors-upgrade](./tracks/20261209-dev-majors-upgrade/index.md) - chore - low
+- [x] **Track: Dev dependency majors: vitest 5 and jest-dom 8 upgrade** - [20261209-dev-majors-upgrade](./archive/20261209-dev-majors-upgrade/index.md) - chore - low
 

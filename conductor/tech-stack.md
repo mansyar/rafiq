@@ -497,8 +497,12 @@ the coverage/target layout aligned.
 > pool on Windows, where fork-per-file spawn + jsdom churn dominated), and
 > `src/test/setup.ts` loads Testing Library + jest-dom **lazily, only in DOM
 > environments**, so pure-node suites skip that import (aggregate setup CPU
-> 143s → ~53s). Lanes: `pnpm test:fast` (`vitest run --changed`) while editing
-> (widens to the full suite when config/setup files change), targeted
+> 143s → ~53s). Lanes: `pnpm test:fast` (`vitest run --changed origin/main`,
+> requires a fetched `origin/main`) while editing — tests related to branch
+> changes, committed or not; bare `--changed` without a ref only sees
+> uncommitted files and exits 0 running nothing on a clean tree, so never use
+> it as a gate; widens to the full suite when config/setup files change.
+> Targeted
 > `pnpm exec vitest run <path>` / `pnpm test:watch` for single suites,
 > `pnpm test` before committing, `pnpm test:coverage` +
 > `pnpm test:diff-coverage` before pushing product-code changes, `pnpm e2e`

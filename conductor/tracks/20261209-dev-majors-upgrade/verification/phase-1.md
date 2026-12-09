@@ -100,3 +100,18 @@ Snapshot churn: none — `git status` shows only `package.json` + `pnpm-lock.yam
 - Baseline wall time for the first `pnpm test` (69.3s, Duration 62.36s) was a cold run; warm baseline coverage run was 19.08s Duration. After-bump runs (16–18s Duration) show no threads→forks silent fallback.
 - jest-dom 8.0.0 markdown: its `exports` map still includes `./vitest`; matcher set unchanged (suite passes, including all jest-dom matcher usages).
 - PR CI frontend + e2e jobs (AC-5 remainder) to be checked by primary after PR creation; CI node must satisfy vitest 5 engines `^22.12.0 || ^24.0.0 || >=26.0.0`.
+
+## Primary verification
+
+Primary (orchestrator) independently re-ran on checkpoint 4b321e7 (single phase commit; squash guard can_squash=true but single-commit range so no-op, checkpoint retained):
+
+| Layer | Command | Exit | Summary |
+|---|---|---|---|
+| unit | pnpm test | 0 | 65 files, 733 passed, Duration 16.81s, wall 18.6s (vitest v5.1.2) |
+| coverage | pnpm test:coverage | 0 | 733 passed; 93.61/86.57/94.33/95.77 vs thresholds 90/84/91/93 unchanged; wall 21.1s |
+| unit | pnpm test:fast | 0 | 733 passed, Duration 17.38s |
+| static | pnpm check:ui | 0 | biome 252 files clean, tsc clean |
+| deps | pnpm outdated vitest @vitest/coverage-v8 @testing-library/jest-dom jsdom | 0 | no output (none listed) |
+
+Phase guard: working_tree.clean=true, state/secret violations none, single reported commit 4b321e7 in phase_base..HEAD. Diff manually verified: package.json + pnpm-lock.yaml + this evidence only; vite.config.ts thresholds/exclusions and src/test/setup.ts untouched.
+

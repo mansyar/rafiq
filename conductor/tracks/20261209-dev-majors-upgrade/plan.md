@@ -18,23 +18,26 @@
   `pnpm check:ui`, and local `pnpm e2e` pass with baseline-equal counts; PR CI
   frontend + e2e jobs green; integrated verification runs the workflow
   `verify_phase` command.
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 4b321e7
+- **Evidence:** conductor/tracks/20261209-dev-majors-upgrade/verification/phase-1.md
 
 ### Tasks
 
-- [ ] **P1.T1: Baseline, bump, and compat migrate** — covers: FR-1, FR-2, FR-4
-  - [ ] **P1.T1.1: Record baseline on current majors** — test count/pass,
+- [x] **P1.T1: Baseline, bump, and compat migrate** — covers: FR-1, FR-2, FR-4
+  - [x] **P1.T1.1: Record baseline on current majors** — test count/pass,
     coverage summary vs thresholds 90/84/91/93, suite wall time
-  - [ ] **P1.T1.2: Bump vitest + @vitest/coverage-v8 → latest 5.x and
+  - [x] **P1.T1.2: Bump vitest + @vitest/coverage-v8 → latest 5.x and
     @testing-library/jest-dom → latest 8.x**; resolve peer conflicts
     explicitly (jsdom only if vitest 5 requires), record exact versions
-  - [ ] **P1.T1.3: Migrate compat only** — vite.config.ts test-block option
+  - [x] **P1.T1.3: Migrate compat only** — vite.config.ts test-block option
     renames and/or jest-dom import path in src/test/setup.ts as the majors
     require; thresholds and exclusions untouched
-- [ ] **P1.T2: Prove parity locally and on PR CI** — covers: FR-3, AC-1..AC-5
-  - [ ] **P1.T2.1: Full validation** — `pnpm test` (baseline-equal count),
+- [x] **P1.T2: Prove parity locally and on PR CI** — covers: FR-3, AC-1..AC-5
+  - [x] **P1.T2.1: Full validation** — `pnpm test` (baseline-equal count),
     `pnpm test:coverage` (unchanged thresholds pass), `pnpm test:fast`,
     `pnpm check:ui`, local `pnpm e2e`
-  - [ ] **P1.T2.2: Evidence file** — baseline vs after (counts, coverage %,
+  - [x] **P1.T2.2: Evidence file** — baseline vs after (counts, coverage %,
     wall time, exact versions, any snapshot churn review), PR CI frontend +
     e2e green

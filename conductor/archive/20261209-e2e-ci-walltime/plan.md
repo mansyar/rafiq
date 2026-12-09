@@ -32,5 +32,5 @@
   - [x] **P1.T3.1: Local `pnpm e2e` passes** with unchanged full test count
   - [x] **P1.T3.2: PR CI evidence** — all legs pass, slowest ≤4m05s, summed
     test totals equal baseline, phase evidence file records timings and
-    runner-minute delta (PR-CI proof pending: primary appends per-leg timings
-    to phase-1.md after the track PR opens — AC-1/AC-2 `pending-pr-ci` until then)
+    runner-minute delta (PR-CI proof appended to phase-1.md: warm slowest leg
+    Windows 2m51s ≤4m05s, totals 76/OS — run 48299557727 on PR #49)

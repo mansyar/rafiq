@@ -2,11 +2,11 @@
   "id": "20261209-e2e-ci-walltime",
   "title": "E2E CI wall time: parallelise the three OS legs",
   "type": "chore",
-  "status": "in_progress",
+  "status": "complete",
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-09T22:47:32+11:00",
-  "updated_at": "2026-12-09T22:47:32+11:00",
+  "updated_at": "2026-12-09T23:27:24+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261209-e2e-ci-walltime",
@@ -18,14 +18,14 @@
     "tasks_total": 3,
     "tasks_done": 3
   },
-  "last_checkpoint": "ff548f2a68cc0a7784203e84b3336b625f996496",
+  "last_checkpoint": "d2f6dff912ace80bf713eaac3b782b585ec3affc",
   "review_verdict": "PASS",
   "review_rounds": 1,
-  "doc_sync": "pending",
-  "pr_url": null,
+  "doc_sync": "updated",
+  "pr_url": "https://github.com/mansyar/rafiq/pull/49",
   "reverted_at": null,
   "revert_commit": null,
   "revert_pr_url": null,
-  "archived_at": null,
-  "archive_path": null
+  "archived_at": "2026-12-09T23:27:24+11:00",
+  "archive_path": "conductor/archive/20261209-e2e-ci-walltime"
 }

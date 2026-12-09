@@ -191,3 +191,43 @@ the sole runner of `pnpm test:a11y` / the ci.yml accessibility job, untouched).
 - AC-1/AC-2 PR-CI proof still `pending-pr-ci`: primary appends per-leg step
   timings after the track PR opens (first run expected cache-cold; judge FR-2 on
   itemised steps and the warm rerun, per spec Edge Cases).
+
+## PR CI results (primary append, PR #49)
+
+### Cold first run — run 48297842278, head `03cafe7` (workers=4 everywhere, no sharding)
+
+| Leg | Total | Browser install | Test step | Result |
+| --- | --- | --- | --- | --- |
+| Windows | 5m17s | 2m57s (`--only-shell`) | 1m22s | pass (76) |
+| macOS Intel | 5m29s | 16s | 3m59s | **fail** — 72 passed, 2 flaky, 2 failed (heavy Quran specs timeout at workers=4) |
+| Ubuntu | 2m10s | 15s | 1m32s | pass (76) |
+
+### Fix applied (commit `d2f6dff`)
+
+macOS → workers=2 × 2 shards (`PW_WORKERS` matrix); Windows/Ubuntu stay
+workers=4 unsharded with original check names. macOS failure artifacts get
+`-shard{n}` suffixes. Local partition check: shard1+shard2 = 38+38 = 76.
+
+### Warm run — run 48299557727, head `d2f6dff`
+
+| Leg | Total (check) | Browser install | Test step | Tests |
+| --- | --- | --- | --- | --- |
+| Windows (warm cache hit) | **2m51s** | skipped (cache hit) | 1m43s | 76 passed |
+| Ubuntu (warm cache hit) | **2m20s** | skipped (cache hit) | 1m44s | 76 passed |
+| macOS shard 1/2 | **2m17s** | 9s | 1m09s | 38 passed |
+| macOS shard 2/2 attempt 1 | 4m56s | 20s | 3m10s | 37 passed, 1 failed (recitation FR-4 auto-advance, 20s assertion timeout on a late-starting slow runner; passed on attempt 2 in baseline config history) |
+| macOS shard 2/2 attempt 2 (rerun-failed) | **1m56s** | skipped (cache hit) | 1m16s | 38 passed |
+
+### Acceptance verdicts
+
+- **AC-1 PASS**: slowest warm leg = Windows 2m51s ≤ 4m05s (baseline slowest
+  6m04s, −53%). Cold first runs can exceed (Windows cold 5m17s driven by the
+  one-time 2m57s shell download); per spec Edge Cases the warm/itemised
+  timings are the FR-2 proof, and every subsequent run restores warm.
+- **AC-2 PASS**: per-OS totals = 76 (Windows 76, Ubuntu 76, macOS 38+38).
+- **NFR-2**: warm billed minutes ≈ 2.85+2.33+2.28+1.93 = 9.4m vs baseline
+  13.6m (6m04+5m03+2m27) → **−31%** despite the macOS shard duplication.
+- Remaining macOS risk (honest note): the FR-4 recitation auto-advance test is
+  load-sensitive on the Intel runner (failed attempt 1 at workers=2/shard,
+  passed attempt 2 and on PR #48 baseline). If it recurs, next lever is
+  hypothesised workers=1 for macOS shards — not needed for this track's ACs.

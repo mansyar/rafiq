@@ -250,11 +250,14 @@ function launchApp({ bundlePath, dataDir, appLogPath, onLine }) {
 function runBuild(log, configPath) {
   const command = `pnpm tauri build --config "${configPath}"`;
   log(`Building packaged app (${command})`);
+  const startedAt = Date.now();
   const build = spawnSync(command, { cwd: ROOT, stdio: 'inherit', shell: true });
   if (build.status !== 0) {
     throw new Error(`tauri build failed with exit code ${build.status}`);
   }
-  log('Build finished');
+  const buildMs = Date.now() - startedAt;
+  log(`Build finished in ${buildMs}ms`);
+  return buildMs;
 }
 
 async function main() {
@@ -311,6 +314,7 @@ async function main() {
     startedAt: new Date().toISOString(),
     finishedAt: null,
     durationMs: null,
+    timings: { buildMs: null, launchToMigrationMs: null, sigtermMs: null, totalMs: null },
     bundlePath: null,
     artifactsDir: null,
     dataDir: null,
@@ -346,6 +350,15 @@ async function main() {
     if (!passed) throw new Error(message);
     return passed;
   };
+  /** One-line phase summary; `totalMs` is captured at the moment of logging. */
+  const logTimings = () => {
+    const totalMs = Date.now() - startedAt;
+    result.timings.totalMs = totalMs;
+    const { buildMs, launchToMigrationMs, sigtermMs } = result.timings;
+    log(
+      `Timings build_ms=${buildMs ?? 'null'} launch_to_migration_ms=${launchToMigrationMs ?? 'null'} sigterm_ms=${sigtermMs ?? 'null'} total_ms=${totalMs}`,
+    );
+  };
 
   let dataDir = null;
   let dbPath = null;
@@ -366,11 +379,17 @@ async function main() {
       skipped: options.skipBuild,
       configPath,
       command: `pnpm tauri build --config "${configPath}"`,
+      profileEnv: {
+        optLevel: process.env.CARGO_PROFILE_RELEASE_OPT_LEVEL ?? null,
+        codegenUnits: process.env.CARGO_PROFILE_RELEASE_CODEGEN_UNITS ?? null,
+        lto: process.env.CARGO_PROFILE_RELEASE_LTO ?? null,
+        rustcWrapper: process.env.RUSTC_WRAPPER ?? null,
+      },
     };
     if (options.skipBuild) {
       log('Skipping build (--skip-build); the existing bundle must come from an equivalent build');
     } else {
-      runBuild(log, configPath);
+      result.timings.buildMs = runBuild(log, configPath);
     }
 
     const bundlePath = resolveBundlePath();
@@ -443,6 +462,7 @@ async function main() {
       },
     });
     log(`Launched packaged app pid ${child.pid} with TAURI_E2E_APP_DATA_DIR=${dataDir}`);
+    const launchedAt = Date.now();
 
     const poll = await pollSchemaVersion({
       dbPath,
@@ -459,6 +479,7 @@ async function main() {
       { version: poll.version, timedOut: poll.timedOut },
     );
     log(`Migration reached schema v${poll.version}`);
+    result.timings.launchToMigrationMs = Date.now() - launchedAt;
 
     const finalSnapshot = readDatabaseSnapshot(dbPath);
     const finalSettings = readSettings(dbPath);
@@ -552,6 +573,7 @@ async function main() {
       log('No window/tray startup log line is printed by src-tauri; recorded the DB/setup fallback fields in result.json');
     }
 
+    const sigtermStartedAt = Date.now();
     const stop = await stopApp(child, log, { platform: 'darwin' });
     const exited = await waitForExit(child, 1_000);
     result.exit = {
@@ -576,6 +598,7 @@ async function main() {
     log(
       `SIGTERM ended with code ${exited.code} (signal ${exited.signal}), escalated=${stop.escalated}`,
     );
+    result.timings.sigtermMs = Date.now() - sigtermStartedAt;
 
     result.finalDbPath = copyDatabase(dbPath, artifactsDir, 'final-rafiq.db');
     const expected = {
@@ -589,6 +612,7 @@ async function main() {
     if (problems.length > 0) {
       throw new Error(`macOS smoke result failed validation:\n- ${problems.join('\n- ')}`);
     }
+    logTimings();
     log('All macOS launch-smoke assertions passed');
   } catch (error) {
     result.failure = {
@@ -623,8 +647,10 @@ async function main() {
       }
     }
     result.ok = result.failure === null && process.exitCode !== 1;
-    result.finishedAt = new Date().toISOString();
-    result.durationMs = Date.now() - startedAt;
+    const finishedAtMs = Date.now();
+    result.finishedAt = new Date(finishedAtMs).toISOString();
+    result.durationMs = finishedAtMs - startedAt;
+    if (result.timings.totalMs === null) result.timings.totalMs = result.durationMs;
     result.logTail = captureLogTail([...harnessLines, ...appLines], 50);
     writeResultJson(artifactsDir, result);
     writeLogFile(artifactsDir, logLines, 'native-smoke.log');

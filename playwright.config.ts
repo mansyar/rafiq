@@ -30,7 +30,7 @@ export default defineConfig({
   // load) vs --workers=4 97s (76/76); workers=2 93.8s vs workers=4 50.1s
   // (both 76/76, no retries/flakes) in the 20261209-e2e-ci-walltime sweep.
   // CI keeps retries:1 on top and now also uses workers=4 (hosted runners
-  // expose 4 cores); sharding was rejected in favour of workers + browser
+  // expose ≈4 cores; PR CI to confirm); sharding was rejected in favour of workers + browser
   // caching in .github/workflows/e2e.yml (no extra runner minutes).
   fullyParallel: true,
   forbidOnly: isCI,

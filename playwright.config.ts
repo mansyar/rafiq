@@ -24,10 +24,14 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   timeout: 30_000,
   expect: { timeout: 5_000 },
-  fullyParallel: false,
+  // Parallelism is safe here: every test gets a fresh Playwright page/context
+  // with its own mocked-Tauri localStorage, and the shared Vite webServer is
+  // read-only. Measured locally: serial 348.8s (75/76, one goto timeout under
+  // load) vs --workers=4 97s (76/76). CI keeps retries:1 on top.
+  fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
-  workers: 1,
+  workers: isCI ? 2 : 4,
   reporter: isCI ? [['html', { open: 'never' }], ['list']] : 'list',
   use: {
     baseURL: 'http://localhost:1420',

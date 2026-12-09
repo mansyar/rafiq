@@ -491,6 +491,29 @@ the coverage/target layout aligned.
 
 > **Note (2026-12-05):** Track `20261205-packaged-smoke-macos-linux` adds two packaged-smoke layers alongside the existing Windows one. CI job `native-smoke-macos` / **macOS native smoke (launch + migration)** on `macos-15-intel` builds the `.app`, seeds a schema-v2 database and proves migration to v4, seeded-row survival and a clean SIGTERM exit; it is **launch-only** because Tauri 2 has no macOS WebDriver and WKWebView exposes no CDP, so there is no way to drive or observe the real UI there. CI job `native-smoke-linux` / **Linux native smoke (WebDriver, Xvfb)** on `ubuntu-latest` builds the release binary and drives the real UI and IPC through `tauri-driver` + `WebKitWebDriver` under `xvfb-run`, proving the logged prayer and the 2:255 bookmark survive a restart. `tauri-driver` is a cached cargo-installed CI tool, never a project dependency. The platform-neutral harness (flags, seeding, SQLite assertions, artifacts, process control, WebDriver client) lives in `scripts/native/`, imported by all three OS entries so no seed/assert/artifact logic is duplicated; `pnpm native:smoke` dispatches to the host entry and forwards its arguments. The Windows smoke still runs on every pull request. Tray icon/menu/countdown/Quit remain a **manual** per-OS checklist (see `e2e/README.md`) because a real notification-area interaction cannot be driven from WebDriver. No runtime dependency, IPC command or `src-tauri` behaviour changed; the contract stays at 51 commands.
 
+> **Note (2026-12-09):** Track `20261209-fast-test-loop` tiers the inner loop
+> without removing anything from `pnpm verify` or CI. Vitest now runs on the
+> **threads pool** (isolation stays on; measured ~2.8× vs the default forks
+> pool on Windows, where fork-per-file spawn + jsdom churn dominated), and
+> `src/test/setup.ts` loads Testing Library + jest-dom **lazily, only in DOM
+> environments**, so pure-node suites skip that import (aggregate setup CPU
+> 143s → ~53s). Lanes: `pnpm test:fast` (`vitest run --changed origin/main`,
+> requires a fetched `origin/main`) while editing — tests related to branch
+> changes, committed or not; bare `--changed` without a ref only sees
+> uncommitted files and exits 0 running nothing on a clean tree, so never use
+> it as a gate; widens to the full suite when config/setup files change.
+> Targeted
+> `pnpm exec vitest run <path>` / `pnpm test:watch` for single suites,
+> `pnpm test` before committing, `pnpm test:coverage` +
+> `pnpm test:diff-coverage` before pushing product-code changes, `pnpm e2e`
+> when UI/e2e-relevant, and full `pnpm verify` (13 steps incl. Rust
+> fmt/clippy + `cargo test --workspace`) before a PR. Playwright is parallel
+> (`fullyParallel: true`, workers 4 locally / 2 in CI, retries/trace
+> unchanged; measured serial 348.8s → parallel 62–99s for 76 tests) — safe
+> because every test gets a fresh page/context with its own mocked-Tauri
+> localStorage behind a read-only shared Vite server. CI workflows and every
+> required check are unchanged; coverage semantics (`all: true`) unchanged.
+
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),
   Linux (AppImage/.deb/.rpm)

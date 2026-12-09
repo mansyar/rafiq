@@ -1,11 +1,10 @@
 // Shared Vitest setup: registers jest-dom matchers (toBeInTheDocument,
 // toBeDisabled, ...) and unmounts rendered trees between tests. Loaded via
-// `setupFiles` in vite.config.ts. Environment-agnostic — harmless for
-// node-env lib tests.
+// `setupFiles` in vite.config.ts. The DOM-only imports are loaded lazily
+// and only in a DOM environment, so pure-node suites (the majority) do not
+// pay the React Testing Library import cost per isolated file.
 
-import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
-import '@testing-library/jest-dom/vitest';
 
 // jsdom's HTMLMediaElement is a stub that reports every play/pause call as
 // "Not implemented", which floods test output and can hide real media errors.
@@ -16,6 +15,12 @@ if (typeof HTMLMediaElement !== 'undefined') {
   HTMLMediaElement.prototype.pause = vi.fn();
 }
 
-afterEach(() => {
-  cleanup();
-});
+if (typeof window !== 'undefined') {
+  const [{ cleanup }] = await Promise.all([
+    import('@testing-library/react'),
+    import('@testing-library/jest-dom/vitest'),
+  ]);
+  afterEach(() => {
+    cleanup();
+  });
+}

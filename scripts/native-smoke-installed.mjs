@@ -202,6 +202,7 @@ function runBundleBuild(log, configPath) {
   log(`Building unsigned NSIS bundle (${command})`);
   // shell:true mirrors native-smoke.mjs: on Windows pnpm resolves to a .cmd
   // shim that spawnSync cannot launch directly without a shell.
+  const startedAt = Date.now();
   const outcome = spawnSync(command, {
     cwd: ROOT,
     stdio: 'inherit',
@@ -211,7 +212,9 @@ function runBundleBuild(log, configPath) {
   if (outcome.status !== 0) {
     throw new Error(`pnpm tauri build failed (status ${outcome.status})`);
   }
-  log('Unsigned NSIS bundle built');
+  const buildMs = Date.now() - startedAt;
+  log(`Unsigned NSIS bundle built in ${buildMs}ms`);
+  return buildMs;
 }
 
 function silentInstall(installer, prefix, log) {
@@ -300,6 +303,8 @@ async function main() {
     ok: false,
     mode: 'installed',
     build: options.skipBuild ? 'reused' : 'built',
+    buildInfo: null,
+    timings: { buildMs: null, launchToMigrationMs: null, totalMs: null },
     installPrefix: null,
     dataDir: null,
     installer: null,
@@ -337,7 +342,20 @@ async function main() {
     );
     log(`Using free CDP port ${port} with unsigned config ${configPath}`);
 
-    if (!options.skipBuild) runBundleBuild(log, configPath);
+    result.buildInfo = {
+      skipped: options.skipBuild,
+      configPath,
+      command: `pnpm tauri build --config "${configPath}" --bundles nsis`,
+      profileEnv: {
+        optLevel: process.env.CARGO_PROFILE_RELEASE_OPT_LEVEL ?? null,
+        codegenUnits: process.env.CARGO_PROFILE_RELEASE_CODEGEN_UNITS ?? null,
+        lto: process.env.CARGO_PROFILE_RELEASE_LTO ?? null,
+        splitDebugInfo: process.env.CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO ?? null,
+        debug: process.env.CARGO_PROFILE_RELEASE_DEBUG ?? null,
+        rustcWrapper: process.env.RUSTC_WRAPPER ?? null,
+      },
+    };
+    if (!options.skipBuild) result.timings.buildMs = runBundleBuild(log, configPath);
 
     const installer = findInstaller();
     result.installer = installer;
@@ -378,6 +396,7 @@ async function main() {
     };
     log(`Seeded v2 database (${seedSnapshot.tables.join(', ')})`);
 
+    const launchedAt = Date.now();
     child = launchInstalled(installedExe, {
       dataDir,
       logPath: path.join(artifactsDir, 'installed-app.log'),
@@ -402,6 +421,7 @@ async function main() {
       `installed app must report schema version ${MIGRATED_SCHEMA_VERSION}`,
     );
     result.assertions.dbStatus = dbStatus;
+    result.timings.launchToMigrationMs = Date.now() - launchedAt;
     log(`Installed app reports db_status.version=${dbStatus?.version}`);
 
     const bookmarkArgs = { surahId: SMOKE_BOOKMARK.surahId };
@@ -425,6 +445,10 @@ async function main() {
     );
 
     assert.deepEqual(errors.pageErrors, [], 'installed app raised uncaught page errors');
+    result.timings.totalMs = Date.now() - startedAt;
+    log(
+      `Timings build_ms=${result.timings.buildMs ?? 'null'} launch_to_migration_ms=${result.timings.launchToMigrationMs ?? 'null'} total_ms=${result.timings.totalMs}`,
+    );
     log('All installed-package smoke assertions passed');
   } catch (error) {
     result.failure = { message: String(error?.message ?? error), stack: String(error?.stack ?? '') };
@@ -483,6 +507,7 @@ async function main() {
     result.ok = result.failure === null && process.exitCode !== 1;
     result.finishedAt = new Date().toISOString();
     result.durationMs = Date.now() - startedAt;
+    if (result.timings.totalMs === null) result.timings.totalMs = result.durationMs;
     writeResultJson(artifactsDir, result);
     writeLogFile(artifactsDir, logLines);
     writeLogFile(artifactsDir, appLogLines, 'installed-app.log');

@@ -190,6 +190,15 @@ jobs:
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: "0"
+      # Smoke-only tuning: these env vars are job-scoped, so the shipped
+      # release profile and release.yml are unaffected. What the job proves
+      # (build-tree launch, seeded migration, real IPC) is unchanged.
+      # No sccache: 100%-hit Windows builds reproducibly produced binaries
+      # that never reached WebView2 CDP (see verification/phase-1.md).
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "0"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: "off"
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -234,6 +243,16 @@ jobs:
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: "0"
+      # Smoke-only tuning: these env vars are job-scoped, so the shipped
+      # release profile and release.yml are unaffected. What the job proves
+      # (NSIS install outside the workspace, only the installed exe over CDP)
+      # is unchanged. No sccache: 100%-hit Windows builds reproducibly
+      # produced binaries that never reached WebView2 CDP (see
+      # verification/phase-1.md).
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "0"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: "off"
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

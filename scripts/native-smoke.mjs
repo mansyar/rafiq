@@ -80,6 +80,8 @@ function createEmptyResult() {
     startedAt: new Date().toISOString(),
     finishedAt: null,
     durationMs: null,
+    timings: { buildMs: null, launchToMigrationMs: null, totalMs: null },
+    build: null,
     exe: EXE_PATH,
     artifactsDir: null,
     dataDir: null,
@@ -419,6 +421,7 @@ function writeSmokeConfig(port, artifactsDir) {
 function runBuild(log, configPath) {
   const command = `pnpm tauri build --config "${configPath}" --no-bundle`;
   log(`Building packaged app (${command})`);
+  const startedAt = Date.now();
   const build = spawnSync(command, {
     cwd: ROOT,
     stdio: 'inherit',
@@ -427,7 +430,9 @@ function runBuild(log, configPath) {
   if (build.status !== 0) {
     throw new Error(`tauri build failed with exit code ${build.status}`);
   }
-  log('Build finished');
+  const buildMs = Date.now() - startedAt;
+  log(`Build finished in ${buildMs}ms`);
+  return buildMs;
 }
 
 async function main() {
@@ -460,10 +465,23 @@ async function main() {
   try {
     const port = await getFreePort();
     const smokeConfig = writeSmokeConfig(port, artifactsDir);
+    result.build = {
+      skipped: options.skipBuild,
+      configPath: smokeConfig,
+      command: `pnpm tauri build --config "${smokeConfig}" --no-bundle`,
+      profileEnv: {
+        optLevel: process.env.CARGO_PROFILE_RELEASE_OPT_LEVEL ?? null,
+        codegenUnits: process.env.CARGO_PROFILE_RELEASE_CODEGEN_UNITS ?? null,
+        lto: process.env.CARGO_PROFILE_RELEASE_LTO ?? null,
+        splitDebugInfo: process.env.CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO ?? null,
+        debug: process.env.CARGO_PROFILE_RELEASE_DEBUG ?? null,
+        rustcWrapper: process.env.RUSTC_WRAPPER ?? null,
+      },
+    };
     if (options.skipBuild) {
       log('Skipping build (--skip-build); the existing exe must have been built with the same CDP port');
     } else {
-      runBuild(log, smokeConfig);
+      result.timings.buildMs = runBuild(log, smokeConfig);
     }
     assert.ok(existsSync(EXE_PATH), `packaged exe not found at ${EXE_PATH}`);
     log(`Using packaged exe ${EXE_PATH}`);
@@ -495,6 +513,7 @@ async function main() {
     log(`Backed up the v2 seed to ${seedBackupPath}`);
 
     // ---- First run: migrate, render, IPC, write ----
+    const firstLaunchAt = Date.now();
     const firstApp = await startApp({
       dataDir,
       artifactsDir,
@@ -524,6 +543,7 @@ async function main() {
       MIGRATED_SCHEMA_VERSION,
       `db_status must report schema version ${MIGRATED_SCHEMA_VERSION} after migration`,
     );
+    result.timings.launchToMigrationMs = Date.now() - firstLaunchAt;
 
     const prayerTimes = await invoke(page, 'get_prayer_times', {
       date: localDate,
@@ -805,6 +825,10 @@ async function main() {
     if (problems.length > 0) {
       throw new Error(`smoke result failed validation:\n- ${problems.join('\n- ')}`);
     }
+    result.timings.totalMs = Date.now() - startedAt;
+    log(
+      `Timings build_ms=${result.timings.buildMs ?? 'null'} launch_to_migration_ms=${result.timings.launchToMigrationMs ?? 'null'} total_ms=${result.timings.totalMs}`,
+    );
     log('All native smoke assertions passed');
   } catch (error) {
     result.failure = { message: String(error?.message ?? error), stack: String(error?.stack ?? '') };
@@ -841,6 +865,7 @@ async function main() {
     result.ok = result.failure === null && process.exitCode !== 1;
     result.finishedAt = new Date().toISOString();
     result.durationMs = Date.now() - startedAt;
+    if (result.timings.totalMs === null) result.timings.totalMs = result.durationMs;
     writeResultJson(artifactsDir, result);
     writeLogFile(artifactsDir, logLines);
     console.log(`Artifacts: ${artifactsDir}`);

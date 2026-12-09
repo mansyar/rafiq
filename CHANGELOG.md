@@ -7,9 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-09
+
+Signed Content Packs and Mihrab - minisign-signed Quran, city, and daily-Hijri content packs with fail-closed minimum-version enforcement, and the Mihrab shell and Today hero redesign.
+
+### Added
+
+- **Signed Content Packs (PR #35):** Moved bundled Quran (`quran.json`) and city (`cities.json`) datasets out of compiled binary `include_str!` embeds into minisign-signed `.rafiqpack` application resources with SHA-256 and domain-invariant verification, live in-memory reload, strict anti-downgrade protection, 1-step rollback, reset to bundled, and automatic startup corruption recovery. Added five content-pack IPC commands (bringing the Tauri contract to 56 commands; SQLite stays schema v4) and a **Content packs** management section in Settings with full English and Indonesian localization.
+- **Daily-Hijri Signed Pack and Frontend Label (PR #36/#37):** Added a third signed content pack, `daily-hijri` (`PackId::DailyHijri` in Rust, `daily_hijri` in TypeScript), carrying the daily Hijri dataset through the same signed `.rafiqpack` pipeline as the Quran and cities packs, with `names.daily_hijri` English and Indonesian labels in the frontend so the pack is named correctly in the Content packs section.
+- **Minimum App Version Enforcement (PR #38):** `min_app_version` is now enforced fail-closed in `verify_contents` for all three pack types (`quran`, `cities`, and `daily-hijri`): a pack whose manifest requires a newer app version than the running app is rejected during verification rather than loaded.
+
 ### Changed
 
-- **Signed Content Packs (`20261207-content-packs`):** Moved bundled Quran (`quran.json`) and city (`cities.json`) datasets out of compiled binary `include_str!` embeds into minisign-signed `.rafiqpack` application resources with SHA-256 and domain-invariant verification, live in-memory reload, strict anti-downgrade protection, 1-step rollback, reset to bundled, and automatic startup corruption recovery. Added five content-pack IPC commands (bringing the Tauri contract to 56 commands; SQLite stays schema v4) and a **Content packs** management section in Settings with full English and Indonesian localization.
+- **Mihrab Redesign (PR #39):** The application shell is frozen while the Today page gains a hero with a live prayer countdown, and the Log, Calendar, and Quran pages are harmonized onto the same Mihrab visual language.
+
+The SQLite schema stays v4 and the Tauri command contract is 56 commands. OS binaries remain unsigned (SmartScreen and Gatekeeper may warn on first run), while updater artifacts are signed with the existing release key.
 
 ## [1.6.1] - 2026-12-07
 

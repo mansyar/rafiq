@@ -31,5 +31,5 @@
 - [x] **Track: Mihrab UI redesign: frozen shell, Today hero, all-pages harmonization** — [20261209-mihrab-redesign](./archive/20261209-mihrab-redesign/index.md) — feature — medium
 - [x] **Track: Ship v1.7.0 "Signed Content Packs and Mihrab" release** - [20261209-release-170](./archive/20261209-release-170/index.md) - chore - medium
 - [x] **Track: Fix installed-app startup panic and ship 1.7.1** - [20261209-fix-installed-baseline](./archive/20261209-fix-installed-baseline/index.md) - bugfix - medium
-- [~] **Track: Add installed-layout packaged smoke to the PR gate** - [20261209-ci-packaged-smoke](./tracks/20261209-ci-packaged-smoke/index.md) - chore - medium
+- [x] **Track: Add installed-layout packaged smoke to the PR gate** - [20261209-ci-packaged-smoke](./tracks/20261209-ci-packaged-smoke/index.md) - chore - medium
 

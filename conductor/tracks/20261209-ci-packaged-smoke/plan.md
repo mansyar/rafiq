@@ -17,15 +17,15 @@
   - harness unit tests under `scripts/` (`test:native-smoke` suite) for
     any refactored shared code
 - **Tasks:**
-  - [ ] P1.T1: Build the installed-layout harness: unsigned package →
+  - [x] P1.T1: Build the installed-layout harness: unsigned package →
     silent install to prefix outside the repo → launch installed exe with
     isolated app-data → assert alive/responsive window + Quran reachable;
     capture stdout/stderr on failure. covers: FR-1, FR-4
-  - [ ] P1.T2: Wire the harness as a required Windows job in the PR gate
+  - [x] P1.T2: Wire the harness as a required Windows job in the PR gate
     (`ci.yml`), with artifact upload on failure; assess macOS/Linux
     installed-layout equivalents and either include or record deferral
     rationale in evidence. covers: FR-2
-  - [ ] P1.T3: Red/green proof: run harness green on current code; in a
+  - [x] P1.T3: Red/green proof: run harness green on current code; in a
     scratch worktree temporarily revert the Quran cfg-gate (PR #41) and
     show the harness goes red with the startup panic; record both runs in
     evidence (revert never committed). covers: FR-3

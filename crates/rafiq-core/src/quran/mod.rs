@@ -1,8 +1,10 @@
+#[cfg(any(test, debug_assertions))]
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(test, debug_assertions))]
 use crate::packs::verify_pack;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -33,8 +35,11 @@ struct QuranFile {
 
 static SURAHS: RwLock<Option<Arc<[Surah]>>> = RwLock::new(None);
 
-/// Workspace/test fallback: load the committed, signed baseline pack.
-/// Production initializes the store through `PackManager` instead.
+/// Workspace/dev fallback: load the committed, signed baseline pack from the
+/// development workspace layout. Test and debug builds only — production
+/// builds must never resolve that path, and production seeds the store
+/// through `PackManager` from bundled resources instead.
+#[cfg(any(test, debug_assertions))]
 fn load_bundled_surahs() -> Arc<[Surah]> {
     let packs_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/assets/packs");
     let bytes = std::fs::read(packs_dir.join("quran.rafiqpack"))
@@ -52,8 +57,19 @@ pub fn all_surahs() -> Arc<[Surah]> {
             return Arc::clone(surahs);
         }
     }
-    let mut guard = SURAHS.write().unwrap();
-    Arc::clone(guard.get_or_insert_with(load_bundled_surahs))
+    #[cfg(any(test, debug_assertions))]
+    {
+        let mut guard = SURAHS.write().unwrap();
+        Arc::clone(guard.get_or_insert_with(load_bundled_surahs))
+    }
+    #[cfg(not(any(test, debug_assertions)))]
+    {
+        // Production: `PackManager` seeds the store from bundled resources
+        // at startup, and `reload_surahs` overwrites unconditionally. Until
+        // seeding has run, return an empty snapshot without caching it, so
+        // no workspace path is touched and a later seeding load is observed.
+        Arc::from(Vec::<Surah>::new().into_boxed_slice())
+    }
 }
 
 /// Replace the live store after a pack install, rollback or reset.
@@ -402,5 +418,93 @@ mod tests {
             end_of_previous += surah.ayah_count as u32;
         }
         assert_eq!(end_of_previous, 6236);
+    }
+
+    /// Regression (installed app): the store must load from a pack placed
+    /// outside the development workspace layout, through the same
+    /// verify -> parse -> reload path production startup uses
+    /// (`PackManager::sync_store`), without the workspace fallback.
+    #[test]
+    fn store_loads_from_pack_outside_workspace_layout() {
+        const BASELINE_QURAN: &[u8] =
+            include_bytes!("../../../../src-tauri/assets/packs/quran.rafiqpack");
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock before epoch")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "rafiq-quran-installed-layout-{}-{stamp}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("create temp installed-layout dir");
+        let pack_path = dir.join("quran.rafiqpack");
+        std::fs::write(&pack_path, BASELINE_QURAN).expect("copy baseline pack to temp dir");
+
+        // The temp dir sits outside the workspace layout the fallback reads.
+        let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert!(
+            !pack_path.starts_with(workspace),
+            "temp pack must sit outside the workspace: {}",
+            pack_path.display()
+        );
+
+        // Same path as production startup: read the bytes from the installed
+        // location, verify with the embedded key, parse, reload the store.
+        let bytes = std::fs::read(&pack_path).expect("read copied pack");
+        let verified = verify_pack(&bytes).expect("copied baseline pack must verify");
+        let surahs = surahs_from_payload(&verified.payload).expect("verified payload must parse");
+        reload_surahs(surahs);
+
+        let loaded = all_surahs();
+        assert_eq!(loaded.len(), 114);
+        assert_eq!(loaded[0].id, 1);
+        assert_eq!(loaded[113].id, 114);
+        assert_eq!(get_surah(1).expect("surah 1").ayah_count, 7);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Architecture guard: the workspace fallback in the Quran load path must
+    /// stay test/debug-only. Scans this module's non-test source with
+    /// whitespace removed, so formatting changes do not break it.
+    #[test]
+    fn workspace_fallback_is_test_or_debug_only() {
+        let source = include_str!("mod.rs");
+        let production = source
+            .split("#[cfg(test)]")
+            .next()
+            .expect("module must have a cfg(test) section");
+        let stripped: String = production.chars().filter(|c| !c.is_whitespace()).collect();
+
+        let gate = "#[cfg(any(test,debug_assertions))]";
+        let load_idx = stripped
+            .find("fnload_bundled_surahs")
+            .expect("fallback loader definition must exist");
+        assert!(
+            stripped[..load_idx].ends_with(gate),
+            "fallback loader must be cfg(test/debug)-gated"
+        );
+
+        let all_idx = stripped
+            .find("pubfnall_surahs")
+            .expect("live-store accessor definition must exist");
+        assert!(load_idx < all_idx);
+
+        // Every workspace-path lookup sits inside the gated loader, i.e.
+        // before the accessor that production builds compile.
+        let needle = concat!("CARGO", "_MANIFEST_DIR");
+        for (idx, _) in stripped.match_indices(needle) {
+            assert!(
+                idx > load_idx && idx < all_idx,
+                "workspace fallback lookup outside the gated loader at {idx}"
+            );
+        }
+
+        // The production accessor branch is the cfg'd-out counterpart.
+        assert!(
+            stripped[all_idx..].contains("#[cfg(not(any(test,debug_assertions)))]"),
+            "production accessor path must be cfg(test/debug)-excluded"
+        );
     }
 }

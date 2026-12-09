@@ -29,5 +29,5 @@
 - [x] **Track: Add frontend `PackId` member and `names.daily_hijri` i18n label for the new pack status** — [20261209-daily-hijri-frontend-label](./archive/20261209-daily-hijri-frontend-label/index.md) — bug — medium
 - [x] **Track: Enforce min_app_version in verify_contents for quran/cities packs** — [20261209-enforce-min-app-version](./archive/20261209-enforce-min-app-version/index.md) — chore — low
 - [x] **Track: Mihrab UI redesign: frozen shell, Today hero, all-pages harmonization** — [20261209-mihrab-redesign](./archive/20261209-mihrab-redesign/index.md) — feature — medium
-- [~] **Track: Ship v1.7.0 "Signed Content Packs and Mihrab" release** — [20261209-release-170](./tracks/20261209-release-170/index.md) — chore — medium
+- [x] **Track: Ship v1.7.0 "Signed Content Packs and Mihrab" release** — [20261209-release-170](./archive/20261209-release-170/index.md) — chore — medium
 

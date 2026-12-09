@@ -63,11 +63,11 @@ Phase 3 and never merges on its own authority.
   `conductor/tracks.md`, `conductor/roadmap.md` (RM-22 retire)
 - **Verification:** PR shows 11/11 checks SUCCESS (`rust`, `frontend`,
   `accessibility`, `audit`, `diff-coverage`, 3-OS `e2e`, 3 native-smoke jobs)
-- **Status:** pending
+- **Status:** verified
 
 ### Tasks
 
-- [ ] **P3.T1** Write `pr.md`, archive the track, open the PR against `main`,
+- [x] **P3.T1** Write `pr.md`, archive the track, open the PR against `main`,
   tower-verify all 11 checks, then report `awaiting-merge` with `pr` and
   `head` (FR-5).
   - covers: FR-5, AC-3, AC-6

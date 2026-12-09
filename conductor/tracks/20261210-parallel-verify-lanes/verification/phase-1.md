@@ -1,98 +1,103 @@
-# Phase 1 Verification — Parallel-lane verify runner
+# Phase 1 verification evidence — parallel verify lanes (attempt 2)
 
-- **Track:** `20261210-parallel-verify-lanes`
-- **Phase:** 1 — Parallel-lane verify runner
-- **Date:** 2026-12-10
-- **Branch:** `chore/20261210-parallel-verify-lanes`
-- **Base/head at baseline:** `1103ba99242884111c671152b1e33c3667aa1624`
-- **Result:** `blocked`
+- Track: `20261210-parallel-verify-lanes`
+- Branch: `chore/20261210-parallel-verify-lanes`
+- Base (attempt 2): `ed400716bfed74395a49779da5a833d0c970181a`
+- Date: 2026-12-10
+- Status: **complete**
 
-## Summary
+## Result summary
 
-Per the phase brief (Task 1), the serial baseline was measured before any
-code change. The baseline failed on a pre-existing, unrelated gate
-(`pnpm check:rust`), so implementation stopped here rather than proceeding
-on a red baseline. No runner, test, `package.json`, or `conductor/workflow.md`
-changes were made.
-
-## Commands run
-
-| Command | Exit | Wall time | Summary |
-| --- | --- | --- | --- |
-| `pnpm verify` (serial baseline, timed) | 101 | 73.01s | All frontend/node steps passed; `pnpm check:rust` failed before `cargo test --workspace` could run. |
-| `rustc --version` / `cargo --version` / `rustup toolchain list` | 0 | — | `rustc 1.92.0`, `cargo 1.92.0`; only `stable-x86_64-pc-windows-msvc` / `1.92.0-x86_64-pc-windows-msvc (active, default)` installed. |
-
-## Baseline output (failing step)
-
-Steps that passed before the failure, in serial order:
-
-- `pnpm check:versions` — ok (`{"package":"1.7.1",...,"ok":true}`)
-- `pnpm check:ui` — Biome checked 255 files; `tsc --noEmit` passed
-- `pnpm test` — 65 files, 733 tests passed
-- `pnpm test:packs` — 7 passed
-- `pnpm test:audit` — 29 passed
-- `pnpm test:diff-coverage` — 21 passed
-- `pnpm test:native-smoke` — 89 passed
-- `pnpm test:schema-compat` — 13 passed
-
-Failing step: `pnpm check:rust`
-(`cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features -- -D warnings`)
-
-```text
-error: rustc 1.92.0 is not supported by the following packages:
-  tauri-plugin-dialog@2.9.0 requires rustc 1.94
-  tauri-plugin-dialog@2.9.0 requires rustc 1.94
-  tauri-plugin-dialog@2.9.0 requires rustc 1.94
-  tauri-plugin-fs@2.8.0 requires rustc 1.94
-  tauri-plugin-fs@2.8.0 requires rustc 1.94
-  tauri-plugin-fs@2.8.0 requires rustc 1.94
-Either upgrade rustc or select compatible dependency versions with
-`cargo update <name>@<current-ver> --precise <compatible-ver>`
-where `<compatible-ver>` is the latest version supporting rustc 1.92.0
-
-[ELIFECYCLE] Command failed with exit code 101.
-```
-
-`cargo test --workspace` did not run (serial `&&` chain stopped at
-`check:rust`).
-
-## Timing
-
-- **Serial baseline wall time:** 73.01s (warm, same machine; exit 101)
-- **Parallel wall time:** not measured — implementation did not proceed
-  per the brief's stop-on-red-baseline instruction.
-
-## FR / AC mapping
-
-| ID | Status | Evidence |
+| Requirement | Status | Evidence |
 | --- | --- | --- |
-| FR-1 | not implemented | Stopped at baseline per brief Task 1. |
-| FR-2 | not implemented | Stopped at baseline per brief Task 1. |
-| FR-3 | not implemented | Stopped at baseline per brief Task 1. |
-| FR-4 | not implemented | Stopped at baseline per brief Task 1. |
-| FR-5 | not implemented | Stopped at baseline per brief Task 1. |
-| FR-6 | not implemented | Stopped at baseline per brief Task 1. |
-| NFR-1 / NFR-2 | preserved | No files changed except this evidence file; no dependencies added. |
-| AC-1 | not met | `pnpm verify` exits 101 on the pre-existing Rust toolchain gate. |
-| AC-2 | not met | Runner not implemented; proven failure is the pre-existing toolchain mismatch above. |
-| AC-3 | not met | `scripts/verify.test.mjs` not created. |
-| AC-4 | not met | Baseline recorded (73.01s, failing); parallel time not measured because the phase stopped. |
-| AC-5 | met so far | Only this evidence file changed; no `.github/workflows` changes. |
-| AC-6 | not met | `conductor/workflow.md` unchanged. |
+| FR-1: `pnpm verify` runs Lane A and Lane B concurrently | implemented | `scripts/verify.mjs` (`LANES`, `runVerify` via `Promise.all`); concurrency unit test |
+| FR-2: serial within lanes; Lane B `cargo` steps never overlap | implemented | `runLane` awaits each step; Lane B non-overlap unit test |
+| FR-3: within-lane stop at first failure; other lane settles; failures aggregated; non-zero exit on any failure | implemented | unit tests for within-lane stop, both-lane aggregation, signal/no-code failure, all-pass zero |
+| FR-4: per-step timing lines + final summary; inherited stdio | implemented | `[verify] <step> ... ok (Xs)` lines and `[verify] summary: ...` in the parallel run log below |
+| FR-5: `conductor/workflow.md` synced (`verify_phase: "pnpm verify"`, lane model, `test:packs` in phase gate) | implemented | docs commit below |
 
-## Deviations / blockers
+## Timing (warm, same machine)
 
-- **Blocker (environment, pre-existing):** the installed Rust toolchain is
-  rustc 1.92.0, below the 1.94 minimum required by
-  `tauri-plugin-dialog@2.9.0` and `tauri-plugin-fs@2.8.0` in the committed
-  lockfile. CI uses floating `stable` (`dtolnay/rust-toolchain@stable`), so
-  the local toolchain is behind CI. Remediation is environmental (update
-  rustc to >= 1.94), outside this phase's confined file list; per the brief
-  it was not attempted and no unrelated scope was fixed.
-- No implementation deviations: the phase stopped at Task 1 as instructed.
+| Run | Command | Exit code | Wall time |
+| --- | --- | --- | --- |
+| Serial baseline (final pre-change run) | `pnpm verify` (previous serial chain) | 0 | **120.27s** |
+| Parallel lanes | `pnpm verify` (`node scripts/verify.mjs`) | 0 | **88.25s** (runner-internal summary: 10/10 steps in 80.21s) |
 
-## Next step to unblock
+Improvement: 120.27s → 88.25s wall (~27% faster). Both runs were warm
+(Cargo artifacts cached). For honesty, the full baseline attempt sequence
+was:
 
-1. Update the local Rust toolchain to rustc >= 1.94 (e.g. `rustup update stable`).
-2. Re-run the timed serial `pnpm verify` baseline; proceed with Phase 1
-   only if it exits 0.
+1. Cold run under rustc 1.100.1 (full Rust recompile): exit 0, 419.19s —
+   not comparable as a warm baseline.
+2. Second run under machine load: exit 1, 265.11s — flaky Vitest
+   `TestTimeoutError` (5000ms) in `quran-list.test.tsx` /
+   `command-palette.test.tsx` and a Vitest worker-start timeout. Unrelated
+   to this change (serial chain, pre-existing load flakiness).
+3. Warm rerun: exit 0, 120.27s — recorded as the serial baseline above.
+
+## Verification commands
+
+| Command | Result | Output summary |
+| --- | --- | --- |
+| `rustc --version` / `cargo --version` | pass | rustc 1.100.1 / cargo 1.100.1 after `rustup default stable-x86_64-pc-windows-msvc` (see Notes) |
+| `pnpm verify` (serial, pre-change, final warm run) | pass (exit 0) | All 10 gates passed incl. Vitest, Clippy `-D warnings`, `cargo test --workspace`; 120.27s |
+| `node --test scripts/verify.test.mjs` | pass | 7/7 tests pass |
+| `pnpm test:audit` | pass | 36/36 tests pass (29 existing + 7 new `verify.test.mjs` tests) |
+| `pnpm exec biome check scripts/verify.mjs scripts/verify.test.mjs` | n/a | Scripts are Biome-ignored (same as other `scripts/*.mjs`); lefthook Biome check passed on `package.json` commit |
+| `pnpm verify` (parallel lanes, timed) | pass (exit 0) | 10/10 steps ok in 88.25s wall; per-step lines interleaved across lanes (e.g. Lane B `cargo test --workspace ... ok (19.75s)` completed before Lane A `pnpm test ... ok (40.35s)`) |
+
+## Files changed
+
+- `scripts/verify.mjs` (new) — lane definitions, serial lane runner,
+  concurrent `Promise.all` aggregation, shell spawning mirroring
+  `scripts/native-smoke.mjs`.
+- `scripts/verify.test.mjs` (new) — `node:test` coverage: lane definitions
+  equal the previous serial gate set exactly, lanes concurrent (deferred
+  gates), Lane B never overlaps, within-lane stop, both-lane failure
+  aggregation, signal-with-no-code failure, all-pass exit 0.
+- `package.json` — `verify` → `node scripts/verify.mjs`; `test:audit`
+  appends `scripts/verify.test.mjs`.
+- `conductor/workflow.md` — `verify_phase: "pnpm verify"`; Before Committing
+  and Verification Strategy gate table updated to the lane model;
+  `pnpm test:packs` added to the gate (previously omitted from
+  `verify_phase`, now included via `pnpm verify`).
+
+## Commits
+
+- `79760914fcde2a524951c0e98274a8f2a895f259` feat(scripts): Add parallel-lane verify runner
+- `9c59558e53b45947dca349e840aa6aec65bbf41b` test(scripts): Cover verify runner lanes and failure semantics
+- `2c9f4efa88242872876d246286e7916f5a1c125d` chore(scripts): Run pnpm verify through the lane runner
+- `bad30cadfe5abec66a7d0096b34067e0af152b5b` docs(conductor): Sync verify_phase to pnpm verify lanes
+- (this evidence commit)
+
+## Notes / deviations
+
+- **Rust toolchain default (environment only, no repo change):** after
+  `rustup update stable` (rustc 1.100.1), the rustup default toolchain was
+  still pinned to the old named toolchain `1.92.0-x86_64-pc-windows-msvc`,
+  so plain `rustc`/`cargo` resolved to 1.92.0 and attempt 1's baseline
+  failed `check:rust` (`tauri-plugin-dialog@2.9.0` / `tauri-plugin-fs@2.8.0`
+  require rustc 1.94). Fixed with
+  `rustup default stable-x86_64-pc-windows-msvc`; no `rust-toolchain*` file
+  exists in the repo and none was added. This completes the orchestrator's
+  toolchain update intent; the MSRV failure was a compiler-version issue,
+  not a repo defect.
+- Baseline run 2 (above) failed only on Vitest timeouts under machine load;
+  the warm rerun passed. No retry-chasing beyond that single rerun.
+- No changes to `.github/workflows`, gate scripts, Cargo manifests,
+  lefthook, spec, or plan. One machine only; no cross-machine claims.
+
+## Primary verification (orchestrator, independent rerun)
+
+- Date: 2026-12-10
+- Command: `pnpm verify` (timed with a stopwatch, foreground)
+- Result: **exit 0**, wall **105.39s**, runner summary `10/10 steps passed in 104.05s`
+- Includes `pnpm test:audit` 36/36 (with the 7 new `verify.test.mjs` tests),
+  Vitest 733/733, and `cargo test --workspace` — all passing in the rerun.
+- Diff confinement re-checked by the orchestrator (`git diff --stat` vs phase
+  base `ed40071`): only `scripts/verify.mjs`, `scripts/verify.test.mjs`,
+  `package.json`, `conductor/workflow.md`, and this evidence file.
+- Note: `phase_guard.py` flags `conductor/workflow.md` as a conductor-state
+  touch, but it is an explicit planned `Touches` entry required by FR-6/AC-6,
+  so it is accepted as planned scope, not a violation.
+- Phase 1 accepted; task commits squashed to a single phase checkpoint.

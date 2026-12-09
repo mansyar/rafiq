@@ -48,7 +48,7 @@ commands:
   format: "pnpm format"
   typecheck: "pnpm exec tsc --noEmit"
   build: "pnpm build"
-  verify_phase: "pnpm check:versions && pnpm check:ui && pnpm test && pnpm test:audit && pnpm test:diff-coverage && pnpm test:native-smoke && pnpm test:schema-compat && pnpm check:rust && cargo test --workspace"
+  verify_phase: "pnpm verify"
 coverage:
   gate: 80
   scope: "new-code"
@@ -160,16 +160,24 @@ tests. Use them while iterating, then run the full gate before committing.
 pnpm verify
 ```
 
-`pnpm verify` first checks that all six version values agree
-(`pnpm check:versions`), then chains the UI static loop (`pnpm check:ui`: Biome
-and `tsc --noEmit`), Vitest, the audit severity tests (`pnpm test:audit`), the
-diff-coverage parser tests (`pnpm test:diff-coverage`), the native-smoke
-self-tests (`pnpm test:native-smoke`), the schema-compatibility tests
-(`pnpm test:schema-compat`), the Rust static loop (`pnpm check:rust`:
-workspace `cargo fmt --all --check` and workspace Clippy with `-D warnings`),
-and `cargo test --workspace`, which runs all 435 Rust tests (260 `rafiq-core`,
-169 app unit, 6 integration). It is the phase gate. `pnpm check:ui` and
-`pnpm check:rust` are developer loops, not substitutes for it.
+`pnpm verify` runs the same ten gates as the previous serial chain, split
+into two concurrent lanes (`scripts/verify.mjs`). Lane A runs serially:
+`pnpm check:versions`, the UI static loop (`pnpm check:ui`: Biome and
+`tsc --noEmit`), Vitest (`pnpm test`), `pnpm test:packs`, the audit severity
+tests (`pnpm test:audit`), the diff-coverage parser tests
+(`pnpm test:diff-coverage`), the native-smoke self-tests
+(`pnpm test:native-smoke`), and the schema-compatibility tests
+(`pnpm test:schema-compat`). Lane B runs serially: the Rust static loop
+(`pnpm check:rust`: workspace `cargo fmt --all --check` and workspace Clippy
+with `-D warnings`), then `cargo test --workspace`, which runs all 435 Rust
+tests (260 `rafiq-core`, 169 app unit, 6 integration); the two `cargo`
+invocations in Lane B never overlap. The lanes run concurrently. Within a
+lane, steps stop at the first failure while the other lane settles; failures
+from both lanes are aggregated and the exit code is non-zero if any step
+failed. Each step prints a timing line and the run ends with a summary.
+`pnpm test:packs` is now part of the phase gate (the previous `verify_phase`
+value omitted it). It is the phase gate. `pnpm check:ui` and `pnpm check:rust`
+are developer loops, not substitutes for it.
 
 ### Build Artifacts
 
@@ -258,12 +266,13 @@ it accepts the phase.
 | static | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | yes |
 | static | `pnpm check:rust` (= workspace rustfmt + workspace Clippy) | yes |
 | unit | `pnpm test` | yes |
+| unit | `pnpm test:packs` | yes |
 | unit | `pnpm test:audit` | yes |
 | unit | `pnpm test:diff-coverage` | yes |
 | unit | `pnpm test:native-smoke` | yes |
 | unit | `pnpm test:schema-compat` | yes |
 | unit | `cargo test --workspace` | yes |
-| gate | `pnpm verify` (= `check:versions` + `check:ui` + `test` + `test:audit` + `test:diff-coverage` + `test:native-smoke` + `test:schema-compat` + `check:rust` + `cargo test --workspace`) | yes |
+| gate | `pnpm verify` (Lane A: `check:versions` + `check:ui` + `test` + `test:packs` + `test:audit` + `test:diff-coverage` + `test:native-smoke` + `test:schema-compat`; Lane B: `check:rust` + `cargo test --workspace`; lanes concurrent, steps serial within a lane) | yes |
 | coverage | `pnpm test:coverage` (= `vitest run --coverage`) | yes |
 | coverage | `pnpm test:ci` (= `test:coverage` + `test:diff-coverage`) | PR |
 | coverage | `pnpm coverage:diff --base <ref>` | PR (changed lines) |

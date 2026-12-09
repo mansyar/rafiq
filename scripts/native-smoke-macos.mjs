@@ -469,6 +469,7 @@ async function main() {
       targetVersion: MIGRATED_SCHEMA_VERSION,
       readVersion: (file) => readDatabaseSnapshot(file).schemaVersion,
     });
+    result.timings.launchToMigrationMs = Date.now() - launchedAt;
     check(
       'migration.schemaVersion',
       `database reached schema v${MIGRATED_SCHEMA_VERSION}`,
@@ -479,7 +480,6 @@ async function main() {
       { version: poll.version, timedOut: poll.timedOut },
     );
     log(`Migration reached schema v${poll.version}`);
-    result.timings.launchToMigrationMs = Date.now() - launchedAt;
 
     const finalSnapshot = readDatabaseSnapshot(dbPath);
     const finalSettings = readSettings(dbPath);
@@ -576,6 +576,7 @@ async function main() {
     const sigtermStartedAt = Date.now();
     const stop = await stopApp(child, log, { platform: 'darwin' });
     const exited = await waitForExit(child, 1_000);
+    result.timings.sigtermMs = Date.now() - sigtermStartedAt;
     result.exit = {
       stopped: stop.stopped,
       signal: stop.signal,
@@ -598,7 +599,6 @@ async function main() {
     log(
       `SIGTERM ended with code ${exited.code} (signal ${exited.signal}), escalated=${stop.escalated}`,
     );
-    result.timings.sigtermMs = Date.now() - sigtermStartedAt;
 
     result.finalDbPath = copyDatabase(dbPath, artifactsDir, 'final-rafiq.db');
     const expected = {

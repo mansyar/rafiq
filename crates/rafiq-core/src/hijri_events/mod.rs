@@ -14,6 +14,7 @@
 //! `include_str!` assets when the pack is missing or invalid. `PackManager`
 //! reloads the stores whenever the pack changes.
 
+#[cfg(any(test, debug_assertions))]
 use std::path::Path;
 use std::sync::{OnceLock, RwLock};
 
@@ -145,21 +146,32 @@ static INITIAL_DAILY_HIJRI: OnceLock<DailyHijriData> = OnceLock::new();
 
 /// Initial live data: the committed, signature-verified baseline
 /// `daily-hijri.rafiqpack` when readable, else the embedded fallback.
-/// Production startup normally seeds the stores through `PackManager`
-/// (`new_and_sync_stores`); this mirrors `quran::load_bundled_surahs` for
-/// direct library/test use, keeping the embedded fallback instead of a panic.
-/// The result is computed once per process and cloned for each caller.
+/// Test/debug builds only read the workspace pack from the development
+/// layout; production resolves from the embedded fallback without touching
+/// any workspace path (production startup seeds the stores through
+/// `PackManager` from bundled resources, which then overwrites these
+/// stores). The result is computed once per process and cloned for each
+/// caller; the caching semantics are unchanged in both build modes.
 pub(crate) fn load_initial_daily_hijri() -> DailyHijriData {
     INITIAL_DAILY_HIJRI
         .get_or_init(|| {
-            let pack_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../src-tauri/assets/packs/daily-hijri.rafiqpack");
-            let payload = std::fs::read(&pack_path)
-                .ok()
-                .and_then(|bytes| crate::packs::verify_pack(&bytes).ok())
-                .filter(|verified| verified.manifest.pack_id == crate::packs::PackId::DailyHijri)
-                .map(|verified| verified.payload);
-            resolve_daily_hijri(payload.as_deref())
+            #[cfg(any(test, debug_assertions))]
+            {
+                let pack_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../src-tauri/assets/packs/daily-hijri.rafiqpack");
+                let payload = std::fs::read(&pack_path)
+                    .ok()
+                    .and_then(|bytes| crate::packs::verify_pack(&bytes).ok())
+                    .filter(|verified| {
+                        verified.manifest.pack_id == crate::packs::PackId::DailyHijri
+                    })
+                    .map(|verified| verified.payload);
+                resolve_daily_hijri(payload.as_deref())
+            }
+            #[cfg(not(any(test, debug_assertions)))]
+            {
+                resolve_daily_hijri(None)
+            }
         })
         .clone()
 }
@@ -670,6 +682,49 @@ mod tests {
         assert!(
             v_event.get("event").is_some(),
             "override must serialize on event day"
+        );
+    }
+
+    /// Architecture guard: the workspace pack read in the initial
+    /// daily-hijri load must stay test/debug-only (mirrors the Quran
+    /// guard). Scans this module's non-test source with whitespace removed.
+    #[test]
+    fn workspace_fallback_is_test_or_debug_only() {
+        let source = include_str!("mod.rs");
+        let production = source
+            .split("#[cfg(test)]")
+            .next()
+            .expect("module must have a cfg(test) section");
+        let stripped: String = production.chars().filter(|c| !c.is_whitespace()).collect();
+
+        let load_idx = stripped
+            .find("fnload_initial_daily_hijri")
+            .expect("initial loader definition must exist");
+        let next_idx = stripped
+            .find("pubfnreload_event_defs")
+            .expect("next public store function must exist after the loader");
+        assert!(load_idx < next_idx);
+
+        // The workspace lookup sits inside the loader, behind the
+        // test/debug gate, and the production counterpart resolves from
+        // the embedded fallback without touching any workspace path.
+        let needle = concat!("CARGO", "_MANIFEST_DIR");
+        let mut found = false;
+        for (idx, _) in stripped.match_indices(needle) {
+            assert!(
+                idx > load_idx && idx < next_idx,
+                "workspace lookup outside the gated loader at {idx}"
+            );
+            assert!(
+                stripped[load_idx..idx].contains("#[cfg(any(test,debug_assertions))]"),
+                "workspace lookup must be cfg(test/debug)-gated"
+            );
+            found = true;
+        }
+        assert!(found, "workspace lookup must exist inside the gated loader");
+        assert!(
+            stripped[load_idx..next_idx].contains("#[cfg(not(any(test,debug_assertions)))]"),
+            "production resolution path must be cfg(test/debug)-excluded"
         );
     }
 }

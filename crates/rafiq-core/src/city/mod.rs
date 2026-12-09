@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
+#[cfg(any(test, debug_assertions))]
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 
+#[cfg(any(test, debug_assertions))]
 use crate::packs::verify_pack;
 use crate::prayer::preferences::TimezonePreference;
 
@@ -19,8 +21,11 @@ pub struct City {
 
 static CITIES: RwLock<Option<Arc<[City]>>> = RwLock::new(None);
 
-/// Workspace/test fallback: load the committed, signed baseline pack.
-/// Production initializes the store through `PackManager` instead.
+/// Workspace/dev fallback: load the committed, signed baseline pack from
+/// the development workspace layout. Test and debug builds only —
+/// production builds must never resolve that path, and production seeds
+/// the store through `PackManager` from bundled resources instead.
+#[cfg(any(test, debug_assertions))]
 fn load_bundled_cities() -> Arc<[City]> {
     let packs_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/assets/packs");
     let bytes = std::fs::read(packs_dir.join("cities.rafiqpack"))
@@ -38,8 +43,19 @@ pub fn all_cities() -> Arc<[City]> {
             return Arc::clone(cities);
         }
     }
-    let mut guard = CITIES.write().unwrap();
-    Arc::clone(guard.get_or_insert_with(load_bundled_cities))
+    #[cfg(any(test, debug_assertions))]
+    {
+        let mut guard = CITIES.write().unwrap();
+        Arc::clone(guard.get_or_insert_with(load_bundled_cities))
+    }
+    #[cfg(not(any(test, debug_assertions)))]
+    {
+        // Production: `PackManager` seeds the store from bundled resources
+        // at startup, and `reload_cities` overwrites unconditionally. Until
+        // seeding has run, return an empty snapshot without caching it, so
+        // no workspace path is touched and a later seeding load is observed.
+        Arc::from(Vec::<City>::new().into_boxed_slice())
+    }
 }
 
 /// Replace the live store after a pack install, rollback or reset.
@@ -738,5 +754,57 @@ mod tests {
         let json = serde_json::to_value(&resolved).unwrap();
         assert_eq!(json["timezone"], serde_json::json!("Asia/Jakarta"));
         assert_eq!(json["timezone_source"], serde_json::json!("manual_device"));
+    }
+
+    /// Architecture guard: the workspace fallback in the cities load path
+    /// must stay test/debug-only (mirrors the Quran guard). Scans this
+    /// module's non-test source with whitespace removed.
+    #[test]
+    fn workspace_fallback_is_test_or_debug_only() {
+        let source = include_str!("mod.rs");
+        let production = source
+            .split("#[cfg(test)]")
+            .next()
+            .expect("module must have a cfg(test) section");
+        let stripped: String = production.chars().filter(|c| !c.is_whitespace()).collect();
+
+        let gate = "#[cfg(any(test,debug_assertions))]";
+        let load_idx = stripped
+            .find("fnload_bundled_cities")
+            .expect("fallback loader definition must exist");
+        let gate_idx = stripped[..load_idx]
+            .rfind(gate)
+            .expect("fallback loader must be cfg(test/debug)-gated");
+        assert!(
+            !stripped[gate_idx + gate.len()..load_idx].contains("fn"),
+            "test/debug gate must apply to the loader itself, not an earlier item"
+        );
+
+        let all_idx = stripped
+            .find("pubfnall_cities")
+            .expect("live-store accessor definition must exist");
+        assert!(load_idx < all_idx);
+
+        // Every workspace-path lookup sits inside the gated loader, i.e.
+        // before the accessor that production builds compile.
+        let needle = concat!("CARGO", "_MANIFEST_DIR");
+        let mut found = false;
+        for (idx, _) in stripped.match_indices(needle) {
+            assert!(
+                idx > load_idx && idx < all_idx,
+                "workspace fallback lookup outside the gated loader at {idx}"
+            );
+            found = true;
+        }
+        assert!(
+            found,
+            "workspace fallback lookup must exist inside the gated loader"
+        );
+
+        // The production accessor branch is the cfg'd-out counterpart.
+        assert!(
+            stripped[all_idx..].contains("#[cfg(not(any(test,debug_assertions)))]"),
+            "production accessor path must be cfg(test/debug)-excluded"
+        );
     }
 }

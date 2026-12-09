@@ -847,6 +847,17 @@ async function main() {
   }
 }
 
+// Additive exports for the installed-package smoke harness. These are pure
+// building blocks; this module's CLI and runtime behaviour are unchanged.
+export {
+  connectToApp,
+  findAppPage,
+  invoke,
+  readTodayUi,
+  waitForCdp,
+  writeSmokeConfig,
+};
+
 const invokedAsScript =
   process.argv[1] !== undefined &&
   path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));

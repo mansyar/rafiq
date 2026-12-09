@@ -222,6 +222,51 @@ jobs:
           retention-days: 7
           include-hidden-files: true
 
+  # Installed-layout proof: build an unsigned NSIS setup, install it to a temp
+  # prefix OUTSIDE the workspace, and drive ONLY the installed exe over CDP.
+  # This is the gate that catches the 1.7.0 startup panic a build-tree launch
+  # hides: there the compile-time CARGO_MANIFEST_DIR path still resolves.
+  # Only Windows is gated: macOS and Linux lack NSIS + WebView2 CDP, and their
+  # existing packaged smokes cover their layouts (see phase-1 evidence).
+  native-smoke-installed:
+    name: Windows native smoke (installed package)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      # Rust dependency state only; a Windows target dir does not fit the cache
+      # budget any better than the Linux one.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> src-tauri/target"
+          cache-targets: "false"
+          save-if: "${{ github.ref == 'refs/heads/main' }}"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Native smoke self-tests
+        run: pnpm test:native-smoke
+      - name: Build, install outside the workspace, drive real IPC
+        run: pnpm native:smoke:installed
+      # Install listing, app log, and result.json - kept on failure so a
+      # regression can be diagnosed from the run itself.
+      - name: Upload installed smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-smoke-installed-evidence
+          path: .conductor/evidence/native-smoke-*
+          retention-days: 7
+          include-hidden-files: true
+          if-no-files-found: ignore
+
   # macOS has no Tauri WebDriver and WKWebView exposes no CDP, so this job is a
   # packaged launch proof: build the .app, migrate the seeded schema-v2 db, and
   # require a clean SIGTERM exit. Tray behaviour stays a manual checklist.

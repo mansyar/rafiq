@@ -22,7 +22,7 @@
   "review_verdict": "pass-with-findings",
   "review_rounds": 1,
   "doc_sync": "pending",
-  "pr_url": null,
+  "pr_url": "https://github.com/mansyar/rafiq/pull/50",
   "reverted_at": null,
   "revert_commit": null,
   "revert_pr_url": null,

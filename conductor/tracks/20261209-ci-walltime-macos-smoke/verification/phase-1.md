@@ -10,7 +10,7 @@
   instrumentation), `715ad5c` (this evidence file) — squashed by the primary
   agent into a single phase commit before first push (guard `can_squash: true`;
   originals were unpushed, so no history rewrite on any shared branch)
-- Result: **partial** — local gates pass; the post-change CI measurement (AC-2/AC-3) belongs to the primary agent
+- Result: **verified** — local gates pass and AC-2/AC-3 measured on PR #47 (see "Post-change CI" below)
 
 ## Summary
 
@@ -47,8 +47,8 @@ compile/link. Two changes were applied, both scoped to the smoke job:
 | ID | Criterion | Evidence | Status |
 |---|---|---|---|
 | AC-1 (FR-1) | Evidence records the baseline phase split (build / bundle / launch-wait) for the 13.87 min step | Baseline phase-split table below, extracted from CI run `48247254973`; new `Timings …` log + `result.timings` for post-change attribution | done |
-| AC-2 (FR-2) | Post-change CI run shows `native-smoke-macos` ≤ 8 min with before/after step timings | Cuts in `f3fe491`; **pending primary** — measure on the track PR and append below | pending-primary |
-| AC-3 (FR-3) | Job green in track PR CI, same evidence artifact, still launches/migrates/SIGTERM-verifies, all 12 checks pass | Proof semantics unchanged; `validateMacosResult` untouched; self-tests 89/89 pass; **pending primary** — PR CI verification | pending-primary |
+| AC-2 (FR-2) | Post-change CI run shows `native-smoke-macos` ≤ 8 min with before/after step timings | Cuts in `f3fe491`; measured on PR #47 run `48265529912` (below) | done (warm; cold caveat below) |
+| AC-3 (FR-3) | Job green in track PR CI, same evidence artifact, still launches/migrates/SIGTERM-verifies, all 12 checks pass | Proof semantics unchanged; PR CI green on both attempts with artifact uploaded (below) | done |
 | AC-4 (NFR-1..4) | Diff touches only allowed files; `pnpm verify` and `pnpm test:native-smoke` pass; shipped release profile unchanged | Verification commands above (exit 0); only `.github/workflows/ci.yml`, `scripts/native-smoke-macos.mjs` and this evidence file changed; no Cargo.toml/profile edit | done |
 
 ## Baseline phase split (External Inputs)
@@ -111,24 +111,43 @@ pre-existing result field is preserved.
   macOS-gated before any proof work, and adding result fields cannot affect
   their validators.
 
-## Post-change CI (pending primary)
+## Post-change CI (primary measurement)
 
-Reserved for the primary agent, to be appended after the track PR opens.
-Cold/warm protocol (review F1): the first PR run is necessarily
-sccache-cold (nothing has saved this key yet; PR runs restore from the base
-branch), so AC-2 is judged on a subsequent warm run on the same PR branch
-(run 1 saves the branch cache), with each run's `sccache --show-stats`
-output and cache state recorded here. The first post-merge main run is
-likewise cold for the new lockfile/profile key and is expected to be
-slower; that caveat belongs in the tech-stack note at doc sync.
+PR: https://github.com/mansyar/rafiq/pull/47 — head `348cc03` (phase commit
+`6691120` + review fix `57e7b36` + review docs). Run:
+https://github.com/mansyar/rafiq/actions/runs/48265529912 — attempt 1 cold,
+attempt 2 warm (rerun). Both attempts: all 12 checks green;
+`native-smoke-macos-evidence` artifact uploaded (5,842 bytes, not expired).
 
-- PR / run URL and head SHA: _pending_
-- `native-smoke-macos` job wall time: _pending_ (target ≤ 8 min, from 16.1 min)
-- Before/after step timings, especially "Build, launch and verify migration":
-  13.87 min → _pending_
-- `sccache --show-stats` output (cache hits/misses): _pending_
-- All 12 CI checks green, evidence artifact uploaded: _pending_
-- AC-2 / AC-3 status: _pending_
+| Metric | Baseline (run 48247254973) | Attempt 1 (cold) | Attempt 2 (warm) |
+| --- | --- | --- | --- |
+| Job wall time | 16.1 min (966s) | 628s (10.5 min) | **214s (3.6 min)** |
+| "Build, launch and verify migration" step | 13.87 min (832s) | 541s | 114s |
+| Script `build_ms` | cargo alone 13m30s | 531,407 | 108,202 |
+| `launch_to_migration_ms` | 9.2s | 7,482 | 4,322 |
+| `sigterm_ms` | ~0.6s | 201 | 465 |
+| sccache | n/a | 0 hits / 461 misses (428 Rust); saved 298 MiB | 461 hits (428 Rust, 100%); restored attempt-1 key |
+
+- **AC-2 met (warm):** 214s ≤ 480s target. Cold caveat per review F1: the
+  cold first run (628s) exceeds 8 min on the profile change alone (build
+  step 541s, still 35% under baseline); warm sccache hits provide the rest.
+  The first post-merge main run is expected cold (~10.5 min one-off), then
+  warm (~3.6 min). The 15-min step timeout now has >5 min headroom even
+  cold and ~13 min warm — the baseline timeout flake (push run
+  48250206457, 15m14s) is fixed in both states.
+- **AC-3 met:** identical packaged `.app` build/launch/migration/SIGTERM
+  proof green in both attempts; evidence artifact uploaded; 12/12 checks.
+  Other jobs on the cold run, all green with definitions untouched (NFR-3):
+  Windows installed 432s, Windows smoke 421s, Linux 364s, Rust 237s,
+  Accessibility 132s.
+- **Review F4 (cache quota) closed by measurement:** each sccache entry is
+  309,389,630 bytes (~0.3 GiB); two entries total ~0.62 GiB of the 10 GiB
+  repo quota (48 caches repo-wide). The 6G `SCCACHE_CACHE_SIZE` cap does
+  not bind and no eviction pressure was observed; no change made.
+- Remaining warm bottleneck is job setup (~100s of checkout/toolchain/
+  node/install steps); the 114s build step is mostly app-crate link +
+  bundling + the frontend build. Further cuts would target setup and are
+  out of scope here.
 
 ## Deviations
 

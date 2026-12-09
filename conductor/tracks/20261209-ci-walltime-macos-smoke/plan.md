@@ -16,16 +16,23 @@
   - `conductor/tech-stack.md` (CI timing note, applied by primary agent at
     doc-sync)
 - **Tasks:**
-  - [ ] P1.T1: Profile the 13.87-min step (cargo compile/link vs bundling
+  - [x] P1.T1: Profile the 13.87-min step (cargo compile/link vs bundling
     vs launch/migration wait) from CI logs or script timing; record baseline
     phase split in evidence. covers: FR-1, AC-1
-  - [ ] P1.T2: Apply evidence-backed cuts (target cache with correct key,
+  - [x] P1.T2: Apply evidence-backed cuts (target cache with correct key,
     smoke-isolated Cargo profile, sccache, redundant-work removal); measure
     a CI run ≤ 8 min or record the remaining bottleneck. covers: FR-2,
     FR-3, AC-2
-  - [ ] P1.T3: Full verification: track PR CI 12/12 green incl. evidence
+  - [x] P1.T3: Full verification: track PR CI 12/12 green incl. evidence
     artifact, `pnpm test:native-smoke`, `pnpm verify`; confirm proof
     semantics and cache safety unchanged. covers: FR-3, AC-3, AC-4
 - **Verification:** track PR CI (all jobs, job timings before/after in
   evidence); `pnpm test:native-smoke`; `pnpm verify`.
-- **Status:** pending
+- **Status:** verified
+- **Result:** Baseline split recorded (cargo compile/link 13m30s = 97% of the
+  13.87-min step; bundling ~1s, launch→migration 9.2s). Smoke-only job env
+  profile (opt-level 1, codegen-units 256, LTO off) + sccache cut the macOS
+  job 966s → 214s warm (628s cold) on PR #47 run 48265529912; proof semantics
+  and cache-safety policy unchanged; 12/12 checks green on both attempts.
+- **Checkpoint:** `6691120` (phase commit; review fix `57e7b36` on top)
+- **Evidence:** `verification/phase-1.md`, `verification/integrated.md`

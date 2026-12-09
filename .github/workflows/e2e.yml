@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 30
     env:
       TAURI_E2E: "1"
+      # Uniform, cacheable browser location (see Cache Playwright browsers).
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/ms-playwright
     steps:
       - uses: actions/checkout@v7
 
@@ -41,8 +43,32 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Browser downloads dominate the Windows leg (3m34s of 6m04s on PR #48)
+      # and are keyed by the lockfile, which tracks the Playwright version.
+      # A warm cache restores in seconds; the first run per OS/lockfile pays
+      # the download once and populates it for later runs on this branch/main.
+      - name: Cache Playwright browsers
+        id: cache-playwright-browsers
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
+
+      # CI is headless-only (Desktop Chrome device, no headed mode), so a
+      # cache miss installs only the headless shell — local headed/e2e:ui use
+      # still installs the full browser locally as before. On a partial
+      # restore (restore-keys hit, exact key miss) this step still runs.
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        if: steps.cache-playwright-browsers.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps --only-shell chromium
+
+      # On Linux a cache hit skips the download but not the system libraries
+      # the shell needs (the cache holds binaries, not apt packages).
+      - name: Install Playwright system dependencies (Linux cache hit)
+        if: runner.os == 'Linux' && steps.cache-playwright-browsers.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
       # Native Tauri run is opt-in (requires Rust + WebView2 + tauri-driver):
       #   TAURI_E2E_NATIVE=1 pnpm e2e

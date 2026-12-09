@@ -27,11 +27,15 @@ export default defineConfig({
   // Parallelism is safe here: every test gets a fresh Playwright page/context
   // with its own mocked-Tauri localStorage, and the shared Vite webServer is
   // read-only. Measured locally: serial 348.8s (75/76, one goto timeout under
-  // load) vs --workers=4 97s (76/76). CI keeps retries:1 on top.
+  // load) vs --workers=4 97s (76/76); workers=2 93.8s vs workers=4 50.1s
+  // (both 76/76, no retries/flakes) in the 20261209-e2e-ci-walltime sweep.
+  // CI keeps retries:1 on top and now also uses workers=4 (hosted runners
+  // expose 4 cores); sharding was rejected in favour of workers + browser
+  // caching in .github/workflows/e2e.yml (no extra runner minutes).
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
-  workers: isCI ? 2 : 4,
+  workers: 4,
   reporter: isCI ? [['html', { open: 'never' }], ['list']] : 'list',
   use: {
     baseURL: 'http://localhost:1420',

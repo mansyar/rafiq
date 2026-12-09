@@ -50,6 +50,23 @@ test('install prefix guard rejects the workspace itself and any descendant', () 
   });
 });
 
+test('install prefix guard accepts a sibling of the workspace, not a child', () => {
+  withTempDir((root) => {
+    const sibling = `${root}-sibling`;
+    // A sibling sharing a name prefix must not be treated as inside: the
+    // guard compares path segments via path.relative, not string prefixes.
+    assert.equal(assertInstallPrefixOutsideWorkspace(sibling, root), path.resolve(sibling));
+    if (process.platform === 'win32') {
+      const rootDrive = path.parse(path.resolve(root)).root;
+      const otherDrive = rootDrive.toUpperCase().startsWith('C:') ? 'D:\\' : 'C:\\';
+      assert.equal(
+        assertInstallPrefixOutsideWorkspace(path.join(otherDrive, 'rafiq-prefix'), root),
+        path.resolve(path.join(otherDrive, 'rafiq-prefix')),
+      );
+    }
+  });
+});
+
 test('silent install args put the unquoted /D prefix last', () => {
   const prefix = path.join(os.tmpdir(), 'rafiq install prefix');
   const args = silentInstallArgs(prefix);
@@ -67,6 +84,20 @@ test('installed exe discovery prefers the product exe and excludes uninstallers'
       'README.txt',
     ]);
     assert.equal(chosen, path.join(prefix, INSTALLED_EXE_NAME));
+  });
+});
+
+test('installed exe discovery matches the product exe case-insensitively', () => {
+  withTempDir((prefix) => {
+    assert.equal(
+      findInstalledExe(prefix, ['unins000.exe', 'rafiq.exe']),
+      path.join(prefix, 'rafiq.exe'),
+    );
+    assert.equal(
+      findInstalledExe(prefix, ['uninstall.exe', 'Rafiq.exe']),
+      path.join(prefix, 'Rafiq.exe'),
+    );
+    assert.throws(() => findInstalledExe(prefix, ['uninstall.exe']), /no installed executable/);
   });
 });
 

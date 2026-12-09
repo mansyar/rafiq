@@ -50,7 +50,6 @@ import {
 } from './native/db.mjs';
 import { delay, getFreePort, stopApp } from './native/process.mjs';
 import {
-  attachErrorCollectors,
   connectToApp,
   invoke,
   readTodayUi,
@@ -187,24 +186,30 @@ function findInstaller() {
   }
   const candidates = readdirSync(NSIS_BUNDLE_DIR)
     .filter((name) => /\.exe$/i.test(name) && /setup/i.test(name))
-    .sort();
+    .map((name) => ({
+      name,
+      mtimeMs: statSync(path.join(NSIS_BUNDLE_DIR, name)).mtimeMs,
+    }))
+    .sort((a, b) => b.mtimeMs - a.mtimeMs || a.name.localeCompare(b.name));
   if (candidates.length === 0) {
     throw new Error(`no NSIS setup exe found under ${NSIS_BUNDLE_DIR}`);
   }
-  return path.join(NSIS_BUNDLE_DIR, candidates[0]);
+  return path.join(NSIS_BUNDLE_DIR, candidates[0].name);
 }
 
 function runBundleBuild(log, configPath) {
-  log(`Building unsigned NSIS bundle with config ${configPath}`);
-  const outcome = spawnSync(
-    'pnpm',
-    ['tauri', 'build', '--config', configPath, '--bundles', 'nsis'],
-    { cwd: ROOT, stdio: 'inherit', windowsHide: true },
-  );
+  const command = `pnpm tauri build --config "${configPath}" --bundles nsis`;
+  log(`Building unsigned NSIS bundle (${command})`);
+  // shell:true mirrors native-smoke.mjs: on Windows pnpm resolves to a .cmd
+  // shim that spawnSync cannot launch directly without a shell.
+  const outcome = spawnSync(command, {
+    cwd: ROOT,
+    stdio: 'inherit',
+    shell: true,
+    windowsHide: true,
+  });
   if (outcome.status !== 0) {
-    throw new Error(
-      `pnpm tauri build failed (status ${outcome.status}, signal ${outcome.signal ?? 'none'})`,
-    );
+    throw new Error(`pnpm tauri build failed (status ${outcome.status})`);
   }
   log('Unsigned NSIS bundle built');
 }
@@ -283,7 +288,7 @@ async function main() {
   const startedAt = Date.now();
   const { dir: artifactsDir, stamp } = createArtifactsDir({
     root: ROOT,
-    baseDir: '.conductor/evidence',
+    baseDir: options.artifacts,
     prefix: 'native-smoke-installed',
   });
   const logLines = [];
@@ -441,17 +446,23 @@ async function main() {
       } catch (error) {
         log(`cleanup: ${error.message}`);
       }
-      // WebView2 releases profile handles slightly after the process exits.
-      for (let attempt = 0; attempt < 10 && dataDir && existsSync(dataDir); attempt += 1) {
-        if (attempt > 0) await delay(500);
-        try {
-          rmSync(dataDir, { recursive: true, force: true });
-        } catch (error) {
-          if (attempt === 9) log(`cleanup: could not delete ${dataDir}: ${error.message}`);
+    }
+    if (dataDir) {
+      if (options.keepData) {
+        log(`Keeping isolated app-data dir ${dataDir} (--keep-data)`);
+      } else {
+        // WebView2 releases profile handles slightly after the process exits.
+        for (let attempt = 0; attempt < 10 && existsSync(dataDir); attempt += 1) {
+          if (attempt > 0) await delay(500);
+          try {
+            rmSync(dataDir, { recursive: true, force: true });
+          } catch (error) {
+            if (attempt === 9) log(`cleanup: could not delete ${dataDir}: ${error.message}`);
+          }
         }
+        result.cleanup.dataDirDeleted = !existsSync(dataDir);
+        log(`Deleted isolated app-data dir (deleted=${result.cleanup.dataDirDeleted})`);
       }
-      result.cleanup.dataDirDeleted = !dataDir || !existsSync(dataDir);
-      log(`Deleted isolated app-data dir (deleted=${result.cleanup.dataDirDeleted})`);
     }
     if (installPrefix) {
       if (options.keepData) {

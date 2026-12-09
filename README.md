@@ -96,6 +96,9 @@ pnpm install
 - `pnpm native:smoke` — Windows only: build the packaged app and prove schema
   v2→v4 migration, real Tauri IPC, Today/prayer rows, a prayer-log entry, and a
   Quran bookmark surviving restart
+- `pnpm native:smoke:installed` — Windows only: build the unsigned NSIS
+  installer, install outside the workspace, launch the installed exe isolated,
+  and prove clean startup, schema v4, and a Quran bookmark round trip
 - `pnpm verify` — full phase gate: version consistency (`check:versions`), UI
   static checks (Biome + `tsc --noEmit`), Vitest, audit gate tests,
   diff-coverage tests, native-smoke tests, workspace Rust format + Clippy
@@ -126,7 +129,11 @@ The PR gate proves more than the mocked web UI:
   schema v4 (including the three Quran tables), real Tauri IPC (location, prayer
   times, prayer log, bookmark add/list), Today rows, and a prayer-log write plus
   Quran bookmark that are read back after restart. It runs on
-  `windows-latest` in CI and uploads screenshots, logs, and `result.json`. Tray
+  `windows-latest` in CI and uploads screenshots, logs, and `result.json`. The
+  companion `pnpm native:smoke:installed` gate installs the unsigned NSIS
+  package to a prefix outside the workspace and launches the installed exe, so
+  defects that only appear without the build tree (the 1.7.0 startup panic)
+  fail the PR gate. Tray
   close-to-tray behaviour remains a manual check because it needs a real
   notification-area interaction.
 - **Dependabot and workflow hygiene.** Dependabot checks npm, Cargo, and GitHub

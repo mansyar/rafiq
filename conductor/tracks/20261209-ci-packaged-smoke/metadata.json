@@ -1,0 +1,31 @@
+{
+  "id": "20261209-ci-packaged-smoke",
+  "title": "Add installed-layout packaged smoke to the PR gate",
+  "type": "chore",
+  "status": "awaiting-merge",
+  "priority": "medium",
+  "depends_on": [],
+  "created_at": "2026-12-09T13:52:11+11:00",
+  "updated_at": "2026-12-09T13:52:11+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "chore/20261209-ci-packaged-smoke",
+  "base_branch": "main",
+  "base_sha": "9ab29e0be1d529530d830c0b5d546ac31881c7bd",
+  "progress": {
+    "phases_total": 1,
+    "phases_verified": 1,
+    "tasks_total": 3,
+    "tasks_done": 3
+  },
+  "last_checkpoint": null,
+  "review_verdict": "PASS WITH FINDINGS",
+  "review_rounds": 1,
+  "doc_sync": "README.md updated with native:smoke:installed (2026-12-09)",
+  "pr_url": "https://github.com/mansyar/rafiq/pull/43",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null
+}

@@ -1,0 +1,31 @@
+{
+  "id": "20261209-dev-majors-upgrade",
+  "title": "Dev dependency majors: vitest 5 and jest-dom 8 upgrade",
+  "type": "chore",
+  "status": "new",
+  "priority": "low",
+  "depends_on": [],
+  "created_at": "2026-12-09T23:54:47+11:00",
+  "updated_at": "2026-12-09T23:54:47+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "chore/20261209-dev-majors-upgrade",
+  "base_branch": "main",
+  "base_sha": "99fc8805518a788b74db7daddd4207e958fbe7ca",
+  "progress": {
+    "phases_total": 1,
+    "phases_verified": 0,
+    "tasks_total": 2,
+    "tasks_done": 0
+  },
+  "last_checkpoint": null,
+  "review_verdict": null,
+  "review_rounds": 0,
+  "doc_sync": "pending",
+  "pr_url": null,
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null
+}

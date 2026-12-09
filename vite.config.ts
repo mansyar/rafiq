@@ -12,6 +12,10 @@ export default defineConfig(async () => ({
     include: ['src/**/*.{test,spec}.{ts,tsx}', 'e2e/helpers/**/*.{test,spec}.{ts,tsx}'],
     exclude: ['e2e/*.spec.ts', 'node_modules/**'],
     setupFiles: ['./src/test/setup.ts'],
+    // Threads pool measured ~3x faster than the default forks pool on
+    // Windows (fork-per-file spawn + jsdom env churn dominated wall time;
+    // see track 20261209-fast-test-loop evidence). Isolation stays on.
+    pool: 'threads',
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],

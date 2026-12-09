@@ -2,7 +2,7 @@
   "id": "20261209-dev-majors-upgrade",
   "title": "Dev dependency majors: vitest 5 and jest-dom 8 upgrade",
   "type": "chore",
-  "status": "in_progress",
+  "status": "complete",
   "priority": "low",
   "depends_on": [],
   "created_at": "2026-12-09T23:54:47+11:00",
@@ -22,10 +22,10 @@
   "review_verdict": "PASS",
   "review_rounds": 1,
   "doc_sync": "updated",
-  "pr_url": null,
+  "pr_url": "https://github.com/mansyar/rafiq/pull/51",
   "reverted_at": null,
   "revert_commit": null,
   "revert_pr_url": null,
-  "archived_at": null,
-  "archive_path": null
+  "archived_at": "2026-12-10T00:20:00+11:00",
+  "archive_path": "conductor/archive/20261209-dev-majors-upgrade"
 }

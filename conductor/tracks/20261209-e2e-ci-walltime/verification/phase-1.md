@@ -177,3 +177,17 @@ the sole runner of `pnpm test:a11y` / the ci.yml accessibility job, untouched).
 - Partial-restore safety: a `restore-keys` hit without an exact-key hit leaves
   `cache-hit != 'true'`, so the install step still runs and mitigates any stale
   browser payload; Playwright's default install also removes unused browsers.
+
+## Primary verification (orchestrator, 2026-12-09)
+
+- Guard: `scripts/conductor/phase_guard.py` does not exist in this repo — manual
+  guard instead. Working tree clean at `ff548f2`; diff `e521233..HEAD` touches
+  exactly `.github/workflows/e2e.yml`, `playwright.config.ts`, and this evidence
+  file — all inside Touches. No conductor state files edited by the subagent; no
+  secret-shaped strings in the diff.
+- Rerun (foreground): `pnpm e2e` → exit 0, **76 passed** in 65.8s wall,
+  4 workers, no retries/flakes. Test-count baseline for AC-2 remains 76.
+- Head: `ff548f2a68cc0a7784203e84b3336b625f996496` (`1aba2ab` impl + `ff548f2` evidence).
+- AC-1/AC-2 PR-CI proof still `pending-pr-ci`: primary appends per-leg step
+  timings after the track PR opens (first run expected cache-cold; judge FR-2 on
+  itemised steps and the warm rerun, per spec Edge Cases).

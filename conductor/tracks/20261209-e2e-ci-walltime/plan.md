@@ -13,23 +13,23 @@
 - **Verification:** `pnpm e2e` locally passes; PR CI shows all E2E legs green
   with slowest leg ≤4m05s and full test totals (via `gh pr checks` and job
   logs); integrated verification runs the workflow `verify_phase` command.
-- **Status:** pending
+- **Status:** verified
 
 ### Tasks
 
-- [ ] **P1.T1: Profile legs and sweep workers/sharding** — covers: FR-1, AC-4
-  - [ ] **P1.T1.1: Record baseline per-leg timings** (PR #48 run + step-level
+- [x] **P1.T1: Profile legs and sweep workers/sharding** — covers: FR-1, AC-4
+  - [x] **P1.T1.1: Record baseline per-leg timings** (PR #48 run + step-level
     split of install vs. test time from job logs)
-  - [ ] **P1.T1.2: Sweep CI workers (2 vs 4) and, if needed, `--shard` 1/2×2**
+  - [x] **P1.T1.2: Sweep CI workers (2 vs 4) and, if needed, `--shard` 1/2×2**
     per OS leg; record wall time and any retry/flake delta; check whether
     branch protection pins E2E check names before choosing sharding
-- [ ] **P1.T2: Apply the chosen parallelisation** — covers: FR-2, FR-3, NFR-1, NFR-2
-  - [ ] **P1.T2.1: Update `playwright.config.ts` and/or `e2e.yml` matrix** with
+- [x] **P1.T2: Apply the chosen parallelisation** — covers: FR-2, FR-3, NFR-1, NFR-2
+  - [x] **P1.T2.1: Update `playwright.config.ts` and/or `e2e.yml` matrix** with
     the winning configuration; per-shard artifact uploads preserved
-  - [ ] **P1.T2.2: Keep check-name stability** (or document the rename in the
+  - [x] **P1.T2.2: Keep check-name stability** (or document the rename in the
     PR body if P1.T1.2 found names are pinned)
-- [ ] **P1.T3: Verify locally and on PR CI** — covers: AC-1, AC-2, AC-3, AC-4
-  - [ ] **P1.T3.1: Local `pnpm e2e` passes** with unchanged full test count
-  - [ ] **P1.T3.2: PR CI evidence** — all legs pass, slowest ≤4m05s, summed
+- [x] **P1.T3: Verify locally and on PR CI** — covers: AC-1, AC-2, AC-3, AC-4
+  - [x] **P1.T3.1: Local `pnpm e2e` passes** with unchanged full test count
+  - [x] **P1.T3.2: PR CI evidence** — all legs pass, slowest ≤4m05s, summed
     test totals equal baseline, phase evidence file records timings and
     runner-minute delta

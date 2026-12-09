@@ -368,12 +368,15 @@ the coverage/target layout aligned.
   > ecosystems to the same minor in one sweep and let native-smoke prove the
   > pair; Dependabot groups are per-ecosystem by design, so no grouping config
   > can pair them (the pin comment in `src-tauri/Cargo.toml` records this).
+  > **Trigger:** sweep monthly, or sooner when open Dependabot PRs exceed five
+  > or any Dependabot PR goes red; red dependency PRs are bisected within that
+  > sweep cycle, never landed red.
   > `tauri-plugin-dialog` 2.9.0 (JS `~2.9.0` + Rust `=2.9.0`) requires Rust 1.94;
   > CI's `dtolnay/rust-toolchain@stable` and the local stable override satisfy
   > it, so the old 2.8.4/1.92 pin is gone. Deferred majors with reasons:
   > `vitest` 5.1.2 + `@vitest/coverage-v8` 5.1.2 (needs its own evaluation) and
-  > `@testing-library/jest-dom` 8.0.0. Follow-up: `biome migrate` to move
-  > `biome.json` `$schema` from 2.6.9 to 2.6.10 (info-only in `check:ui` today).
+  > `@testing-library/jest-dom` 8.0.0. `biome.json` `$schema` moved to 2.6.10
+  > alongside the CLI bump (review fix F1).
   > App version stays 1.7.1, SQLite schema v4, 56 Tauri commands.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:

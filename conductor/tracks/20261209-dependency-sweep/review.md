@@ -88,10 +88,10 @@ Phase 1 has Result, Checkpoint (`8aa58e4`), and Evidence; all three tasks are ma
 
 ## Doc sync
 
-`pending` — the 2026-12-09 tech-stack note was committed before review (`5b84541`); F2's trigger sentence and the F1 biome follow-up wording are amended with the review fixes.
+`updated` — the 2026-12-09 tech-stack note was committed before review (`5b84541`) and amended with the review fixes: F2 trigger sentence added, biome follow-up wording now records the F1 schema bump.
 
 ## History
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | PASS WITH FINDINGS | 0 | 0 | 0 | 2 | 0 |
+| 1 | PASS WITH FINDINGS | 0 | 0 | 0 | 2 | 2 |

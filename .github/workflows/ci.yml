@@ -276,6 +276,14 @@ jobs:
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: "0"
+      # Smoke-only tuning: these env vars are job-scoped, so the shipped
+      # release profile and release.yml are unaffected. What the job proves
+      # (real .app build, launch, migration, SIGTERM exit) is unchanged.
+      RUSTC_WRAPPER: sccache
+      SCCACHE_CACHE_SIZE: "6G"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"
+      CARGO_PROFILE_RELEASE_LTO: "false"
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -284,6 +292,26 @@ jobs:
           node-version: 24
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+      # sccache is content-addressed over the exact rustc invocation (including
+      # profile flags), so smoke artifacts can never collide with differently
+      # flagged builds. The run-id key suffix forces a fresh save every run
+      # while restore-keys supply the previous store.
+      - name: Install sccache
+        uses: taiki-e/install-action@v2
+        with:
+          tool: sccache
+      - name: Configure sccache
+        run: |
+          mkdir -p "$HOME/.cache/sccache"
+          echo "SCCACHE_DIR=$HOME/.cache/sccache" >> "$GITHUB_ENV"
+      - name: Restore sccache cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/sccache
+          key: ${{ runner.os }}-sccache-macos-smoke-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ runner.os }}-sccache-macos-smoke-${{ hashFiles('Cargo.lock') }}-
+            ${{ runner.os }}-sccache-macos-smoke-
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> src-tauri/target"
@@ -296,6 +324,9 @@ jobs:
       - name: Build, launch and verify migration
         timeout-minutes: 15
         run: pnpm native:smoke:macos
+      - name: sccache stats
+        if: always()
+        run: sccache --show-stats || true
       - name: Upload native smoke evidence
         if: always()
         uses: actions/upload-artifact@v7

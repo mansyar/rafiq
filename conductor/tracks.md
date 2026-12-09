@@ -41,5 +41,5 @@
 - [x] **Track: E2E CI wall time: parallelise the three OS legs** - [20261209-e2e-ci-walltime](./tracks/20261209-e2e-ci-walltime/index.md) - chore - medium
 - [x] **Track: Dev dependency majors: vitest 5 and jest-dom 8 upgrade** - [20261209-dev-majors-upgrade](./archive/20261209-dev-majors-upgrade/index.md) - chore - low
 - [x] **Track: CI wall time: fast-build profile for the Linux native smoke job** - [20261210-ci-walltime-linux-smoke](./archive/20261210-ci-walltime-linux-smoke/index.md) - chore - medium
-- [ ] **Track: CI wall time: split the Rust job into parallel lint and coverage-test jobs** - [20261210-ci-walltime-rust-job-split](./tracks/20261210-ci-walltime-rust-job-split/index.md) - chore - medium
+- [~] **Track: CI wall time: split the Rust job into parallel lint and coverage-test jobs** - [20261210-ci-walltime-rust-job-split](./tracks/20261210-ci-walltime-rust-job-split/index.md) - chore - medium
 

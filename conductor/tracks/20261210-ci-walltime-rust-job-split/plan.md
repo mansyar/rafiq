@@ -25,10 +25,10 @@
 - [x] **P1.T2: Retarget `diff-coverage` and update the workflow job table** — covers: FR-4, FR-6, AC-3
   - [x] **P1.T2.1: `diff-coverage` `needs: [rust-test, frontend]`** — all other steps, conditions, and downloads unchanged.
   - [x] **P1.T2.2: `conductor/workflow.md` CI job table** — replace the single `rust` row with `rust-lint` and `rust-test` rows describing exactly what each proves/uploads; no other workflow prose changes.
-- [ ] **P1.T3: Verify gates locally and on the PR run** — covers: AC-1, AC-2, AC-4, AC-5, NFR-1, NFR-3
+- [x] **P1.T3: Verify gates locally and on the PR run** — covers: AC-1, AC-2, AC-4, AC-5, NFR-1, NFR-3
   - [x] **P1.T3.1: Local gate** — `pnpm verify` green on the track branch; YAML parses.
-  - [ ] **P1.T3.2: PR-run timing evidence** — after the PR opens, record both job durations and step breakdowns from the run API vs the 5.30m baseline (main run 48326618901); confirm `diff-coverage` green and `rust-coverage` uploaded by `rust-test` only. Note: `gh` job JSON via the API uses `id`, not `databaseId`.
+  - [x] **P1.T3.2: PR-run timing evidence** — recorded in `verification/integrated.md`: chain 3m14s vs 5.30m baseline (PR run 48339629465); `diff-coverage` green, `rust-coverage` uploaded by `rust-test` only.
 
-**Result:** verified (P1.T3.2 / AC-4 PR-run timing pending at the integrated gate, after the PR opens)
+**Result:** verified (P1.T3.2 / AC-4 measured at integrated gate: parallel chain 3m14s ≤ 4m00s target, PR run 48339629465)
 **Checkpoint:** fd4c4d4
 **Evidence:** conductor/tracks/20261210-ci-walltime-rust-job-split/verification/phase-1.md

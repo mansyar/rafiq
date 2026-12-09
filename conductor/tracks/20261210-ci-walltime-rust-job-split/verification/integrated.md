@@ -16,12 +16,21 @@ Final checkpoint: `fd4c4d4` (phase commit) + `2ae9d2a` (orchestrator state). Tre
 
 | AC | Status | Evidence |
 |---|---|---|
-| AC-1 PR CI green; `Rust lint (fmt, clippy)` + `Rust test + coverage` present | PENDING-PR-RUN | Measured on the track PR run; local gates green |
-| AC-2 `rust-coverage` uploaded by `rust-test` only; `diff-coverage` green needing only `[rust-test, frontend]` | PENDING-PR-RUN | `needs` verified locally; artifact upload unchanged in diff |
+| AC-1 PR CI green; `Rust lint (fmt, clippy)` + `Rust test + coverage` present | PASS | PR #53 run `48339629465` on `606e906`: both checks success; all 14 checks passed |
+| AC-2 `rust-coverage` uploaded by `rust-test` only; `diff-coverage` green needing only `[rust-test, frontend]` | PASS | `Upload coverage artifact` step success inside `rust-test` only; `Changed-line coverage (80%)` check success |
 | AC-3 Diff confined to `ci.yml` + `workflow.md` table (+ conductor artifacts); `release.yml` unchanged | PASS | phase-1.md diff inspection |
-| AC-4 Parallel Rust chain ≤ 4m00s on PR run (baseline 5.30m, run 48326618901) | PENDING-PR-RUN | Deferred by design — no PR existed at phase time; measured at integrated gate after PR opens |
+| AC-4 Parallel Rust chain ≤ 4m00s on PR run (baseline 5.30m, run 48326618901) | PASS — 3m14s | PR run `48339629465` (see below) |
 | AC-5 `pnpm verify` passes locally | PASS | Primary re-run exit 0 |
 
-## AC-4 measurement (filled after PR run)
+## AC-4 measurement (PR run 48339629465, head 606e906)
 
-_Pending PR run._
+Jobs started simultaneously at 15:42:06Z (parallel, neither `needs` the other):
+
+| Job | Started | Completed | Duration | Conclusion |
+|---|---|---|---|---|
+| Rust lint (fmt, clippy) | 15:42:06Z | 15:44:28Z | 2m22s | success |
+| Rust test + coverage | 15:42:06Z | 15:45:20Z | 3m14s | success |
+
+Parallel Rust chain (wall time) = max = **3m14s** vs serial baseline **5.30m** (run `48326618901` on `0335c00`) → 2m16s saved, inside the ≤4m00s target (marginal band not needed).
+
+`rust-test` step breakdown: setup/toolchain/cache 15:42:06–15:42:12, Tauri apt 15:42:12–15:42:39, llvm-cov install instant, coverage compile/test 15:42:39–15:45:12 (2m33s), artifact upload 1s. The duplicated setup in both jobs ran concurrently and is not on the critical path beyond the test job's own setup.

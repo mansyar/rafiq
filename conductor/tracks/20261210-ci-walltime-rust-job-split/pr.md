@@ -26,8 +26,8 @@ Split the serial 5.30m `rust` CI job into two parallel jobs — `rust-lint` ("Ru
 - [x] `FR-6` — No branch-protection reference to the retired check (verified at spec time)
 - [x] `NFR-1` — No gate loosened (byte-faithful steps)
 - [x] `NFR-2` — `release.yml`, Cargo profiles, app code untouched
-- [ ] `NFR-3` / `AC-4` — PR-run wall time vs 5.30m baseline (run `48326618901`); measured on this PR's CI run
-- [ ] `AC-1` / `AC-2` — Green PR CI with both new check names; `diff-coverage` green (pending this PR's run by design)
+- [x] `NFR-3` / `AC-4` — PR-run parallel chain **3m14s** vs 5.30m baseline (run `48339629465`, target ≤4m00s)
+- [x] `AC-1` / `AC-2` — Green PR CI with both new check names; `diff-coverage` green; `rust-coverage` uploaded by `rust-test` only
 - [x] `AC-3` — Diff confined to `ci.yml` + `conductor/workflow.md` table (+ conductor artifacts)
 - [x] `AC-5` — `pnpm verify` passes locally
 
@@ -37,7 +37,7 @@ Split the serial 5.30m `rust` CI job into two parallel jobs — `rust-lint` ("Ru
 | --- | --- | --- | --- |
 | full gate | `pnpm verify` (primary re-run) | pass (exit 0) | `conductor/archive/20261210-ci-walltime-rust-job-split/verification/phase-1.md` |
 | YAML structure | `yaml.safe_load` + job/needs assertions | pass | phase-1.md |
-| PR CI + AC-4 timing | this PR's GitHub Actions run | pending at PR open | `verification/integrated.md` |
+| PR CI + AC-4 timing | this PR's GitHub Actions run `48339629465` | pass — chain 3m14s vs 5.30m baseline | `verification/integrated.md` |
 
 ## Review
 

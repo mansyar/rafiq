@@ -383,3 +383,188 @@ describe('playback failure handling (media errors)', () => {
     expect(s.error).toBeNull();
   });
 });
+
+const surah2Fixture = (cached: CachedFile[]): RecitationState => ({
+  surah_id: 2,
+  ayah_count: 286,
+  first_global_ayah: S2_START,
+  cached,
+  last_played_ayah: 1,
+  reciter: { name: 'Mishary Rashid Alafasy', edition: 'ar.alafasy' },
+});
+
+describe('transport actions (play/advance/pause/stop/retry)', () => {
+  beforeEach(() => {
+    getSettingMock.mockReset();
+    setSettingMock.mockReset();
+    getRecitationStateMock.mockReset();
+    fetchAyahAudioMock.mockReset();
+    setSettingMock.mockResolvedValue(undefined);
+    getSettingMock.mockResolvedValue(null);
+    fetchAyahAudioMock.mockImplementation((global: number) =>
+      Promise.resolve({ global_ayah: global, file_path: `/cache/recitation/${global}.mp3` }),
+    );
+    useRecitationPlayer.setState({
+      speed: 1,
+      repeatMode: 'off',
+      autoAdvance: false,
+      status: 'idle',
+      current: null,
+      pendingGlobals: [],
+      fetchingTarget: false,
+      error: null,
+      audioUrl: null,
+      cachedFiles: [],
+      surahEndGlobal: null,
+      surahStartGlobal: null,
+      pendingAutoNav: null,
+      replayToken: 0,
+    });
+  });
+
+  it('play starts immediately when the target ayah is cached', async () => {
+    getRecitationStateMock.mockResolvedValue(surah2Fixture([file(S2_START)]));
+    await useRecitationPlayer.getState().play(2, 1);
+    const s = useRecitationPlayer.getState();
+    expect(s.status).toBe('playing');
+    expect(s.current).toEqual(pos(2, 1, S2_START));
+    expect(s.audioUrl).toBe('/cache/recitation/8.mp3');
+    expect(fetchAyahAudioMock).not.toHaveBeenCalledWith(S2_START);
+    expect(s.surahStartGlobal).toBe(S2_START);
+    expect(s.surahEndGlobal).toBe(S2_END);
+  });
+
+  it('play fetches an uncached target and hands it to the audio element', async () => {
+    getRecitationStateMock.mockResolvedValue(surah2Fixture([]));
+    await useRecitationPlayer.getState().play(2, 1);
+    expect(fetchAyahAudioMock).toHaveBeenCalledWith(S2_START);
+    await vi.waitFor(() => {
+      const s = useRecitationPlayer.getState();
+      expect(s.audioUrl).toBe('/cache/recitation/8.mp3');
+      expect(s.cachedFiles.map((c) => c.global_ayah)).toContain(S2_START);
+    });
+  });
+
+  it('play surfaces a download failure through fetchFailed', async () => {
+    getRecitationStateMock.mockResolvedValue(surah2Fixture([]));
+    fetchAyahAudioMock.mockRejectedValue(new Error('offline'));
+    await useRecitationPlayer.getState().play(2, 1);
+    await vi.waitFor(() => {
+      expect(useRecitationPlayer.getState().error).toBe('offline');
+    });
+  });
+
+  it('advance with nothing playing stops safely', () => {
+    useRecitationPlayer.getState().advance();
+    const s = useRecitationPlayer.getState();
+    expect(s.status).toBe('idle');
+    expect(s.current).toBeNull();
+  });
+
+  it('advance at the surah end stops', () => {
+    useRecitationPlayer.setState({
+      status: 'playing',
+      current: pos(2, 286, S2_START),
+      surahStartGlobal: S2_START,
+      surahEndGlobal: S2_END,
+      cachedFiles: [file(S2_END)],
+    });
+    useRecitationPlayer.getState().advance();
+    expect(useRecitationPlayer.getState().status).toBe('idle');
+    expect(useRecitationPlayer.getState().current).toBeNull();
+  });
+
+  it('advance to an uncached ayah fetches it', async () => {
+    useRecitationPlayer.setState({
+      status: 'playing',
+      current: pos(2, 1, S2_START),
+      surahStartGlobal: S2_START,
+      surahEndGlobal: S2_END,
+      cachedFiles: [],
+    });
+    useRecitationPlayer.getState().advance();
+    expect(fetchAyahAudioMock).toHaveBeenCalledWith(S2_START + 1);
+    await vi.waitFor(() => {
+      expect(useRecitationPlayer.getState().audioUrl).toBe('/cache/recitation/9.mp3');
+    });
+  });
+
+  it('pause halts playback but keeps the position', () => {
+    useRecitationPlayer.setState({
+      status: 'playing',
+      current: pos(2, 3, S2_START),
+      surahStartGlobal: S2_START,
+      surahEndGlobal: S2_END,
+    });
+    useRecitationPlayer.getState().pause();
+    const s = useRecitationPlayer.getState();
+    expect(s.status).toBe('paused');
+    expect(s.current).toEqual(pos(2, 3, S2_START));
+  });
+
+  it('stop clears the audio URL and pending auto-nav', () => {
+    useRecitationPlayer.setState({
+      status: 'playing',
+      current: pos(2, 3, S2_START),
+      audioUrl: '/cache/recitation/10.mp3',
+      pendingAutoNav: 3,
+    });
+    useRecitationPlayer.getState().stop();
+    const s = useRecitationPlayer.getState();
+    expect(s.status).toBe('idle');
+    expect(s.audioUrl).toBeNull();
+    expect(s.pendingAutoNav).toBeNull();
+  });
+
+  it('audioStarted moves a fetching transport to playing', () => {
+    useRecitationPlayer.setState({
+      status: 'fetching',
+      current: pos(2, 1, S2_START),
+      surahEndGlobal: S2_END,
+    });
+    useRecitationPlayer.getState().audioStarted();
+    expect(useRecitationPlayer.getState().status).toBe('playing');
+  });
+
+  it('retry is a no-op without a current position or surah bounds', () => {
+    useRecitationPlayer.getState().retry();
+    expect(fetchAyahAudioMock).not.toHaveBeenCalled();
+
+    useRecitationPlayer.setState({ current: pos(2, 1, S2_START), surahEndGlobal: null });
+    useRecitationPlayer.getState().retry();
+    expect(fetchAyahAudioMock).not.toHaveBeenCalled();
+  });
+
+  it('retry fetches an uncached current ayah and dedupes in-flight fetches', async () => {
+    // Surah 5 starts at global 606; a range no earlier test left in-flight.
+    useRecitationPlayer.setState({
+      status: 'paused',
+      error: 'offline',
+      current: pos(5, 1, 606),
+      surahStartGlobal: 606,
+      surahEndGlobal: 782,
+      cachedFiles: [file(607), file(608), file(609)],
+    });
+    fetchAyahAudioMock.mockReturnValue(new Promise(() => {}));
+    useRecitationPlayer.getState().retry();
+    useRecitationPlayer.getState().retry();
+    expect(fetchAyahAudioMock.mock.calls.filter(([g]) => g === 606)).toHaveLength(1);
+  });
+
+  it('handleEnded degrades to a hard stop when the next-surah lookup fails', async () => {
+    getRecitationStateMock.mockRejectedValue(new Error('db gone'));
+    useRecitationPlayer.setState({
+      status: 'playing',
+      autoAdvance: true,
+      current: pos(2, 286, S2_START),
+      surahStartGlobal: S2_START,
+      surahEndGlobal: S2_END,
+      cachedFiles: [file(S2_END)],
+    });
+    useRecitationPlayer.getState().handleEnded();
+    await vi.waitFor(() => {
+      expect(useRecitationPlayer.getState().status).toBe('idle');
+    });
+    expect(useRecitationPlayer.getState().current).toBeNull();
+  });
+});

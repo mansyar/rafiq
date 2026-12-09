@@ -18,11 +18,32 @@ export default defineConfig(async () => ({
     pool: 'threads',
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'lcov'],
+      reporter: ['text', 'lcov', 'json-summary'],
       reportsDirectory: 'coverage/frontend',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.test.*', 'src/**/*.spec.*', 'src/test/**', 'src/vite-env.d.ts'],
+      // src/App.tsx and src/main.tsx are entry shells (router/render wiring
+      // only, exercised by e2e smoke); excluded per track FR-1 with this
+      // recorded rationale. No other exclusions may be added to flatter
+      // numbers (FR-3).
+      exclude: [
+        'src/**/*.test.*',
+        'src/**/*.spec.*',
+        'src/test/**',
+        'src/vite-env.d.ts',
+        'src/App.tsx',
+        'src/main.tsx',
+      ],
       all: true,
+      // Ratcheted above the 2026-12-09 baseline (Stmts 80.2 / Branch 75.7 /
+      // Funcs 73.7 / Lines 82.7) with a safety margin below measured final
+      // coverage (see verification/phase-1.md). Keep thresholds below a
+      // fresh local `pnpm test:coverage` measurement before raising.
+      thresholds: {
+        statements: 90,
+        branches: 84,
+        functions: 91,
+        lines: 93,
+      },
     },
   },
 

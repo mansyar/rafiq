@@ -37,4 +37,5 @@
 - [x] **Track: Fast inner test loop: tiered lanes and parallel e2e** - [20261209-fast-test-loop](./archive/20261209-fast-test-loop/index.md) - chore - medium
 - [x] **Track: CI wall time: cut the macOS native-smoke job** - [20261209-ci-walltime-macos-smoke](./archive/20261209-ci-walltime-macos-smoke/index.md) - chore - medium
 - [ ] **Track: CI wall time: cut the Windows native-smoke jobs** - [20261209-ci-walltime-windows-smoke](./tracks/20261209-ci-walltime-windows-smoke/index.md) - chore - medium
+- [x] **Track: Coverage expansion: worst-covered modules and threshold ratchet** - [20261209-coverage-expansion](./archive/20261209-coverage-expansion/index.md) - chore - medium
 

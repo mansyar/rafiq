@@ -1,0 +1,31 @@
+{
+  "id": "20261209-coverage-expansion",
+  "title": "Coverage expansion: worst-covered modules and threshold ratchet",
+  "type": "chore",
+  "status": "complete",
+  "priority": "medium",
+  "depends_on": [],
+  "created_at": "2026-12-09T22:05:57+11:00",
+  "updated_at": "2026-12-09T22:44:50+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "chore/20261209-coverage-expansion",
+  "base_branch": "main",
+  "base_sha": "25b77fb1b20629966c7ff8c74ebc2e3a64abe866",
+  "progress": {
+    "phases_total": 1,
+    "phases_verified": 1,
+    "tasks_total": 4,
+    "tasks_done": 4
+  },
+  "last_checkpoint": "5157eb9",
+  "review_verdict": "PASS WITH FINDINGS",
+  "review_rounds": 1,
+  "doc_sync": "done",
+  "pr_url": "https://github.com/mansyar/rafiq/pull/48",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null
+}

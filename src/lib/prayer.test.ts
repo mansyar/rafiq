@@ -1,15 +1,36 @@
-import { describe, expect, it } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   formatPrayerTime,
+  getAdhanEnabled,
+  getCalculationMethod,
+  getCityById,
+  getLocation,
   getNextPrayer,
+  getNotificationEnabled,
+  getPrayerTimes,
   getResolvedLocation,
+  getScheduledNextPrayer,
+  getSetting,
   isCalculationMethod,
   isPast,
   type PrayerTimes,
   RESOLVED_LOCATION_QUERY_KEY,
+  reschedulePrayerNotifications,
   resolvedLocationQueryOptions,
+  searchCities,
+  setAdhanEnabled,
+  setCalculationMethod,
+  setLocation,
+  setNotificationEnabled,
+  setSetting,
   todayDateString,
+  triggerTestPrayer,
 } from './prayer';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+
+const invokeMock = vi.mocked(invoke);
 
 function times(): PrayerTimes {
   // Raleigh, 2015-07-12 — UTC instants (from Rust fixture, trimmed for tests)
@@ -84,6 +105,10 @@ describe('formatPrayerTime', () => {
   it('falls back to raw string for invalid input', () => {
     expect(formatPrayerTime('not-a-date', 'en-GB', 'UTC')).toBe('not-a-date');
   });
+
+  it('falls back to raw string for an unknown IANA zone', () => {
+    expect(formatPrayerTime(simpleDay().fajr, 'en-GB', 'Not/AZone')).toBe(simpleDay().fajr);
+  });
 });
 
 describe('DST clock and calendar date', () => {
@@ -144,6 +169,17 @@ describe('isPast', () => {
     expect(isPast('2025-08-20T01:00:00Z', new Date('2025-08-20T02:00:00Z'))).toBe(true);
     expect(isPast('2025-08-20T03:00:00Z', new Date('2025-08-20T02:00:00Z'))).toBe(false);
   });
+
+  it('returns false for an unparseable instant', () => {
+    expect(isPast('not-a-date', new Date('2025-08-20T02:00:00Z'))).toBe(false);
+  });
+});
+
+describe('getNextPrayer invalid entries', () => {
+  it('skips unparseable prayer times', () => {
+    const day = { ...simpleDay(), fajr: 'not-a-date', dhuhr: 'also-not-a-date' };
+    expect(getNextPrayer(day, new Date('2025-08-20T01:00:00Z'))?.name).toBe('asr');
+  });
 });
 
 describe('resolvedLocationQueryOptions', () => {
@@ -168,5 +204,160 @@ describe('isCalculationMethod', () => {
     expect(isCalculationMethod('not-a-method')).toBe(false);
     expect(isCalculationMethod('MWL')).toBe(false);
     expect(isCalculationMethod(null)).toBe(false);
+  });
+});
+
+describe('prayer Tauri invoke wrappers', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    invokeMock.mockResolvedValue(undefined);
+  });
+
+  it('getPrayerTimes sends method null by default and the explicit method when given', async () => {
+    const coords = { latitude: 35.9, longitude: -78.9 };
+    invokeMock.mockResolvedValue(simpleDay());
+    await expect(getPrayerTimes({ date: '2025-08-20', coordinates: coords })).resolves.toEqual(
+      simpleDay(),
+    );
+    expect(invokeMock).toHaveBeenLastCalledWith('get_prayer_times', {
+      date: '2025-08-20',
+      coordinates: coords,
+      method: null,
+    });
+
+    await getPrayerTimes({ date: '2025-08-20', coordinates: coords, method: 'isna' });
+    expect(invokeMock).toHaveBeenLastCalledWith('get_prayer_times', {
+      date: '2025-08-20',
+      coordinates: coords,
+      method: 'isna',
+    });
+  });
+
+  it('getLocation / setLocation round-trip through invoke', async () => {
+    invokeMock.mockResolvedValue({ latitude: 1, longitude: 2 });
+    await expect(getLocation()).resolves.toEqual({ latitude: 1, longitude: 2 });
+    expect(invokeMock).toHaveBeenLastCalledWith('get_location');
+
+    await setLocation({ city_id: 'raleigh', latitude: 35.9, longitude: -78.9 });
+    expect(invokeMock).toHaveBeenLastCalledWith('set_location', {
+      location: { city_id: 'raleigh', latitude: 35.9, longitude: -78.9 },
+    });
+  });
+
+  it('searchCities sends limit null by default and the explicit limit when given', async () => {
+    invokeMock.mockResolvedValue([]);
+    await searchCities('Ra');
+    expect(invokeMock).toHaveBeenLastCalledWith('search_cities', { query: 'Ra', limit: null });
+    await searchCities('Ra', 5);
+    expect(invokeMock).toHaveBeenLastCalledWith('search_cities', { query: 'Ra', limit: 5 });
+  });
+
+  it('getCityById / getResolvedLocation / getScheduledNextPrayer pass results through', async () => {
+    invokeMock.mockResolvedValue({ id: 'raleigh' });
+    await expect(getCityById('raleigh')).resolves.toEqual({ id: 'raleigh' });
+    expect(invokeMock).toHaveBeenLastCalledWith('get_city_by_id', { cityId: 'raleigh' });
+
+    invokeMock.mockResolvedValue(null);
+    await expect(getResolvedLocation()).resolves.toBeNull();
+    expect(invokeMock).toHaveBeenLastCalledWith('get_resolved_location');
+
+    invokeMock.mockResolvedValue({ prayer: 'fajr', time: '2025-08-20T02:00:00Z' });
+    await expect(getScheduledNextPrayer()).resolves.toEqual({
+      prayer: 'fajr',
+      time: '2025-08-20T02:00:00Z',
+    });
+    expect(invokeMock).toHaveBeenLastCalledWith('get_next_prayer');
+  });
+
+  it('triggerTestPrayer sends prayer null by default and the named prayer when given', async () => {
+    invokeMock.mockResolvedValue({ prayer: 'fajr', time: '2025-08-20T02:00:00Z' });
+    await triggerTestPrayer();
+    expect(invokeMock).toHaveBeenLastCalledWith('trigger_test_prayer', { prayer: null });
+    await triggerTestPrayer('isha');
+    expect(invokeMock).toHaveBeenLastCalledWith('trigger_test_prayer', { prayer: 'isha' });
+  });
+
+  it('reschedulePrayerNotifications / getSetting / setSetting invoke the backend', async () => {
+    await reschedulePrayerNotifications();
+    expect(invokeMock).toHaveBeenLastCalledWith('reschedule_prayer_notifications');
+
+    invokeMock.mockResolvedValue('value-1');
+    await expect(getSetting('some_key')).resolves.toBe('value-1');
+    expect(invokeMock).toHaveBeenLastCalledWith('get_setting', { key: 'some_key' });
+
+    await setSetting('some_key', 'value-2');
+    expect(invokeMock).toHaveBeenLastCalledWith('set_setting', {
+      key: 'some_key',
+      value: 'value-2',
+    });
+  });
+
+  it('getCalculationMethod returns the persisted method, falling back to the default', async () => {
+    invokeMock.mockResolvedValue('umm_al_qura');
+    await expect(getCalculationMethod()).resolves.toBe('umm_al_qura');
+
+    invokeMock.mockResolvedValue('not-a-method');
+    await expect(getCalculationMethod()).resolves.toBe('muslim_world_league');
+
+    invokeMock.mockResolvedValue(null);
+    await expect(getCalculationMethod()).resolves.toBe('muslim_world_league');
+  });
+
+  it('setCalculationMethod persists under prayer_calculation_method', async () => {
+    await setCalculationMethod('karachi');
+    expect(invokeMock).toHaveBeenLastCalledWith('set_setting', {
+      key: 'prayer_calculation_method',
+      value: 'karachi',
+    });
+  });
+
+  it.each([
+    [null, true],
+    [undefined, true],
+    ['1', true],
+    ['true', true],
+    ['enabled', true],
+    ['0', false],
+    ['false', false],
+    ['', false],
+  ])('getNotificationEnabled maps %j to %s', async (raw, expected) => {
+    invokeMock.mockResolvedValue(raw);
+    await expect(getNotificationEnabled()).resolves.toBe(expected);
+  });
+
+  it.each([
+    [null, true],
+    ['1', true],
+    ['true', true],
+    ['enabled', true],
+    ['0', false],
+    ['false', false],
+  ])('getAdhanEnabled maps %j to %s', async (raw, expected) => {
+    invokeMock.mockResolvedValue(raw);
+    await expect(getAdhanEnabled()).resolves.toBe(expected);
+  });
+
+  it('setNotificationEnabled / setAdhanEnabled persist 1 and 0', async () => {
+    await setNotificationEnabled(true);
+    expect(invokeMock).toHaveBeenLastCalledWith('set_setting', {
+      key: 'notification_enabled',
+      value: '1',
+    });
+    await setNotificationEnabled(false);
+    expect(invokeMock).toHaveBeenLastCalledWith('set_setting', {
+      key: 'notification_enabled',
+      value: '0',
+    });
+
+    await setAdhanEnabled(true);
+    expect(invokeMock).toHaveBeenLastCalledWith('set_setting', {
+      key: 'adhan_enabled',
+      value: '1',
+    });
+    await setAdhanEnabled(false);
+    expect(invokeMock).toHaveBeenLastCalledWith('set_setting', {
+      key: 'adhan_enabled',
+      value: '0',
+    });
   });
 });

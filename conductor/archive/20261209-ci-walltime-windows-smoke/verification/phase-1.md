@@ -208,7 +208,7 @@ observed margins are 83s (migration) and 31s (installed, worst sample).
 | AC | Claim | Evidence | State |
 |---|---|---|---|
 | AC-1 (FR-1) | Baseline phase split recorded; dominant cost identified | Baseline table above (run `48282636262`); additive `result.timings` for post-change attribution | done |
-| AC-2 (FR-2) | Post-change: both Windows jobs ≤ 6 min warm, proofs unchanged | Runs `48297670579` (277s / 318s) and repeat `48298818630` (277s / 329s), all assertions passed, evidence uploaded; no cache exists to warm, so cold = warm. sccache warm runs `48290599674` / `48294409569` failed the CDP proof at 100% hits and the lever was rejected instead of weakening proofs. Final confirmation on the pull_request-event run of the track PR (dispatch events skip the coverage job by design) | done (dispatch samples); PR-run confirmation pending |
+| AC-2 (FR-2) | Post-change: both Windows jobs ≤ 6 min warm, proofs unchanged | Runs `48297670579` (277s / 318s) and repeat `48298818630` (277s / 329s), all assertions passed, evidence uploaded; no cache exists to warm, so cold = warm. sccache warm runs `48290599674` / `48294409569` failed the CDP proof at 100% hits and the lever was rejected instead of weakening proofs. PR-event run `48300907307` (PR #50, head `a9bb461`) green at 323s / 327s incl. changed-line coverage | done |
 | AC-3 (FR-3) | Shipped release profile / bundle config byte-identical | `git diff 25b77fb -- src-tauri/Cargo.toml src-tauri/tauri.conf.json` empty; no `[profile]` added; profile tuning is job-env only | done |
 | AC-4 | `pnpm test:native-smoke` green; evidence uploads intact | 89/89 local; evidence steps untouched in diff | done |
 

@@ -26,4 +26,4 @@
     diff-clean. covers: FR-2, AC-2, AC-3, AC-4
 - **Verification:** track PR CI job durations (Windows jobs warm);
   `pnpm test:native-smoke`; workflow/Cargo diff review vs FR-3/NFR-2.
-- **Status:** in_progress
+- **Status:** verified

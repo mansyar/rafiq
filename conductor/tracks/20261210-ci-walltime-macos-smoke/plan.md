@@ -15,7 +15,7 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, AC-1, AC-2, AC-3, AC-4
 - **Touches:** `.github/workflows/ci.yml` (macOS job env only), `conductor/workflow.md` (only if it documents the macOS opt-level), `conductor/tracks/20261210-ci-walltime-macos-smoke/**`
 - **Verification:** `pnpm verify`
-- **Status:** in progress — Phase 1 verified (`7d0f83b`), review PASS WITH FINDINGS (F1 fixed); P1.T3.2 PR-run verdict pending PR CI
+- **Status:** in progress — Phase 1 verified (`7d0f83b`), review PASS WITH FINDINGS (F1 fixed); P1.T3.2 verdict **ROLLBACK** recorded (PR Build step 256s > 148.75s threshold); completion commit pending
 
 - [x] **P1.T1: Record baseline and confirm env block** — covers: FR-2
   - [x] **P1.T1.1: Baseline durations** — collect ≥3 recent main macOS job + Build-step durations (run ids, job step breakdowns) into evidence
@@ -23,9 +23,9 @@
 - [x] **P1.T2: Align to opt-level 0** — covers: FR-1
   - [x] **P1.T2.1: Env change** — set macOS `CARGO_PROFILE_RELEASE_OPT_LEVEL=0` in `.github/workflows/ci.yml`; nothing else changes (`release.yml` untouched, no timeout edits)
   - [x] **P1.T2.2: Doc sync if needed** — update `conductor/workflow.md` profile note only if it names the macOS opt-level (not applicable: no mention found)
-- [ ] **P1.T3: Evidence and keep/rollback verdict** — covers: FR-3, FR-4, AC-1, AC-2, AC-3, AC-4
+- [x] **P1.T3: Evidence and keep/rollback verdict** — covers: FR-3, FR-4, AC-1, AC-2, AC-3, AC-4
   - [x] **P1.T3.1: Local gate + diff scope** — `pnpm verify` exit 0; diff confined per AC-1
-  - [ ] **P1.T3.2: PR-run verdict** — from the PR-branch CI run (per-job conclusions named): Build step ≥15% below baseline median and job `success` → keep; otherwise roll back to `1` on-branch and record the no-change verdict with numbers
+  - [x] **P1.T3.2: PR-run verdict** — from the PR-branch CI run (per-job conclusions named): Build step ≥15% below baseline median and job `success` → keep; otherwise roll back to `1` on-branch and record the no-change verdict with numbers (**ROLLBACK**: run 48495413529 Build step 256s > 148.75s threshold, macOS job `success`; env restored to `1`)
 
 <!--
 The primary appends after acceptance:

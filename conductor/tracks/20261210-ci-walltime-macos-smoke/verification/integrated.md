@@ -5,7 +5,7 @@
 - Branch: `chore/20261210-ci-walltime-macos-smoke`
 - Base: `a386ed8e7bcceb555ff0280eb9fa9a11b69c7da9` (`main`)
 - Phase commit: `7d0f83b` (`ci: build macOS native smoke at opt-level 0`, squashed from `34a1803` + evidence `41a835e` on setup `05ad068`)
-- Result: **verified (local side)** — PR-run keep/rollback verdict pending-by-design (primary records after PR CI, below).
+- Result: **verified** — FR-3 PR-run verdict **ROLLBACK** recorded by primary (env restored to `"1"`; net ci.yml diff vs base is empty). See PR-run verdict section.
 
 ## Scope check (primary, independent)
 
@@ -16,6 +16,8 @@
   change: 4 occurrences, all `"0"` (lines 226 Windows, 280 Windows installed,
   331 macOS, 406 Linux). Every other job, step, timeout, and
   `.github/workflows/release.yml` byte-identical (no diff).
+- Post-verdict: after the FR-3 rollback (below), line 331 is `"1"` again and
+  `git diff <base> -- .github/workflows/ci.yml` is empty (byte-identical).
 - `conductor/workflow.md` does not document the macOS opt-level (grep: no
   matches for `CARGO_PROFILE_RELEASE_OPT_LEVEL` / `native-smoke-macos`), so no
   doc update applies — same conclusion as the linux precedent.
@@ -47,25 +49,34 @@ match the evidence table exactly.
 |----|-----------|--------|
 | FR-1 | macOS env `1`→`0` only | pass (1-line diff) |
 | FR-2 | ≥3 baseline durations recorded | pass (5 runs, median 175 s) |
-| FR-3 | Keep iff PR Build step ≥15% below median + job green, else rollback | pending PR run |
-| FR-4 | macOS job `success` on PR run | local side pass; PR side pending |
-| AC-1 | Diff limited to macOS env | pass |
-| AC-2 | Baselines + PR duration + verdict in evidence | baseline pass; PR pending-by-design |
-| AC-3 | PR macOS job conclusion `success` named | pending PR run |
+| FR-3 | Keep iff PR Build step ≥15% below median + job green, else rollback | **ROLLBACK executed** — PR Build 256 s > 148.75 s threshold; env back to `"1"` |
+| FR-4 | macOS job `success` on PR run | pass — `success` (336 s) on run 48495413529 |
+| AC-1 | Diff limited to macOS env | pass (net diff vs base: conductor artifacts only, after rollback) |
+| AC-2 | Baselines + PR duration + verdict in evidence | pass — verdict section below |
+| AC-3 | PR macOS job conclusion `success` named | pass — named below with all per-job conclusions |
 | AC-4 | `pnpm verify` exit 0 | pass (primary re-run) |
 
-## PR-run verdict (P1.T3.2): pending-by-design
+## PR-run verdict (P1.T3.2) — recorded by primary, 2026-12-10: ROLLBACK
 
-Primary appends after PR CI: run id, per-job conclusions (macOS job named),
-macOS job duration, Build-step duration, cache-step durations, saving vs the
-175 s median, and keep/rollback verdict per FR-3. Rollback (env back to `"1"`)
-if the saving is <15% or the macOS job is not `success`. Spec edge-case guards
-(spec.md Edge Cases) govern the decision:
-
-- Ambiguous (±15% band): if the PR run falls inside the ±15% band around the
-  threshold, re-run once via an empty push before deciding (judge on the Build
-  step against the baseline median, not a single job total).
-- Drive balloon: the launch/migration drive portion ballooning >1m vs baseline
-  counts as criterion unmet → rollback (job must pass without timeout edits).
-- sccache anomaly: judge the Build step net of gross cache misses only if the
-  restore steps show an anomaly, and state it explicitly in evidence.
+- PR: https://github.com/mansyar/rafiq/pull/57 (head at CI: `a613faa42eee94800d77834bf869c47e61d94557`)
+- CI run **48495413529**: conclusion `success`, all 14 checks passed. E2E (Tauri) run 48495413516 also `success`.
+- Per-job conclusions (CI run 48495413529 — every job `success`, named individually):
+  `Windows native smoke (migration + IPC)`, `Frontend (biome, tsc, vitest)`,
+  `Dependency audit (Cargo, npm)`, `Accessibility (axe, Chromium)`,
+  `Linux native smoke (WebDriver, Xvfb)`, `Rust lint (fmt, clippy)`,
+  `Windows native smoke (installed package)`, `Rust test + coverage`,
+  `macOS native smoke (launch + migration)`, `Changed-line coverage (80%)`.
+- macOS job: **336 s**, `success`. `Build, launch and verify migration` step:
+  **256 s**, `success`. Cache steps: `Restore sccache cache` 12 s,
+  `Run Swatinem/rust-cache@v2` 1 s, `Post Restore sccache cache` 11 s.
+- Rule application (FR-3 + spec edge cases): keep requires Build ≤ 148.75 s
+  (≥15% below the 175 s median) with the job green. Job green ✓; Build 256 s
+  is +46% vs median / 72% above threshold. The ±15% ambiguous band around the
+  median is [148.75 s, 201.25 s] — 256 s is outside it, so no empty-push
+  re-run applies. Restore-step durations sit within baseline ranges
+  (8–22 s / 8–16 s / 8–17 s): no gross anomaly, so no net-of-misses
+  adjustment. The drive portion lives inside the single Build step, whose
+  total itself is unmet.
+- **Verdict: ROLLBACK executed.** Line 331 restored to `"1"`;
+  `git diff <base> -- .github/workflows/ci.yml` empty. Net branch change:
+  conductor artifacts only.

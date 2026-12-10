@@ -4,9 +4,11 @@ Builds the macOS native-smoke CI job at `CARGO_PROFILE_RELEASE_OPT_LEVEL=0`
 instead of `1`, aligning it with the Windows and Linux jobs. This is the
 third step in the CI wall-time series (after Windows and Linux): the smoke
 job only launches the app and drives a migration, so unoptimized codegen
-should cut the macOS Build step materially. Keep/rollback is decided by the
-PR-branch CI run per FR-3 (≥15% below the 175s baseline median Build step,
-job green); the verdict with numbers is recorded in the track evidence.
+should cut the macOS Build step materially. Keep/rollback was decided by the
+PR-branch CI run per FR-3: Build step 256s vs the 175s baseline median
+(keep ≤148.75s) → criterion unmet, env rolled back to `1` (net no-change).
+The verdict with numbers is recorded in the track evidence; this PR
+therefore carries conductor evidence only.
 
 ## Track
 
@@ -20,14 +22,14 @@ job green); the verdict with numbers is recorded in the track evidence.
 
 | Phase | Goal | Result | Checkpoint | Notes |
 | --- | --- | --- | --- | --- |
-| 1: Baseline and align macOS opt-level | 5-run baseline (median Build step 175s), one-line env change, local gate | verified | `7d0f83b` | PR-run keep/rollback verdict (P1.T3.2) recorded after PR CI |
+| 1: Baseline and align macOS opt-level | 5-run baseline (median Build step 175s), one-line env change, local gate | verified | `7d0f83b` | PR-run verdict (P1.T3.2): ROLLBACK — Build step 256s > 148.75s threshold |
 
 ## Requirements
 
 - [x] `FR-1` — macOS job env `CARGO_PROFILE_RELEASE_OPT_LEVEL` `1` → `0`, only that line
 - [x] `FR-2` — ≥3 baseline main-branch macOS durations recorded before the change (5 runs, median Build step 175s)
-- [ ] `FR-3` — keep only if PR Build step ≥15% below baseline median with job green, else rollback (verdict after PR CI)
-- [ ] `FR-4` / `AC-3` — macOS job `success` on the PR run (checked after PR CI; local side verified)
+- [x] `FR-3` — keep only if PR Build step ≥15% below baseline median with job green, else rollback (verdict: ROLLBACK, Build 256s > 148.75s, env restored to `1`)
+- [x] `FR-4` / `AC-3` — macOS job `success` on the PR run (run 48495413529, 336s, all per-job conclusions `success`)
 - [x] `AC-1` — diff limited to the macOS env; all other jobs and `release.yml` byte-identical
 - [x] `AC-4` — `pnpm verify` exits 0
 
@@ -47,6 +49,9 @@ job green); the verdict with numbers is recorded in the track evidence.
 
 ## Deviations and risks
 
+- FR-3 verdict was ROLLBACK: the PR run's Build step (256s) did not meet the
+  ≥15%-below-median rule (≤148.75s) despite the macOS job succeeding, so the
+  env was restored to `1` and ci.yml is byte-identical to base.
 - Overall macOS job time is highly variable (3.70m–6.75m); the verdict judges
   the Build step against the baseline median, with the spec's edge-case rules
   (ambiguous ±15% band re-run, drive-step balloon >1m, sccache anomaly).

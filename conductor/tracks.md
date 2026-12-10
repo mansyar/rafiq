@@ -32,13 +32,13 @@
 - [x] **Track: Ship v1.7.0 "Signed Content Packs and Mihrab" release** - [20261209-release-170](./archive/20261209-release-170/index.md) - chore - medium
 - [x] **Track: Fix installed-app startup panic and ship 1.7.1** - [20261209-fix-installed-baseline](./archive/20261209-fix-installed-baseline/index.md) - bugfix - medium
 - [x] **Track: Add installed-layout packaged smoke to the PR gate** - [20261209-ci-packaged-smoke](./archive/20261209-ci-packaged-smoke/index.md) - chore - medium
-- [~] **Track: Harden pack fallbacks: gate cities/daily-hijri workspace paths** - [20261209-harden-pack-fallbacks](./tracks/20261209-harden-pack-fallbacks/index.md) - bugfix - low
+- [x] **Track: Harden pack fallbacks: gate cities/daily-hijri workspace paths** - [20261209-harden-pack-fallbacks](./archive/20261209-harden-pack-fallbacks/index.md) - bugfix - low
 - [x] **Track: Dependency and toolchain sweep (RM-16)** - [20261209-dependency-sweep](./archive/20261209-dependency-sweep/index.md) - chore - low
 - [x] **Track: Fast inner test loop: tiered lanes and parallel e2e** - [20261209-fast-test-loop](./archive/20261209-fast-test-loop/index.md) - chore - medium
 - [x] **Track: CI wall time: cut the macOS native-smoke job** - [20261209-ci-walltime-macos-smoke](./archive/20261209-ci-walltime-macos-smoke/index.md) - chore - medium
 - [x] **Track: CI wall time: cut the Windows native-smoke jobs** - [20261209-ci-walltime-windows-smoke](./archive/20261209-ci-walltime-windows-smoke/index.md) - chore - medium
 - [x] **Track: Coverage expansion: worst-covered modules and threshold ratchet** - [20261209-coverage-expansion](./archive/20261209-coverage-expansion/index.md) - chore - medium
-- [x] **Track: E2E CI wall time: parallelise the three OS legs** - [20261209-e2e-ci-walltime](./tracks/20261209-e2e-ci-walltime/index.md) - chore - medium
+- [x] **Track: E2E CI wall time: parallelise the three OS legs** - [20261209-e2e-ci-walltime](./archive/20261209-e2e-ci-walltime/index.md) - chore - medium
 - [x] **Track: Dev dependency majors: vitest 5 and jest-dom 8 upgrade** - [20261209-dev-majors-upgrade](./archive/20261209-dev-majors-upgrade/index.md) - chore - low
 - [x] **Track: CI wall time: fast-build profile for the Linux native smoke job** - [20261210-ci-walltime-linux-smoke](./archive/20261210-ci-walltime-linux-smoke/index.md) - chore - medium
 - [x] **Track: CI wall time: split the Rust job into parallel lint and coverage-test jobs** - [20261210-ci-walltime-rust-job-split](./archive/20261210-ci-walltime-rust-job-split/index.md) - chore - medium

@@ -15,7 +15,7 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, AC-1, AC-2, AC-3, AC-4
 - **Touches:** `.github/workflows/ci.yml` (macOS job env only), `conductor/workflow.md` (only if it documents the macOS opt-level), `conductor/tracks/20261210-ci-walltime-macos-smoke/**`
 - **Verification:** `pnpm verify`
-- **Status:** in progress — Phase 1 verified (`7d0f83b`), review PASS WITH FINDINGS (F1 fixed); P1.T3.2 verdict **ROLLBACK** recorded (PR Build step 256s > 148.75s threshold); completion commit pending
+- **Status:** complete (2026-12-10) — Phase 1 verified (`7d0f83b`), review PASS WITH FINDINGS (F1 fixed); P1.T3.2 verdict **ROLLBACK** (PR Build step 256s > 148.75s threshold; env restored to `1`, net no-change)
 
 - [x] **P1.T1: Record baseline and confirm env block** — covers: FR-2
   - [x] **P1.T1.1: Baseline durations** — collect ≥3 recent main macOS job + Build-step durations (run ids, job step breakdowns) into evidence

@@ -105,3 +105,12 @@ C:/Users/Ansyar/.t3/worktrees/muslim-companion/t3-e26067e3-eb4abdb8ff97f4a6  a51
 - Archived harden metadata retains every pre-existing field/value; only `status`, `updated_at`, `archived_at`, and `archive_path` changed, mirroring the sibling archived schema (`conductor/archive/20261210-parallel-verify-lanes/metadata.json`).
 - Task commits: P1.T1 `5058c71` (`chore(conductor): archive harden-pack-fallbacks track`), P1.T2 `2253ae8` (`chore(conductor): fix harden and e2e registry links`); P1.T3 changed refs only (no file commit). This evidence file is committed separately afterwards.
 - `pnpm verify` was run synchronously in the foreground exactly as specified and exited 0 before this evidence was written.
+
+## Primary verification
+
+- Verified by: primary (conductor-implement orchestrator), 2026-12-10
+- `phase_guard.py` inspector (phase 1, base `3aa6bd2`): working tree clean, no secret violations, no outside-Touches files, squash guard `can_squash: true` (commits `5058c71`, `2253ae8`, `d314683`; no merge commits, no unreported commits). The guard's blanket `state_violations` flag lists the archived harden files and `conductor/tracks.md`; these are this phase's authorized Touches (plan.md Phase 1) and the required work per spec FR-1/FR-3, so the flag is a documented false positive for this track, not a violation.
+- Independent re-run: `pnpm verify` in the foreground by the primary — exit 0, 10/10 steps passed in 83.74s.
+- Spot checks by primary: both archive `index.md` targets exist (`True`/`True`), old harden tracks folder absent, harden registry line `[x]` with `./archive/...` link, e2e line links `./archive/20261209-e2e-ci-walltime/index.md`, archived metadata `status: complete` with `archived_at`/`archive_path` set and `pr_url` retained, no harden branches or `t3-0d58ff67` worktree remain.
+- Deviation accepted: `git worktree remove` without `--force` unregistered the worktree; the remaining ignored-files orphan directory was removed with `rmdir /s /q` after the recorded proofs. No unique work was lost (worktree was clean; both tips ancestors of `origin/main`).
+- Verdict: phase verified.

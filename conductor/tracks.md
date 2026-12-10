@@ -44,5 +44,5 @@
 - [x] **Track: CI wall time: split the Rust job into parallel lint and coverage-test jobs** - [20261210-ci-walltime-rust-job-split](./archive/20261210-ci-walltime-rust-job-split/index.md) - chore - medium
 - [x] **Track: Run local verify gates in parallel lanes** — [20261210-parallel-verify-lanes](./archive/20261210-parallel-verify-lanes/index.md) — chore — medium
 - [x] **Track: Clean up stale conductor state: archive harden-pack-fallbacks, fix registry, drop stale refs** - [20261210-conductor-state-cleanup](./archive/20261210-conductor-state-cleanup/index.md) - chore - low
-- [ ] **Track: Fix red accessibility gate: calendar dark-theme color-contrast violation** — [20261210-fix-a11y-calendar-contrast](./tracks/20261210-fix-a11y-calendar-contrast/index.md) — bugfix — high
+- [~] **Track: Fix red accessibility gate: calendar dark-theme color-contrast violation** — [20261210-fix-a11y-calendar-contrast](./tracks/20261210-fix-a11y-calendar-contrast/index.md) — bugfix — high
 

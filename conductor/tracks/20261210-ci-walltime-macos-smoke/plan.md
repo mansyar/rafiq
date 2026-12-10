@@ -15,16 +15,16 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, AC-1, AC-2, AC-3, AC-4
 - **Touches:** `.github/workflows/ci.yml` (macOS job env only), `conductor/workflow.md` (only if it documents the macOS opt-level), `conductor/tracks/20261210-ci-walltime-macos-smoke/**`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** in progress — Phase 1 verified (`7d0f83b`), review PASS WITH FINDINGS (F1 fixed); P1.T3.2 PR-run verdict pending PR CI
 
-- [ ] **P1.T1: Record baseline and confirm env block** — covers: FR-2
-  - [ ] **P1.T1.1: Baseline durations** — collect ≥3 recent main macOS job + Build-step durations (run ids, job step breakdowns) into evidence
-  - [ ] **P1.T1.2: Confirm the change site** — verify the macOS job env block (`opt-level=1`, sccache, codegen-units, LTO) and whether `conductor/workflow.md` documents it
-- [ ] **P1.T2: Align to opt-level 0** — covers: FR-1
-  - [ ] **P1.T2.1: Env change** — set macOS `CARGO_PROFILE_RELEASE_OPT_LEVEL=0` in `.github/workflows/ci.yml`; nothing else changes (`release.yml` untouched, no timeout edits)
-  - [ ] **P1.T2.2: Doc sync if needed** — update `conductor/workflow.md` profile note only if it names the macOS opt-level
+- [x] **P1.T1: Record baseline and confirm env block** — covers: FR-2
+  - [x] **P1.T1.1: Baseline durations** — collect ≥3 recent main macOS job + Build-step durations (run ids, job step breakdowns) into evidence
+  - [x] **P1.T1.2: Confirm the change site** — verify the macOS job env block (`opt-level=1`, sccache, codegen-units, LTO) and whether `conductor/workflow.md` documents it
+- [x] **P1.T2: Align to opt-level 0** — covers: FR-1
+  - [x] **P1.T2.1: Env change** — set macOS `CARGO_PROFILE_RELEASE_OPT_LEVEL=0` in `.github/workflows/ci.yml`; nothing else changes (`release.yml` untouched, no timeout edits)
+  - [x] **P1.T2.2: Doc sync if needed** — update `conductor/workflow.md` profile note only if it names the macOS opt-level (not applicable: no mention found)
 - [ ] **P1.T3: Evidence and keep/rollback verdict** — covers: FR-3, FR-4, AC-1, AC-2, AC-3, AC-4
-  - [ ] **P1.T3.1: Local gate + diff scope** — `pnpm verify` exit 0; diff confined per AC-1
+  - [x] **P1.T3.1: Local gate + diff scope** — `pnpm verify` exit 0; diff confined per AC-1
   - [ ] **P1.T3.2: PR-run verdict** — from the PR-branch CI run (per-job conclusions named): Build step ≥15% below baseline median and job `success` → keep; otherwise roll back to `1` on-branch and record the no-change verdict with numbers
 
 <!--

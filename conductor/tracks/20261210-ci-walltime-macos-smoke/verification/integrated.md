@@ -59,5 +59,13 @@ match the evidence table exactly.
 Primary appends after PR CI: run id, per-job conclusions (macOS job named),
 macOS job duration, Build-step duration, cache-step durations, saving vs the
 175 s median, and keep/rollback verdict per FR-3. Rollback (env back to `"1"`)
-if the saving is <15%, the macOS job is not `success`, or a cache-related
-anomaly makes the Build step unrepresentative (state it explicitly).
+if the saving is <15% or the macOS job is not `success`. Spec edge-case guards
+(spec.md Edge Cases) govern the decision:
+
+- Ambiguous (±15% band): if the PR run falls inside the ±15% band around the
+  threshold, re-run once via an empty push before deciding (judge on the Build
+  step against the baseline median, not a single job total).
+- Drive balloon: the launch/migration drive portion ballooning >1m vs baseline
+  counts as criterion unmet → rollback (job must pass without timeout edits).
+- sccache anomaly: judge the Build step net of gross cache misses only if the
+  restore steps show an anomaly, and state it explicitly in evidence.

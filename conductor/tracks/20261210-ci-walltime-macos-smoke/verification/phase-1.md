@@ -103,6 +103,8 @@ Keep threshold for the PR run (FR-3): Build step ≥15% below the baseline media
 >
 > Baseline median Build step (FR-2): **175s** → keep requires the PR run's `Build, launch and verify migration` step ≤ **148.75s** AND the `macOS native smoke (launch + migration)` job concluding `success`. Anything else → rollback the env to `"1"`. No timeout changes are permitted.
 >
+> Spec edge-case guards (spec.md Edge Cases): if the PR run is ambiguous (inside the ±15% band), re-run once via an empty push before deciding — judge on the Build step against the baseline median, not a single job total; a launch/migration drive portion ballooning >1m vs baseline counts as criterion unmet → rollback; on a cold sccache cache, judge the Build step net of gross cache misses only if the restore steps show an anomaly, and state it explicitly.
+>
 > This phase deliberately does not attempt the PR-run verdict (primary-only step after PR creation, as in the `20261210-ci-walltime-linux-smoke` precedent). The primary appends the PR run id, macOS job duration/conclusion, Build-step duration, and the keep/rollback verdict here after PR CI.
 
 ## Deviations

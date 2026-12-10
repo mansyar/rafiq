@@ -129,3 +129,12 @@ None. Pass-1 ancestor/locked approximations were brief-authorized and the primar
 
 - `t3-9e918f85…` was removed on retry (rmdir exit 0). `t3-801292e8…` remains as an empty, deregistered directory (0 entries confirmed at closeout); delete with `rmdir /s /q` once its in-use handle is released.
 - AC-4 closed by the primary's foreground re-run (exit 0, 10/10, 53.92s) after the isolated timing-test pass; the earlier failures are recorded above as-run for honesty.
+
+## Primary verification
+
+Independent primary verification (2026-12-10), not trusting the subagent report:
+
+- Working tree clean (`git status --porcelain` empty outside ignored `.conductor/`); diff vs base `d3ebce6` confined to `conductor/**` (track setup + this evidence file); no secret files touched.
+- Deterministic phase guard run by the primary: `ok: true`, no state/secret violations, no files outside phase touches, evidence present; squash guard `can_squash: true` (fallback range `1303d04..5739587`). The two phase evidence commits were squashed into checkpoint `d419ae9`.
+- `pnpm verify` (primary run 2, foreground): exit 0 — `10/10 steps passed in 53.92s` (log `pnpm-verify-primary2.log`). Earlier primary run 1 and the subagent's three runs failed only on load-sensitive flakes (see (d)); no code was changed by this track.
+- Post-state spot-check by the primary: registered worktrees = `main` (`D:/Projects/muslim-companion`) + keeps `t3-5d8f0e54`, `t3-ccb775ca`, `t3-e26067e3` + this track; T3 root additionally holds only the empty in-use `t3-801292e8…` dir; local branches = `main`, this track, and the 7 reported keeps.

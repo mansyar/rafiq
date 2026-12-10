@@ -84,10 +84,23 @@ function CalendarCell({
       >
         {day.hijri_day}
       </span>
-      <span className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
+      {/* On the gold-tinted today cell, muted-foreground falls below WCAG AA
+          in both themes, so the caption (and its month label) use the full
+          foreground colour there; other cells keep the muted token. */}
+      <span
+        className={cn(
+          'mt-0.5 text-[11px] tabular-nums',
+          day.is_today ? 'text-foreground' : 'text-muted-foreground',
+        )}
+      >
         {day.gregorian_day}
         {showGregMonth && (
-          <span className="ml-0.5 font-medium text-foreground/70">
+          <span
+            className={cn(
+              'ml-0.5 font-medium',
+              day.is_today ? 'text-foreground' : 'text-foreground/70',
+            )}
+          >
             {gregMonths[day.gregorian_month - 1]}
           </span>
         )}

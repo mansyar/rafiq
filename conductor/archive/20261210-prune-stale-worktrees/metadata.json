@@ -1,0 +1,31 @@
+{
+  "id": "20261210-prune-stale-worktrees",
+  "title": "Prune stale worktrees and local branches",
+  "type": "chore",
+  "status": "complete",
+  "priority": "low",
+  "depends_on": [],
+  "created_at": "2026-12-10T19:04:53+11:00",
+  "updated_at": "2026-12-10T20:12:00+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "chore/20261210-prune-stale-worktrees",
+  "base_branch": "main",
+  "base_sha": "d3ebce6be9ad3b71297a65ff6ea97fef02557712",
+  "progress": {
+    "phases_total": 1,
+    "phases_verified": 1,
+    "tasks_total": 9,
+    "tasks_done": 9
+  },
+  "last_checkpoint": "d419ae9",
+  "review_verdict": "PASS WITH FINDINGS",
+  "review_rounds": 1,
+  "doc_sync": "none",
+  "pr_url": "https://github.com/mansyar/rafiq/pull/58",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-10T20:12:00+11:00",
+  "archive_path": "conductor/archive/20261210-prune-stale-worktrees"
+}

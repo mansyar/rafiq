@@ -46,4 +46,5 @@
 - [x] **Track: Clean up stale conductor state: archive harden-pack-fallbacks, fix registry, drop stale refs** - [20261210-conductor-state-cleanup](./archive/20261210-conductor-state-cleanup/index.md) - chore - low
 - [x] **Track: Fix red accessibility gate: calendar dark-theme color-contrast violation** — [20261210-fix-a11y-calendar-contrast](./archive/20261210-fix-a11y-calendar-contrast/index.md) — bugfix — high
 - [x] **Track: CI wall time: align macOS native smoke to opt-level 0 fast-build** — [20261210-ci-walltime-macos-smoke](./archive/20261210-ci-walltime-macos-smoke/index.md) — chore — medium
+- [x] **Track: Prune stale worktrees and local branches** — [20261210-prune-stale-worktrees](./archive/20261210-prune-stale-worktrees/index.md) — chore — low
 

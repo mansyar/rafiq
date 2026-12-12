@@ -159,3 +159,23 @@ race was entirely in the test helper's readiness predicate.
 - Follow-up (not in scope): if a future cycle captures a red run under
   load, re-check whether Lane-B contention on smaller machines warrants
   the `verify.mjs` concurrency limit this phase deliberately did not add.
+
+## Addendum — review round 1 corrections (2026-12-12)
+
+Recorded after conductor-review round 1 (see `review.md`). These downgrade
+two claims above to match the evidence actually captured:
+
+- `hookTimeout: 30000` is extrapolated hardening, not measured root cause:
+  no per-hook durations were recorded (B4 measured per-test durations and
+  suite phase shares), and environment/import/setup time is not governed by
+  test/hook timeouts. The original worker-timeout incident was likewise
+  never captured, so which timer fired (test vs hook vs worker startup)
+  remains unidentified. The 15s/30s ceilings are real bounds (~11x the
+  slowest observed test) that absorb load spikes without masking hangs
+  indefinitely; the timeout-only secondary-cause claim should be read as
+  plausible hardening. The primary fix remains the helper settle race.
+- FR-3 timing parity is asserted from a single warm baseline sample
+  (29.43s, B2) against a post-fix mean of ~33.3s over 5 runs; no serial
+  Lane A + Lane B sum was recorded to quantify preserved parallel benefit.
+  Timing was recorded as AC-3 requires; the comparative conclusion is
+  provisional pending larger samples (integrated runs ranged 30–34s).

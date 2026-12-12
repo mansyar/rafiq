@@ -45,3 +45,27 @@ Residual: one uncaptured Lane A failure occurred on the final tree. If it recurs
 - `conductor/tracks/20261212-fix-flaky-vitest/verification/phase-1.md` — exists (committed `42d5845`)
 - `.conductor/evidence/integrated-verify-1.txt`, `.conductor/evidence/integrated-loop-1.txt` … `integrated-loop-5.txt` — exist (gitignored raw logs)
 - Phase raw logs under `.conductor/evidence/` (`baseline-*`, `postfix-*`) — exist per phase-1.md listing
+
+## Addendum — review round 1 fix loop (2026-12-12)
+
+Review round 1 BLOCKED on the uncaptured Lane A failure above (see
+`review.md`). Fix round 1: `openAndReady()` settle made atomic (single
+`waitFor`: both groups populated + active descendant resolves; named
+budgets 5s + 8s < 15s `testTimeout`), then a larger fully-captured loop:
+
+- `.conductor/evidence/reviewfix-loop-1.txt` .. `reviewfix-loop-10.txt` —
+  10/10 `pnpm verify` runs exit 0, 10/10 steps passed (55.57s–72.04s).
+  No failure reproduced; nothing to identify by test name. With the 6
+  captured consecutive greens from the first integrated pass, that is 16
+  consecutive fully-captured green runs after the single uncaptured
+  failure. Disposition: non-reproducing under a stated loop size; the
+  uncaptured instance remains unidentified and is carried as residual
+  risk into round-2 review (capture-first rule stands if it recurs).
+- Per-step conclusions (loop-10, representative; all 10 runs identical
+  10/10): `pnpm check:versions` ok (1.57s); `pnpm check:rust` ok (4.78s);
+  `pnpm check:ui` ok (7.71s); `pnpm test` ok (38.70s, Tests 763 passed);
+  `cargo test --workspace` ok (43.24s); `pnpm test:packs` ok (1.59s);
+  `pnpm test:audit` ok (1.81s); `pnpm test:diff-coverage` ok (2.56s);
+  `pnpm test:native-smoke` ok (2.83s); `pnpm test:schema-compat` ok (1.43s).
+- Targeted sanity before the loop: `pnpm vitest run
+  src/components/command/command-palette.test.tsx` — 22/22 passed (5.43s).

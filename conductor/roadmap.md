@@ -1,6 +1,6 @@
 # Conductor Roadmap
 
-<!-- next-rm-id: 23 -->
+<!-- next-rm-id: 27 -->
 
 > Planned and future work. The roadmap stores **intent** — ordering, priority,
 > and dependencies — not live state. `conductor-status` joins every entry whose
@@ -21,10 +21,14 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
+| RM-23 | Split Vitest environments: node env for pure `src/lib` suites, jsdom only for DOM suites | chore | high | — | — | user |
+| RM-24 | Replace fixed e2e sleeps with deterministic waits; make `waitForPrayerPrompt` fail loudly | bug | high | — | — | user |
+| RM-25 | Tighten `waitFor` polling in settings/adhan/command-palette unit tests | chore | medium | — | — | user |
 ## Later
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
+| RM-26 | Audit unit/e2e assertion overlap per page and remove duplicates | chore | low | — | — | user |
 
 ## Dropped
 

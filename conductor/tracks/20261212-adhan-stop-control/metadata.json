@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-12T17:10:00+11:00",
-  "updated_at": "2026-12-12T17:11:11+11:00",
+  "updated_at": "2026-12-12T17:21:59+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "fix/20261212-adhan-stop-control",
@@ -14,11 +14,11 @@
   "base_sha": "1d9b3a0d24917d467d8c832e0d18e2e3d1d34c3a",
   "progress": {
     "phases_total": 1,
-    "phases_verified": 0,
+    "phases_verified": 1,
     "tasks_total": 3,
-    "tasks_done": 0
+    "tasks_done": 3
   },
-  "last_checkpoint": null,
+  "last_checkpoint": "99d6e7a2b856c0475e399b1b8dee15eb9491fc53",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

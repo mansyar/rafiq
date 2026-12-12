@@ -14,20 +14,17 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-5, AC-1, AC-2, AC-3, AC-4, AC-5
 - **Touches:** `src/components/adhan-player.tsx`, `src/components/prayer-prompt.tsx`, `src-tauri/src/tray/runtime.rs`, `src/i18n/locales/{en,id}.json`, tests + `e2e/adhan.spec.ts`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P1.T1: Playback stop plumbing** — covers: FR-3, FR-5, AC-3
-  - [ ] **P1.T1.1: Stop wiring** — shared playback state (or event) so `AdhanPlayer` exposes pause+reset; minimal playing indicator with Stop when no prompt is visible
-- [ ] **P1.T2: Prompt + tray surfaces** — covers: FR-1, FR-2, FR-4, AC-1, AC-2, AC-4
-  - [ ] **P1.T2.1: Prompt controls** — Stop button while playing; Dismiss/Esc stop playback too, prompt logging semantics unchanged
-  - [ ] **P1.T2.2: Tray item** — "Stop adhan" menu item emitting the stop event; safe no-op when idle
-- [ ] **P1.T3: Strings, tests, evidence** — covers: AC-5, NFR-2
-  - [ ] **P1.T3.1: i18n** — en/id strings for the new controls
-  - [ ] **P1.T3.2: Tests + evidence** — unit coverage + E2E stop cases; `pnpm verify` green; per-job CI conclusions named in evidence
+- [x] **P1.T1: Playback stop plumbing** — covers: FR-3, FR-5, AC-3
+  - [x] **P1.T1.1: Stop wiring** — shared playback state (or event) so `AdhanPlayer` exposes pause+reset; minimal playing indicator with Stop when no prompt is visible
+- [x] **P1.T2: Prompt + tray surfaces** — covers: FR-1, FR-2, FR-4, AC-1, AC-2, AC-4
+  - [x] **P1.T2.1: Prompt controls** — Stop button while playing; Dismiss/Esc stop playback too, prompt logging semantics unchanged
+  - [x] **P1.T2.2: Tray item** — "Stop adhan" menu item emitting the stop event; safe no-op when idle
+- [x] **P1.T3: Strings, tests, evidence** — covers: AC-5, NFR-2
+  - [x] **P1.T3.1: i18n** — en/id strings for the new controls
+  - [x] **P1.T3.2: Tests + evidence** — unit coverage + E2E stop cases; `pnpm verify` green; per-job CI conclusions named in evidence
 
-<!--
-The primary appends after acceptance:
 **Result:** verified
-**Checkpoint:** <short-sha>
+**Checkpoint:** 99d6e7a
 **Evidence:** conductor/tracks/20261212-adhan-stop-control/verification/phase-1.md
--->

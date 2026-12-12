@@ -50,6 +50,7 @@ pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
         location::get_resolved_location,
         prayer::get_next_prayer,
         prayer::reschedule_prayer_notifications,
+        prayer::request_notification_permission,
         prayer::trigger_test_prayer,
         quran::list_surahs,
         quran::get_surah,
@@ -164,7 +165,7 @@ pub(crate) mod test_support {
 /// fails these tests (FR-4, FR-6, AC-1).
 #[cfg(test)]
 mod contract_tests {
-    const EXPECTED_COMMANDS: [&str; 56] = [
+    const EXPECTED_COMMANDS: [&str; 57] = [
         "get_setting",
         "set_setting",
         "db_status",
@@ -178,6 +179,7 @@ mod contract_tests {
         "get_resolved_location",
         "get_next_prayer",
         "reschedule_prayer_notifications",
+        "request_notification_permission",
         "trigger_test_prayer",
         "list_surahs",
         "get_surah",

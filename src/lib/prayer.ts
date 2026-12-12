@@ -176,6 +176,56 @@ export async function setAdhanEnabled(enabled: boolean): Promise<void> {
   await setSetting('adhan_enabled', enabled ? '1' : '0');
 }
 
+// ── Pre-prayer reminder lead (persisted as an integer string of minutes) ────
+
+/** Largest reminder lead, in minutes; larger values clamp to this. */
+export const MAX_REMINDER_LEAD_MINUTES = 60;
+
+/**
+ * Normalizes a reminder lead to `0` (off) or `1..=60`. Non-finite, negative,
+ * or zero values are off; fractional values truncate; values above the cap
+ * clamp (FR-1).
+ */
+export function clampReminderLeadMinutes(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return Math.min(Math.trunc(value), MAX_REMINDER_LEAD_MINUTES);
+}
+
+/**
+ * Reads the persisted reminder lead in minutes. Absent, unparseable, zero, or
+ * negative values mean off; values above the cap clamp to 60, matching the
+ * scheduler's tolerant read in Rust.
+ */
+export async function getReminderLeadMinutes(): Promise<number> {
+  const raw = await getSetting('reminder_lead_minutes');
+  if (raw === null || raw === undefined) return 0;
+  return clampReminderLeadMinutes(Number(raw.trim()));
+}
+
+/**
+ * Asks the Rust notification-permission command (FR-5). Returns whether
+ * permission is granted; failures surface to the caller so the settings UI
+ * can show its error alert and the save is not treated as successful.
+ */
+export async function requestNotificationPermission(): Promise<boolean> {
+  return invoke<boolean>('request_notification_permission');
+}
+
+/**
+ * Persists the reminder lead (clamped to `0..=60`), asks for notification
+ * permission when enabling a positive lead, then reschedules so the new
+ * lead takes effect immediately (FR-4, FR-5). Turning the reminder off
+ * never asks for permission.
+ */
+export async function setReminderLeadMinutes(minutes: number): Promise<void> {
+  const lead = clampReminderLeadMinutes(minutes);
+  await setSetting('reminder_lead_minutes', String(lead));
+  if (lead > 0) {
+    await requestNotificationPermission();
+  }
+  await reschedulePrayerNotifications();
+}
+
 // ── Helpers (logic-bearing, unit-tested) ───────────────────────────────────
 
 /**

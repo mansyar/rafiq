@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  clampReminderLeadMinutes,
   formatPrayerTime,
   getAdhanEnabled,
   getCalculationMethod,
@@ -9,6 +10,7 @@ import {
   getNextPrayer,
   getNotificationEnabled,
   getPrayerTimes,
+  getReminderLeadMinutes,
   getResolvedLocation,
   getScheduledNextPrayer,
   getSetting,
@@ -16,6 +18,7 @@ import {
   isPast,
   type PrayerTimes,
   RESOLVED_LOCATION_QUERY_KEY,
+  requestNotificationPermission,
   reschedulePrayerNotifications,
   resolvedLocationQueryOptions,
   searchCities,
@@ -23,6 +26,7 @@ import {
   setCalculationMethod,
   setLocation,
   setNotificationEnabled,
+  setReminderLeadMinutes,
   setSetting,
   todayDateString,
   triggerTestPrayer,
@@ -359,5 +363,81 @@ describe('prayer Tauri invoke wrappers', () => {
       key: 'adhan_enabled',
       value: '0',
     });
+  });
+
+  it.each([
+    [0, 0],
+    [-5, 0],
+    [Number.NaN, 0],
+    [Number.POSITIVE_INFINITY, 0],
+    [1, 1],
+    [10.9, 10],
+    [60, 60],
+    [90, 60],
+  ])('clampReminderLeadMinutes(%s) normalizes to %s', (value, expected) => {
+    expect(clampReminderLeadMinutes(value)).toBe(expected);
+  });
+
+  it.each([
+    [null, 0],
+    [undefined, 0],
+    ['', 0],
+    ['0', 0],
+    ['-5', 0],
+    ['abc', 0],
+    ['5', 5],
+    [' 15 ', 15],
+    ['60', 60],
+    ['90', 60],
+  ])('getReminderLeadMinutes maps %j to %s', async (raw, expected) => {
+    invokeMock.mockResolvedValue(raw);
+    await expect(getReminderLeadMinutes()).resolves.toBe(expected);
+  });
+
+  it('setReminderLeadMinutes persists, asks permission when enabling, then reschedules', async () => {
+    invokeMock.mockResolvedValue(true);
+    await setReminderLeadMinutes(10);
+    expect(invokeMock.mock.calls.map(([cmd]) => cmd)).toEqual([
+      'set_setting',
+      'request_notification_permission',
+      'reschedule_prayer_notifications',
+    ]);
+    expect(invokeMock).toHaveBeenCalledWith('set_setting', {
+      key: 'reminder_lead_minutes',
+      value: '10',
+    });
+  });
+
+  it('setReminderLeadMinutes clamps above 60 and never asks permission when off', async () => {
+    invokeMock.mockResolvedValue(true);
+    await setReminderLeadMinutes(90);
+    expect(invokeMock).toHaveBeenCalledWith('set_setting', {
+      key: 'reminder_lead_minutes',
+      value: '60',
+    });
+
+    invokeMock.mockClear();
+    await setReminderLeadMinutes(0);
+    expect(invokeMock.mock.calls.map(([cmd]) => cmd)).toEqual([
+      'set_setting',
+      'reschedule_prayer_notifications',
+    ]);
+    expect(invokeMock).toHaveBeenCalledWith('set_setting', {
+      key: 'reminder_lead_minutes',
+      value: '0',
+    });
+
+    invokeMock.mockClear();
+    await setReminderLeadMinutes(-3);
+    expect(invokeMock.mock.calls.map(([cmd]) => cmd)).toEqual([
+      'set_setting',
+      'reschedule_prayer_notifications',
+    ]);
+  });
+
+  it('requestNotificationPermission invokes the permission command', async () => {
+    invokeMock.mockResolvedValue(true);
+    await expect(requestNotificationPermission()).resolves.toBe(true);
+    expect(invokeMock).toHaveBeenLastCalledWith('request_notification_permission');
   });
 });

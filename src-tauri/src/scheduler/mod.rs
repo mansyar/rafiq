@@ -134,6 +134,33 @@ fn read_toggle(conn: &rusqlite::Connection, key: &str) -> bool {
     }
 }
 
+/// Settings key for the pre-prayer reminder lead, in minutes (FR-1).
+pub const REMINDER_LEAD_MINUTES_KEY: &str = "reminder_lead_minutes";
+
+/// Largest lead the scheduler honours; larger stored values clamp to this.
+pub const MAX_REMINDER_LEAD_MINUTES: i64 = 60;
+
+/// Parses the persisted lead: absent, zero, negative, or unparseable is off
+/// (`0`); `1..=60` is the lead; anything larger clamps to 60 (FR-1).
+pub fn parse_reminder_lead_minutes(raw: Option<&str>) -> i64 {
+    let Some(raw) = raw else { return 0 };
+    match raw.trim().parse::<i64>() {
+        Ok(value) if value > MAX_REMINDER_LEAD_MINUTES => MAX_REMINDER_LEAD_MINUTES,
+        Ok(value) if value > 0 => value,
+        _ => 0,
+    }
+}
+
+/// Reads the persisted reminder lead in minutes (0 = off).
+pub fn read_reminder_lead_minutes(conn: &rusqlite::Connection) -> i64 {
+    parse_reminder_lead_minutes(
+        crate::commands::get_setting_impl(conn, REMINDER_LEAD_MINUTES_KEY)
+            .ok()
+            .flatten()
+            .as_deref(),
+    )
+}
+
 /// Compute the next prayer (name + instant) for the persisted
 /// location/method/rule, optionally restricted to enabled prayers.
 fn compute_next_with(
@@ -198,6 +225,129 @@ pub fn compute_next_reminder(
     compute_next_with(conn, now, &preferences, Some(&preferences.prayers))
 }
 
+/// Which firing of a prayer instant a retained scheduler target represents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    /// The pre-prayer reminder, `lead_minutes` before the prayer instant.
+    Reminder { lead_minutes: i64 },
+    /// The prayer itself at its instant.
+    Prayer,
+}
+
+/// One retained scheduler target: a single stage of a single prayer instant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ScheduledTarget {
+    prayer: String,
+    instant: DateTime<Utc>,
+    stage: Stage,
+}
+
+impl ScheduledTarget {
+    /// When this stage fires: the lead before the instant, or the instant.
+    fn scheduled(&self) -> DateTime<Utc> {
+        match self.stage {
+            Stage::Reminder { lead_minutes } => {
+                self.instant - chrono::Duration::minutes(lead_minutes)
+            }
+            Stage::Prayer => self.instant,
+        }
+    }
+
+    /// Tie-break rank for simultaneous events: the prayer itself wins over a
+    /// reminder due at the same instant, so one instant never double-fires.
+    fn tie_rank(&self) -> u8 {
+        match self.stage {
+            Stage::Prayer => 0,
+            Stage::Reminder { .. } => 1,
+        }
+    }
+}
+
+/// Picks the earliest upcoming event (reminder or prayer) at or after `now`
+/// among the enabled upcoming prayers (FR-2, FR-3). Pure: the caller supplies
+/// the lookahead list and the reminder watermark (`reminded_through` is the
+/// latest prayer instant whose reminder already fired). A reminder whose
+/// instant is at or before `now` is stale and never offered — its prayer
+/// stage still is. When the lead exceeds the gap to the previous prayer, the
+/// next prayer's reminder can precede the previous prayer's instant; the
+/// global earliest event wins.
+fn select_next_target(
+    now: DateTime<Utc>,
+    upcoming: &[(String, DateTime<Utc>)],
+    lead_minutes: i64,
+    reminded_through: Option<DateTime<Utc>>,
+) -> Option<ScheduledTarget> {
+    let mut best: Option<ScheduledTarget> = None;
+    let mut consider = |candidate: ScheduledTarget| {
+        if candidate.scheduled() <= now {
+            return;
+        }
+        let replace = match &best {
+            None => true,
+            Some(current) => {
+                (candidate.scheduled(), candidate.tie_rank())
+                    < (current.scheduled(), current.tie_rank())
+            }
+        };
+        if replace {
+            best = Some(candidate);
+        }
+    };
+
+    for (prayer, instant) in upcoming {
+        if lead_minutes > 0 && reminded_through.is_none_or(|through| *instant > through) {
+            consider(ScheduledTarget {
+                prayer: prayer.clone(),
+                instant: *instant,
+                stage: Stage::Reminder { lead_minutes },
+            });
+        }
+        consider(ScheduledTarget {
+            prayer: prayer.clone(),
+            instant: *instant,
+            stage: Stage::Prayer,
+        });
+    }
+    best
+}
+
+/// How many upcoming enabled prayers the scheduler looks ahead over when it
+/// picks the next event, so a lead larger than a prayer gap resolves
+/// earliest-first (FR-3).
+const UPCOMING_LOOKAHEAD: usize = 6;
+
+/// Computes the next scheduler target (reminder or prayer stage) for the
+/// persisted location/method/rule/lead, restricted to enabled prayers.
+/// `reminded_through` is the core's reminder watermark: prayer instants at or
+/// before it never receive a second reminder, even after a lead change.
+fn compute_next_scheduled_target(
+    conn: &rusqlite::Connection,
+    now: DateTime<Utc>,
+    reminded_through: Option<DateTime<Utc>>,
+) -> Result<Option<ScheduledTarget>, String> {
+    let preferences = load_prayer_preferences(conn)?;
+    let lead_minutes = read_reminder_lead_minutes(conn);
+
+    let mut upcoming: Vec<(String, DateTime<Utc>)> = Vec::new();
+    let mut cursor = now;
+    for _ in 0..UPCOMING_LOOKAHEAD {
+        match compute_next_with(conn, cursor, &preferences, Some(&preferences.prayers))? {
+            Some((prayer, instant)) if instant > cursor => {
+                cursor = instant;
+                upcoming.push((prayer, instant));
+            }
+            _ => break,
+        }
+    }
+
+    Ok(select_next_target(
+        now,
+        &upcoming,
+        lead_minutes,
+        reminded_through,
+    ))
+}
+
 /// Channels a firing prayer is allowed to use. The in-app prompt follows the
 /// per-prayer switch only; the global toggles are masters over their channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -243,14 +393,27 @@ enum Tick {
     NeedTarget,
     /// Sleep at most this long, then reconcile again.
     Wait(Duration),
-    /// Emit exactly one reminder for this prayer and instant.
+    /// Fire the prayer at its instant (prompt/notification/adhan channels).
     Fire {
         prayer: String,
         instant: DateTime<Utc>,
     },
+    /// Fire the pre-prayer reminder notification for this prayer and instant.
+    FireReminder {
+        prayer: String,
+        instant: DateTime<Utc>,
+        lead_minutes: i64,
+    },
     /// The retained target is stale or already handled: drop it silently.
     Skip,
 }
+
+/// How long after its due instant a retained reminder target may still fire.
+/// The loop wakes on an exact final wait, so a tick landing within one
+/// heartbeat (the 30-second cap) after the due instant is the normal firing
+/// path; a resume later than that is a missed reminder and is skipped, never
+/// fired late (FR-3).
+const REMINDER_TICK_TOLERANCE: Duration = Duration::from_secs(30);
 
 /// Shared state transitions for the production loop and its tests.
 ///
@@ -258,17 +421,42 @@ enum Tick {
 /// SQLite and prayer-time calculation stay on the `NeedTarget` path.
 #[derive(Default)]
 struct SchedulerCore {
-    target: Option<(String, DateTime<Utc>)>,
+    target: Option<ScheduledTarget>,
     state: ReconcileState,
+    /// Reminder watermark: the latest prayer instant whose reminder already
+    /// fired (or was dropped as stale while retained). Instants at or before
+    /// it never receive another reminder, even if the lead later changes to
+    /// a still-future reminder time for the same instant (FR-3).
+    reminded_through: Option<DateTime<Utc>>,
 }
 
 impl SchedulerCore {
+    #[cfg(test)]
     fn set_target(&mut self, prayer: String, instant: DateTime<Utc>) {
-        self.target = Some((prayer, instant));
+        self.target = Some(ScheduledTarget {
+            prayer,
+            instant,
+            stage: Stage::Prayer,
+        });
+    }
+
+    fn set_scheduled_target(&mut self, target: ScheduledTarget) {
+        self.target = Some(target);
     }
 
     fn clear_target(&mut self) {
         self.target = None;
+    }
+
+    fn reminded_through(&self) -> Option<DateTime<Utc>> {
+        self.reminded_through
+    }
+
+    fn mark_reminded(&mut self, instant: DateTime<Utc>) {
+        self.reminded_through = Some(match self.reminded_through {
+            Some(through) if through > instant => through,
+            _ => instant,
+        });
     }
 
     /// Instant to compute the next target from: never behind the last fire, so
@@ -278,19 +466,64 @@ impl SchedulerCore {
     }
 
     /// Decide what the loop should do now. Pure: no clock, I/O, or SQLite.
+    ///
+    /// The reminder stage deliberately does not reuse the prayer's 10-minute
+    /// grace: a reminder retained target fires only within
+    /// [`REMINDER_TICK_TOLERANCE`] of its due instant; later it is dropped as
+    /// stale (and watermarked, so a lead change cannot resurrect it) while
+    /// the at-time prayer still fires through the unchanged reconcile path.
     fn on_tick(&mut self, now: DateTime<Utc>) -> Tick {
-        let Some((prayer, instant)) = self.target.clone() else {
+        let Some(target) = self.target.clone() else {
             return Tick::NeedTarget;
         };
-        match self.state.decide(now, instant) {
-            Reconcile::Wait(wait) => Tick::Wait(wait),
-            Reconcile::Fire => {
+        match target.stage {
+            Stage::Prayer => match self.state.decide(now, target.instant) {
+                Reconcile::Wait(wait) => Tick::Wait(wait),
+                Reconcile::Fire => {
+                    self.target = None;
+                    Tick::Fire {
+                        prayer: target.prayer,
+                        instant: target.instant,
+                    }
+                }
+                Reconcile::Skip => {
+                    self.target = None;
+                    Tick::Skip
+                }
+            },
+            Stage::Reminder { lead_minutes } => {
+                let already_reminded = self
+                    .reminded_through
+                    .is_some_and(|through| target.instant <= through);
+                if already_reminded {
+                    self.target = None;
+                    return Tick::Skip;
+                }
+                let scheduled = target.scheduled();
+                if now < scheduled {
+                    // The reconcile decide is pure in this branch: it only
+                    // caps the remaining wait to the heartbeat.
+                    return match self.state.decide(now, scheduled) {
+                        Reconcile::Wait(wait) => Tick::Wait(wait),
+                        Reconcile::Fire | Reconcile::Skip => Tick::Skip,
+                    };
+                }
                 self.target = None;
-                Tick::Fire { prayer, instant }
-            }
-            Reconcile::Skip => {
-                self.target = None;
-                Tick::Skip
+                let age = now - scheduled;
+                if age
+                    <= chrono::Duration::from_std(REMINDER_TICK_TOLERANCE)
+                        .expect("a 30-second tolerance is representable")
+                {
+                    self.mark_reminded(target.instant);
+                    Tick::FireReminder {
+                        prayer: target.prayer,
+                        instant: target.instant,
+                        lead_minutes,
+                    }
+                } else {
+                    self.mark_reminded(target.instant);
+                    Tick::Skip
+                }
             }
         }
     }
@@ -326,7 +559,7 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
             match core.on_tick(now) {
                 Tick::NeedTarget => {
                     let next = {
-                        // Short-lived lock on the DB — compute_next_reminder reads settings.
+                        // Short-lived lock on the DB — the compute reads settings.
                         let state = app.state::<crate::commands::AppState>();
                         let conn = match state.conn.lock() {
                             Ok(g) => g,
@@ -338,10 +571,14 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
                                 continue;
                             }
                         };
-                        match compute_next_reminder(&conn, core.anchor(now)) {
+                        match compute_next_scheduled_target(
+                            &conn,
+                            core.anchor(now),
+                            core.reminded_through(),
+                        ) {
                             Ok(v) => v,
                             Err(e) => {
-                                eprintln!("[scheduler] compute_next_reminder failed: {e}");
+                                eprintln!("[scheduler] compute_next_target failed: {e}");
                                 if !wait_for_reschedule(&rx, RETRY_WAIT) {
                                     break;
                                 }
@@ -351,7 +588,7 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
                     };
 
                     match next {
-                        Some((prayer, instant)) => core.set_target(prayer, instant),
+                        Some(target) => core.set_scheduled_target(target),
                         // No location configured or every prayer switch is off.
                         // One idle wait per minute (never a tight loop); a
                         // settings change wakes the channel and recomputes.
@@ -380,6 +617,12 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
                 // Single emission point; the watermark and the recomputation
                 // that follows are the duplicate guard (no post-fire sleep).
                 Tick::Fire { prayer, instant } => fire_prayer(&app, &prayer, instant),
+                // Notification-only pre-prayer reminder (no prompt, no adhan).
+                Tick::FireReminder {
+                    prayer,
+                    instant,
+                    lead_minutes,
+                } => fire_reminder(&app, &prayer, instant, lead_minutes),
                 // Stale target: no notification, adhan, or event.
                 Tick::Skip => {}
             }
@@ -403,11 +646,7 @@ fn fire_prayer(app: &tauri::AppHandle, prayer_name: &str, instant: DateTime<Utc>
             read_toggle(&conn, "notification_enabled"),
             read_toggle(&conn, "adhan_enabled"),
         );
-        let timezone = crate::commands::resolve_stored_location(&conn)
-            .ok()
-            .flatten()
-            .map(|loc| loc.timezone)
-            .unwrap_or_else(|| "UTC".to_string());
+        let timezone = stored_timezone(&conn);
         (channels, timezone)
     };
 
@@ -452,11 +691,57 @@ fn fire_prayer(app: &tauri::AppHandle, prayer_name: &str, instant: DateTime<Utc>
     }
 }
 
-/// Formats the notification body as the prayer's wall-clock time in `timezone`
-/// plus an explicit zone label. The host zone is never consulted: an invalid or
-/// unknown zone falls back to UTC (which is how `instant` is already expressed).
-fn notification_body(prayer_name: &str, instant: DateTime<Utc>, timezone: &str) -> String {
-    let (clock, label) = match jiff::tz::TimeZone::get(timezone) {
+/// The configured zone label for notification bodies, falling back to UTC
+/// when no location is stored.
+fn stored_timezone(conn: &rusqlite::Connection) -> String {
+    crate::commands::resolve_stored_location(conn)
+        .ok()
+        .flatten()
+        .map(|loc| loc.timezone)
+        .unwrap_or_else(|| "UTC".to_string())
+}
+
+/// Fires the pre-prayer reminder: a desktop notification only — no in-app
+/// prompt, no adhan — and independent of the `notification_enabled` master
+/// (FR-2). The per-prayer switch is re-read under a fresh lock, so a prayer
+/// disabled after the target was computed never sends a reminder.
+fn fire_reminder(
+    app: &tauri::AppHandle,
+    prayer_name: &str,
+    instant: DateTime<Utc>,
+    lead_minutes: i64,
+) {
+    let (enabled, timezone) = {
+        let state = app.state::<crate::commands::AppState>();
+        let conn = match state.conn.lock() {
+            Ok(g) => g,
+            Err(_) => return,
+        };
+        let preferences = load_prayer_preferences(&conn).unwrap_or_default();
+        (
+            prayer_enabled(&preferences, prayer_name),
+            stored_timezone(&conn),
+        )
+    };
+
+    if !enabled {
+        return;
+    }
+
+    let title = format!("{} coming up", capitalize(prayer_name));
+    let body = reminder_body(prayer_name, instant, &timezone, lead_minutes);
+    use tauri_plugin_notification::NotificationExt;
+    let res = app.notification().builder().title(title).body(body).show();
+    if let Err(e) = res {
+        eprintln!("[scheduler] reminder notification failed: {e}");
+    }
+}
+
+/// The prayer's wall-clock time and zone label for notification bodies. The
+/// host zone is never consulted: an invalid or unknown zone falls back to UTC
+/// (which is how `instant` is already expressed).
+fn clock_and_zone(instant: DateTime<Utc>, timezone: &str) -> (String, String) {
+    match jiff::tz::TimeZone::get(timezone) {
         Ok(zone) => {
             let timestamp = jiff::Timestamp::from_second(instant.timestamp())
                 .expect("chrono instants are representable as jiff timestamps");
@@ -467,10 +752,34 @@ fn notification_body(prayer_name: &str, instant: DateTime<Utc>, timezone: &str) 
             )
         }
         Err(_) => (instant.format("%H:%M").to_string(), "UTC".to_string()),
-    };
+    }
+}
+
+/// Formats the at-time notification body as the prayer's wall-clock time in
+/// `timezone` plus an explicit zone label.
+fn notification_body(prayer_name: &str, instant: DateTime<Utc>, timezone: &str) -> String {
+    let (clock, label) = clock_and_zone(instant, timezone);
     format!(
         "{} prayer time — {} ({})",
         capitalize(prayer_name),
+        clock,
+        label
+    )
+}
+
+/// Formats the pre-prayer reminder body: `"<Prayer> in N minutes — HH:MM
+/// (<zone>)"` in the same wall-clock/zone style as [`notification_body`].
+fn reminder_body(
+    prayer_name: &str,
+    instant: DateTime<Utc>,
+    timezone: &str,
+    lead_minutes: i64,
+) -> String {
+    let (clock, label) = clock_and_zone(instant, timezone);
+    format!(
+        "{} in {} minutes — {} ({})",
+        capitalize(prayer_name),
+        lead_minutes,
         clock,
         label
     )
@@ -833,6 +1142,255 @@ mod tests {
         assert_eq!(core.on_tick(dt("2026-12-01T12:00:00Z")), Tick::NeedTarget);
     }
 
+    // ── Pre-prayer reminder lead (FR-1, FR-2, FR-3) ─────────────────────────
+
+    fn scheduled(prayer: &str, instant: &str, stage: Stage) -> ScheduledTarget {
+        ScheduledTarget {
+            prayer: prayer.to_string(),
+            instant: dt(instant),
+            stage,
+        }
+    }
+
+    fn core_with_reminder(prayer: &str, instant: &str, lead_minutes: i64) -> SchedulerCore {
+        let mut core = SchedulerCore::default();
+        core.set_scheduled_target(scheduled(prayer, instant, Stage::Reminder { lead_minutes }));
+        core
+    }
+
+    fn upcoming(pairs: &[(&str, &str)]) -> Vec<(String, DateTime<Utc>)> {
+        pairs
+            .iter()
+            .map(|(prayer, instant)| (prayer.to_string(), dt(instant)))
+            .collect()
+    }
+
+    #[test]
+    fn reminder_lead_parsing_off_cases_and_clamp() {
+        // FR-1: absent, zero, negative, and unparseable all mean off.
+        assert_eq!(parse_reminder_lead_minutes(None), 0);
+        assert_eq!(parse_reminder_lead_minutes(Some("")), 0);
+        assert_eq!(parse_reminder_lead_minutes(Some("0")), 0);
+        assert_eq!(parse_reminder_lead_minutes(Some("-5")), 0);
+        assert_eq!(parse_reminder_lead_minutes(Some("abc")), 0);
+        assert_eq!(parse_reminder_lead_minutes(Some("10.5")), 0);
+        // Values in range pass through; anything above 60 clamps to 60.
+        assert_eq!(parse_reminder_lead_minutes(Some("1")), 1);
+        assert_eq!(parse_reminder_lead_minutes(Some(" 15 ")), 15);
+        assert_eq!(parse_reminder_lead_minutes(Some("60")), 60);
+        assert_eq!(parse_reminder_lead_minutes(Some("61")), 60);
+        assert_eq!(parse_reminder_lead_minutes(Some("90")), 60);
+    }
+
+    #[test]
+    fn reminder_body_matches_spec_pattern() {
+        // AC-2: "<Prayer> in N minutes — HH:MM (<zone>)" in the existing
+        // wall-clock/zone style; the at-time body above is unchanged.
+        assert_eq!(
+            reminder_body("dhuhr", dt("2026-08-20T06:00:00Z"), "Asia/Jakarta", 10),
+            "Dhuhr in 10 minutes — 13:00 (Asia/Jakarta)"
+        );
+        assert_eq!(
+            reminder_body("fajr", dt("2026-08-20T06:00:00Z"), "Mars/Olympus_Mons", 30),
+            "Fajr in 30 minutes — 06:00 (UTC)"
+        );
+    }
+
+    #[test]
+    fn select_offers_reminder_stage_before_the_lead_window() {
+        let list = upcoming(&[("dhuhr", "2026-12-01T12:00:00Z")]);
+        assert_eq!(
+            select_next_target(dt("2026-12-01T11:00:00Z"), &list, 10, None),
+            Some(scheduled(
+                "dhuhr",
+                "2026-12-01T12:00:00Z",
+                Stage::Reminder { lead_minutes: 10 }
+            ))
+        );
+    }
+
+    #[test]
+    fn select_skips_a_stale_reminder_but_keeps_the_prayer() {
+        // FR-3: inside the lead window the reminder instant has passed, so it
+        // is never offered late; the at-time stage is the retained target.
+        let list = upcoming(&[("dhuhr", "2026-12-01T12:00:00Z")]);
+        assert_eq!(
+            select_next_target(dt("2026-12-01T11:55:00Z"), &list, 10, None),
+            Some(scheduled("dhuhr", "2026-12-01T12:00:00Z", Stage::Prayer))
+        );
+        // Lead off: only the prayer stage exists.
+        assert_eq!(
+            select_next_target(dt("2026-12-01T11:00:00Z"), &list, 0, None),
+            Some(scheduled("dhuhr", "2026-12-01T12:00:00Z", Stage::Prayer))
+        );
+    }
+
+    #[test]
+    fn select_resolves_lead_larger_than_the_gap_earliest_first() {
+        // Maghrib 12:00, Isha 12:10, lead 30: Isha's reminder (11:40) precedes
+        // Maghrib's instant, so events must resolve in wall-clock order.
+        let list = upcoming(&[
+            ("maghrib", "2026-12-01T12:00:00Z"),
+            ("isha", "2026-12-01T12:10:00Z"),
+        ]);
+        assert_eq!(
+            select_next_target(dt("2026-12-01T11:00:00Z"), &list, 30, None),
+            Some(scheduled(
+                "maghrib",
+                "2026-12-01T12:00:00Z",
+                Stage::Reminder { lead_minutes: 30 }
+            ))
+        );
+        // App starts after Maghrib's reminder instant but before Isha's: the
+        // missed Maghrib reminder is stale, Isha's reminder is next.
+        assert_eq!(
+            select_next_target(dt("2026-12-01T11:35:00Z"), &list, 30, None),
+            Some(scheduled(
+                "isha",
+                "2026-12-01T12:10:00Z",
+                Stage::Reminder { lead_minutes: 30 }
+            ))
+        );
+        // After Maghrib's reminder fired, the next fresh computation is
+        // Isha's reminder, not Maghrib's instant.
+        assert_eq!(
+            select_next_target(
+                dt("2026-12-01T11:30:00Z"),
+                &list,
+                30,
+                Some(dt("2026-12-01T12:00:00Z"))
+            ),
+            Some(scheduled(
+                "isha",
+                "2026-12-01T12:10:00Z",
+                Stage::Reminder { lead_minutes: 30 }
+            ))
+        );
+    }
+
+    #[test]
+    fn select_prefers_the_prayer_on_an_exact_reminder_tie() {
+        // Lead 10 with a 10-minute gap: Isha's reminder coincides with
+        // Maghrib's instant. The prayer wins the tie and the coincident
+        // reminder is then stale, so the instant never double-fires.
+        let list = upcoming(&[
+            ("maghrib", "2026-12-01T12:00:00Z"),
+            ("isha", "2026-12-01T12:10:00Z"),
+        ]);
+        assert_eq!(
+            select_next_target(
+                dt("2026-12-01T11:00:00Z"),
+                &list,
+                10,
+                Some(dt("2026-12-01T12:00:00Z")),
+            ),
+            Some(scheduled("maghrib", "2026-12-01T12:00:00Z", Stage::Prayer))
+        );
+    }
+
+    #[test]
+    fn select_never_reoffers_a_reminded_instant_after_a_lead_change() {
+        // The reminder for 12:00 already fired; a shorter lead would put a
+        // new reminder instant (11:55) in the future, but the watermark
+        // suppresses it — the prayer stage follows instead.
+        let list = upcoming(&[("dhuhr", "2026-12-01T12:00:00Z")]);
+        assert_eq!(
+            select_next_target(
+                dt("2026-12-01T11:52:00Z"),
+                &list,
+                5,
+                Some(dt("2026-12-01T12:00:00Z")),
+            ),
+            Some(scheduled("dhuhr", "2026-12-01T12:00:00Z", Stage::Prayer))
+        );
+    }
+
+    #[test]
+    fn reminder_target_waits_then_fires_exactly_once_at_due() {
+        let mut core = core_with_reminder("dhuhr", "2026-12-01T12:00:00Z", 10);
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T11:00:00Z")),
+            Tick::Wait(MAX_WAIT)
+        );
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T11:49:40Z")),
+            Tick::Wait(Duration::from_secs(20))
+        );
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T11:50:00Z")),
+            Tick::FireReminder {
+                prayer: "dhuhr".to_string(),
+                instant: dt("2026-12-01T12:00:00Z"),
+                lead_minutes: 10,
+            }
+        );
+        assert_eq!(core.on_tick(dt("2026-12-01T11:50:00Z")), Tick::NeedTarget);
+    }
+
+    #[test]
+    fn reminder_resumed_late_is_skipped_never_fired_late() {
+        // A tick landing seconds after due is the normal firing path…
+        let mut core = core_with_reminder("dhuhr", "2026-12-01T12:00:00Z", 10);
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T11:50:10Z")),
+            Tick::FireReminder {
+                prayer: "dhuhr".to_string(),
+                instant: dt("2026-12-01T12:00:00Z"),
+                lead_minutes: 10,
+            }
+        );
+        // …but a resume minutes after the reminder instant drops it stale;
+        // the at-time stage is recomputed fresh and still fires at 12:00.
+        let mut core = core_with_reminder("dhuhr", "2026-12-01T12:00:00Z", 10);
+        assert_eq!(core.on_tick(dt("2026-12-01T11:55:00Z")), Tick::Skip);
+        assert_eq!(core.on_tick(dt("2026-12-01T11:55:00Z")), Tick::NeedTarget);
+        core.set_target("dhuhr".to_string(), dt("2026-12-01T12:00:00Z"));
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T11:55:00Z")),
+            Tick::Wait(MAX_WAIT)
+        );
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T12:00:00Z")),
+            fired("dhuhr", "2026-12-01T12:00:00Z")
+        );
+    }
+
+    #[test]
+    fn fired_reminder_does_not_refire_after_reschedule_and_lead_change() {
+        let mut core = core_with_reminder("dhuhr", "2026-12-01T12:00:00Z", 10);
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T11:50:00Z")),
+            Tick::FireReminder {
+                prayer: "dhuhr".to_string(),
+                instant: dt("2026-12-01T12:00:00Z"),
+                lead_minutes: 10,
+            }
+        );
+
+        // A lead change reschedules: the loop drops any retained target and
+        // recomputes with the watermark, so the fired instant's prayer stage
+        // is next even though a 5-minute reminder (11:55) is still future.
+        core.clear_target();
+        let list = upcoming(&[("dhuhr", "2026-12-01T12:00:00Z")]);
+        assert_eq!(
+            select_next_target(
+                dt("2026-12-01T11:52:00Z"),
+                &list,
+                5,
+                core.reminded_through(),
+            ),
+            Some(scheduled("dhuhr", "2026-12-01T12:00:00Z", Stage::Prayer))
+        );
+
+        // Even if a stale reminder target is re-offered, the watermark drops it.
+        core.set_scheduled_target(scheduled(
+            "dhuhr",
+            "2026-12-01T12:00:00Z",
+            Stage::Reminder { lead_minutes: 5 },
+        ));
+        assert_eq!(core.on_tick(dt("2026-12-01T11:52:00Z")), Tick::Skip);
+    }
+
     // ── Preferences, reminder/display split, and the fire guard ─────────────
 
     use crate::commands::test_support::{
@@ -883,6 +1441,64 @@ mod tests {
         );
         let reminder = compute_next_reminder(&conn, now).unwrap().unwrap();
         assert_eq!(reminder.0, "dhuhr", "reminder skips disabled Fajr");
+    }
+
+    #[test]
+    fn scheduled_target_applies_lead_clamp_gating_and_master_independence() {
+        let conn = conn("sched-lead-target");
+        store_city(&conn, "Accra", "Africa/Accra");
+        let now = dt("2026-01-01T00:00:00Z");
+
+        // Lead absent: the next stage is Fajr itself.
+        let target = compute_next_scheduled_target(&conn, now, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(target.prayer, "fajr");
+        assert_eq!(target.stage, Stage::Prayer);
+
+        // A stored lead above the cap clamps to 60 in the offered stage, and
+        // the notification master being off does not suppress the reminder
+        // stage (FR-2 independence).
+        rafiq_core::storage::SettingsRepo::new(&conn)
+            .set(super::REMINDER_LEAD_MINUTES_KEY, "90")
+            .unwrap();
+        rafiq_core::storage::SettingsRepo::new(&conn)
+            .set("notification_enabled", "0")
+            .unwrap();
+        let target = compute_next_scheduled_target(&conn, now, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(target.prayer, "fajr");
+        assert_eq!(target.stage, Stage::Reminder { lead_minutes: 60 });
+
+        // Per-prayer gating: with Fajr switched off, the reminder stage moves
+        // to the next enabled prayer.
+        store_preferences(
+            &conn,
+            &PrayerPreferences {
+                prayers: PrayerToggles {
+                    fajr: false,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        );
+        let target = compute_next_scheduled_target(&conn, now, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(target.prayer, "dhuhr");
+        assert_eq!(target.stage, Stage::Reminder { lead_minutes: 60 });
+
+        // Lead back to 0: only the prayer stage remains.
+        rafiq_core::storage::SettingsRepo::new(&conn)
+            .set(super::REMINDER_LEAD_MINUTES_KEY, "0")
+            .unwrap();
+        let target = compute_next_scheduled_target(&conn, now, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(target.prayer, "dhuhr");
+        assert_eq!(target.stage, Stage::Prayer);
+        assert_eq!(read_reminder_lead_minutes(&conn), 0);
     }
 
     #[test]

@@ -25,7 +25,8 @@
 | AC-2 | Dismiss or Esc stops playback; dismissed-set semantics preserved (FR-2) | `prayer-prompt.test.tsx` Dismiss/Esc cases; E2E Dismiss + Esc cases — green | PASS |
 | AC-3 | Playing with no prompt → minimal in-window indicator with Stop (FR-3) | `adhan-player.test.tsx` indicator suite (suppression/restore, natural `ended`, blocked-notice independence); E2E indicator case — green | PASS |
 | AC-4 | Tray "Stop adhan" stops playback via event; safe no-op when idle (FR-4) | Rust `tray/mod.rs` menu-order tests; `runtime.rs` emits `adhan-stop-requested`; frontend listener unit test; E2E tray-event case incl. idle re-emission — green. A real OS tray click is not exercisable headlessly; covered by Rust model tests + event round-trip | PASS |
-| AC-5 | Stop affects only current playback; later prayers still fire; stop does not log (FR-5) | Unit no-`log_prayer` assertions on all stop paths; E2E later-prayer (asr) re-trigger resumes playback — green | PASS |
+| FR-5 | Stop affects only current playback; later prayers still fire; stop does not log | Unit no-`log_prayer` assertions on all stop paths; E2E AC-1 later-prayer (asr) re-trigger resumes playback — green | PASS |
+| AC-5 | `pnpm verify` exits 0 (NFR-2) | Primary independent rerun exit 0, 10/10 steps | PASS |
 | NFR-1 | No new deps; scheduler unchanged; Rust diff confined to tray + event | Diff scope guard above; `tray/mod.rs` is the pure model the runtime item requires (recorded deviation) | PASS |
 | NFR-2 | `pnpm verify` green; en+id strings | Primary rerun exit 0; `tray.stopAdhan`, `adhan.stop`, `adhan.playing` present in both locales | PASS |
 

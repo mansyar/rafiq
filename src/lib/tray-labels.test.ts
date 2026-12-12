@@ -21,6 +21,7 @@ describe('tray label sync', () => {
       nextPrefix: 'Next:',
       completeSetup: 'Complete setup in Rafiq',
       show: 'Show Rafiq',
+      stopAdhan: 'Stop adhan',
       quit: 'Quit Rafiq',
       hintBody: expect.stringContaining('system tray'),
     });
@@ -31,6 +32,7 @@ describe('tray label sync', () => {
     expect(trayLabelsFromCatalog()).toMatchObject({
       nextPrefix: 'Berikutnya:',
       show: 'Tampilkan Rafiq',
+      stopAdhan: 'Hentikan azan',
       quit: 'Keluar dari Rafiq',
     });
   });

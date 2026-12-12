@@ -7,10 +7,10 @@ use std::sync::{Mutex, OnceLock};
 use chrono::{Local, Utc};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Runtime, State, Wry};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, Wry};
 use tauri_plugin_notification::NotificationExt;
 
-use super::{should_show_tray_hint, TrayLabels, TRAY_HINT_SHOWN_KEY};
+use super::{should_show_tray_hint, TrayLabels, ADHAN_STOP_EVENT, TRAY_HINT_SHOWN_KEY};
 use crate::commands::{get_setting_impl, resolve_stored_location, set_setting_impl, AppState};
 use crate::scheduler::compute_next_prayer;
 
@@ -18,6 +18,7 @@ use crate::scheduler::compute_next_prayer;
 pub struct TrayHandles {
     pub info: MenuItem<Wry>,
     pub show_item: MenuItem<Wry>,
+    pub stop_item: MenuItem<Wry>,
     pub quit_item: MenuItem<Wry>,
     pub tray: TrayIcon<Wry>,
 }
@@ -35,6 +36,7 @@ fn default_labels() -> TrayLabels {
         next_prefix: "Next:".into(),
         complete_setup: "Complete setup in Rafiq".into(),
         show: "Show Rafiq".into(),
+        stop_adhan: "Stop adhan".into(),
         quit: "Quit Rafiq".into(),
         hint_body: "Rafiq is still running in the system tray — adhan reminders \
                     continue. You can quit anytime from the tray menu."
@@ -48,8 +50,11 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let l = labels().lock().unwrap();
     let info = MenuItem::with_id(app, "next-prayer", &l.complete_setup, false, None::<&str>)?;
     let show_item = MenuItem::with_id(app, "show", &l.show, true, None::<&str>)?;
+    // Always enabled (FR-4): clicking while idle emits the stop event and
+    // the frontend treats it as a safe no-op.
+    let stop_item = MenuItem::with_id(app, "stop-adhan", &l.stop_adhan, true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", &l.quit, true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&info, &show_item, &quit_item])?;
+    let menu = Menu::with_items(app, &[&info, &show_item, &stop_item, &quit_item])?;
     drop(l);
 
     let tray = TrayIconBuilder::with_id("rafiq-tray")
@@ -59,6 +64,11 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .tooltip("Rafiq")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show_main(app),
+            // Stop the currently playing adhan in the frontend (FR-4);
+            // a safe no-op there when nothing is playing.
+            "stop-adhan" => {
+                let _ = app.emit(ADHAN_STOP_EVENT, ());
+            }
             // Clean exit: detached scheduler thread dies with the process
             // (FR-3 / AC-5).
             "quit" => app.exit(0),
@@ -81,6 +91,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     app.manage(TrayHandles {
         info,
         show_item,
+        stop_item,
         quit_item,
         tray,
     });
@@ -187,5 +198,6 @@ pub fn apply_labels(app: &AppHandle, new_labels: TrayLabels) {
     };
     let l = labels().lock().unwrap();
     let _ = handles.show_item.set_text(l.show.clone());
+    let _ = handles.stop_item.set_text(l.stop_adhan.clone());
     let _ = handles.quit_item.set_text(l.quit.clone());
 }

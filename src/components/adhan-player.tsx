@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import adhanSrc from '@/assets/audio/adhan.mp3';
 import { Button } from '@/components/ui/button';
+import { ADHAN_STOP_EVENT, useAdhanPlayback } from '@/lib/adhan-playback';
 import { getAdhanEnabled } from '@/lib/prayer';
 import { getPrayerPreferences, PRAYER_PREFERENCES_QUERY_KEY } from '@/lib/prayer-preferences';
 
@@ -26,11 +27,14 @@ function audioVolume(percent: number | undefined): number {
  * emits a `prayer-time` event (via `app.emit`). Playback is gated on the
  * global `adhan_enabled` master only: the scheduler already filters the
  * per-prayer switches. Volume comes from the persisted prayer preferences.
- * No UI chrome — hidden <audio>.
+ * Playback state lives in the shared adhan-playback store so the prayer
+ * prompt, the minimal playing indicator below, and the tray "Stop adhan"
+ * item can all pause+reset this element. Stopping never logs the prayer.
  */
 export function AdhanPlayer() {
   const { t } = useTranslation();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playbackGenerationRef = useRef(0);
   const [canPlay, setCanPlay] = useState(false);
   const [blocked, setBlocked] = useState(false);
 
@@ -40,13 +44,53 @@ export function AdhanPlayer() {
   });
   const volume = preferencesQuery.data?.volume;
 
+  const playing = useAdhanPlayback((s) => s.playing);
+  const promptVisible = useAdhanPlayback((s) => s.promptVisible);
+  const markPlaying = useAdhanPlayback((s) => s.markPlaying);
+  const markStopped = useAdhanPlayback((s) => s.markStopped);
+  const registerStopHandler = useAdhanPlayback((s) => s.registerStopHandler);
+  const stopAdhan = useAdhanPlayback((s) => s.stopAdhan);
+
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
     const onCanPlay = () => setCanPlay(true);
+    const onEnded = () => markStopped();
     audio.addEventListener('canplaythrough', onCanPlay);
-    return () => audio.removeEventListener('canplaythrough', onCanPlay);
-  }, []);
+    audio.addEventListener('ended', onEnded);
+    return () => {
+      audio.removeEventListener('canplaythrough', onCanPlay);
+      audio.removeEventListener('ended', onEnded);
+    };
+  }, [markStopped]);
+
+  // Pause+reset is the one stop shape every surface shares (FR-1..FR-5):
+  // pause the element and rewind so the next prayer starts clean.
+  useEffect(() => {
+    const stop = () => {
+      playbackGenerationRef.current += 1;
+      const audio = audioRef.current;
+      if (!audio) return;
+      audio.pause();
+      audio.currentTime = 0;
+      markStopped();
+    };
+    registerStopHandler(stop);
+    return () => registerStopHandler(null);
+  }, [markStopped, registerStopHandler]);
+
+  // Tray "Stop adhan" item (FR-4): the Rust runtime emits this event;
+  // stopping while idle is a harmless pause+reset on a silent element.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    async function setup() {
+      unlisten = await listen(ADHAN_STOP_EVENT, () => stopAdhan());
+    }
+    void setup();
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [stopAdhan]);
 
   // Follow preference changes without touching playback position or state, so
   // a volume edit during an adhan neither pauses nor restarts it.
@@ -69,6 +113,8 @@ export function AdhanPlayer() {
     }
 
     async function attemptPlay(percent: number) {
+      playbackGenerationRef.current += 1;
+      const generation = playbackGenerationRef.current;
       const audio = audioRef.current;
       if (!audio) return;
       // Reset and play — WebView autoplay is enabled via
@@ -77,10 +123,25 @@ export function AdhanPlayer() {
       audio.volume = audioVolume(percent);
       try {
         await audio.play();
+        if (playbackGenerationRef.current !== generation) {
+          // A stop (or a newer attempt) raced this pending play; the stop
+          // handler already marked stopped, so do not revive playback.
+          return;
+        }
+        if (audio.paused) {
+          markStopped();
+          return;
+        }
+        markPlaying();
         setBlocked(false);
       } catch {
+        if (playbackGenerationRef.current !== generation) {
+          // A deliberate stop raced the pending play — no blocked notice.
+          return;
+        }
         // Autoplay may still be blocked until first user gesture on some
         // platforms; surface a dismissible notice — next prayer retries.
+        markStopped();
         setBlocked(true);
       }
     }
@@ -106,7 +167,7 @@ export function AdhanPlayer() {
     return () => {
       if (unlisten) unlisten();
     };
-  }, []);
+  }, [markPlaying, markStopped]);
 
   return (
     <>
@@ -121,6 +182,17 @@ export function AdhanPlayer() {
       >
         <track kind="captions" />
       </audio>
+      {playing && !promptVisible && (
+        <div
+          data-testid="adhan-playing-indicator"
+          className="fixed bottom-4 left-4 z-50 flex items-center gap-3 rounded-lg border bg-background/95 px-3 py-2 text-sm shadow-lg"
+        >
+          <p className="text-muted-foreground">{t('adhan.playing')}</p>
+          <Button size="xs" onClick={() => stopAdhan()}>
+            {t('adhan.stop')}
+          </Button>
+        </div>
+      )}
       {blocked && (
         <div role="status" className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
           <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-background/95 px-4 py-2 text-sm shadow-lg">

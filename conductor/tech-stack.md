@@ -134,6 +134,15 @@ the coverage/target layout aligned.
   > upgraded to restore + focus a hidden window). Localized labels flow from
   > the i18n catalog to Rust via the `set_tray_labels` command on mount and
   > every `languageChanged` event.
+  > **Note (2026-12-12):** Track `20261212-adhan-stop-control` adds explicit
+  > stop for scheduled adhan playback: the shared zustand store
+  > `src/lib/adhan-playback.ts` tracks playing/prompt visibility and holds the
+  > registered pause+rewind handler used by the prompt Stop button, Dismiss/Esc,
+  > the in-window playing indicator, and the tray's always-enabled "Stop adhan"
+  > item, which emits the `adhan-stop-requested` event (mirrored as
+  > `tray::ADHAN_STOP_EVENT` in Rust; safe no-op when idle). Stop never logs a
+  > prayer and does not change scheduler firing; prompt auto-fade still only
+  > hides the prompt while playback (and the indicator) continues.
 
 ## Data & Content
 - **City DB:** bundled ~3,000 cities (signed `.rafiqpack` resource, shipped with

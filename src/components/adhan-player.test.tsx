@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdhanPlayer } from '@/components/adhan-player';
 import { initI18n } from '@/i18n';
+import { useAdhanPlayback } from '@/lib/adhan-playback';
 import { getAdhanEnabled, getNotificationEnabled } from '@/lib/prayer';
 import {
   getPrayerPreferences,
@@ -15,10 +16,17 @@ type PrayerTimePayload = { payload: { prayer: string; time: string } };
 
 const captured = vi.hoisted(() => ({
   cb: undefined as ((event: PrayerTimePayload) => void) | undefined,
+  stopCb: undefined as ((event: PrayerTimePayload) => void) | undefined,
 }));
 
 vi.mock('@tauri-apps/api/event', () => ({
-  listen: vi.fn(async (_event: string, cb: (event: PrayerTimePayload) => void) => {
+  listen: vi.fn(async (event: string, cb: (event: PrayerTimePayload) => void) => {
+    if (event === 'adhan-stop-requested') {
+      captured.stopCb = cb;
+      return () => {
+        captured.stopCb = undefined;
+      };
+    }
     captured.cb = cb;
     return () => {
       captured.cb = undefined;
@@ -50,6 +58,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useAdhanPlayback.setState({ playing: false, promptVisible: false, stopHandler: null });
   vi.mocked(getAdhanEnabled).mockResolvedValue(true);
   vi.mocked(getNotificationEnabled).mockResolvedValue(true);
   vi.mocked(getPrayerPreferences).mockResolvedValue(DEFAULT_PREFERENCES);
@@ -77,13 +86,23 @@ function audioElement(): HTMLAudioElement {
 
 /** Replaces play() on the element so no prototype spy leaks between tests. */
 function stubPlay(audio: HTMLAudioElement, impl: () => Promise<void>) {
-  const play = vi.fn(impl);
+  const play = vi.fn(async () => {
+    try {
+      await impl();
+    } catch (error) {
+      Object.defineProperty(audio, 'paused', { value: true, configurable: true });
+      throw error;
+    }
+    Object.defineProperty(audio, 'paused', { value: false, configurable: true });
+  });
   Object.defineProperty(audio, 'play', { value: play, configurable: true });
   return play;
 }
 
 function stubPause(audio: HTMLAudioElement) {
-  const pause = vi.fn();
+  const pause = vi.fn(() => {
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true });
+  });
   Object.defineProperty(audio, 'pause', { value: pause, configurable: true });
   return pause;
 }
@@ -96,6 +115,27 @@ function triggerPrayerEvent(): Promise<void> {
   return act(async () => {
     captured.cb?.({ payload: { prayer: 'fajr', time: '05:00' } });
   });
+}
+
+/** Fires the prayer-time listener without awaiting play() settlement. */
+function startPrayerEvent(): void {
+  act(() => {
+    captured.cb?.({ payload: { prayer: 'fajr', time: '05:00' } });
+  });
+}
+
+async function waitForStopListener(): Promise<void> {
+  await waitFor(() => expect(captured.stopCb).toBeTypeOf('function'));
+}
+
+function triggerTrayStopEvent(): Promise<void> {
+  return act(async () => {
+    captured.stopCb?.({ payload: { prayer: '', time: '' } });
+  });
+}
+
+function indicator(): HTMLElement | null {
+  return screen.queryByTestId('adhan-playing-indicator');
 }
 
 describe('AdhanPlayer', () => {
@@ -229,9 +269,164 @@ describe('AdhanPlayer', () => {
   it('removes the scheduler listener on unmount', async () => {
     const { unmount } = renderPlayer();
     await waitForListener();
+    await waitForStopListener();
 
     unmount();
 
     expect(captured.cb).toBeUndefined();
+    expect(captured.stopCb).toBeUndefined();
+  });
+
+  it('shows a minimal playing indicator with Stop when no prompt is visible (FR-3)', async () => {
+    renderPlayer();
+    await waitForListener();
+    const play = stubPlay(audioElement(), async () => {});
+
+    await triggerPrayerEvent();
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+
+    expect(indicator()).toBeInTheDocument();
+    expect(indicator()).toHaveTextContent(/adhan playing/i);
+    expect(screen.getByRole('button', { name: /stop adhan/i })).toBeInTheDocument();
+  });
+
+  it('stops playback from the indicator button: pause, rewind, hide (FR-3)', async () => {
+    renderPlayer();
+    await waitForListener();
+    const audio = audioElement();
+    stubPlay(audio, async () => {});
+    const pause = stubPause(audio);
+
+    await triggerPrayerEvent();
+    await waitFor(() => expect(indicator()).toBeInTheDocument());
+
+    Object.defineProperty(audio, 'currentTime', {
+      value: 7.5,
+      writable: true,
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: /stop adhan/i }));
+
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(audio.currentTime).toBe(0);
+    expect(indicator()).not.toBeInTheDocument();
+    expect(useAdhanPlayback.getState().playing).toBe(false);
+  });
+
+  it('hides the indicator while the prayer prompt is visible (FR-1/FR-3)', async () => {
+    renderPlayer();
+    await waitForListener();
+    stubPlay(audioElement(), async () => {});
+
+    await triggerPrayerEvent();
+    await waitFor(() => expect(indicator()).toBeInTheDocument());
+
+    act(() => useAdhanPlayback.getState().setPromptVisible(true));
+    expect(indicator()).not.toBeInTheDocument();
+    expect(useAdhanPlayback.getState().playing).toBe(true);
+
+    act(() => useAdhanPlayback.getState().setPromptVisible(false));
+    expect(indicator()).toBeInTheDocument();
+  });
+
+  it('stops playback on the tray stop event (FR-4)', async () => {
+    renderPlayer();
+    await waitForListener();
+    await waitForStopListener();
+    const audio = audioElement();
+    stubPlay(audio, async () => {});
+    const pause = stubPause(audio);
+
+    await triggerPrayerEvent();
+    await waitFor(() => expect(indicator()).toBeInTheDocument());
+
+    await triggerTrayStopEvent();
+
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(audio.currentTime).toBe(0);
+    expect(indicator()).not.toBeInTheDocument();
+  });
+
+  it('hides the indicator when playback ends naturally', async () => {
+    renderPlayer();
+    await waitForListener();
+    const audio = audioElement();
+    stubPlay(audio, async () => {});
+
+    await triggerPrayerEvent();
+    await waitFor(() => expect(indicator()).toBeInTheDocument());
+
+    fireEvent(audio, new Event('ended'));
+
+    expect(useAdhanPlayback.getState().playing).toBe(false);
+    expect(indicator()).not.toBeInTheDocument();
+  });
+
+  it('does not show the indicator when play() is rejected (blocked notice only)', async () => {
+    renderPlayer();
+    await waitForListener();
+    stubPlay(audioElement(), () => Promise.reject(new Error('NotAllowedError')));
+
+    await triggerPrayerEvent();
+
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(indicator()).not.toBeInTheDocument();
+    expect(useAdhanPlayback.getState().playing).toBe(false);
+  });
+
+  it('stop while play() is pending, then resolve: does not mark playing or show blocked notice (F1)', async () => {
+    renderPlayer();
+    await waitForListener();
+    const audio = audioElement();
+    let resolvePlay: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      resolvePlay = resolve;
+    });
+    const play = stubPlay(audio, () => gate);
+    const pause = stubPause(audio);
+
+    startPrayerEvent();
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      useAdhanPlayback.getState().stopAdhan();
+    });
+    expect(pause).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolvePlay();
+    });
+
+    expect(useAdhanPlayback.getState().playing).toBe(false);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(indicator()).not.toBeInTheDocument();
+  });
+
+  it('stop while play() is pending, then reject: no blocked notice (F1)', async () => {
+    renderPlayer();
+    await waitForListener();
+    const audio = audioElement();
+    let rejectPlay: (error: Error) => void = () => {};
+    const gate = new Promise<void>((_resolve, reject) => {
+      rejectPlay = reject;
+    });
+    const play = stubPlay(audio, () => gate);
+    const pause = stubPause(audio);
+
+    startPrayerEvent();
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      useAdhanPlayback.getState().stopAdhan();
+    });
+    expect(pause).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      rejectPlay(new Error('NotAllowedError'));
+    });
+
+    expect(useAdhanPlayback.getState().playing).toBe(false);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(indicator()).not.toBeInTheDocument();
   });
 });

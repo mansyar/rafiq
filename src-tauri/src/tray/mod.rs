@@ -79,6 +79,8 @@ pub struct TrayLabels {
     pub complete_setup: String,
     /// Menu action label for restoring the window.
     pub show: String,
+    /// Menu action label for stopping the playing adhan (FR-4).
+    pub stop_adhan: String,
     /// Menu action label for exiting the app.
     pub quit: String,
     /// Body of the one-time hide-to-tray explainer notification (FR-2).
@@ -89,8 +91,13 @@ pub struct TrayLabels {
 #[derive(Debug, PartialEq, Eq)]
 pub enum TrayAction {
     Show,
+    StopAdhan,
     Quit,
 }
+
+/// Tauri event emitted to the frontend when the tray "Stop adhan" item is
+/// clicked (FR-4). Mirrors `ADHAN_STOP_EVENT` in `src/lib/adhan-playback.ts`.
+pub const ADHAN_STOP_EVENT: &str = "adhan-stop-requested";
 
 /// One row of the tray context menu (FR-3).
 #[derive(Debug, PartialEq, Eq)]
@@ -102,7 +109,9 @@ pub enum TrayMenuItem {
 }
 
 /// Build the ordered tray menu model: disabled info row, then Show, then
-/// Quit. `None` renders the setup placeholder instead of a countdown.
+/// Stop adhan, then Quit. `None` renders the setup placeholder instead of a
+/// countdown. The stop item is always present (FR-4: always-enabled is
+/// acceptable; clicking it while idle is a safe no-op in the frontend).
 pub fn build_tray_menu(
     labels: &TrayLabels,
     next: Option<(&str, DateTime<Utc>)>,
@@ -121,6 +130,10 @@ pub fn build_tray_menu(
         TrayMenuItem::Action {
             action: TrayAction::Show,
             text: labels.show.clone(),
+        },
+        TrayMenuItem::Action {
+            action: TrayAction::StopAdhan,
+            text: labels.stop_adhan.clone(),
         },
         TrayMenuItem::Action {
             action: TrayAction::Quit,
@@ -360,13 +373,14 @@ mod tests {
             next_prefix: "Next:".into(),
             complete_setup: "Complete setup in Rafiq".into(),
             show: "Show Rafiq".into(),
+            stop_adhan: "Stop adhan".into(),
             quit: "Quit Rafiq".into(),
             hint_body: "Rafiq is still running in the system tray.".into(),
         }
     }
 
     #[test]
-    fn menu_with_next_prayer_is_info_then_show_then_quit() {
+    fn menu_with_next_prayer_is_info_then_show_then_stop_then_quit() {
         let got = build_tray_menu(
             &labels(),
             Some(("asr", utc("2025-08-20T09:30:00Z"))),
@@ -381,6 +395,10 @@ mod tests {
                 TrayMenuItem::Action {
                     action: TrayAction::Show,
                     text: "Show Rafiq".into()
+                },
+                TrayMenuItem::Action {
+                    action: TrayAction::StopAdhan,
+                    text: "Stop adhan".into()
                 },
                 TrayMenuItem::Action {
                     action: TrayAction::Quit,
@@ -402,10 +420,10 @@ mod tests {
     }
 
     #[test]
-    fn menu_always_keeps_show_and_quit_after_the_info_row() {
+    fn menu_always_keeps_show_stop_and_quit_after_the_info_row() {
         for next in [None, Some(("isha", utc("2025-08-20T09:30:00Z")))] {
             let got = build_tray_menu(&labels(), next, offset_hours(0));
-            assert_eq!(got.len(), 3);
+            assert_eq!(got.len(), 4);
             assert!(matches!(&got[0], TrayMenuItem::Info { .. }));
             assert_eq!(
                 got[1],
@@ -416,6 +434,13 @@ mod tests {
             );
             assert_eq!(
                 got[2],
+                TrayMenuItem::Action {
+                    action: TrayAction::StopAdhan,
+                    text: "Stop adhan".into()
+                }
+            );
+            assert_eq!(
+                got[3],
                 TrayMenuItem::Action {
                     action: TrayAction::Quit,
                     text: "Quit Rafiq".into()

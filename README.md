@@ -46,7 +46,11 @@ Open **Settings → Prayer Reminders** to turn the global notification and adhan
 masters on or off, then choose which prayers remind you. A prayer with its
 reminder switch off stays visible in Today with a muted-bell marker, but it
 sends no notification and plays no adhan. The adhan volume is adjustable from
-0 to 100 and can be previewed before saving.
+0 to 100 and can be previewed before saving. When the adhan is playing, stop it
+from the prayer prompt's Stop button, by dismissing the prompt (Dismiss or
+Esc), from the in-window playing indicator, or from the tray's "Stop adhan"
+menu item — stopping only silences the current playback; later prayers still
+fire and nothing is logged.
 
 By default prayer times use the selected city's timezone. You can override it
 with any valid IANA timezone (for example `Europe/London`); the override applies

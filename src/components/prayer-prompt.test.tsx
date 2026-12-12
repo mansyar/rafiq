@@ -35,6 +35,7 @@ vi.mock('@/lib/prayer', () => ({
 }));
 
 import { PrayerPrompt } from '@/components/prayer-prompt';
+import { useAdhanPlayback } from '@/lib/adhan-playback';
 import { getPrayerLog, isLoggablePrayer, type LogEntry, logPrayer } from '@/lib/log';
 import { formatPrayerTime, getResolvedLocation } from '@/lib/prayer';
 
@@ -59,6 +60,7 @@ describe('PrayerPrompt double-submit guard', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    useAdhanPlayback.setState({ playing: false, promptVisible: false, stopHandler: null });
     vi.mocked(getPrayerLog).mockResolvedValue([]);
     vi.mocked(isLoggablePrayer).mockReturnValue(true);
     vi.mocked(getResolvedLocation).mockResolvedValue({
@@ -194,5 +196,80 @@ describe('PrayerPrompt double-submit guard', () => {
     // The ask-phase button is replaced by the inline error; the next prayer
     // event starts a fresh prompt with an enabled button.
     expect(screen.queryByRole('button', { name: 'Prayed' })).not.toBeInTheDocument();
+  });
+
+  /** Simulates AdhanPlayer's pause+reset handler and records invocations. */
+  function registerFakeStopHandler() {
+    const handler = vi.fn(() => useAdhanPlayback.getState().markStopped());
+    useAdhanPlayback.getState().registerStopHandler(handler);
+    useAdhanPlayback.getState().markPlaying();
+    return handler;
+  }
+
+  it('shows a Stop adhan button while playing; stopping neither logs nor closes the prompt (FR-1/FR-5)', async () => {
+    const stop = registerFakeStopHandler();
+
+    renderPrompt();
+    triggerPrayerEvent();
+
+    const stopButton = await screen.findByRole('button', { name: 'Stop adhan' });
+    fireEvent.click(stopButton);
+
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(logPrayer).not.toHaveBeenCalled();
+    // Stopping only ends playback: the prompt stays open to log, and the
+    // Stop control disappears once stopped.
+    expect(screen.getByRole('button', { name: 'Prayed' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop adhan' })).not.toBeInTheDocument();
+  });
+
+  it('hides the Stop button when nothing is playing (FR-1)', async () => {
+    renderPrompt();
+    triggerPrayerEvent();
+
+    await screen.findByRole('button', { name: 'Prayed' });
+    expect(screen.queryByRole('button', { name: 'Stop adhan' })).not.toBeInTheDocument();
+  });
+
+  it('stops playback on Dismiss without logging (FR-2/FR-5)', async () => {
+    const stop = registerFakeStopHandler();
+
+    renderPrompt();
+    triggerPrayerEvent();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(logPrayer).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('stops playback on Esc without logging (FR-2/FR-5)', async () => {
+    const stop = registerFakeStopHandler();
+
+    renderPrompt();
+    triggerPrayerEvent();
+
+    await screen.findByRole('button', { name: 'Prayed' });
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(logPrayer).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Prayed' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('marks the prompt visible in the playback store while open (FR-3 handoff)', async () => {
+    renderPrompt();
+    triggerPrayerEvent();
+
+    await screen.findByRole('button', { name: 'Prayed' });
+    await waitFor(() => expect(useAdhanPlayback.getState().promptVisible).toBe(true));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(useAdhanPlayback.getState().promptVisible).toBe(false));
   });
 });

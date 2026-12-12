@@ -6,6 +6,7 @@
     "nextPrefix": "Berikutnya:",
     "completeSetup": "Selesaikan penyiapan di Rafiq",
     "show": "Tampilkan Rafiq",
+    "stopAdhan": "Hentikan azan",
     "quit": "Keluar dari Rafiq",
     "hintBody": "Rafiq masih berjalan di system tray — pengingat adhan tetap aktif. Anda bisa keluar kapan saja dari menu tray."
   },
@@ -357,7 +358,9 @@
   },
   "adhan": {
     "blockedNotice": "Pemutaran azan diblokir. Berinteraksilah dengan aplikasi agar dapat berbunyi pada salat berikutnya.",
-    "dismiss": "Tutup"
+    "dismiss": "Tutup",
+    "playing": "Azan sedang diputar",
+    "stop": "Hentikan azan"
   },
   "prayer": {
     "fajr": "Subuh",

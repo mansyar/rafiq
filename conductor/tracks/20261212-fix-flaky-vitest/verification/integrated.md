@@ -55,10 +55,10 @@ budgets 5s + 8s < 15s `testTimeout`), then a larger fully-captured loop:
 
 - `.conductor/evidence/reviewfix-loop-1.txt` .. `reviewfix-loop-10.txt` —
   10/10 `pnpm verify` runs exit 0, 10/10 steps passed (55.57s–72.04s).
-  No failure reproduced; nothing to identify by test name. With the 6
-  captured consecutive greens from the first integrated pass, that is 16
-  consecutive fully-captured green runs after the single uncaptured
-  failure. Disposition: non-reproducing under a stated loop size; the
+  No failure reproduced; nothing to identify by test name. The operative
+  count on this final tree is 10 consecutive fully-captured greens (plus
+  6 captured greens on the pre-atomic tree from the first integrated
+  pass). Disposition: non-reproducing under a stated loop size; the
   uncaptured instance remains unidentified and is carried as residual
   risk into round-2 review (capture-first rule stands if it recurs).
 - Per-step conclusions (loop-10, representative; all 10 runs identical

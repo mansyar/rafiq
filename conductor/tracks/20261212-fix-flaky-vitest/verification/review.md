@@ -68,12 +68,31 @@ Round 2 review pending the loop outcome.
   `READY_TIMEOUT_MS = 5000` + `GROUP_SETTLE_TIMEOUT_MS = 8000` (< 15s
   `testTimeout`) and a documented non-empty-groups precondition.
 - Fully-captured loop: 10/10 consecutive `pnpm verify` exit 0 (10/10
-  steps; `.conductor/evidence/reviewfix-loop-1..10.txt`); combined with
-  the 6 captured greens from integrated verification, 16 consecutive
-  fully-captured green runs after the uncaptured failure. The uncaptured
-  instance did not reproduce and remains unidentified — dispositioned as
-  residual risk for round-2 review per the reviewer's "substantially
-  larger fully-captured loop" alternative.
+  steps; `.conductor/evidence/reviewfix-loop-1..10.txt`) on the final
+  atomic-waitFor tree; plus 6 captured greens on the pre-atomic tree from
+  integrated verification (the operative final-tree count is 10). The
+  uncaptured instance did not reproduce and remains unidentified —
+  dispositioned as residual risk for round-2 review per the reviewer's
+  "substantially larger fully-captured loop" alternative.
 - Evidence downgrades recorded in `phase-1.md` addendum (`hookTimeout`
   extrapolated; timing parity single-sample caveat) and `integrated.md`
   addendum (loop-10 per-step conclusions named individually).
+
+## Round 2 — PASS (2026-12-12)
+
+Reviewer verdict: PASS. Critical 0, high 0, medium 0, style 0.
+
+- High dispositioned acceptably: atomic `waitFor` settle replaces the
+  options>0 race; 10/10 fully-captured consecutive `pnpm verify` greens
+  on the final tree satisfy the round-1 larger-loop alternative. The
+  uncaptured instance is honestly carried as residual risk with a
+  capture-first rule — explicitly acceptable, not a remaining finding.
+- Mediums adequately addressed (hookTimeout downgrade, precondition
+  documented, timing parity caveated).
+- Remaining lows (non-blocking, accepted): helper budgets total 13s vs
+  15s `testTimeout` (tight at the edge; typical settle is sub-second);
+  `listbox` captured once outside the retrying `waitFor` (safe today —
+  combobox and listbox co-render); `toBeEmptyDOMElement` redundant but
+  harmless; raw loop logs are gitignored (committed summaries stand);
+  the uncaptured failure remains permanently unidentified (irreducible
+  gap, carried as residual risk, not filled by speculation).

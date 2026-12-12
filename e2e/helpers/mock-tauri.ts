@@ -1660,6 +1660,10 @@ export async function installMockTauri(page: Page): Promise<void> {
         }
       }
 
+      // Exposed so specs can simulate Rust-originated frontend events that
+      // have no invoke command (e.g. the tray "Stop adhan" emission).
+      (window as unknown as Record<string, unknown>).__RAFIQ_EMIT_TAURI_EVENT__ = emitTauriEvent;
+
       const internals = {
         invoke: mockInvoke,
         // The mock installs __TAURI_INTERNALS__, so `isTauri()` is true and

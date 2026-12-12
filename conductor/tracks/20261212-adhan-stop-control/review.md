@@ -3,13 +3,13 @@
 - **Track:** `20261212-adhan-stop-control`
 - **Type:** `bugfix`
 - **Branch:** `fix/20261212-adhan-stop-control`
-- **Range:** `1d9b3a0d24917d467d8c832e0d18e2e3d1d34c3a..680ddbea10f532351660e2a75df20211d785c1d4`
-- **Date:** `2026-12-12T17:22:53+11:00`
-- **Verdict:** `PASS WITH FINDINGS`
+- **Range:** `1d9b3a0d24917d467d8c832e0d18e2e3d1d34c3a..680ddbea10f532351660e2a75df20211d785c1d4` (round 1); fix re-review range `f4c1c43..8e3904a` (round 2)
+- **Date:** `2026-12-12T17:22:53+11:00` (round 1); round 2 re-review `2026-12-12`
+- **Verdict:** `PASS` (round 2; round 1 was `PASS WITH FINDINGS` with F1/F2, both fixed in Phase R1 and re-verified clean)
 
 ## Summary
 
-All functional requirements (FR-1..FR-5, NFR-1, NFR-2) and acceptance criteria are implemented through the single shared pause+rewind stop handler and verified by unit, Rust-model, and E2E evidence; the diff stays within the planned touches plus four recorded minimal deviations. Two non-blocking findings remain: a Medium race where a stop issued while `audio.play()` is still pending can be overridden by the pending start (or surfaces a spurious blocked-autoplay notice), and a Low E2E harness nit where the listener-count predicate was not updated for the third event listener. Both are objective, local, and in scope, so they go to fix Phase R1 rather than being deferred.
+All functional requirements (FR-1..FR-5, NFR-1, NFR-2) and acceptance criteria are implemented through the single shared pause+rewind stop handler and verified by unit, Rust-model, and E2E evidence; the diff stays within the planned touches plus four recorded minimal deviations. Round 1 (`PASS WITH FINDINGS`) raised F1 (Medium: a stop issued while `audio.play()` is still pending could be overridden by the pending start or surface a spurious blocked-autoplay notice) and F2 (Low: E2E listener-count predicate not updated for the third listener). Both were fixed in Phase R1 (`8e3904a`); the round-2 re-review returned **PASS** with no new findings and no regressions spotted. Final verdict: **PASS**.
 
 ## Verification
 

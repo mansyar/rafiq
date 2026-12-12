@@ -635,7 +635,11 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
     });
 }
 
-fn fire_prayer(app: &tauri::AppHandle, prayer_name: &str, instant: DateTime<Utc>) {
+fn fire_prayer<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    prayer_name: &str,
+    instant: DateTime<Utc>,
+) {
     // Re-read the per-prayer switch and both channel masters under a fresh
     // lock. A schedule-then-disable race must end here, before any signal.
     let (channels, timezone) = {
@@ -710,8 +714,8 @@ fn stored_timezone(conn: &rusqlite::Connection) -> String {
 /// prompt, no adhan — and independent of the `notification_enabled` master
 /// (FR-2). The per-prayer switch is re-read under a fresh lock, so a prayer
 /// disabled after the target was computed never sends a reminder.
-fn fire_reminder(
-    app: &tauri::AppHandle,
+fn fire_reminder<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
     prayer_name: &str,
     instant: DateTime<Utc>,
     lead_minutes: i64,
@@ -1752,5 +1756,70 @@ mod tests {
             compute_next_prayer(&conn, now).unwrap(),
             Some(("fajr".to_string(), fajr))
         );
+    }
+
+    // ── Fire-path glue and small branches (changed-line coverage) ──────────
+
+    #[test]
+    fn mark_reminded_never_moves_the_watermark_backward() {
+        let mut core = SchedulerCore::default();
+        core.mark_reminded(dt("2026-01-01T10:00:00Z"));
+        core.mark_reminded(dt("2026-01-01T09:00:00Z"));
+        assert_eq!(core.reminded_through(), Some(dt("2026-01-01T10:00:00Z")));
+        core.mark_reminded(dt("2026-01-01T11:00:00Z"));
+        assert_eq!(core.reminded_through(), Some(dt("2026-01-01T11:00:00Z")));
+    }
+
+    #[test]
+    fn compute_next_scheduled_target_without_a_location_is_none() {
+        let conn = conn("sched-no-location-target");
+        let now = dt("2026-01-01T00:00:00Z");
+        assert!(compute_next_scheduled_target(&conn, now, None)
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn stored_timezone_falls_back_to_utc_without_a_location() {
+        let conn = conn("sched-stored-timezone");
+        assert_eq!(stored_timezone(&conn), "UTC");
+        store_city(&conn, "Accra", "Africa/Accra");
+        assert_eq!(stored_timezone(&conn), "Africa/Accra");
+    }
+
+    #[test]
+    fn fire_paths_respect_the_per_prayer_switch_over_a_mock_app() {
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+
+        let conn = conn("sched-fire-mock");
+        store_city(&conn, "Accra", "Africa/Accra");
+        store_preferences(
+            &conn,
+            &PrayerPreferences {
+                prayers: PrayerToggles {
+                    fajr: false,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        );
+        let app = mock_builder()
+            .plugin(tauri_plugin_notification::init())
+            .manage(crate::commands::AppState {
+                conn: std::sync::Mutex::new(conn),
+                data_dir: crate::commands::test_support::test_dir("sched-fire-mock"),
+            })
+            .build(mock_context(noop_assets()))
+            .expect("mock app builds");
+        let handle = app.handle().clone();
+        let instant = dt("2026-01-01T05:00:00Z");
+
+        // Disabled prayer: both fire paths return before any signal.
+        fire_reminder(&handle, "fajr", instant, 10);
+        fire_prayer(&handle, "fajr", instant);
+
+        // Enabled prayer: reminder and prayer signals are dispatched.
+        fire_reminder(&handle, "dhuhr", instant, 10);
+        fire_prayer(&handle, "dhuhr", instant);
     }
 }

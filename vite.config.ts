@@ -16,6 +16,14 @@ export default defineConfig(async () => ({
     // Windows (fork-per-file spawn + jsdom env churn dominated wall time;
     // see track 20261209-fast-test-loop evidence). Isolation stays on.
     pool: 'threads',
+    // Explicit ceilings instead of the Vitest defaults (5s test / 10s hook),
+    // which assume an unloaded machine. Under `pnpm verify`, Lane B's cargo
+    // compile/test runs beside the suite and per-file environment+import+
+    // setup dominates wall time (~80% in baseline runs; slowest observed
+    // test 1.3s under concurrent cargo). 15s/30s still bound a genuinely
+    // hung test or hook while absorbing lane-contention spikes.
+    testTimeout: 15000,
+    hookTimeout: 30000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov', 'json-summary'],

@@ -36,7 +36,11 @@
 - **Covers:** F1, F2
 - **Touches:** `src/components/adhan-player.tsx`, `src/components/adhan-player.test.tsx`, `e2e/adhan.spec.ts`
 - **Verification:** `pnpm verify` plus `pnpm e2e e2e/adhan.spec.ts`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **R1.T1: Resolve F1 (stop vs pending play race)** — covers: F1
-- [ ] **R1.T2: Resolve F2 (E2E listener threshold)** — covers: F2
+- [x] **R1.T1: Resolve F1 (stop vs pending play race)** — covers: F1
+- [x] **R1.T2: Resolve F2 (E2E listener threshold)** — covers: F2
+
+**Result:** verified — fixed in `8e3904a` (playback-generation guard; E2E threshold `>= 3`). Primary rerun: focused vitest 35 passed, adhan E2E 8 passed, `pnpm verify` 10/10 exit 0.
+**Checkpoint:** 90bd792
+**Evidence:** conductor/tracks/20261212-adhan-stop-control/verification/phase-R1.md

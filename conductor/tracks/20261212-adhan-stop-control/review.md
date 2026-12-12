@@ -61,6 +61,7 @@ Correction recorded during validation: primary's `integrated.md` initially label
   - **Fix:** Add a playback-generation ref incremented by the stop handler and at `attemptPlay` entry; after the await, only `markPlaying()` if the generation is unchanged and `!audio.paused`; in the catch, suppress `setBlocked(true)` when the generation changed (stop requested).
   - **Requirement:** FR-2, FR-4
   - **Test gap:** Unit test with a deferred `play()` promise in `adhan-player.test.tsx`: invoke `stopAdhan()` while pending, then resolve and separately reject; assert `playing === false` and no blocked notice.
+  - **Status:** Fixed in Phase R1 (`8e3904a`) with both deferred-play tests; primary rerun: focused vitest 35 passed, adhan E2E 8 passed, `pnpm verify` exit 0.
 
 ### Low
 
@@ -71,6 +72,7 @@ Correction recorded during validation: primary's `integrated.md` initially label
   - **Fix:** Raise threshold to `>= 3` and update the comment to list all three events.
   - **Requirement:** FR-4 / AC-4 (test reliability)
   - **Test gap:** The harness predicate itself.
+  - **Status:** Fixed in Phase R1 (`8e3904a`): threshold `>= 3`, comment lists all three events.
 
 ## Overrides
 
@@ -86,7 +88,7 @@ Phase 1 is marked verified with checkpoint `99d6e7a` and evidence `verification/
 
 ## Debt
 
-- <none deferred; F1/F2 assigned to Phase R1>
+- <none deferred; F1/F2 fixed in Phase R1 (`8e3904a`, evidence `verification/phase-R1.md`)>
 
 ## Doc sync
 

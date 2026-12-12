@@ -43,6 +43,15 @@
 - Auto-fade still only hides the prompt; playback continues and the FR-3 indicator appears.
 - Blocked-autoplay notice is unchanged and independent of the indicator.
 
+## Review fix round (Phase R1)
+
+| Layer | Command | Exit | Evidence |
+|---|---|---|---|
+| Phase R1 (delegate) | `pnpm verify` attempt 1 | 1 | Biome `noAssignInExpressions` on the generation increment/capture; split into two statements (see `phase-R1.md`) |
+| Phase R1 (delegate) | `pnpm verify` attempt 2 | 0 | 10/10 steps in 28.69s |
+| Phase R1 (delegate) | `pnpm e2e e2e/adhan.spec.ts` | 0 | 8 passed |
+| R1 (primary, independent reruns) | `pnpm vitest run` (adhan-player + prayer-prompt + adhan-playback) 35 passed; `pnpm e2e e2e/adhan.spec.ts` 8 passed; `pnpm verify` | 0 | F1 deferred-play tests + F2 threshold `>= 3` verified; verify 10/10 in 29.67s |
+
 ## PR CI per-job conclusions
 
 - PENDING — filled in after PR creation/CI completion, naming each job's individual conclusion (no bare "green" summary).

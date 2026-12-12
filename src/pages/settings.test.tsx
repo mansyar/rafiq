@@ -549,6 +549,14 @@ describe('Settings', () => {
     expect(screen.getByLabelText('Custom lead minutes (1–60)')).toBeInTheDocument();
   });
 
+  it('shows a stored custom reminder lead in the custom input', async () => {
+    vi.mocked(getReminderLeadMinutes).mockResolvedValue(45);
+    await renderReady();
+
+    const input = screen.getByLabelText<HTMLInputElement>('Custom lead minutes (1–60)');
+    await waitFor(() => expect(input.value).toBe('45'));
+  });
+
   it('persists a reminder lead preset and Off through the lead setter', async () => {
     await renderReady();
     const group = await screen.findByRole('group', { name: 'Remind me before prayer' });
@@ -582,6 +590,29 @@ describe('Settings', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not save the reminder lead. Please try again.',
+    );
+  });
+
+  it('refreshes the saved reminder lead after a failed save', async () => {
+    vi.mocked(getReminderLeadMinutes).mockResolvedValueOnce(10).mockResolvedValue(15);
+    vi.mocked(setReminderLeadMinutes).mockRejectedValueOnce(new Error('permission denied'));
+    await renderReady();
+    const group = await screen.findByRole('group', { name: 'Remind me before prayer' });
+    await waitFor(() =>
+      expect(within(group).getByRole('button', { name: '10 min' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
+
+    fireEvent.click(within(group).getByRole('button', { name: '5 min' }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(group).getByRole('button', { name: '15 min' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
     );
   });
 

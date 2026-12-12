@@ -384,6 +384,7 @@ describe('prayer Tauri invoke wrappers', () => {
     ['', 0],
     ['0', 0],
     ['-5', 0],
+    ['10.5', 0],
     ['abc', 0],
     ['5', 5],
     [' 15 ', 15],
@@ -406,6 +407,19 @@ describe('prayer Tauri invoke wrappers', () => {
       key: 'reminder_lead_minutes',
       value: '10',
     });
+  });
+
+  it('setReminderLeadMinutes still reschedules when the permission request fails', async () => {
+    invokeMock
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error('permission denied'))
+      .mockResolvedValueOnce(true);
+    await expect(setReminderLeadMinutes(10)).rejects.toThrow('permission denied');
+    expect(invokeMock.mock.calls.map(([cmd]) => cmd)).toEqual([
+      'set_setting',
+      'request_notification_permission',
+      'reschedule_prayer_notifications',
+    ]);
   });
 
   it('setReminderLeadMinutes clamps above 60 and never asks permission when off', async () => {

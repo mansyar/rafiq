@@ -194,12 +194,16 @@ export function clampReminderLeadMinutes(value: number): number {
 /**
  * Reads the persisted reminder lead in minutes. Absent, unparseable, zero, or
  * negative values mean off; values above the cap clamp to 60, matching the
- * scheduler's tolerant read in Rust.
+ * scheduler's tolerant read in Rust. Parsing is a strict integer parse
+ * (matching Rust `i64` parsing): non-integer strings such as `"10.5"` are
+ * off rather than truncated.
  */
 export async function getReminderLeadMinutes(): Promise<number> {
   const raw = await getSetting('reminder_lead_minutes');
   if (raw === null || raw === undefined) return 0;
-  return clampReminderLeadMinutes(Number(raw.trim()));
+  const trimmed = raw.trim();
+  if (!/^[+-]?\d+$/.test(trimmed)) return 0;
+  return clampReminderLeadMinutes(Number(trimmed));
 }
 
 /**
@@ -215,15 +219,20 @@ export async function requestNotificationPermission(): Promise<boolean> {
  * Persists the reminder lead (clamped to `0..=60`), asks for notification
  * permission when enabling a positive lead, then reschedules so the new
  * lead takes effect immediately (FR-4, FR-5). Turning the reminder off
- * never asks for permission.
+ * never asks for permission. Rescheduling runs even when the permission
+ * request fails (the lead is already persisted, so the scheduler must
+ * reflect it); the permission error still propagates to the caller.
  */
 export async function setReminderLeadMinutes(minutes: number): Promise<void> {
   const lead = clampReminderLeadMinutes(minutes);
   await setSetting('reminder_lead_minutes', String(lead));
-  if (lead > 0) {
-    await requestNotificationPermission();
+  try {
+    if (lead > 0) {
+      await requestNotificationPermission();
+    }
+  } finally {
+    await reschedulePrayerNotifications();
   }
-  await reschedulePrayerNotifications();
 }
 
 // ── Helpers (logic-bearing, unit-tested) ───────────────────────────────────

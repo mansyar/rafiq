@@ -505,7 +505,12 @@ impl SchedulerCore {
                     // caps the remaining wait to the heartbeat.
                     return match self.state.decide(now, scheduled) {
                         Reconcile::Wait(wait) => Tick::Wait(wait),
-                        Reconcile::Fire | Reconcile::Skip => Tick::Skip,
+                        Reconcile::Fire | Reconcile::Skip => {
+                            // Drop the stale target; retaining it would
+                            // re-tick the same Skip forever with no sleep.
+                            self.target = None;
+                            Tick::Skip
+                        }
                     };
                 }
                 self.target = None;
@@ -767,7 +772,7 @@ fn notification_body(prayer_name: &str, instant: DateTime<Utc>, timezone: &str) 
     )
 }
 
-/// Formats the pre-prayer reminder body: `"<Prayer> in N minutes — HH:MM
+/// Formats the pre-prayer reminder body: `"<Prayer> in N minute(s) — HH:MM
 /// (<zone>)"` in the same wall-clock/zone style as [`notification_body`].
 fn reminder_body(
     prayer_name: &str,
@@ -776,10 +781,16 @@ fn reminder_body(
     lead_minutes: i64,
 ) -> String {
     let (clock, label) = clock_and_zone(instant, timezone);
+    let unit = if lead_minutes == 1 {
+        "minute"
+    } else {
+        "minutes"
+    };
     format!(
-        "{} in {} minutes — {} ({})",
+        "{} in {} {} — {} ({})",
         capitalize(prayer_name),
         lead_minutes,
+        unit,
         clock,
         label
     )
@@ -1194,6 +1205,10 @@ mod tests {
             reminder_body("fajr", dt("2026-08-20T06:00:00Z"), "Mars/Olympus_Mons", 30),
             "Fajr in 30 minutes — 06:00 (UTC)"
         );
+        assert_eq!(
+            reminder_body("dhuhr", dt("2026-08-20T06:00:00Z"), "Asia/Jakarta", 1),
+            "Dhuhr in 1 minute — 13:00 (Asia/Jakarta)"
+        );
     }
 
     #[test]
@@ -1389,6 +1404,28 @@ mod tests {
             Stage::Reminder { lead_minutes: 5 },
         ));
         assert_eq!(core.on_tick(dt("2026-12-01T11:52:00Z")), Tick::Skip);
+    }
+
+    #[test]
+    fn future_reminder_skipped_by_fired_watermark_clears_its_target() {
+        // Fire the prayer once so the reconcile watermark holds 12:00.
+        let mut core = core_with_target("dhuhr", "2026-12-01T12:00:00Z");
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T12:00:00Z")),
+            fired("dhuhr", "2026-12-01T12:00:00Z")
+        );
+
+        // Re-offer the same prayer's reminder (scheduled 11:50) before its
+        // scheduled instant: decide() returns Skip (11:50 <= watermark), and
+        // the target must be dropped so the next tick asks for a new target
+        // instead of re-ticking the stale one forever.
+        core.set_scheduled_target(scheduled(
+            "dhuhr",
+            "2026-12-01T12:00:00Z",
+            Stage::Reminder { lead_minutes: 10 },
+        ));
+        assert_eq!(core.on_tick(dt("2026-12-01T11:00:00Z")), Tick::Skip);
+        assert_eq!(core.on_tick(dt("2026-12-01T11:00:00Z")), Tick::NeedTarget);
     }
 
     // ── Preferences, reminder/display split, and the fire guard ─────────────

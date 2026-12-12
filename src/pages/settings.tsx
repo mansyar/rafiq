@@ -108,22 +108,33 @@ export function Settings() {
   });
   // Persisting the lead also reschedules (see setReminderLeadMinutes), so a
   // change takes effect immediately without waiting for the next restart.
-  const [reminderLeadDraft, setReminderLeadDraft] = useState('');
+  const [reminderLeadDraft, setReminderLeadDraft] = useState<string | null>(null);
   const reminderLeadMutation = useMutation({
     mutationFn: (minutes: number) => setReminderLeadMinutes(minutes),
     onSuccess: async () => {
-      setReminderLeadDraft('');
+      setReminderLeadDraft(null);
+      await queryClient.invalidateQueries({ queryKey: ['reminder-lead'] });
+    },
+    onError: async () => {
+      // The lead may have persisted before the failure (e.g. a permission
+      // rejection after the save); refetch so the pressed preset reflects
+      // the stored value instead of going stale.
       await queryClient.invalidateQueries({ queryKey: ['reminder-lead'] });
     },
   });
   const reminderLead = reminderLeadQuery.data ?? 0;
   const reminderLeadPresets = [0, 5, 10, 15, 30];
+  // A null draft means untouched: show a stored custom lead (e.g. 45) in the
+  // input until the user edits it, mirroring the volume-draft pattern below.
+  const reminderLeadInputValue =
+    reminderLeadDraft ?? (reminderLeadPresets.includes(reminderLead) ? '' : String(reminderLead));
+  const reminderLeadDraftText = reminderLeadDraft ?? '';
   const reminderLeadCustomInvalid =
-    reminderLeadDraft.trim() === '' || !Number.isFinite(Number(reminderLeadDraft));
+    reminderLeadDraftText.trim() === '' || !Number.isFinite(Number(reminderLeadDraftText));
 
   function applyCustomReminderLead() {
     if (reminderLeadCustomInvalid) return;
-    reminderLeadMutation.mutate(clampReminderLeadMinutes(Number(reminderLeadDraft)));
+    reminderLeadMutation.mutate(clampReminderLeadMinutes(Number(reminderLeadDraftText)));
   }
 
   // ── Launch at login ──────────────────────────────────────────────────
@@ -634,7 +645,7 @@ export function Settings() {
                 min={1}
                 max={60}
                 step={1}
-                value={reminderLeadDraft}
+                value={reminderLeadInputValue}
                 disabled={reminderLeadQuery.isLoading || reminderLeadMutation.isPending}
                 onChange={(event) => setReminderLeadDraft(event.target.value)}
                 className="w-24 rounded-md border border-input bg-background px-2 py-1 text-sm disabled:cursor-not-allowed"

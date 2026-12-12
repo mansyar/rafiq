@@ -56,4 +56,22 @@
 
 ## PR CI per-job conclusions
 
-- PENDING — filled in after PR creation/CI completion, naming each job's individual conclusion (no bare "green" summary).
+PR https://github.com/mansyar/rafiq/pull/61, head `eaf2a60ddb21c3f2dab1fd422ae8d58036fdea22`; 14/14 checks passed, PR mergeable, behindBy 0 at recording time.
+
+CI run 48942189859 (10 jobs, each conclusion success):
+- Dependency audit (Cargo, npm) — success
+- Accessibility (axe, Chromium) — success
+- Frontend (biome, tsc, vitest) — success
+- Rust test + coverage — success
+- Rust lint (fmt, clippy) — success
+- Windows native smoke (migration + IPC) — success
+- Windows native smoke (installed package) — success
+- macOS native smoke (launch + migration) — success
+- Linux native smoke (WebDriver, Xvfb) — success
+- Changed-line coverage (80%) — success
+
+E2E run 48942189882 (4 jobs, each conclusion success):
+- E2E (windows-latest · Vite + mock) — success
+- E2E (ubuntu-latest · Vite + mock) — success
+- E2E (macos-15-intel · Vite + mock · shard 1/2) — success
+- E2E (macos-15-intel · Vite + mock · shard 2/2) — success

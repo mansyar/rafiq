@@ -20,9 +20,11 @@ vi.mock('@/lib/prayer', async (importOriginal) => {
   const getResolvedLocation = vi.fn();
   return {
     CALCULATION_METHODS: ['MuslimWorldLeague'],
+    clampReminderLeadMinutes: original.clampReminderLeadMinutes,
     getAdhanEnabled: async () => false,
     getCalculationMethod: async () => 'MuslimWorldLeague',
     getNotificationEnabled: async () => false,
+    getReminderLeadMinutes: vi.fn(async () => 0),
     getResolvedLocation,
     RESOLVED_LOCATION_QUERY_KEY: original.RESOLVED_LOCATION_QUERY_KEY,
     resolvedLocationQueryOptions: vi.fn(() => ({
@@ -32,6 +34,7 @@ vi.mock('@/lib/prayer', async (importOriginal) => {
     setAdhanEnabled: vi.fn(async () => {}),
     setCalculationMethod: vi.fn(async () => {}),
     setNotificationEnabled: vi.fn(async () => {}),
+    setReminderLeadMinutes: vi.fn(async () => {}),
   };
 });
 
@@ -98,12 +101,14 @@ vi.mock('@/lib/update-store', () => ({
 
 import { setLaunchAtLogin } from '@/lib/autostart';
 import {
+  getReminderLeadMinutes,
   getResolvedLocation,
   type ResolvedLocation,
   resolvedLocationQueryOptions,
   setAdhanEnabled,
   setCalculationMethod,
   setNotificationEnabled,
+  setReminderLeadMinutes,
 } from '@/lib/prayer';
 import {
   getPrayerPreferences,
@@ -160,6 +165,8 @@ beforeEach(() => {
   vi.mocked(setCalculationMethod).mockResolvedValue(undefined);
   vi.mocked(setNotificationEnabled).mockResolvedValue(undefined);
   vi.mocked(setAdhanEnabled).mockResolvedValue(undefined);
+  vi.mocked(getReminderLeadMinutes).mockResolvedValue(0);
+  vi.mocked(setReminderLeadMinutes).mockResolvedValue(undefined);
   vi.mocked(setSetting).mockResolvedValue(undefined);
   vi.mocked(deleteRecitationCache).mockResolvedValue(0);
   vi.mocked(getRecitationCacheSummary).mockResolvedValue({ total_bytes: 0, surahs: [] });
@@ -517,5 +524,114 @@ describe('Settings', () => {
     fireEvent.change(slider, { target: { value: '100' } });
     fireEvent.keyUp(slider, { key: 'ArrowLeft' });
     expect(setPrayerPreferences).not.toHaveBeenCalled();
+  });
+
+  it('renders the reminder lead presets with the saved selection pressed', async () => {
+    vi.mocked(getReminderLeadMinutes).mockResolvedValue(10);
+    await renderReady();
+
+    const group = await screen.findByRole('group', { name: 'Remind me before prayer' });
+    await waitFor(() =>
+      expect(within(group).getByRole('button', { name: '10 min' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
+    expect(within(group).getByRole('button', { name: 'Off' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(within(group).getByRole('button', { name: '5 min' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(within(group).getByRole('button', { name: '30 min' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Custom lead minutes (1–60)')).toBeInTheDocument();
+  });
+
+  it('shows a stored custom reminder lead in the custom input', async () => {
+    vi.mocked(getReminderLeadMinutes).mockResolvedValue(45);
+    await renderReady();
+
+    const input = screen.getByLabelText<HTMLInputElement>('Custom lead minutes (1–60)');
+    await waitFor(() => expect(input.value).toBe('45'));
+  });
+
+  it('persists a reminder lead preset and Off through the lead setter', async () => {
+    await renderReady();
+    const group = await screen.findByRole('group', { name: 'Remind me before prayer' });
+
+    fireEvent.click(within(group).getByRole('button', { name: '15 min' }));
+    await waitFor(() => expect(setReminderLeadMinutes).toHaveBeenCalledWith(15));
+
+    fireEvent.click(within(group).getByRole('button', { name: 'Off' }));
+    await waitFor(() => expect(setReminderLeadMinutes).toHaveBeenCalledWith(0));
+  });
+
+  it('applies a custom reminder lead and clamps values above 60', async () => {
+    await renderReady();
+    const input = screen.getByLabelText('Custom lead minutes (1–60)');
+
+    fireEvent.change(input, { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(setReminderLeadMinutes).toHaveBeenCalledWith(45));
+
+    fireEvent.change(input, { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(setReminderLeadMinutes).toHaveBeenCalledWith(60));
+  });
+
+  it('shows a field-level error when the reminder lead cannot be saved', async () => {
+    vi.mocked(setReminderLeadMinutes).mockRejectedValueOnce(new Error('offline'));
+    await renderReady();
+    const group = await screen.findByRole('group', { name: 'Remind me before prayer' });
+
+    fireEvent.click(within(group).getByRole('button', { name: '5 min' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not save the reminder lead. Please try again.',
+    );
+  });
+
+  it('refreshes the saved reminder lead after a failed save', async () => {
+    vi.mocked(getReminderLeadMinutes).mockResolvedValueOnce(10).mockResolvedValue(15);
+    vi.mocked(setReminderLeadMinutes).mockRejectedValueOnce(new Error('permission denied'));
+    await renderReady();
+    const group = await screen.findByRole('group', { name: 'Remind me before prayer' });
+    await waitFor(() =>
+      expect(within(group).getByRole('button', { name: '10 min' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
+
+    fireEvent.click(within(group).getByRole('button', { name: '5 min' }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(group).getByRole('button', { name: '15 min' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
+  });
+
+  it('localizes the reminder lead control in Indonesian', async () => {
+    vi.mocked(getReminderLeadMinutes).mockResolvedValue(30);
+    await initI18n('id');
+    try {
+      renderSettings();
+      expect(await screen.findByText('Ingatkan sebelum salat')).toBeInTheDocument();
+      const group = screen.getByRole('group', { name: 'Ingatkan sebelum salat' });
+      await waitFor(() =>
+        expect(within(group).getByRole('button', { name: '30 mnt' })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        ),
+      );
+      expect(within(group).getByRole('button', { name: 'Nonaktif' })).toBeInTheDocument();
+    } finally {
+      await initI18n('en');
+    }
   });
 });

@@ -161,6 +161,24 @@ pub fn reschedule_prayer_notifications() -> Result<(), String> {
     Ok(())
 }
 
+/// Asks the notification plugin for permission (FR-5) and reports whether it
+/// was granted. Called when the user enables a non-zero pre-prayer reminder
+/// lead, so any OS prompt appears at opt-in time, not at startup. On desktop
+/// the plugin resolves `Granted` without prompting; the call still goes
+/// through the one permission path the plugin exposes.
+#[tauri::command]
+pub fn request_notification_permission<R: Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<bool, String> {
+    use tauri_plugin_notification::{NotificationExt, PermissionState};
+
+    let state = app
+        .notification()
+        .request_permission()
+        .map_err(|error| format!("could not request notification permission: {error}"))?;
+    Ok(matches!(state, PermissionState::Granted))
+}
+
 #[tauri::command]
 pub fn trigger_test_prayer(
     app: tauri::AppHandle,
@@ -250,6 +268,48 @@ mod tests {
             latitude: 35.7750,
             longitude: -78.6336,
         }
+    }
+
+    #[test]
+    fn request_notification_permission_roundtrip_over_mock_ipc() {
+        use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets};
+        use tauri::WebviewWindow;
+
+        let app = mock_builder()
+            .plugin(tauri_plugin_notification::init())
+            .invoke_handler(tauri::generate_handler![
+                super::request_notification_permission
+            ])
+            .build(mock_context(noop_assets()))
+            .expect("mock app builds");
+        let webview = WebviewWindow::builder(&app, "main", Default::default())
+            .build()
+            .expect("mock webview builds");
+
+        #[allow(clippy::unwrap_used)]
+        let granted: bool = get_ipc_response(
+            &webview,
+            tauri::webview::InvokeRequest {
+                cmd: "request_notification_permission".into(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: if cfg!(any(windows, target_os = "android")) {
+                    "http://tauri.localhost"
+                } else {
+                    "tauri://localhost"
+                }
+                .parse()
+                .unwrap(),
+                body: tauri::ipc::InvokeBody::Json(serde_json::json!({})),
+                headers: Default::default(),
+                invoke_key: tauri::test::INVOKE_KEY.to_string(),
+            },
+        )
+        .expect("permission request succeeds over mock IPC")
+        .deserialize()
+        .expect("boolean payload");
+        // The desktop plugin resolves Granted without prompting.
+        assert!(granted);
     }
 
     #[test]

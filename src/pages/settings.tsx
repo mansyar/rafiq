@@ -17,14 +17,17 @@ import { useRecitationPlayer } from '@/lib/player-store';
 import {
   CALCULATION_METHODS,
   type CalculationMethod,
+  clampReminderLeadMinutes,
   getAdhanEnabled,
   getCalculationMethod,
   getNotificationEnabled,
+  getReminderLeadMinutes,
   RESOLVED_LOCATION_QUERY_KEY,
   resolvedLocationQueryOptions,
   setAdhanEnabled,
   setCalculationMethod,
   setNotificationEnabled,
+  setReminderLeadMinutes,
 } from '@/lib/prayer';
 import {
   DEFAULT_PRAYER_PREFERENCES,
@@ -90,6 +93,10 @@ export function Settings() {
     queryKey: ['adhan-enabled'],
     queryFn: getAdhanEnabled,
   });
+  const reminderLeadQuery = useQuery({
+    queryKey: ['reminder-lead'],
+    queryFn: getReminderLeadMinutes,
+  });
 
   const notifMutation = useMutation({
     mutationFn: (v: boolean) => setNotificationEnabled(v),
@@ -99,6 +106,36 @@ export function Settings() {
     mutationFn: (v: boolean) => setAdhanEnabled(v),
     onSuccess: async () => queryClient.invalidateQueries({ queryKey: ['adhan-enabled'] }),
   });
+  // Persisting the lead also reschedules (see setReminderLeadMinutes), so a
+  // change takes effect immediately without waiting for the next restart.
+  const [reminderLeadDraft, setReminderLeadDraft] = useState<string | null>(null);
+  const reminderLeadMutation = useMutation({
+    mutationFn: (minutes: number) => setReminderLeadMinutes(minutes),
+    onSuccess: async () => {
+      setReminderLeadDraft(null);
+      await queryClient.invalidateQueries({ queryKey: ['reminder-lead'] });
+    },
+    onError: async () => {
+      // The lead may have persisted before the failure (e.g. a permission
+      // rejection after the save); refetch so the pressed preset reflects
+      // the stored value instead of going stale.
+      await queryClient.invalidateQueries({ queryKey: ['reminder-lead'] });
+    },
+  });
+  const reminderLead = reminderLeadQuery.data ?? 0;
+  const reminderLeadPresets = [0, 5, 10, 15, 30];
+  // A null draft means untouched: show a stored custom lead (e.g. 45) in the
+  // input until the user edits it, mirroring the volume-draft pattern below.
+  const reminderLeadInputValue =
+    reminderLeadDraft ?? (reminderLeadPresets.includes(reminderLead) ? '' : String(reminderLead));
+  const reminderLeadDraftText = reminderLeadDraft ?? '';
+  const reminderLeadCustomInvalid =
+    reminderLeadDraftText.trim() === '' || !Number.isFinite(Number(reminderLeadDraftText));
+
+  function applyCustomReminderLead() {
+    if (reminderLeadCustomInvalid) return;
+    reminderLeadMutation.mutate(clampReminderLeadMinutes(Number(reminderLeadDraftText)));
+  }
 
   // ── Launch at login ──────────────────────────────────────────────────
   const autostartQuery = useQuery({
@@ -567,6 +604,71 @@ export function Settings() {
               {t('settings.prayerPreferences.masterHint')}
             </p>
           </div>
+
+          {/* Pre-prayer reminder lead */}
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">
+              {t('settings.prayerPreferences.reminderLeadTitle')}
+            </legend>
+            <p className="text-xs text-muted-foreground">
+              {t('settings.prayerPreferences.reminderLeadHint')}
+            </p>
+            {reminderLeadQuery.isError && (
+              <p className="text-xs text-destructive" role="alert">
+                {t('settings.prayerPreferences.reminderLeadLoadError')}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {reminderLeadPresets.map((preset) => (
+                <Button
+                  key={preset}
+                  variant={reminderLead === preset ? 'default' : 'outline'}
+                  size="sm"
+                  aria-pressed={reminderLead === preset}
+                  disabled={reminderLeadQuery.isLoading || reminderLeadMutation.isPending}
+                  onClick={() => reminderLeadMutation.mutate(preset)}
+                >
+                  {preset === 0
+                    ? t('settings.prayerPreferences.reminderLeadOff')
+                    : t('settings.prayerPreferences.reminderLeadMinutes', { value: preset })}
+                </Button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="settings-reminder-lead-custom" className="text-sm">
+                {t('settings.prayerPreferences.reminderLeadCustom')}
+              </label>
+              <input
+                id="settings-reminder-lead-custom"
+                aria-label={t('settings.prayerPreferences.reminderLeadCustomLabel')}
+                type="number"
+                min={1}
+                max={60}
+                step={1}
+                value={reminderLeadInputValue}
+                disabled={reminderLeadQuery.isLoading || reminderLeadMutation.isPending}
+                onChange={(event) => setReminderLeadDraft(event.target.value)}
+                className="w-24 rounded-md border border-input bg-background px-2 py-1 text-sm disabled:cursor-not-allowed"
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={
+                  reminderLeadQuery.isLoading ||
+                  reminderLeadMutation.isPending ||
+                  reminderLeadCustomInvalid
+                }
+                onClick={applyCustomReminderLead}
+              >
+                {t('settings.prayerPreferences.reminderLeadApply')}
+              </Button>
+            </div>
+            {reminderLeadMutation.isError && (
+              <p className="text-xs text-destructive" role="alert">
+                {t('settings.prayerPreferences.reminderLeadSaveError')}
+              </p>
+            )}
+          </fieldset>
 
           <Separator />
 

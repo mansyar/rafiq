@@ -1,0 +1,31 @@
+{
+  "id": "20261212-pre-prayer-reminder",
+  "title": "Pre-prayer reminder notification (customizable lead)",
+  "type": "feat",
+  "status": "new",
+  "priority": "medium",
+  "depends_on": [],
+  "created_at": "2026-12-12T13:33:25+11:00",
+  "updated_at": "2026-12-12T13:33:25+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "feat/20261212-pre-prayer-reminder",
+  "base_branch": "main",
+  "base_sha": "0be6d28367f49b8a050769fe6dc0a93e30d86b9c",
+  "progress": {
+    "phases_total": 1,
+    "phases_verified": 0,
+    "tasks_total": 3,
+    "tasks_done": 0
+  },
+  "last_checkpoint": null,
+  "review_verdict": null,
+  "review_rounds": 0,
+  "doc_sync": "pending",
+  "pr_url": null,
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null
+}

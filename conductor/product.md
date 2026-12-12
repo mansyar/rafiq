@@ -37,8 +37,9 @@ never monetized or surveilled.
    database (~3,000 cities) with search and manual lat/long fallback; an
    optional IANA timezone override for display, reminders, and prayer-log day
    boundaries; full adhan audio + desktop notification at each prayer time,
-   with independent per-prayer reminder switches, a 0-100 volume control, and
-   preview.
+   with independent per-prayer reminder switches, an optional pre-prayer
+   reminder notification at a customizable lead (off by default; 5/10/15/30
+   minutes or a custom 1-60), a 0-100 volume control, and preview.
 2. **Quran Reader** - Arabic text with English translations (Rowwad Translation Center,
    The Clear Quran) and Indonesian translation (Kemenag); parallel view;
    per-surah navigation; bookmark any ayah with an optional note; one note per

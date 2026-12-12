@@ -28,3 +28,15 @@
 **Result:** verified
 **Checkpoint:** 99d6e7a
 **Evidence:** conductor/tracks/20261212-adhan-stop-control/verification/phase-1.md
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1, F2.
+- **Depends on:** 1
+- **Covers:** F1, F2
+- **Touches:** `src/components/adhan-player.tsx`, `src/components/adhan-player.test.tsx`, `e2e/adhan.spec.ts`
+- **Verification:** `pnpm verify` plus `pnpm e2e e2e/adhan.spec.ts`
+- **Status:** pending
+
+- [ ] **R1.T1: Resolve F1 (stop vs pending play race)** — covers: F1
+- [ ] **R1.T2: Resolve F2 (E2E listener threshold)** — covers: F2

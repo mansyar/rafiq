@@ -19,7 +19,7 @@
     "tasks_done": 3
   },
   "last_checkpoint": "99d6e7a2b856c0475e399b1b8dee15eb9491fc53",
-  "review_verdict": "PASS WITH FINDINGS",
+  "review_verdict": "BLOCK",
   "review_rounds": 1,
   "doc_sync": "done",
   "pr_url": null,

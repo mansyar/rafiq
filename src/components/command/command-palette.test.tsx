@@ -123,11 +123,16 @@ function OpenerHarness({ client }: { client: QueryClient }) {
 
 async function openAndReady() {
   const rendered = renderPalette();
-  const input = await screen.findByRole('combobox');
-  await waitFor(() =>
-    expect(within(screen.getByRole('listbox')).getAllByRole('option').length).toBeGreaterThan(0),
-  );
-  return { ...rendered, input, listbox: screen.getByRole('listbox') };
+  const input = await screen.findByRole('combobox', undefined, { timeout: 10000 });
+  const listbox = screen.getByRole('listbox');
+  // Settle, don't just wait for any option: the static Navigate group renders
+  // before the async log/surah queries resolve, so `options > 0` passes while
+  // Prayers/Quran options are still about to join and shift the
+  // aria-activedescendant ids captured by callers. Wait for both groups, with
+  // a budget above RTL's 1s default so lane contention cannot trip the wait.
+  await within(listbox).findByRole('group', { name: 'Prayers' }, { timeout: 10000 });
+  await within(listbox).findByRole('group', { name: 'Quran' }, { timeout: 10000 });
+  return { ...rendered, input, listbox };
 }
 
 describe('CommandPalette', () => {

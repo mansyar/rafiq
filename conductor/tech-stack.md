@@ -555,6 +555,17 @@ the coverage/target layout aligned.
 > entry-shell exclusions (`src/App.tsx`/`src/main.tsx`) are unchanged. Diff was
 > `package.json` + `pnpm-lock.yaml` only.
 
+> **Note (2026-12-12):** Track `20261212-fix-flaky-vitest` stabilized the
+> parallel-lane gate without changing the gate set, pool (`threads`, isolation
+> on), or lane semantics: `vite.config.ts` now sets explicit `testTimeout`
+> 15000 / `hookTimeout` 30000 (vs implicit 5s/10s defaults sized for an
+> unloaded machine; slowest observed test under concurrent cargo was 1.3s,
+> ~80% of suite wall time is per-file environment+import+setup), and the
+> command-palette test helper waits for both async result groups (Prayers,
+> Quran) to settle instead of any first option, eliminating an
+> `aria-activedescendant` capture race. No skips or assertion changes;
+> 763 tests unchanged.
+
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),
   Linux (AppImage/.deb/.rpm)

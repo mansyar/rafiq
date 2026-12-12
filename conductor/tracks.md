@@ -49,4 +49,5 @@
 - [x] **Track: Prune stale worktrees and local branches** — [20261210-prune-stale-worktrees](./archive/20261210-prune-stale-worktrees/index.md) — chore — low
 - [x] **Track: Pre-prayer reminder notification (customizable lead)** - [20261212-pre-prayer-reminder](./archive/20261212-pre-prayer-reminder/index.md) - feat - medium
 - [~] **Track: Adhan stop control** - [20261212-adhan-stop-control](./tracks/20261212-adhan-stop-control/index.md) - bugfix - high
+- [x] **Track: Stabilize load-flaky Vitest gate** - [20261212-fix-flaky-vitest](./archive/20261212-fix-flaky-vitest/index.md) - bugfix - medium
 

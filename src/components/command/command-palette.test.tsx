@@ -121,13 +121,37 @@ function OpenerHarness({ client }: { client: QueryClient }) {
   );
 }
 
+// Budgets sized so the helper's own waits fail with a findBy/waitFor
+// diagnostic before the 15s testTimeout in vite.config.ts fires (5s + 8s < 15s).
+const READY_TIMEOUT_MS = 5000;
+const GROUP_SETTLE_TIMEOUT_MS = 8000;
+
 async function openAndReady() {
   const rendered = renderPalette();
-  const input = await screen.findByRole('combobox');
-  await waitFor(() =>
-    expect(within(screen.getByRole('listbox')).getAllByRole('option').length).toBeGreaterThan(0),
+  const input = await screen.findByRole('combobox', undefined, { timeout: READY_TIMEOUT_MS });
+  const listbox = screen.getByRole('listbox');
+  // Settle atomically, don't just wait for any option: the static Navigate
+  // group renders before the async log/surah queries resolve, so
+  // `options > 0` passes while Prayers/Quran options are still about to join
+  // and shift the aria-activedescendant ids captured by callers. One waitFor
+  // asserts both groups are populated and the active descendant resolves to
+  // an existing option, with a budget above RTL's 1s default so lane
+  // contention cannot trip the wait.
+  // Precondition: caller mocks resolve non-empty Prayers and Quran groups;
+  // the component renders each group only when it has items.
+  await waitFor(
+    () => {
+      expect(within(listbox).getByRole('group', { name: 'Prayers' })).not.toBeEmptyDOMElement();
+      expect(within(listbox).getByRole('group', { name: 'Quran' })).not.toBeEmptyDOMElement();
+      const activeId = input.getAttribute('aria-activedescendant');
+      if (!activeId) {
+        throw new Error('aria-activedescendant not set');
+      }
+      expect(document.getElementById(activeId)).not.toBeNull();
+    },
+    { timeout: GROUP_SETTLE_TIMEOUT_MS },
   );
-  return { ...rendered, input, listbox: screen.getByRole('listbox') };
+  return { ...rendered, input, listbox };
 }
 
 describe('CommandPalette', () => {

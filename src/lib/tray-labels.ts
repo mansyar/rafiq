@@ -6,6 +6,7 @@ export type TrayLabels = {
   nextPrefix: string;
   completeSetup: string;
   show: string;
+  stopAdhan: string;
   quit: string;
   hintBody: string;
 };
@@ -16,6 +17,7 @@ export function trayLabelsFromCatalog(): TrayLabels {
     nextPrefix: t('tray.nextPrefix'),
     completeSetup: t('tray.completeSetup'),
     show: t('tray.show'),
+    stopAdhan: t('tray.stopAdhan'),
     quit: t('tray.quit'),
     hintBody: t('tray.hintBody'),
   };

@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { useAdhanPlayback } from '@/lib/adhan-playback';
 import { getPrayerLog, isLoggablePrayer, type LoggablePrayer, logPrayer } from '@/lib/log';
 import { formatPrayerTime, getResolvedLocation, todayDateString } from '@/lib/prayer';
 
@@ -50,19 +51,29 @@ export function PrayerPrompt() {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dismissedRef = useRef<Set<string>>(new Set());
 
+  const playing = useAdhanPlayback((s) => s.playing);
+  const setPromptVisible = useAdhanPlayback((s) => s.setPromptVisible);
+  const stopAdhan = useAdhanPlayback((s) => s.stopAdhan);
+
   const scheduleDismiss = useCallback((ms: number) => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => setPrompt(null), ms);
   }, []);
 
-  const dismiss = useCallback((prayer: LoggablePrayer, logDate: string) => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = null;
-    // Keyed by the prompt's location-local date so dismissing today's prayer
-    // doesn't silence tomorrow's in a session that runs across midnight.
-    dismissedRef.current.add(`${logDate}:${prayer}`);
-    setPrompt(null);
-  }, []);
+  const dismiss = useCallback(
+    (prayer: LoggablePrayer, logDate: string) => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = null;
+      // Keyed by the prompt's location-local date so dismissing today's prayer
+      // doesn't silence tomorrow's in a session that runs across midnight.
+      dismissedRef.current.add(`${logDate}:${prayer}`);
+      // Dismissing (button or Esc) also stops the adhan (FR-2); the
+      // dismissed-set semantics above are unchanged and nothing is logged.
+      stopAdhan();
+      setPrompt(null);
+    },
+    [stopAdhan],
+  );
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -113,6 +124,19 @@ export function PrayerPrompt() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [prompt, dismiss]);
+
+  // While the prompt is up it carries the Stop control itself, so the
+  // in-window indicator in AdhanPlayer stays hidden (FR-1/FR-3).
+  useEffect(() => {
+    setPromptVisible(prompt !== null);
+  }, [prompt, setPromptVisible]);
+
+  useEffect(
+    () => () => {
+      setPromptVisible(false);
+    },
+    [setPromptVisible],
+  );
 
   async function handlePrayed() {
     if (prompt?.phase !== 'ask' || submitting) return;
@@ -177,6 +201,11 @@ export function PrayerPrompt() {
           <Button variant="ghost" size="xs" onClick={() => dismiss(prompt.prayer, prompt.logDate)}>
             {t('log.prompt.dismiss')}
           </Button>
+          {playing && (
+            <Button variant="ghost" size="xs" onClick={() => stopAdhan()}>
+              {t('adhan.stop')}
+            </Button>
+          )}
         </CardFooter>
       </Card>
     </div>

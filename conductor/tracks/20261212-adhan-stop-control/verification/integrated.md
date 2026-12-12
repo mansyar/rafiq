@@ -52,6 +52,8 @@
 | Phase R1 (delegate) | `pnpm e2e e2e/adhan.spec.ts` | 0 | 8 passed |
 | R1 (primary, independent reruns) | `pnpm vitest run` (adhan-player + prayer-prompt + adhan-playback) 35 passed; `pnpm e2e e2e/adhan.spec.ts` 8 passed; `pnpm verify` | 0 | F1 deferred-play tests + F2 threshold `>= 3` verified; verify 10/10 in 29.67s |
 
+| Branch update (primary) | `git merge origin/main` (`bb4a599`), `pnpm verify` rerun | 0 | Main had advanced 11 commits past the PR base (PR #60 merged) and the PR showed conflicting; sole conflict was the `conductor/tracks.md` registry line — resolved keeping both tracks' entries. Post-merge `pnpm verify` exit 0, 10/10 in 28.46s. No check runs had been created for the pre-merge head (`51bd980`) at the time of the merge, so CI evidence is collected against the merged head. |
+
 ## PR CI per-job conclusions
 
 - PENDING — filled in after PR creation/CI completion, naming each job's individual conclusion (no bare "green" summary).

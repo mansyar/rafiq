@@ -69,3 +69,28 @@ budgets 5s + 8s < 15s `testTimeout`), then a larger fully-captured loop:
   `pnpm test:native-smoke` ok (2.83s); `pnpm test:schema-compat` ok (1.43s).
 - Targeted sanity before the loop: `pnpm vitest run
   src/components/command/command-palette.test.tsx` — 22/22 passed (5.43s).
+
+## Addendum — PR CI (2026-12-12)
+
+PR https://github.com/mansyar/rafiq/pull/60, head `6f8fdba`. Per-job
+conclusions named individually (not summarized as unchecked "green"):
+
+- Attempt 1: 12 success, 1 failure, 1 pending. Failure:
+  `E2E (macos-15-intel · Vite + mock · shard 2/2)` — Playwright
+  predicate/visibility timeouts (quran-notes viewport poll 10s; Quran
+  Reader `بِسْمِ` visibility 5s) on the macOS runner. Unrelated to this
+  track: Vitest `testTimeout`/`hookTimeout` cannot affect the Playwright
+  runner, and `Frontend (biome, tsc, vitest)` passed.
+- Attempt 2 (failed-job rerun only): all 14 checks success —
+  `Rust lint (fmt, clippy)` success; `E2E (windows-latest · Vite + mock)`
+  success; `E2E (ubuntu-latest · Vite + mock)` success;
+  `E2E (macos-15-intel · Vite + mock · shard 1/2)` success;
+  `E2E (macos-15-intel · Vite + mock · shard 2/2)` success (rerun);
+  `Rust test + coverage` success; `Frontend (biome, tsc, vitest)`
+  success; `Accessibility (axe, Chromium)` success;
+  `Dependency audit (Cargo, npm)` success;
+  `Windows native smoke (migration + IPC)` success;
+  `Windows native smoke (installed package)` success;
+  `macOS native smoke (launch + migration)` success;
+  `Linux native smoke (WebDriver, Xvfb)` success;
+  `Changed-line coverage (80%)` success.

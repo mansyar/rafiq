@@ -34,6 +34,7 @@ function audioVolume(percent: number | undefined): number {
 export function AdhanPlayer() {
   const { t } = useTranslation();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playbackGenerationRef = useRef(0);
   const [canPlay, setCanPlay] = useState(false);
   const [blocked, setBlocked] = useState(false);
 
@@ -67,6 +68,7 @@ export function AdhanPlayer() {
   // pause the element and rewind so the next prayer starts clean.
   useEffect(() => {
     const stop = () => {
+      playbackGenerationRef.current += 1;
       const audio = audioRef.current;
       if (!audio) return;
       audio.pause();
@@ -111,6 +113,8 @@ export function AdhanPlayer() {
     }
 
     async function attemptPlay(percent: number) {
+      playbackGenerationRef.current += 1;
+      const generation = playbackGenerationRef.current;
       const audio = audioRef.current;
       if (!audio) return;
       // Reset and play — WebView autoplay is enabled via
@@ -119,9 +123,22 @@ export function AdhanPlayer() {
       audio.volume = audioVolume(percent);
       try {
         await audio.play();
+        if (playbackGenerationRef.current !== generation) {
+          // A stop (or a newer attempt) raced this pending play; the stop
+          // handler already marked stopped, so do not revive playback.
+          return;
+        }
+        if (audio.paused) {
+          markStopped();
+          return;
+        }
         markPlaying();
         setBlocked(false);
       } catch {
+        if (playbackGenerationRef.current !== generation) {
+          // A deliberate stop raced the pending play — no blocked notice.
+          return;
+        }
         // Autoplay may still be blocked until first user gesture on some
         // platforms; surface a dismissible notice — next prayer retries.
         markStopped();

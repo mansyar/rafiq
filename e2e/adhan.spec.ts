@@ -15,14 +15,15 @@ test.describe('Adhan playback on prayer-time', () => {
 
   /**
    * `canplaythrough` may beat React's `useEffect`, so the Tauri-event
-   * listeners (`prayer-fired` / `prayer-time`) may not be registered yet.
-   * The mock exposes its live listener count — wait for both components.
+   * listeners (`prayer-fired` / `prayer-time` / `adhan-stop-requested`) may
+   * not be registered yet. The mock exposes its live listener count — wait
+   * for all three listeners.
    */
   async function waitForEventListeners(page: Page): Promise<void> {
     await page.waitForFunction(
       () =>
         ((window as unknown as { __TAURI_EVENT_LISTENERS__?: number }).__TAURI_EVENT_LISTENERS__ ??
-          0) >= 2,
+          0) >= 3,
       undefined,
       { timeout: 10_000, polling: 100 },
     );

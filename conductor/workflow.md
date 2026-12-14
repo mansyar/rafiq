@@ -83,7 +83,7 @@ agents:
   reviewer: "antigravity:gemini-4-hydrogen"
 tower:
   enabled: true
-  impl_model: "opencode:opencode-go/hy4-flash"
+  impl_model: "opencode:opencode-go/deepseek-v4.1-flash"
   max_parallel: 3
   report_mode: "queue"
 ```

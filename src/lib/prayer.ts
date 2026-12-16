@@ -4,13 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 // ── Types mirrored from Rust ──────────────────────────────────────────────
 
 export type CalculationMethod =
-  | 'muslim_world_league'
-  | 'isna'
-  | 'egyptian'
-  | 'umm_al_qura'
-  | 'karachi'
-  | 'tehran'
-  | 'jafari';
+  'muslim_world_league' | 'isna' | 'egyptian' | 'umm_al_qura' | 'karachi' | 'tehran' | 'jafari';
 
 export const CALCULATION_METHODS: readonly CalculationMethod[] = [
   'muslim_world_league',

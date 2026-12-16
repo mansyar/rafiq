@@ -48,8 +48,12 @@
 - **Covers:** FR-6, AC-6, FR-7
 - **Touches:** `src/**/*.test.{ts,tsx}`, `e2e/**/*.spec.ts`, `conductor/tracks/20261216-test-suite-speed-determinism/verification/phase-3.md`, `conductor/tech-stack.md`
 - **Verification:** `pnpm verify` and `pnpm test:coverage`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P3.T1: Produce unit/e2e overlap audit matrix with keep/remove candidates** - covers: FR-6
-- [ ] **P3.T2: Remove strictly duplicated tests under the coverage gate; confirm thresholds unchanged** - covers: AC-6
-- [ ] **P3.T3: Final evidence: full pnpm verify, e2e, audit doc, doc-sync if needed** - covers: AC-6, FR-7
+- [x] **P3.T1: Produce unit/e2e overlap audit matrix with keep/remove candidates** - covers: FR-6
+- [x] **P3.T2: Remove strictly duplicated tests under the coverage gate; confirm thresholds unchanged** - covers: AC-6
+- [x] **P3.T3: Final evidence: full pnpm verify, e2e, audit doc, doc-sync if needed** - covers: AC-6, FR-7
+
+**Result:** verified
+**Checkpoint:** 03f0428
+**Evidence:** conductor/tracks/20261216-test-suite-speed-determinism/verification/phase-3.md

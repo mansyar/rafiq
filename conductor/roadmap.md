@@ -21,14 +21,14 @@
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-23 | Split Vitest environments: node env for pure `src/lib` suites, jsdom only for DOM suites | chore | high | — | — | user |
-| RM-24 | Replace fixed e2e sleeps with deterministic waits; make `waitForPrayerPrompt` fail loudly | bug | high | — | — | user |
-| RM-25 | Tighten `waitFor` polling in settings/adhan/command-palette unit tests | chore | medium | — | — | user |
+| RM-23 | Split Vitest environments: node env for pure `src/lib` suites, jsdom only for DOM suites | chore | high | — | 20261216-test-suite-speed-determinism | user |
+| RM-24 | Replace fixed e2e sleeps with deterministic waits; make `waitForPrayerPrompt` fail loudly | bug | high | — | 20261216-test-suite-speed-determinism | user |
+| RM-25 | Tighten `waitFor` polling in settings/adhan/command-palette unit tests | chore | medium | — | 20261216-test-suite-speed-determinism | user |
 ## Later
 
 | id | title | type | priority | depends_on | track | origin |
 | --- | --- | --- | --- | --- | --- | --- |
-| RM-26 | Audit unit/e2e assertion overlap per page and remove duplicates | chore | low | — | — | user |
+| RM-26 | Audit unit/e2e assertion overlap per page and remove duplicates | chore | low | — | 20261216-test-suite-speed-determinism | user |
 
 ## Dropped
 

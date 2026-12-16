@@ -3,20 +3,21 @@
 - **Track:** `20261216-test-suite-speed-determinism`
 - **Type:** `chore`
 - **Branch:** `chore/20261216-test-suite-speed-determinism`
-- **Range:** `68b9ef226231d806519fa6b2c419b48839a0ad75..848451a` (code diff excludes `conductor/`: 12 files, 204 insertions, 54 deletions)
+- **Range:** `68b9ef226231d806519fa6b2c419b48839a0ad75..848451a` (Round 1; code diff excludes `conductor/`: 12 files, 204 insertions, 54 deletions); Round 2 delta `080d659..HEAD` through `492e265` (code commit `cb7f82f`: 3 E2E spec files, 75 insertions, 13 deletions)
 - **Date:** `2026-12-16`
-- **Verdict:** `PASS WITH FINDINGS`
+- **Verdict:** `PASS`
 
 ## Summary
 
 The track is in scope and functionally sound: the code diff is confined to test files,
 test helpers, the `vite.config.ts` test block, and conductor docs; production `src/`,
 `src-tauri/`, `.github/workflows/`, coverage thresholds, and skips are untouched. All three
-phases and nine tasks are verified, and the reviewer independently ran `pnpm verify` (10/10,
-66 files / 783 tests), `pnpm test:coverage` (93.79 / 86.76 / 94.73 / 95.88% vs 90/84/91/93),
-and `pnpm e2e` (80/80). Three Medium findings remain in replacement condition waits inside
-`adhan.spec.ts`, `quran.spec.ts`, and `quran-notes.spec.ts`; they are objective, in-scope,
-and must be fixed in Phase R1 under strict review before the PR. No Critical or High defects.
+phases, nine tasks, and the Round 1 review-fix phase are verified. The Round 1 review
+returned `PASS WITH FINDINGS` with three Medium findings in replacement condition waits
+(`e2e/adhan.spec.ts`, `e2e/quran.spec.ts`, `e2e/quran-notes.spec.ts`); all three were fixed
+at root cause in Phase R1 (`cb7f82f`, `verification/phase-R1.md`) with no weakened
+assertions. The Round 2 delta re-review confirmed each finding fixed, no new
+Critical/High/Medium/Low defects, and a clean full-branch scope diff. Verdict: `PASS`.
 
 ## Verification
 
@@ -32,6 +33,11 @@ and must be fixed in Phase R1 under strict review before the PR. No Critical or 
 | stress | `CI=1 PW_WORKERS=2 pnpm exec playwright test e2e/quran.spec.ts e2e/quran-notes.spec.ts --workers=2 --retries=0 --reporter=list` | pass (11/11, zero retries; delegate 3 runs + primary 1 run) | Reused from `verification/phase-2.md` |
 | sleep/skip grep | `rg -n 'waitForTimeout|\.skip\(|\.only\(' e2e/ src/` | pass (zero `waitForTimeout`, zero `.only`, only pre-existing conditional helper doc) | Reviewer independent run at `848451a` |
 | native smoke | `pnpm native:smoke` | failed locally (environment) | `verification/integrated.md`: packaged build succeeded, WebView2 CDP attach timed out before checks; CI `native-smoke` authoritative |
+| post-R1 test / static / unit | `pnpm verify` | pass (10/10 in 31.04s; Vitest 66 files / 783 tests; Biome 265; Rust 211+6+303+1) | Primary `verification/phase-R1.md` at `cb7f82f` |
+| post-R1 e2e | `pnpm e2e` | pass (80/80 in 1.1m) | Primary `verification/phase-R1.md` at `cb7f82f` |
+| post-R1 stress | `CI=1 PW_WORKERS=2 pnpm exec playwright test e2e/quran.spec.ts e2e/quran-notes.spec.ts --workers=2 --retries=0 --reporter=list` | pass (11/11 in 24.0s, zero retries) | Primary `verification/phase-R1.md` at `cb7f82f` |
+| Round 2 delta spot-check | `pnpm exec playwright test e2e/adhan.spec.ts e2e/quran.spec.ts e2e/quran-notes.spec.ts --reporter=list` | pass (19/19 in 23.4s) | Reviewer independent run at `492e265` |
+| Round 2 guardrail grep | `rg -n 'waitForTimeout\|\.skip\(\|\.only\(' e2e/ src/` | pass (zero matches; only pre-existing conditional helper doc) | Reviewer independent run at `492e265` |
 
 ## Requirements
 
@@ -60,6 +66,8 @@ and must be fixed in Phase R1 under strict review before the PR. No Critical or 
 - <none>
 
 ### Medium
+
+All three Medium findings below were **resolved in Phase R1** (`fix(test): resolve review findings F1-F3 in E2E waits`, code commit `cb7f82f`, `verification/phase-R1.md`) and confirmed fixed by the Round 2 delta re-review; retained for history.
 
 - **F1 — `expectAdhanSilent` can pass on poll 0 without letting async playback settle**
   - **File:** `e2e/adhan.spec.ts:79`
@@ -95,11 +103,13 @@ and must be fixed in Phase R1 under strict review before the PR. No Critical or 
 
 ## Plan compliance
 
-All three phases in `plan.md` are `Status: verified`, all nine tasks are `[x]`, and
-checkpoints (`5bdaab1`, `2dca85a`, `03f0428`) and evidence files exist. No task was marked
-complete without verification. Accepted deviations: Phase 1's `vmThreads` + top-level
-`maxWorkers: 4` config (in allowed file, documented); Phase 3's dated factual note in
-`conductor/tech-stack.md` (listed Touches, allowed by NFR-2).
+All three phases and the appended Phase R1 in `plan.md` are `Status: verified`, all nine
+tasks plus R1 tasks are `[x]`, and checkpoints (`5bdaab1`, `2dca85a`, `03f0428`, `cb7f82f`)
+and evidence files exist. No task was marked complete without verification. Accepted
+deviations: Phase 1's `vmThreads` + top-level `maxWorkers: 4` config (in allowed file,
+documented); Phase 3's dated factual note in `conductor/tech-stack.md` (listed Touches,
+allowed by NFR-2). Round 2 scope check: full branch diff `68b9ef2..HEAD` excluding
+`conductor/` remains the same 12 files; R1 delta is only the three E2E spec files.
 
 ## Out of scope
 
@@ -120,3 +130,4 @@ complete without verification. Accepted deviations: Phase 1's `vmThreads` + top-
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 | 0 | 3 | 0 | 0 |
+| 2 | PASS | 0 | 0 | 0 | 0 | 3 |

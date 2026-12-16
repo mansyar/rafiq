@@ -31,11 +31,15 @@
 - **Covers:** FR-2, FR-3, FR-4, AC-2, AC-3, AC-4, FR-7
 - **Touches:** `e2e/**/*.spec.ts`, `e2e/helpers/**`, `playwright.config.ts` (only if evidence requires), `conductor/tracks/20261216-test-suite-speed-determinism/verification/phase-2.md`
 - **Verification:** `pnpm verify` and `pnpm e2e`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P2.T1: Root-cause and fix quran-notes.spec.ts:145 / quran.spec.ts:38 reload timeout under PW_WORKERS=2** - covers: FR-4
-- [ ] **P2.T2: Replace the seven fixed sleeps with condition waits; make waitForPrayerPrompt fail loudly and test it** - covers: FR-2, FR-3
-- [ ] **P2.T3: Local e2e green plus targeted repetition evidence and pnpm verify** - covers: AC-4, FR-7
+- [x] **P2.T1: Root-cause and fix quran-notes.spec.ts:145 / quran.spec.ts:38 reload timeout under PW_WORKERS=2** - covers: FR-4
+- [x] **P2.T2: Replace the seven fixed sleeps with condition waits; make waitForPrayerPrompt fail loudly and test it** - covers: FR-2, FR-3
+- [x] **P2.T3: Local e2e green plus targeted repetition evidence and pnpm verify** - covers: AC-4, FR-7
+
+**Result:** verified
+**Checkpoint:** 2dca85a
+**Evidence:** conductor/tracks/20261216-test-suite-speed-determinism/verification/phase-2.md
 
 ## Phase 3: Overlap audit and coverage-gated removal
 

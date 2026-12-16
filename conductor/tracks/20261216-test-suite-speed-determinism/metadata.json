@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-16T17:15:19+11:00",
-  "updated_at": "2026-12-16T18:02:00+11:00",
+  "updated_at": "2026-12-16T18:25:57+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261216-test-suite-speed-determinism",
@@ -14,11 +14,11 @@
   "base_sha": "68b9ef226231d806519fa6b2c419b48839a0ad75",
   "progress": {
     "phases_total": 3,
-    "phases_verified": 1,
+    "phases_verified": 2,
     "tasks_total": 9,
-    "tasks_done": 3
+    "tasks_done": 6
   },
-  "last_checkpoint": "5bdaab1",
+  "last_checkpoint": "2dca85a",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, waitFor as rtlWaitFor, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initI18n } from '@/i18n';
 import { Settings } from './settings';
+
+// FR-5: Testing Library's default 50ms poll interval dominated wall time in
+// this async-heavy suite. Poll every 5ms; every timeout and assertion is
+// unchanged (track 20261216-test-suite-speed-determinism).
+const waitFor = (
+  callback: Parameters<typeof rtlWaitFor>[0],
+  options?: Parameters<typeof rtlWaitFor>[1],
+) => rtlWaitFor(callback, { interval: 5, ...options });
 
 vi.mock('@/components/location-picker', () => ({
   LocationPicker: () => <div data-testid="location-picker" />,

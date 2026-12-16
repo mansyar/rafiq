@@ -21,6 +21,11 @@ test.describe('Quran Reader', () => {
 
   test('search filters to matching surahs (Al-Faatiha)', async ({ page }) => {
     await page.goto('/quran');
+    // Only surah links count — the bookmarks header also links under /quran/.
+    const links = page.locator('a[href^="/quran/"]:not([href="/quran/bookmarks"])');
+    // Start from the confirmed full list: a count of 1 would otherwise pass
+    // both "< 114" and "> 0" before the 300ms search debounce even runs.
+    await expect(links).toHaveCount(114, { timeout: 10_000 });
     const input = page
       .locator('#quran-search, input[type="search"], input[placeholder*="Search" i]')
       .first();
@@ -28,7 +33,6 @@ test.describe('Quran Reader', () => {
     await input.fill('Al-Faatiha');
     // Observe the debounced result list instead of sleeping 400 ms: the links
     // must drop below the full 114-surah list once filtering has applied.
-    const links = page.locator('a[href^="/quran/"]');
     await expect.poll(() => links.count(), { timeout: 10_000 }).toBeLessThan(114);
     await expect.poll(() => links.count()).toBeGreaterThan(0);
     // Result should include Al-Faatiha (id 1) — transliteration is Al-Faatiha in dataset

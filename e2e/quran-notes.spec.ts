@@ -285,8 +285,16 @@ test.describe('Quran bookmarks, notes, and reading progress', () => {
           }),
       );
     }
-    // Cross the 800 ms progress debounce on a real playback signal: wait until
-    // the audio has actually played for that long instead of sleeping.
+    // The 800 ms progress debounce is restarted on every scroll step, so the
+    // window must be measured from the last step — not from playback start.
+    // Snapshot the audio position right after the loop, then wait for a full
+    // debounce window of playback beyond it before asserting no write happened.
+    const timeAfterScroll = await page.evaluate(() => {
+      const audio = document.querySelector(
+        '[data-testid="recitation-audio"]',
+      ) as HTMLAudioElement | null;
+      return audio?.currentTime ?? 0;
+    });
     await expect
       .poll(
         () =>
@@ -298,7 +306,7 @@ test.describe('Quran bookmarks, notes, and reading progress', () => {
           }),
         { timeout: 10_000 },
       )
-      .toBeGreaterThan(0.8);
+      .toBeGreaterThan(timeAfterScroll + 0.8);
     await expect(page.getByTestId('jump-to-recitation')).toBeHidden();
     expect(
       await page.evaluate(

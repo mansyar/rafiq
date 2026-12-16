@@ -52,6 +52,13 @@ Esc), from the in-window playing indicator, or from the tray's "Stop adhan"
 menu item — stopping only silences the current playback; later prayers still
 fire and nothing is logged.
 
+An optional pre-prayer reminder lead is available from **Settings → Prayer
+Reminders**. It is off by default; choose 5, 10, 15, or 30 minutes, or a custom
+lead from 1 to 60 minutes. When enabled, each reminder-enabled prayer gets one
+notification-only reminder that many minutes before the prayer, independent of
+the at-time notification and adhan masters. Reminders are delivered while Rafiq
+is running (including from the tray) and do not fire while the app is closed.
+
 By default prayer times use the selected city's timezone. You can override it
 with any valid IANA timezone (for example `Europe/London`); the override applies
 to Today, notifications, the tray countdown, and prayer-log day boundaries, and

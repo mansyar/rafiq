@@ -3142,7 +3142,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "rafiq"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "chrono",
  "jiff 0.2.46",
@@ -3164,7 +3164,7 @@ dependencies = [
 
 [[package]]
 name = "rafiq-core"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "adhaan",
  "chrono",

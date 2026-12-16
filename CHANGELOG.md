@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-16
+
+Pre-Prayer Reminder and Adhan Controls - optional pre-prayer reminder notifications with a customizable lead, adhan stop controls across the prayer prompt, in-window indicator, and tray, and faster, more deterministic unit and E2E suites.
+
+### Added
+
+- **Pre-prayer reminder notification (PR #59):** optional global `reminder_lead_minutes` lead (default off; `1-60` valid with presets 5/10/15/30 or a custom value; values above 60 clamp to 60). When enabled, the scheduler fires exactly one notification-only desktop reminder per per-prayer-enabled prayer at `instant - lead`, independent of the `notification_enabled` master and `adhan_enabled`; the at-time prompt, notification, and adhan are unchanged. There is no late fire if the app starts or resumes inside or after the lead window; changing the setting reschedules immediately, and enabling a lead uses the existing notification permission flow. Settings labels are localized in English and Indonesian.
+- **Adhan stop controls (PR #61):** a Stop button on the prayer prompt while the adhan is playing; Dismiss or Esc also stops playback; a minimal in-window playing indicator with Stop when the prompt is not visible; and a tray "Stop adhan" menu item that is a safe no-op when idle. Stopping silences only the current playback: later prayers still fire and nothing is logged.
+
+### Changed
+
+- **Test-suite speed and determinism (PR #60, PR #65):** Vitest runs pure non-DOM suites in `node` and DOM suites in `jsdom` with the `vmThreads` pool and `maxWorkers: 4` (warm suite about 34s to about 20s). All fixed E2E `waitForTimeout` sleeps were removed, `waitForPrayerPrompt` now fails loudly, the Quran reload-timeout flake under `PW_WORKERS=2` was fixed, and one strictly duplicated onboarding E2E test was removed (80 E2E / 783 unit tests). Coverage thresholds remain unchanged at 90/84/91/93.
+
+The SQLite schema stays v4 and the Tauri command contract is 57 commands (adding `request_notification_permission`). OS binaries remain unsigned (SmartScreen and Gatekeeper may warn on first run), while updater artifacts are signed with the existing release key.
+
 ## [1.7.1] - 2026-12-09
 
 Installed-app startup fix - production builds no longer take the workspace fallback in the Quran load path, fixing the 1.7.0 installed-app startup panic.

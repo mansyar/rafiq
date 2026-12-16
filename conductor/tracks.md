@@ -50,4 +50,5 @@
 - [x] **Track: Pre-prayer reminder notification (customizable lead)** - [20261212-pre-prayer-reminder](./archive/20261212-pre-prayer-reminder/index.md) - feat - medium
 - [x] **Track: Adhan stop control** - [20261212-adhan-stop-control](./archive/20261212-adhan-stop-control/index.md) - bugfix - high
 - [x] **Track: Stabilize load-flaky Vitest gate** - [20261212-fix-flaky-vitest](./archive/20261212-fix-flaky-vitest/index.md) - bugfix - medium
+- [ ] **Track: Speed up and stabilize the unit and E2E test suite** - [20261216-test-suite-speed-determinism](./tracks/20261216-test-suite-speed-determinism/index.md) - chore - high
 

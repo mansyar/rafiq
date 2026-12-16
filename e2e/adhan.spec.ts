@@ -70,6 +70,64 @@ test.describe('Adhan playback on prayer-time', () => {
     await waitForEventListeners(page);
   }
 
+  /**
+   * Count real `play()` attempts on the adhan element from before the prayer
+   * is triggered. A DOM `play` event can be skipped when autoplay is blocked,
+   * but the safety property is that no attempt happens at all when a gate is
+   * off — so count calls, not events. Must be called before the trigger.
+   */
+  async function installPlayCounter(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      const w = window as unknown as { __ADHAN_PLAY_CALLS__?: number };
+      w.__ADHAN_PLAY_CALLS__ = 0;
+      const originalPlay = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function (
+        this: HTMLMediaElement,
+        ...args: Parameters<HTMLMediaElement['play']>
+      ) {
+        if (this.getAttribute('data-testid') === 'adhan-audio') {
+          w.__ADHAN_PLAY_CALLS__ = (w.__ADHAN_PLAY_CALLS__ ?? 0) + 1;
+        }
+        return originalPlay.apply(this, args);
+      };
+    });
+  }
+
+  /**
+   * "Stays silent" is asserted only after async playback has settled. The
+   * caller has already waited for the prompt, but a fresh `<audio>` starts
+   * with `paused === true`, so polling that alone would pass on poll 0.
+   * Flush one IPC round-trip plus two rAF barriers so any pending
+   * `getAdhanEnabled()` / `readVolume()` / `audio.play()` promises resolve,
+   * then assert no play was attempted and the element stayed paused/rewound.
+   */
+  async function expectAdhanSilent(page: Page): Promise<void> {
+    await page.evaluate(async () => {
+      const invoke = (
+        window as unknown as {
+          __TAURI_INTERNALS__?: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
+        }
+      ).__TAURI_INTERNALS__!.invoke;
+      await invoke('get_setting', { key: 'adhan_enabled' });
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+    });
+
+    const state = await adhanAudio(page).evaluate((el) => {
+      const audio = el as HTMLAudioElement;
+      const w = window as unknown as { __ADHAN_PLAY_CALLS__?: number };
+      return {
+        playCalls: w.__ADHAN_PLAY_CALLS__ ?? 0,
+        paused: audio.paused,
+        currentTime: audio.currentTime,
+      };
+    });
+    expect(state.playCalls).toBe(0);
+    expect(state.paused).toBe(true);
+    expect(state.currentTime).toBe(0);
+  }
+
   test('plays the bundled adhan and shows the prompt when a prayer fires', async ({ page }) => {
     // Bundled CC0 tone finished loading (canplaythrough fired).
     await expect(adhanAudio(page)).toHaveAttribute('data-canplay', 'true', {
@@ -118,6 +176,9 @@ test.describe('Adhan playback on prayer-time', () => {
       await invoke('set_setting', { key: 'adhan_enabled', value: '0' });
     });
 
+    // Instrument play() before the trigger so a silent regression is caught.
+    await installPlayCounter(page);
+
     // The command emits `prayer-fired` and then reports that both gates are
     // off (FR-5.x); the rejection is part of the contract, not a test failure.
     await expect(
@@ -135,9 +196,7 @@ test.describe('Adhan playback on prayer-time', () => {
     await expect(page.getByText('Asr time')).toBeVisible({ timeout: 10_000 });
 
     // …but the adhan must NOT play.
-    await page.waitForTimeout(1_500);
-    const paused = await adhanAudio(page).evaluate((el) => (el as HTMLAudioElement).paused);
-    expect(paused).toBe(true);
+    await expectAdhanSilent(page);
   });
 
   test('stays silent when only the adhan master is disabled', async ({ page }) => {
@@ -156,6 +215,9 @@ test.describe('Adhan playback on prayer-time', () => {
       await invoke('set_setting', { key: 'adhan_enabled', value: '0' });
     });
 
+    // Instrument play() before the trigger so a silent regression is caught.
+    await installPlayCounter(page);
+
     await page.evaluate(async () => {
       const invoke = (
         window as unknown as {
@@ -167,9 +229,7 @@ test.describe('Adhan playback on prayer-time', () => {
 
     await expect(page.getByText('Maghrib time')).toBeVisible({ timeout: 10_000 });
 
-    await page.waitForTimeout(1_500);
-    const paused = await adhanAudio(page).evaluate((el) => (el as HTMLAudioElement).paused);
-    expect(paused).toBe(true);
+    await expectAdhanSilent(page);
   });
 
   test('prompt Stop adhan pauses and rewinds without closing the prompt (FR-1/FR-5)', async ({

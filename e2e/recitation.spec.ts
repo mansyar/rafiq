@@ -53,6 +53,27 @@ async function fulfillMp3(route: Route): Promise<void> {
   }
 }
 
+/**
+ * Count completed `ended` events on the recitation audio. One event is one
+ * finished fixture ayah (~0.5 s), so waiting for N of them observes real
+ * playback progress instead of sleeping for a guessed duration. The listener
+ * is attached to the stable <audio> element, so it survives repeat loops.
+ */
+async function trackEndedEvents(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __RECITATION_ENDED__?: number };
+    w.__RECITATION_ENDED__ = 0;
+    document.querySelector('[data-testid="recitation-audio"]')?.addEventListener('ended', () => {
+      w.__RECITATION_ENDED__ = (w.__RECITATION_ENDED__ ?? 0) + 1;
+    });
+  });
+  return async () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __RECITATION_ENDED__?: number };
+      return w.__RECITATION_ENDED__ ?? 0;
+    });
+}
+
 test.describe('Recitation playback (Al-Fatiha fixture)', () => {
   test.beforeEach(async ({ page }) => {
     await installMockTauri(page);
@@ -222,13 +243,13 @@ test.describe('Playback preferences (FR-2/FR-3/FR-4)', () => {
     const repeatGroup = page.getByRole('group', { name: 'Repeat' });
     await repeatGroup.getByRole('button', { name: 'Ayah', exact: true }).click();
 
+    const ended = await trackEndedEvents(page);
     const play = player(page).getByRole('button', { name: 'Play', exact: true });
     await play.click({ timeout: 10_000 });
 
-    // Two fixture ayah-durations (~0.5 s each) pass; playback must still be
-    // sitting on ayah 1 and still running.
-    await expect(positionLabel(page)).toHaveText('1 : 1');
-    await page.waitForTimeout(1600);
+    // Two completed fixture ayahs (~0.5 s each) is the real progress signal;
+    // playback must loop in place, still on ayah 1 and still running.
+    await expect.poll(ended, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
     await expect(positionLabel(page)).toHaveText('1 : 1');
     await expect(player(page).getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   });

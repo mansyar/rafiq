@@ -40,6 +40,26 @@ async function bookmarkAyah(page: Page, surahId: number, ayah: number) {
   ).toBeVisible();
 }
 
+/**
+ * Seed a bookmark through the mock IPC instead of rendering a whole surah.
+ * The 286-ayah Al-Baqara render is the expensive step that made this suite's
+ * reload test exceed its 30 s budget on the constrained 2-worker CI shard;
+ * setup state does not need that DOM.
+ */
+async function seedBookmark(page: Page, surahId: number, ayah: number): Promise<void> {
+  await page.evaluate(
+    async ({ surahId, ayah }) => {
+      const invoke = (
+        window as unknown as {
+          __TAURI_INTERNALS__?: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
+        }
+      ).__TAURI_INTERNALS__!.invoke;
+      await invoke('add_quran_bookmark', { surahId, ayahNumber: ayah });
+    },
+    { surahId, ayah },
+  );
+}
+
 async function isAyahInViewport(page: Page, ayah: number) {
   return page.locator(`[data-ayah="${ayah}"]`).evaluate((element) => {
     const rect = element.getBoundingClientRect();
@@ -152,7 +172,9 @@ test.describe('Quran bookmarks, notes, and reading progress', () => {
     );
 
     await bookmarkAyah(page, 1, 2);
-    await bookmarkAyah(page, 2, 255);
+    // Seed 2:255 without a second full Al-Baqara render; the jump below still
+    // renders that surah once to prove the deep-link lands on the ayah.
+    await seedBookmark(page, 2, 255);
 
     await page.goto('/quran/bookmarks');
     await expect(page.getByTestId('bookmark-1:2')).toBeVisible();
@@ -252,10 +274,39 @@ test.describe('Quran bookmarks, notes, and reading progress', () => {
     await expect(player.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
     await expect(page.getByTestId('jump-to-recitation')).toBeHidden();
 
+    // Wait for the passive scroll listener to observe each step (one frame)
+    // instead of a fixed 100 ms sleep.
     for (let step = 0; step < 12; step += 1) {
-      await page.evaluate(() => window.scrollBy(0, 2));
-      await page.waitForTimeout(100);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            window.scrollBy(0, 2);
+            requestAnimationFrame(() => resolve());
+          }),
+      );
     }
+    // The 800 ms progress debounce is restarted on every scroll step, so the
+    // window must be measured from the last step — not from playback start.
+    // Snapshot the audio position right after the loop, then wait for a full
+    // debounce window of playback beyond it before asserting no write happened.
+    const timeAfterScroll = await page.evaluate(() => {
+      const audio = document.querySelector(
+        '[data-testid="recitation-audio"]',
+      ) as HTMLAudioElement | null;
+      return audio?.currentTime ?? 0;
+    });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const audio = document.querySelector(
+              '[data-testid="recitation-audio"]',
+            ) as HTMLAudioElement | null;
+            return audio?.currentTime ?? 0;
+          }),
+        { timeout: 10_000 },
+      )
+      .toBeGreaterThan(timeAfterScroll + 0.8);
     await expect(page.getByTestId('jump-to-recitation')).toBeHidden();
     expect(
       await page.evaluate(

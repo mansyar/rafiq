@@ -12,10 +12,27 @@ export default defineConfig(async () => ({
     include: ['src/**/*.{test,spec}.{ts,tsx}', 'e2e/helpers/**/*.{test,spec}.{ts,tsx}'],
     exclude: ['e2e/*.spec.ts', 'node_modules/**'],
     setupFiles: ['./src/test/setup.ts'],
-    // Threads pool measured ~3x faster than the default forks pool on
-    // Windows (fork-per-file spawn + jsdom env churn dominated wall time;
-    // see track 20261209-fast-test-loop evidence). Isolation stays on.
-    pool: 'threads',
+    // Pure logic suites (src/lib/**, e2e/helpers/**) run in the cheap node
+    // environment; DOM suites opt into jsdom with a per-file
+    // `// @vitest-environment jsdom` docblock. The shared setup guards its
+    // jsdom-only APIs on `typeof window !== 'undefined'`, so node suites do
+    // not pay the Testing Library import. Explicit here to keep the split
+    // from drifting back to a DOM environment for every file (FR-1).
+    environment: 'node',
+    // vmThreads reuses one worker process with an isolated VM context per
+    // file: the same per-file isolation as `threads`, without 66 worker
+    // spawns and full environment teardowns. Measured warm wall time on this
+    // 20-core host: 33.99s with `threads` vs 16.64s with `vmThreads`, all
+    // 781 tests passing (track 20261216-test-suite-speed-determinism).
+    // `threads` was chosen over `forks` in track 20261209-fast-test-loop;
+    // vmThreads is a further refinement, not a return to forks.
+    pool: 'vmThreads',
+    // Keep the worker ceiling low so Lane B's cargo build has CPU headroom
+    // under `pnpm verify`; 4 vm workers measured faster than the default
+    // (16.64s vs 21.18s) with identical test results. Vitest 4+ exposes
+    // `maxWorkers` as a top-level test option (applied to the vmThreads pool);
+    // the old `poolOptions.vmThreads` nesting is removed and deprecated.
+    maxWorkers: 4,
     // Explicit ceilings instead of the Vitest defaults (5s test / 10s hook),
     // which assume an unloaded machine. Under `pnpm verify`, Lane B's cargo
     // compile/test runs beside the suite and per-file environment+import+

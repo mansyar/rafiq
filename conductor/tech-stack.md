@@ -566,6 +566,17 @@ the coverage/target layout aligned.
 > `aria-activedescendant` capture race. No skips or assertion changes;
 > 763 tests unchanged.
 
+> **Note (2026-12-16):** Track `20261216-test-suite-speed-determinism` Phase 3
+> completed the unit/e2e overlap audit and removed one strictly duplicated Playwright
+> test (`Skip immediately completes onboarding` in `e2e/onboarding.spec.ts`): the
+> surviving `persisted complete survives reload` test already clicks Skip, asserts
+> URL `/` + guard exclusion, and additionally proves persistence via reload and
+> `get_setting('onboarding_complete') === 'true'`. The chromium E2E suite went from
+> 81 to **80 tests**; Vitest stays at 66 files / 783 tests and coverage thresholds
+> remain unchanged at 90/84/91/93 (measured 93.79/86.76/94.73/95.88). No `.skip`,
+> weakened assertion, production `src/` or workflow change. Full audit matrix and
+> evidence: `conductor/tracks/20261216-test-suite-speed-determinism/verification/phase-3.md`.
+
 ## Distribution
 - GitHub Releases via `tauri-action` — Windows (NSIS .exe), macOS (.dmg),
   Linux (AppImage/.deb/.rpm)

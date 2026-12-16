@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor as rtlWaitFor,
+  screen,
+} from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdhanPlayer } from '@/components/adhan-player';
 import { initI18n } from '@/i18n';
@@ -11,6 +18,14 @@ import {
   PRAYER_PREFERENCES_QUERY_KEY,
   type PrayerPreferences,
 } from '@/lib/prayer-preferences';
+
+// FR-5: Testing Library's default 50ms poll interval dominated wall time in
+// this listener-driven suite. Poll every 5ms; timeouts and assertions are
+// unchanged (track 20261216-test-suite-speed-determinism).
+const waitFor = (
+  callback: Parameters<typeof rtlWaitFor>[0],
+  options?: Parameters<typeof rtlWaitFor>[1],
+) => rtlWaitFor(callback, { interval: 5, ...options });
 
 type PrayerTimePayload = { payload: { prayer: string; time: string } };
 

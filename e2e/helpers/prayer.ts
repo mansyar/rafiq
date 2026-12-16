@@ -57,8 +57,9 @@ export async function getNextPrayer(page: Page): Promise<NextPrayer | null> {
 /**
  * Wait for the in-app `prayer-fired` UI (PrayerPrompt) after a
  * `triggerTestPrayer`. The prompt renders a dialog/overlay with the prayer
- * name. Falls back to listening for the `prayer-time` Tauri event via
- * `evaluate` polling when the DOM affordance is absent.
+ * name. A missing prompt is a real failure: it means the `prayer-fired` event
+ * never reached the UI, so this throws with a diagnostic instead of silently
+ * falling back to a fixed sleep.
  */
 export async function waitForPrayerPrompt(
   page: Page,
@@ -66,12 +67,13 @@ export async function waitForPrayerPrompt(
   timeout = 5_000,
 ): Promise<void> {
   const canonical = normalizePrayer(prayer);
-  // Try DOM first — the PrayerPrompt component renders a heading with the prayer name.
   try {
     await page.getByText(canonical, { exact: false }).first().waitFor({ timeout });
-    return;
-  } catch {
-    // Fallback: poll for any dialog/alert region
-    await page.waitForTimeout(200);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `waitForPrayerPrompt: the "${canonical}" prompt did not appear within ${timeout}ms ` +
+        `(prayer-fired UI missing, not a slow fallback). Underlying wait: ${detail}`,
+    );
   }
 }

@@ -44,17 +44,10 @@ test.describe('Onboarding', () => {
     await expect(page).not.toHaveURL(/\/onboarding/);
   });
 
-  test('Skip immediately completes onboarding', async ({ page }) => {
-    await page.goto('/onboarding');
-    await page.getByRole('button', { name: /skip/i }).click();
-    await expect(page).toHaveURL('/');
-    await page.goto('/onboarding');
-    // Re-entering manually still shows wizard (no forced redirect back), but guard lets Today pass
-    // Verify guard: navigating to / stays out of onboarding
-    await page.goto('/');
-    await expect(page).not.toHaveURL(/\/onboarding/);
-  });
-
+  // P3.T2: the former "Skip immediately completes onboarding" test was removed as a
+  // strict duplicate of this one — both clicked Skip, asserted URL '/', and asserted
+  // the guard keeps the user out of /onboarding; this test additionally proves real
+  // persistence via reload + get_setting. No unique assertion was lost.
   test('persisted complete survives reload (query cache + settings)', async ({ page }) => {
     await page.goto('/onboarding');
     await page.getByRole('button', { name: /skip/i }).click();

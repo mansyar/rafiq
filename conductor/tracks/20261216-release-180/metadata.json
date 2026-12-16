@@ -2,11 +2,11 @@
   "id": "20261216-release-180",
   "title": "Ship v1.8.0 \"Pre-Prayer Reminder and Adhan Controls\" release",
   "type": "chore",
-  "status": "new",
+  "status": "in_progress",
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-16T19:44:02+11:00",
-  "updated_at": "2026-12-16T19:44:02+11:00",
+  "updated_at": "2026-12-16T19:55:36+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261216-release-180",
@@ -14,11 +14,11 @@
   "base_sha": "6c4c01a890e2d90adfaa1e3aca0d318aeb6c4fce",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 0,
+    "phases_verified": 1,
     "tasks_total": 9,
-    "tasks_done": 0
+    "tasks_done": 4
   },
-  "last_checkpoint": null,
+  "last_checkpoint": "15dc1cae89a42b3097ed05563003dc27c546fa01",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

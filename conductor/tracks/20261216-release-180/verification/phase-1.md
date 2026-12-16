@@ -5,11 +5,12 @@
 - **Date:** 2026-12-16
 - **Branch:** `chore/20261216-release-180`
 - **Base commit:** `9e15ee2c452391be8721dfe195d5669db6cbc150`
-- **Head commit (task commits):** recorded with the Phase 1 task commits below
-  - P1.T1 — bump all six shipped version values `1.7.1 → 1.8.0`
-  - P1.T2 — promote changelog `[1.8.0] - 2026-12-16` "Pre-Prayer Reminder and Adhan Controls"
-  - P1.T3 — document the pre-prayer reminder lead in README
-  - P1.T4 — record dated v1.8.0 baseline note in `conductor/tech-stack.md`
+- **Head commit (task commits):**
+  - `31cf751` — P1.T1 bump all six shipped version values `1.7.1 → 1.8.0`
+  - `8f6c1ac` — P1.T2 promote changelog `[1.8.0] - 2026-12-16` "Pre-Prayer Reminder and Adhan Controls"
+  - `edd3b71` — P1.T3 document the pre-prayer reminder lead in README
+  - `79c15ec` — P1.T4 record dated v1.8.0 baseline note in `conductor/tech-stack.md`
+  - `15dc1ca` — phase 1 verification evidence
 - **Result:** verified
 
 ## Commands
@@ -41,3 +42,11 @@
 ## Deviations
 
 None. Only the files listed under the phase `Touches` were changed, plus this evidence file and Conductor state (`plan.md`, `metadata.json`, `tracks.md`). No functional code, schema, IPC, dependency, `.github/workflows/**`, or signing-configuration changes (NFR-1); `release.yml` was read but not edited.
+
+## Primary verification
+
+- **Verifier:** primary agent (2026-12-16T19:55+11:00)
+- **Guard:** no `.conductor/scripts/phase_guard.py` exists in this repository; manual check applied — `git status --short` clean apart from Conductor state/checkpoint, and task commits `31cf751`, `8f6c1ac`, `edd3b71`, `79c15ec`, `15dc1ca` are confined to the phase `Touches` list plus this evidence file.
+- **Command:** `pnpm verify` — exit 0 (10/10 steps; identical results to the run recorded above).
+- **Checkpoint:** task commits recorded as-is; not pushed yet (push happens with the release PR in Phase 3).
+

@@ -25,12 +25,12 @@ its own authority.
   `CHANGELOG.md`, `README.md`, `conductor/tech-stack.md`
 - **Verification:** `pnpm verify` (includes `pnpm check:versions`); read-only
   CHANGELOG extraction simulation for `1.8.0`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P1.T1: Bump all six shipped version values from 1.7.1 to 1.8.0** - covers: FR-1, AC-1
-- [ ] **P1.T2: Promote `[Unreleased]` to `## [1.8.0] - 2026-12-16` "Pre-Prayer Reminder and Adhan Controls"**, including PR #59, #61, #60, #65 entries and the schema-v4 / 57-command / signing restatement; leave an empty `[Unreleased]`; confirm `.github/workflows/release.yml` extraction via read-only simulation - covers: FR-2, AC-2
-- [ ] **P1.T3: Add the pre-prayer reminder lead to the README "Prayer times and reminders" section** and confirm the existing adhan stop-control wording is accurate - covers: FR-3, AC-3
-- [ ] **P1.T4: Add the dated v1.8.0 baseline note to `conductor/tech-stack.md`** - covers: FR-4, AC-3
+- [x] **P1.T1: Bump all six shipped version values from 1.7.1 to 1.8.0** - covers: FR-1, AC-1
+- [x] **P1.T2: Promote `[Unreleased]` to `## [1.8.0] - 2026-12-16` "Pre-Prayer Reminder and Adhan Controls"**, including PR #59, #61, #60, #65 entries and the schema-v4 / 57-command / signing restatement; leave an empty `[Unreleased]`; confirm `.github/workflows/release.yml` extraction via read-only simulation - covers: FR-2, AC-2
+- [x] **P1.T3: Add the pre-prayer reminder lead to the README "Prayer times and reminders" section** and confirm the existing adhan stop-control wording is accurate - covers: FR-3, AC-3
+- [x] **P1.T4: Add the dated v1.8.0 baseline note to `conductor/tech-stack.md`** - covers: FR-4, AC-3
 
 ## Phase 2: Pre-release gate and packaging
 

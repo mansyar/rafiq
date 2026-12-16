@@ -388,6 +388,20 @@ the coverage/target layout aligned.
   > `20261209-dev-majors-upgrade` (see note below). `biome.json` `$schema` moved to 2.6.10
   > alongside the CLI bump (review fix F1).
   > App version stays 1.7.1, SQLite schema v4, 56 Tauri commands.
+  > **Note (2026-12-16):** Release `20261216-release-180` (1.8.0 "Pre-Prayer
+  > Reminder and Adhan Controls") records the shipped baseline: version 1.8.0,
+  > SQLite schema v4, and 57 Tauri commands (adding
+  > `request_notification_permission`). The optional pre-prayer reminder lead
+  > (PR #59) notifies once per reminder-enabled prayer ahead of the prayer
+  > instant, independent of the at-time notification and adhan masters, and
+  > adhan stop controls (PR #61) cover the prayer prompt, Dismiss/Esc, the
+  > in-window playing indicator, and the tray. Test-suite speed and determinism
+  > (PR #60, PR #65) split Vitest into `node` and `jsdom` suites with the
+  > `vmThreads` pool and `maxWorkers: 4`, remove fixed E2E sleeps, fix the
+  > `PW_WORKERS=2` Quran reload-timeout flake, and leave 783 unit / 80 E2E tests
+  > with coverage thresholds unchanged at 90/84/91/93 and no CI workflow or
+  > threshold change. OS binaries remain unsigned while updater artifacts remain
+  > signed with the existing release key via `tauri-apps/tauri-action@v1`.
 - **Updates:** tauri-plugin-updater, GitHub Releases endpoint, signed artifacts
   > **Note (2026-08-22):** Updater wiring for track `v1-release_20260821`:
   > `bundle.createUpdaterArtifacts: true` produces minisign-signed artifacts +

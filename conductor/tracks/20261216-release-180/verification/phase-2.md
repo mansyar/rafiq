@@ -5,7 +5,7 @@
 - **Date:** 2026-12-16
 - **Branch:** `chore/20261216-release-180`
 - **Phase base commit:** `cfa6507836dbf9ada600375480c0f223a4c6bf1a` (Phase 1 checkpoint; all six versions `1.8.0`)
-- **Head commit:** `cfa6507836dbf9ada600375480c0f223a4c6bf1a` (Phase 2 evidence only; no application files changed)
+- **Head commit:** `45fdccd958aba4b93d33053e5c2bda3916894f28` (Phase 2 evidence only; no application files changed)
 - **Coverage diff base:** `6c4c01a890e2d90adfaa1e3aca0d318aeb6c4fce` (track base `main`)
 - **Result:** **verified** — all local gates green; unsigned packaging produces 1.8.0 MSI + NSIS; host-only native-smoke/native-compat limitation recorded with exact failure (already-running installed Rafiq single-instance lock), no product failure; covered by CI native-smoke jobs + published-installer smoke.
 
@@ -63,4 +63,4 @@
 - **Verifier:** primary implementation thread (2026-12-16T20:15+11:00)
 - **Guard:** no `.conductor/scripts/phase_guard.py` in this repository; manual check — working tree clean apart from this evidence file and Conductor state; Phase 2 changed no tracked application files.
 - **Commands run by primary (all exit 0 unless noted):** `pnpm verify`; `pnpm audit:ci`; `pnpm build`; `pnpm e2e`; `pnpm test:a11y`; `pnpm coverage:diff --base 6c4c01a890e2d90adfaa1e3aca0d318aeb6c4fce`; `cargo test --workspace registration_list_matches_the_command_contract`; `pnpm tauri build --config scripts/tauri-unsigned.json`; `pnpm native:smoke` (exit 1, host-only single-instance); `pnpm native:compat` default (exit 1, live DB v4) and isolated v3 fixture (exit 1, host-only single-instance).
-- **Checkpoint:** evidence commit recorded as-is; not pushed yet (push with release PR in Phase 3).
+- **Checkpoint:** evidence commit `45fdccd958aba4b93d33053e5c2bda3916894f28` recorded as-is; not pushed yet (push with release PR in Phase 3).

@@ -45,10 +45,10 @@ its own authority.
   `pnpm test:a11y`, `pnpm coverage:diff --base 6c4c01a890e2d90adfaa1e3aca0d318aeb6c4fce`,
   `pnpm tauri build --config scripts/tauri-unsigned.json`,
   `pnpm native:smoke`, `pnpm native:compat` (isolated v3 fixture if needed)
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P2.T1: Run the full local gate and record every command, exit code, and summary in `verification/phase-2.md`** - covers: FR-5, AC-4
-- [ ] **P2.T2: Build unsigned release artifacts and run packaged smoke + compatibility checks** (record exact host-only limitation if the host cannot attach WebView2 CDP after a successful build, and rely on green CI smoke + published-installer smoke) - covers: FR-5, AC-4
+- [x] **P2.T1: Run the full local gate and record every command, exit code, and summary in `verification/phase-2.md`** - covers: FR-5, AC-4
+- [x] **P2.T2: Build unsigned release artifacts and run packaged smoke + compatibility checks** (record exact host-only limitation if the host cannot attach WebView2 CDP after a successful build, and rely on green CI smoke + published-installer smoke) - covers: FR-5, AC-4
 
 ## Phase 3: Archive and release PR
 

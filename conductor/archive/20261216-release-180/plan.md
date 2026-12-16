@@ -61,9 +61,9 @@ its own authority.
 - **Verification:** PR required checks all green at reported head (currently
   10 CI jobs + 4 E2E jobs, including `Accessibility (axe, Chromium)` and
   `macOS native smoke`)
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P3.T1: Write `pr.md`, archive the track, open the release PR against `main`, verify head checks, and report `awaiting-merge` with PR URL, head SHA, archive path, and per-job conclusions** - covers: FR-6, AC-4, AC-7
+- [x] **P3.T1: Write `pr.md`, archive the track, open the release PR against `main`, verify head checks, and report `awaiting-merge` with PR URL, head SHA, archive path, and per-job conclusions** - covers: FR-6, AC-4, AC-7
 
 ## Phase 4: Merge on approval, tag v1.8.0, publish, verify, installer smoke
 

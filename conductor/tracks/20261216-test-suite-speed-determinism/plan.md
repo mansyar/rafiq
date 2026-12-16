@@ -65,8 +65,12 @@
 - **Covers:** F1, F2, F3
 - **Touches:** `e2e/adhan.spec.ts`, `e2e/quran.spec.ts`, `e2e/quran-notes.spec.ts`, `conductor/tracks/20261216-test-suite-speed-determinism/verification/phase-R1.md`
 - **Verification:** `pnpm verify` and `pnpm e2e`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **R1.T1: Resolve F1 in adhan silent-prayer E2E test** — covers: F1
-- [ ] **R1.T2: Resolve F2 in quran search E2E test** — covers: F2
-- [ ] **R1.T3: Resolve F3 in quran-notes follow-scroll E2E test** — covers: F3
+- [x] **R1.T1: Resolve F1 in adhan silent-prayer E2E test** — covers: F1
+- [x] **R1.T2: Resolve F2 in quran search E2E test** — covers: F2
+- [x] **R1.T3: Resolve F3 in quran-notes follow-scroll E2E test** — covers: F3
+
+**Result:** verified
+**Checkpoint:** cb7f82f
+**Evidence:** conductor/tracks/20261216-test-suite-speed-determinism/verification/phase-R1.md

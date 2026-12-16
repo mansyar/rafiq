@@ -1,13 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
-import { assertValidPrayer, normalizePrayer, triggerTestPrayer, VALID_PRAYERS } from './prayer';
+import {
+  assertValidPrayer,
+  normalizePrayer,
+  triggerTestPrayer,
+  VALID_PRAYERS,
+  waitForPrayerPrompt,
+} from './prayer';
 
-function mockPage(evaluateImpl?: (fn: unknown, arg: unknown) => unknown) {
+function mockPage(
+  evaluateImpl?: (fn: unknown, arg: unknown) => unknown,
+  waitForImpl?: () => Promise<void>,
+) {
   return {
     evaluate: vi.fn(
       evaluateImpl ?? (async () => ({ prayer: 'fajr', time: '2026-01-01T00:00:00Z' })),
     ),
-    getByText: vi.fn(() => ({ first: () => ({ waitFor: vi.fn(async () => undefined) }) })),
-    waitForTimeout: vi.fn(async () => undefined),
+    getByText: vi.fn(() => ({
+      first: () => ({
+        waitFor: vi.fn(waitForImpl ?? (async () => undefined)),
+      }),
+    })),
   } as unknown as import('@playwright/test').Page;
 }
 
@@ -63,5 +75,21 @@ describe('prayer helpers', () => {
     }));
     await expect(triggerTestPrayer(page, 'DHUHR')).resolves.toBeDefined();
     await expect(triggerTestPrayer(page, 'asr')).resolves.toBeDefined();
+  });
+
+  it('waitForPrayerPrompt resolves when the prompt appears', async () => {
+    const page = mockPage(undefined, async () => undefined);
+    await expect(waitForPrayerPrompt(page, 'fajr')).resolves.toBeUndefined();
+  });
+
+  it('waitForPrayerPrompt rejects loudly when the prompt never appears', async () => {
+    const page = mockPage(undefined, async () => {
+      throw new Error('Timeout 25ms exceeded');
+    });
+    await expect(waitForPrayerPrompt(page, 'dhuhr', 25)).rejects.toThrow(
+      /prompt did not appear within 25ms.*prayer-fired UI missing/i,
+    );
+    await expect(waitForPrayerPrompt(page, 'isha', 25)).rejects.toThrow(/Timeout 25ms exceeded/);
+    await expect(waitForPrayerPrompt(page, 'bad', 25)).rejects.toThrow(/unknown prayer/i);
   });
 });

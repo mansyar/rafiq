@@ -29,13 +29,12 @@ test.describe('Hijri Calendar', () => {
     const todayBtn = page.getByRole('button', { name: /today|hari ini/i }).first();
     await expect(prev).toBeVisible();
     await expect(next).toBeVisible();
-    const before = await page.locator('h2, h1').first().textContent();
+    const heading = page.locator('h2, h1').first();
+    const before = await heading.textContent();
     await next.click();
-    await page.waitForTimeout(300);
-    const afterNext = await page.locator('h2, h1').first().textContent();
-    expect(afterNext).not.toBe(before);
+    await expect.poll(() => heading.textContent()).not.toBe(before);
     await prev.click();
-    await page.waitForTimeout(300);
+    await expect.poll(() => heading.textContent()).toBe(before);
     await todayBtn.click();
     await expect(page.locator('[aria-current="date"]')).toBeVisible();
   });

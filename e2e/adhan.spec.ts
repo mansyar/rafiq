@@ -70,6 +70,20 @@ test.describe('Adhan playback on prayer-time', () => {
     await waitForEventListeners(page);
   }
 
+  /**
+   * "Stays silent" is asserted as a condition, not a duration. The caller has
+   * already waited for the prompt, which is emitted by the same synchronous
+   * trigger; when a gate is off the mock never emits `prayer-time`, so no play
+   * attempt can be pending. Polling `paused` keeps the check race-free.
+   */
+  async function expectAdhanSilent(page: Page): Promise<void> {
+    await expect
+      .poll(() => adhanAudio(page).evaluate((el) => (el as HTMLAudioElement).paused), {
+        timeout: 5_000,
+      })
+      .toBe(true);
+  }
+
   test('plays the bundled adhan and shows the prompt when a prayer fires', async ({ page }) => {
     // Bundled CC0 tone finished loading (canplaythrough fired).
     await expect(adhanAudio(page)).toHaveAttribute('data-canplay', 'true', {
@@ -135,9 +149,7 @@ test.describe('Adhan playback on prayer-time', () => {
     await expect(page.getByText('Asr time')).toBeVisible({ timeout: 10_000 });
 
     // …but the adhan must NOT play.
-    await page.waitForTimeout(1_500);
-    const paused = await adhanAudio(page).evaluate((el) => (el as HTMLAudioElement).paused);
-    expect(paused).toBe(true);
+    await expectAdhanSilent(page);
   });
 
   test('stays silent when only the adhan master is disabled', async ({ page }) => {
@@ -167,9 +179,7 @@ test.describe('Adhan playback on prayer-time', () => {
 
     await expect(page.getByText('Maghrib time')).toBeVisible({ timeout: 10_000 });
 
-    await page.waitForTimeout(1_500);
-    const paused = await adhanAudio(page).evaluate((el) => (el as HTMLAudioElement).paused);
-    expect(paused).toBe(true);
+    await expectAdhanSilent(page);
   });
 
   test('prompt Stop adhan pauses and rewinds without closing the prompt (FR-1/FR-5)', async ({

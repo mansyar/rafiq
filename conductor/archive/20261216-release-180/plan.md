@@ -76,7 +76,7 @@ its own authority.
 - **Verification:** release workflow succeeds; GitHub Release published with
   all expected assets and `latest.json` version `1.8.0`; published Windows
   installer smoke passes against isolated schema-v4 data
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P4.T1: Merge the PR (merge commit), push annotated tag `v1.8.0` on the merge commit, wait for the release workflow, and verify the published GitHub Release and all expected assets/signatures/latest.json** - covers: FR-7, AC-5
-- [ ] **P4.T2: Download and silently install the published Windows installer, verify FileVersion 1.8.0, launch against isolated schema-v4 data, confirm startup/content/alive, and commit or report post-release evidence** - covers: FR-7, AC-6, AC-7
+- [x] **P4.T1: Merge the PR (merge commit), push annotated tag `v1.8.0` on the merge commit, wait for the release workflow, and verify the published GitHub Release and all expected assets/signatures/latest.json** - covers: FR-7, AC-5
+- [x] **P4.T2: Download and silently install the published Windows installer, verify FileVersion 1.8.0, launch against isolated schema-v4 data, confirm startup/content/alive, and commit or report post-release evidence** - covers: FR-7, AC-6, AC-7

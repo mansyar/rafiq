@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-16T19:44:02+11:00",
-  "updated_at": "2026-12-16T20:11:47+11:00",
+  "updated_at": "2026-12-16T21:19:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261216-release-180",
@@ -14,14 +14,14 @@
   "base_sha": "6c4c01a890e2d90adfaa1e3aca0d318aeb6c4fce",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 3,
+    "phases_verified": 4,
     "tasks_total": 9,
-    "tasks_done": 7
+    "tasks_done": 9
   },
-  "last_checkpoint": "45fdccd958aba4b93d33053e5c2bda3916894f28",
+  "last_checkpoint": "a0f6d5225fda7d8657f915dd12ccc4e0a9fe627d",
   "review_verdict": null,
   "review_rounds": 0,
-  "doc_sync": "pending",
+  "doc_sync": "updated",
   "pr_url": "https://github.com/mansyar/rafiq/pull/66",
   "reverted_at": null,
   "revert_commit": null,

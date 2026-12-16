@@ -14,11 +14,15 @@
 - **Covers:** FR-1, FR-5, AC-1, AC-5, FR-7
 - **Touches:** `vite.config.ts`, `src/**/*.test.{ts,tsx}`, `conductor/tracks/20261216-test-suite-speed-determinism/verification/phase-1.md`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P1.T1: Baseline timing capture and Vitest node/jsdom environment split** - covers: FR-1
-- [ ] **P1.T2: Tighten waitFor polling in settings, adhan-player, and command-palette unit tests** - covers: FR-5
-- [ ] **P1.T3: Record before/after timing and repetition evidence; run full pnpm verify** - covers: AC-1, AC-5, FR-7
+- [x] **P1.T1: Baseline timing capture and Vitest node/jsdom environment split** - covers: FR-1
+- [x] **P1.T2: Tighten waitFor polling in settings, adhan-player, and command-palette unit tests** - covers: FR-5
+- [x] **P1.T3: Record before/after timing and repetition evidence; run full pnpm verify** - covers: AC-1, AC-5, FR-7
+
+**Result:** verified
+**Checkpoint:** 5bdaab1
+**Evidence:** conductor/tracks/20261216-test-suite-speed-determinism/verification/phase-1.md
 
 ## Phase 2: E2E determinism and flake fix
 

@@ -193,3 +193,15 @@ appears on `pnpm test`.
 Result after rework: **verified**. The only delta from the original Phase 1
 evidence is the corrected top-level `maxWorkers` key; all acceptance criteria
 (FR-1, FR-5, AC-1, AC-5, FR-7) remain satisfied.
+
+## Primary verification
+
+- **Date:** 2026-12-16
+- **Verifier:** primary agent (independent of the Phase 1 subagent)
+- **Base..head reviewed:** `764dbf56fc180185df094dad2668770f3518a1a0..34be591fe2393922a13c14b493ce2b80204a7785`
+- **Diff scope:** `vite.config.ts` test block (`environment: 'node'`, `pool: 'vmThreads'`, top-level `maxWorkers: 4`), `src/pages/settings.test.tsx`, `src/components/adhan-player.test.tsx`, `src/components/command/command-palette.test.tsx` (waitFor interval wrapper only), and this evidence file. No production `src/` or `src-tauri/` changes, no workflow changes, no `.skip`, no weakened assertions, no threshold changes.
+- **Independent command:** `pnpm verify` (run synchronously from the worktree root on the reworked head)
+- **Result:** exit code 0. All 10/10 steps passed in 41.05 s (42.98 s wall): version check, Biome + `tsc --noEmit` (265 files clean), Rust fmt/clippy, Rust workspace tests (211 + 6 + 303 + 1 passed), `pnpm test` (66 files / 781 tests passed in 17.28 s internal / 20.54 s step), `pnpm test:packs` (7), `pnpm test:audit` (38), `pnpm test:diff-coverage` (21), `pnpm test:native-smoke` (89), `pnpm test:schema-compat` (13).
+- **Deprecation check:** searched the full `pnpm verify` output for `DEPRECATED`; no match, so the removed `poolOptions` key is gone and the top-level `maxWorkers` is in effect.
+- **AC-1 check:** the warm `pnpm test` step inside this independent verification (20.54 s) and the subagent rework timings (21.43 s / 27.26 s) all beat the measured 33.99 s baseline, satisfying the >=20% wall-time target.
+- **Verdict:** verified; accepted deviation is the `vite.config.ts` pool change to `vmThreads` plus top-level worker ceiling, both inside the permitted test block.

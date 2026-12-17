@@ -5,7 +5,7 @@
 - **Branch:** `fix/20261218-persist-pre-prayer-reminder-watermark`
 - **Range:** `cfe5d5ed5c9c653c5fae27cbfe485fe9399b59e8..8edca1e`
 - **Date:** 2026-12-18
-- **Verdict:** `PASS WITH FINDINGS`
+- **Verdict:** `PASS` (round 1 delta re-review; F1–F3 validated-fixed)
 
 ## Summary
 
@@ -22,6 +22,10 @@ Primary validation note on F1: locally on Windows, `cargo llvm-cov
 files appear; `pnpm coverage:diff --base origin/main` reports Rust 0/142), so
 the local percentage cannot be measured directly — CI (Ubuntu) generates the
 app coverage. The underlying uncovered production lines are real regardless.
+Fix round R1 (checkpoint `e8514e8`) extracted the locked startup/persist
+helpers, added deterministic tests for the previously uncovered branches, and
+ran all track-end layers. Delta re-review round 1: `PASS` — F1, F2, and F3 are
+validated-fixed; no new findings in the R1 delta.
 
 ## Verification
 
@@ -29,11 +33,11 @@ app coverage. The underlying uncovered production lines are real regardless.
 | --- | --- | --- | --- |
 | test | `pnpm verify` | pass | `verification/phase-1.md`, `verification/integrated.md` @ `8edca1e` (10/10, reused: no non-`conductor/` diff since checkpoint `41d0f18`) |
 | unit | `cargo test -p rafiq --lib watermark` | pass | `verification/phase-1.md` (13 tests) |
-| coverage | `pnpm coverage:diff --base origin/main` | fail (local) | Primary re-run: `Rust: 0/142 covered (0.0%)` — Windows llvm-cov omits app-crate files locally; uncovered production lines confirmed by inspection (F1) |
-| audit | `pnpm audit:ci` | not-run | F2 |
-| build | `pnpm build` | not-run | F2 |
-| e2e | `pnpm e2e` | not-run | F2 |
-| native | `pnpm native:smoke` | not-run | F2 |
+| coverage | `pnpm coverage:diff --base origin/main` | fail (local tooling) | Primary R1 re-run: `Rust: 0/156` — Windows llvm-cov omits the app crate locally; CI Ubuntu authoritative; all previously uncovered branches now test-covered (F1 validated-fixed) |
+| audit | `pnpm audit:ci` | pass | R1 primary run: 0 Cargo/npm vulnerabilities (`verification/integrated.md`) |
+| build | `pnpm build` | pass | R1 run: exit 0, 2496 modules (`verification/phase-R1.md`) |
+| e2e | `pnpm e2e` | pass | R1 primary run: 87 passed |
+| native | `pnpm native:smoke` | pass | R1 primary run: all packaged-app assertions passed |
 
 ## Requirements
 
@@ -49,7 +53,7 @@ app coverage. The underlying uncovered production lines are real regardless.
 | NFR-1 | P1.T1.2 | diff (no schema/backup change); `test:schema-compat` | covered |
 | NFR-2 | P1.T1.2 | diff (no command/frontend/dep change); contract tests | covered |
 | NFR-3 | P1.T1.2/P1.T2.2 | code review; failure-seam tests | covered |
-| NFR-4 | P1.T1.2/P1.T2.2/P1.T3.1 | `pnpm verify` 10/10 (reused) | partial — coverage/audit/native/build/e2e layers not evidenced (F1, F2) |
+| NFR-4 | P1.T1.2/P1.T2.2/P1.T3.1, R1 | `pnpm verify` 10/10, audit/build/e2e/native pass on R1 head; coverage gate CI-authoritative (local tooling caveat) | covered |
 | AC-1 | P1.T1.2 | `watermark_loads_valid_missing_malformed_and_empty_values` | covered |
 | AC-2 | P1.T1.2/P1.T2.2 | `due_reminder_persists_watermark_before_it_may_fire`, `stale_reminder_drop_persists_watermark`, `watermark_persistence_is_monotonic` | covered |
 | AC-3 | P1.T1.2 | `watermark_survives_restart_with_a_shortened_lead` | covered |
@@ -58,6 +62,9 @@ app coverage. The underlying uncovered production lines are real regardless.
 | AC-6 | P1.T3.1 | `pnpm verify` exit 0; `SCHEMA_VERSION` 4; 58 commands | covered |
 
 ## Findings
+
+Dispositions after R1 delta re-review: F1 validated-fixed, F2 validated-fixed,
+F3 validated-fixed. Original findings retained below for the record.
 
 ### Critical
 
@@ -123,10 +130,19 @@ phase so no separate cross-phase surface.
 
 ## Doc sync
 
-`pending`
+No documentation changes required (post-review sync assessed):
+
+- `conductor/product.md` already describes the optional pre-prayer reminder
+  generically; persisted-watermark behavior is an internal correctness fix with
+  no user-visible behavior change beyond the duplicate-reminder bug fix.
+- `conductor/tech-stack.md` and `conductor/workflow.md`: no stack, command,
+  gate, or convention change (schema stays v4; 58-command contract unchanged).
+- User-facing note already shipped in the track: `CHANGELOG.md` `[Unreleased]`
+  Fixed entry (P1.T3.1).
 
 ## History
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 | 0 | 2 | 1 | 0 |
+| 1 (delta) | PASS | 0 | 0 | 0 | 0 | 3 |

@@ -55,6 +55,7 @@ pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
         quran::list_surahs,
         quran::get_surah,
         quran::search_surahs,
+        quran::search_ayahs,
         quran::get_quran_translation,
         quran::set_quran_translation,
         quran::get_daily_content,
@@ -165,7 +166,7 @@ pub(crate) mod test_support {
 /// fails these tests (FR-4, FR-6, AC-1).
 #[cfg(test)]
 mod contract_tests {
-    const EXPECTED_COMMANDS: [&str; 57] = [
+    const EXPECTED_COMMANDS: [&str; 58] = [
         "get_setting",
         "set_setting",
         "db_status",
@@ -184,6 +185,7 @@ mod contract_tests {
         "list_surahs",
         "get_surah",
         "search_surahs",
+        "search_ayahs",
         "get_quran_translation",
         "set_quran_translation",
         "get_daily_content",

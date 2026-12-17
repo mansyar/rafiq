@@ -26,6 +26,14 @@ pub fn search_surahs_impl(query: &str, limit: Option<usize>) -> Vec<rafiq_core::
     rafiq_core::quran::search_surahs(query, capped)
 }
 
+/// Searches ayahs in Arabic and all bundled translations (normalized token-AND).
+pub fn search_ayahs_impl(
+    query: &str,
+    limit: Option<usize>,
+) -> rafiq_core::quran::AyahSearchResponse {
+    rafiq_core::quran::search_ayahs(query, limit)
+}
+
 /// Returns the persisted Quran translation, defaulting to `Sahih` when unset.
 pub fn get_quran_translation_impl(
     conn: &Connection,
@@ -92,6 +100,14 @@ pub fn search_surahs(
     limit: Option<usize>,
 ) -> Result<Vec<rafiq_core::quran::Surah>, String> {
     Ok(search_surahs_impl(&query, limit))
+}
+
+#[tauri::command]
+pub fn search_ayahs(
+    query: String,
+    limit: Option<usize>,
+) -> Result<rafiq_core::quran::AyahSearchResponse, String> {
+    Ok(search_ayahs_impl(&query, limit))
 }
 
 #[tauri::command]
@@ -206,6 +222,65 @@ mod tests {
         assert!(r2.len() <= 3);
         assert!(super::search_surahs_impl("", Some(5)).is_empty());
         assert!(super::search_surahs_impl("xyznotfound999", Some(5)).is_empty());
+    }
+
+    // ── Ayah search command ────────────────────────────────────────────────
+
+    #[test]
+    fn search_ayahs_impl_handles_empty_and_normalization_empty_queries() {
+        for query in ["", "   ", "\u{064E}\u{0650}"] {
+            let response = super::search_ayahs_impl(query, None);
+            assert!(response.matches.is_empty());
+            assert_eq!(response.total_matches, 0);
+        }
+    }
+
+    #[test]
+    fn search_ayahs_impl_clamps_limit_to_1_through_50() {
+        let default = super::search_ayahs_impl("the", None);
+        assert_eq!(default.matches.len(), 50);
+        assert!(default.total_matches > 50);
+
+        let capped = super::search_ayahs_impl("the", Some(200));
+        assert_eq!(capped.matches.len(), 50);
+        assert_eq!(capped.total_matches, default.total_matches);
+
+        assert_eq!(super::search_ayahs_impl("the", Some(0)).matches.len(), 1);
+        assert_eq!(super::search_ayahs_impl("the", Some(1)).matches.len(), 1);
+        assert_eq!(super::search_ayahs_impl("the", Some(5)).matches.len(), 5);
+    }
+
+    #[test]
+    fn search_ayahs_impl_returns_serializable_response_shape() {
+        let response = super::search_ayahs_impl("إياك نعبد", None);
+        assert_eq!(response.total_matches, 1);
+        assert_eq!(response.matches.len(), 1);
+
+        let json = serde_json::to_value(&response).expect("serialize response");
+        assert_eq!(json["total_matches"], 1);
+        let matches = json["matches"].as_array().expect("matches array");
+        assert_eq!(matches.len(), 1);
+        let first = &matches[0];
+        assert_eq!(first["surah_id"], 1);
+        assert_eq!(first["ayah_number"], 5);
+        for key in [
+            "surah_name_ar",
+            "surah_name_en",
+            "surah_name_id",
+            "surah_name_transliteration",
+        ] {
+            assert!(
+                first[key].as_str().is_some_and(|value| !value.is_empty()),
+                "missing or empty {key}"
+            );
+        }
+        let fields = first["matched_fields"]
+            .as_array()
+            .expect("matched_fields array");
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0]["field"], "arabic");
+        let original = &super::get_surah_impl(1).expect("surah 1").ayahs[4].arabic;
+        assert_eq!(fields[0]["text"], original.as_str());
     }
 
     #[test]

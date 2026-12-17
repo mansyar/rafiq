@@ -161,6 +161,89 @@ pub fn read_reminder_lead_minutes(conn: &rusqlite::Connection) -> i64 {
     )
 }
 
+/// Settings key for the persisted reminder watermark: the latest prayer
+/// instant whose pre-prayer reminder was already handled, as an RFC3339 UTC
+/// timestamp in the existing `settings` table (no schema change).
+pub const REMINDER_REMINDED_THROUGH_KEY: &str = "reminder_reminded_through";
+
+/// Loads the persisted reminder watermark. A missing row yields `None`; an
+/// empty or unparseable value is logged and treated as absent (the row is
+/// left in place) so a corrupt setting never stops the scheduler (FR-2).
+pub fn load_reminded_through(conn: &rusqlite::Connection) -> Option<DateTime<Utc>> {
+    let repo = rafiq_core::storage::SettingsRepo::new(conn);
+    match repo.get(REMINDER_REMINDED_THROUGH_KEY) {
+        Ok(Some(raw)) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                eprintln!("[scheduler] ignoring empty persisted reminder watermark");
+                return None;
+            }
+            match parse(trimmed) {
+                Some(instant) => Some(instant),
+                None => {
+                    eprintln!(
+                        "[scheduler] ignoring unparseable persisted reminder watermark: {raw}"
+                    );
+                    None
+                }
+            }
+        }
+        Ok(None) => None,
+        Err(e) => {
+            eprintln!("[scheduler] could not read persisted reminder watermark: {e}");
+            None
+        }
+    }
+}
+
+/// Persists `instant` as the reminder watermark, monotonically: a later
+/// stored value is never lowered by an older advance (FR-1). An unparseable
+/// stored value counts as absent and is replaced by the new advance.
+pub fn persist_reminded_through(
+    conn: &rusqlite::Connection,
+    instant: DateTime<Utc>,
+) -> Result<(), rusqlite::Error> {
+    let repo = rafiq_core::storage::SettingsRepo::new(conn);
+    if let Some(raw) = repo.get(REMINDER_REMINDED_THROUGH_KEY)? {
+        match parse(raw.trim()) {
+            Some(existing) if existing >= instant => return Ok(()),
+            Some(_) => {}
+            None => {
+                eprintln!("[scheduler] replacing unparseable persisted reminder watermark: {raw}");
+            }
+        }
+    }
+    repo.set(
+        REMINDER_REMINDED_THROUGH_KEY,
+        &instant.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true),
+    )
+}
+
+/// Loads the persisted watermark for scheduler startup from the shared DB
+/// connection (`AppState.conn`). A lock failure is logged and yields no
+/// watermark, exactly as the inline startup load behaved: the scheduler
+/// still starts unseeded.
+fn load_startup_watermark(conn: &Mutex<rusqlite::Connection>) -> Option<DateTime<Utc>> {
+    match conn.lock() {
+        Ok(conn) => load_reminded_through(&conn),
+        Err(e) => {
+            eprintln!("[scheduler] could not lock DB at startup: {e}");
+            None
+        }
+    }
+}
+
+/// Persists a watermark advance through the shared DB connection
+/// (`AppState.conn`), mapping lock and storage errors to the `String` the
+/// production tick closure propagates — unchanged from the inline closure.
+fn persist_watermark(
+    conn: &Mutex<rusqlite::Connection>,
+    instant: DateTime<Utc>,
+) -> Result<(), String> {
+    let conn = conn.lock().map_err(|e| format!("could not lock DB: {e}"))?;
+    persist_reminded_through(&conn, instant).map_err(|e| e.to_string())
+}
+
 /// Compute the next prayer (name + instant) for the persisted
 /// location/method/rule, optionally restricted to enabled prayers.
 fn compute_next_with(
@@ -404,6 +487,10 @@ enum Tick {
         instant: DateTime<Utc>,
         lead_minutes: i64,
     },
+    /// A retained reminder landed past its tolerance and was dropped stale;
+    /// the watermark already advanced to `instant`. The production tick
+    /// persists that advance best-effort and degrades this to [`Tick::Skip`].
+    DropStaleReminder { instant: DateTime<Utc> },
     /// The retained target is stale or already handled: drop it silently.
     Skip,
 }
@@ -446,6 +533,14 @@ impl SchedulerCore {
 
     fn clear_target(&mut self) {
         self.target = None;
+    }
+
+    /// A core seeded with the persisted watermark, as loaded at startup.
+    fn with_reminded_through(reminded_through: Option<DateTime<Utc>>) -> Self {
+        Self {
+            reminded_through,
+            ..Default::default()
+        }
     }
 
     fn reminded_through(&self) -> Option<DateTime<Utc>> {
@@ -527,9 +622,50 @@ impl SchedulerCore {
                     }
                 } else {
                     self.mark_reminded(target.instant);
-                    Tick::Skip
+                    Tick::DropStaleReminder {
+                        instant: target.instant,
+                    }
                 }
             }
+        }
+    }
+
+    /// Production tick: [`SchedulerCore::on_tick`] plus durable watermark
+    /// persistence. A due reminder is only returned as
+    /// [`Tick::FireReminder`] after `persist` succeeds, so the notification
+    /// can never show ahead of its durable record (FR-3). On failure the
+    /// error is logged and the tick degrades to [`Tick::Skip`]: no
+    /// notification fires, the in-memory watermark `on_tick` already
+    /// advanced is retained so the instant is not re-offered, and the loop
+    /// carries on without a retry burst (FR-4). A stale drop
+    /// ([`Tick::DropStaleReminder`]) likewise attempts one persist,
+    /// logs-and-continues on failure with the in-memory guard retained, and
+    /// never notifies (FR-5). `persist` is invoked at most once per tick,
+    /// only when the watermark advanced.
+    fn on_tick_with_persistence<E, F>(&mut self, now: DateTime<Utc>, persist: F) -> Tick
+    where
+        E: std::fmt::Display,
+        F: FnOnce(DateTime<Utc>) -> Result<(), E>,
+    {
+        match self.on_tick(now) {
+            tick @ Tick::FireReminder { instant, .. } => match persist(instant) {
+                Ok(()) => tick,
+                Err(e) => {
+                    eprintln!(
+                        "[scheduler] failed to persist reminder watermark {instant}: {e}; skipping reminder"
+                    );
+                    Tick::Skip
+                }
+            },
+            Tick::DropStaleReminder { instant } => {
+                if let Err(e) = persist(instant) {
+                    eprintln!(
+                        "[scheduler] failed to persist reminder watermark {instant} on stale drop: {e}"
+                    );
+                }
+                Tick::Skip
+            }
+            other => other,
         }
     }
 }
@@ -558,10 +694,22 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
     }
 
     std::thread::spawn(move || {
-        let mut core = SchedulerCore::default();
+        // Seed the watermark from SQLite so a restart (even followed by a
+        // shortened lead) cannot re-remind an already handled instant.
+        let loaded_watermark = {
+            let state = app.state::<crate::commands::AppState>();
+            load_startup_watermark(&state.conn)
+        };
+        let mut core = SchedulerCore::with_reminded_through(loaded_watermark);
         loop {
             let now = Utc::now();
-            match core.on_tick(now) {
+            // A due reminder only reaches `fire_reminder` after its watermark
+            // advance is persisted; a persistence failure degrades the tick
+            // to `Skip` inside `on_tick_with_persistence`.
+            match core.on_tick_with_persistence(now, |instant| -> Result<(), String> {
+                let state = app.state::<crate::commands::AppState>();
+                persist_watermark(&state.conn, instant)
+            }) {
                 Tick::NeedTarget => {
                     let next = {
                         // Short-lived lock on the DB — the compute reads settings.
@@ -622,12 +770,17 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
                 // Single emission point; the watermark and the recomputation
                 // that follows are the duplicate guard (no post-fire sleep).
                 Tick::Fire { prayer, instant } => fire_prayer(&app, &prayer, instant),
-                // Notification-only pre-prayer reminder (no prompt, no adhan).
+                // Notification-only pre-prayer reminder (no prompt, no adhan);
+                // its watermark advance is already persisted by the tick.
                 Tick::FireReminder {
                     prayer,
                     instant,
                     lead_minutes,
                 } => fire_reminder(&app, &prayer, instant, lead_minutes),
+                // The production tick already persisted (or logged a failed
+                // persist of) this stale drop and degraded it to `Skip`;
+                // reaching this arm directly still means no notification.
+                Tick::DropStaleReminder { .. } => {}
                 // Stale target: no notification, adhan, or event.
                 Tick::Skip => {}
             }
@@ -1361,7 +1514,12 @@ mod tests {
         // …but a resume minutes after the reminder instant drops it stale;
         // the at-time stage is recomputed fresh and still fires at 12:00.
         let mut core = core_with_reminder("dhuhr", "2026-12-01T12:00:00Z", 10);
-        assert_eq!(core.on_tick(dt("2026-12-01T11:55:00Z")), Tick::Skip);
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T11:55:00Z")),
+            Tick::DropStaleReminder {
+                instant: dt("2026-12-01T12:00:00Z"),
+            }
+        );
         assert_eq!(core.on_tick(dt("2026-12-01T11:55:00Z")), Tick::NeedTarget);
         core.set_target("dhuhr".to_string(), dt("2026-12-01T12:00:00Z"));
         assert_eq!(
@@ -1821,5 +1979,364 @@ mod tests {
         // Enabled prayer: reminder and prayer signals are dispatched.
         fire_reminder(&handle, "dhuhr", instant, 10);
         fire_prayer(&handle, "dhuhr", instant);
+    }
+
+    // ── Persisted reminder watermark (FR-1, FR-2, FR-3, FR-6) ─────────────
+
+    fn stored_watermark(conn: &rusqlite::Connection) -> Option<String> {
+        rafiq_core::storage::SettingsRepo::new(conn)
+            .get(REMINDER_REMINDED_THROUGH_KEY)
+            .unwrap()
+    }
+
+    #[test]
+    fn watermark_loads_valid_missing_malformed_and_empty_values() {
+        let valid = dt("2026-12-01T12:00:00Z");
+        let valid_conn = conn("sched-watermark-load-valid");
+        rafiq_core::storage::SettingsRepo::new(&valid_conn)
+            .set(REMINDER_REMINDED_THROUGH_KEY, "2026-12-01T12:00:00Z")
+            .unwrap();
+        assert_eq!(load_reminded_through(&valid_conn), Some(valid));
+        assert_eq!(
+            SchedulerCore::with_reminded_through(load_reminded_through(&valid_conn))
+                .reminded_through(),
+            Some(valid)
+        );
+
+        let missing_conn = conn("sched-watermark-load-missing");
+        assert_eq!(load_reminded_through(&missing_conn), None);
+        assert_eq!(
+            SchedulerCore::with_reminded_through(None).reminded_through(),
+            None
+        );
+
+        let malformed_conn = conn("sched-watermark-load-malformed");
+        rafiq_core::storage::SettingsRepo::new(&malformed_conn)
+            .set(REMINDER_REMINDED_THROUGH_KEY, "not-a-timestamp")
+            .unwrap();
+        assert_eq!(load_reminded_through(&malformed_conn), None);
+        assert_eq!(
+            stored_watermark(&malformed_conn).as_deref(),
+            Some("not-a-timestamp"),
+            "a malformed row is treated as absent, not deleted"
+        );
+
+        let empty_conn = conn("sched-watermark-load-empty");
+        rafiq_core::storage::SettingsRepo::new(&empty_conn)
+            .set(REMINDER_REMINDED_THROUGH_KEY, "")
+            .unwrap();
+        assert_eq!(load_reminded_through(&empty_conn), None);
+    }
+
+    #[test]
+    fn due_reminder_persists_watermark_before_it_may_fire() {
+        let conn = conn("sched-watermark-due");
+        let instant = dt("2026-12-01T12:00:00Z");
+        let mut core = core_with_reminder("dhuhr", "2026-12-01T12:00:00Z", 10);
+
+        let tick = core.on_tick_with_persistence(dt("2026-12-01T11:50:00Z"), |advance| {
+            persist_reminded_through(&conn, advance)
+        });
+
+        assert_eq!(
+            tick,
+            Tick::FireReminder {
+                prayer: "dhuhr".to_string(),
+                instant,
+                lead_minutes: 10,
+            }
+        );
+        assert_eq!(core.reminded_through(), Some(instant));
+        let stored = stored_watermark(&conn).expect("watermark persisted on due fire");
+        assert_eq!(parse(&stored), Some(instant));
+        assert_eq!(load_reminded_through(&conn), Some(instant));
+    }
+
+    #[test]
+    fn watermark_survives_restart_with_a_shortened_lead() {
+        // Regression (AC-3): the reminder for 12:00 fires at 11:45 with a
+        // 15-minute lead; after a restart at 11:50 the lead is shortened to
+        // 5 minutes, whose 11:55 reminder instant is still future — the
+        // persisted watermark must suppress a second reminder for 12:00.
+        let conn = conn("sched-watermark-restart");
+        let instant = dt("2026-12-01T12:00:00Z");
+        let mut first = core_with_reminder("dhuhr", "2026-12-01T12:00:00Z", 15);
+        assert_eq!(
+            first.on_tick_with_persistence(dt("2026-12-01T11:45:00Z"), |advance| {
+                persist_reminded_through(&conn, advance)
+            }),
+            Tick::FireReminder {
+                prayer: "dhuhr".to_string(),
+                instant,
+                lead_minutes: 15,
+            }
+        );
+
+        let fresh = SchedulerCore::with_reminded_through(load_reminded_through(&conn));
+        assert_eq!(fresh.reminded_through(), Some(instant));
+        let list = upcoming(&[("dhuhr", "2026-12-01T12:00:00Z")]);
+        assert_eq!(
+            select_next_target(
+                dt("2026-12-01T11:50:00Z"),
+                &list,
+                5,
+                fresh.reminded_through(),
+            ),
+            Some(scheduled("dhuhr", "2026-12-01T12:00:00Z", Stage::Prayer))
+        );
+    }
+
+    #[test]
+    fn watermark_persistence_is_monotonic() {
+        let conn = conn("sched-watermark-monotonic");
+        persist_reminded_through(&conn, dt("2026-12-01T12:00:00Z")).unwrap();
+        assert_eq!(
+            parse(&stored_watermark(&conn).unwrap()),
+            Some(dt("2026-12-01T12:00:00Z"))
+        );
+
+        // An older advance never lowers the later stored value.
+        persist_reminded_through(&conn, dt("2026-12-01T11:00:00Z")).unwrap();
+        assert_eq!(
+            parse(&stored_watermark(&conn).unwrap()),
+            Some(dt("2026-12-01T12:00:00Z"))
+        );
+
+        persist_reminded_through(&conn, dt("2026-12-01T13:00:00Z")).unwrap();
+        assert_eq!(
+            parse(&stored_watermark(&conn).unwrap()),
+            Some(dt("2026-12-01T13:00:00Z"))
+        );
+
+        // The in-memory guard agrees: an older in-memory advance over the
+        // loaded later value keeps the later instant.
+        let mut core = SchedulerCore::with_reminded_through(load_reminded_through(&conn));
+        core.mark_reminded(dt("2026-12-01T11:00:00Z"));
+        assert_eq!(core.reminded_through(), Some(dt("2026-12-01T13:00:00Z")));
+    }
+
+    // ── Stale-drop persistence and failure handling (FR-4, FR-5) ───────────
+
+    #[test]
+    fn stale_reminder_drop_persists_watermark() {
+        let stale_conn = conn("sched-watermark-stale");
+        let instant = dt("2026-12-01T12:00:00Z");
+        // Due 11:50 (lead 10); a tick at 11:55 is past the 30s tolerance.
+        let mut core = core_with_reminder("dhuhr", "2026-12-01T12:00:00Z", 10);
+        let tick = core.on_tick_with_persistence(dt("2026-12-01T11:55:00Z"), |advance| {
+            persist_reminded_through(&stale_conn, advance)
+        });
+        assert_eq!(tick, Tick::Skip, "no notification on a stale drop");
+        assert_eq!(core.reminded_through(), Some(instant));
+        assert_eq!(
+            parse(&stored_watermark(&stale_conn).expect("stale drop persisted")),
+            Some(instant)
+        );
+        assert_eq!(core.on_tick(dt("2026-12-01T11:55:00Z")), Tick::NeedTarget);
+
+        // Retaining the maximum: a stale drop for 12:00 never lowers a later
+        // persisted watermark.
+        let later_conn = conn("sched-watermark-stale-max");
+        persist_reminded_through(&later_conn, dt("2026-12-01T13:00:00Z")).unwrap();
+        let mut core = core_with_reminder("dhuhr", "2026-12-01T12:00:00Z", 10);
+        assert_eq!(
+            core.on_tick_with_persistence(dt("2026-12-01T11:55:00Z"), |advance| {
+                persist_reminded_through(&later_conn, advance)
+            }),
+            Tick::Skip
+        );
+        assert_eq!(
+            parse(&stored_watermark(&later_conn).unwrap()),
+            Some(dt("2026-12-01T13:00:00Z"))
+        );
+    }
+
+    #[test]
+    fn watermark_persistence_failure_skips_due_reminder_and_keeps_guard() {
+        let instant = dt("2026-12-01T12:00:00Z");
+        // Deterministic failing seam: a connection with no `settings` table,
+        // so the real `persist_reminded_through` errors on every write.
+        let broken = rusqlite::Connection::open_in_memory().unwrap();
+        assert!(persist_reminded_through(&broken, instant).is_err());
+
+        let mut core = core_with_reminder("dhuhr", "2026-12-01T12:00:00Z", 10);
+        let tick = core.on_tick_with_persistence(dt("2026-12-01T11:50:00Z"), |advance| {
+            persist_reminded_through(&broken, advance)
+        });
+        assert_eq!(
+            tick,
+            Tick::Skip,
+            "failed persistence skips the notification"
+        );
+        assert_eq!(
+            core.reminded_through(),
+            Some(instant),
+            "in-memory watermark stays advanced"
+        );
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T11:50:00Z")),
+            Tick::NeedTarget,
+            "target cleared: no re-fire and no tight loop"
+        );
+        // A later lead shortening cannot resurrect it as a fresh reminder.
+        let list = upcoming(&[("dhuhr", "2026-12-01T12:00:00Z")]);
+        assert_eq!(
+            select_next_target(
+                dt("2026-12-01T11:52:00Z"),
+                &list,
+                5,
+                core.reminded_through(),
+            ),
+            Some(scheduled("dhuhr", "2026-12-01T12:00:00Z", Stage::Prayer))
+        );
+
+        // The same seam via a bare failing closure (no database at all).
+        let mut core = core_with_reminder("dhuhr", "2026-12-01T12:00:00Z", 10);
+        let tick = core.on_tick_with_persistence(dt("2026-12-01T11:50:00Z"), |_| {
+            Err::<(), String>("storage unavailable".to_string())
+        });
+        assert_eq!(tick, Tick::Skip);
+        assert_eq!(core.reminded_through(), Some(instant));
+    }
+
+    #[test]
+    fn watermark_persistence_failure_on_stale_drop_keeps_guard_and_usable() {
+        let instant = dt("2026-12-01T12:00:00Z");
+        let broken = rusqlite::Connection::open_in_memory().unwrap();
+        let mut core = core_with_reminder("dhuhr", "2026-12-01T12:00:00Z", 10);
+
+        let tick = core.on_tick_with_persistence(dt("2026-12-01T11:55:00Z"), |advance| {
+            persist_reminded_through(&broken, advance)
+        });
+        assert_eq!(tick, Tick::Skip, "stale drop never notifies");
+        assert_eq!(core.reminded_through(), Some(instant));
+        assert_eq!(core.on_tick(dt("2026-12-01T11:55:00Z")), Tick::NeedTarget);
+
+        // The scheduler stays usable for later targets after the failure.
+        core.set_target("asr".to_string(), dt("2026-12-01T15:00:00Z"));
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T11:55:00Z")),
+            Tick::Wait(MAX_WAIT)
+        );
+        assert_eq!(
+            core.on_tick(dt("2026-12-01T15:00:00Z")),
+            fired("asr", "2026-12-01T15:00:00Z")
+        );
+    }
+
+    #[test]
+    fn watermark_persist_replaces_malformed_stored_value_and_stays_monotonic() {
+        let conn = conn("sched-watermark-malformed-replace");
+        rafiq_core::storage::SettingsRepo::new(&conn)
+            .set(REMINDER_REMINDED_THROUGH_KEY, "not-a-timestamp")
+            .unwrap();
+
+        // The malformed stored value is replaced, not retained.
+        persist_reminded_through(&conn, dt("2026-12-01T12:00:00Z")).unwrap();
+        assert_eq!(
+            parse(&stored_watermark(&conn).unwrap()),
+            Some(dt("2026-12-01T12:00:00Z"))
+        );
+        assert_eq!(
+            load_reminded_through(&conn),
+            Some(dt("2026-12-01T12:00:00Z"))
+        );
+
+        // Afterwards the replaced value is monotonic: an older advance does
+        // not lower it, and a later advance is retained.
+        persist_reminded_through(&conn, dt("2026-12-01T11:00:00Z")).unwrap();
+        assert_eq!(
+            parse(&stored_watermark(&conn).unwrap()),
+            Some(dt("2026-12-01T12:00:00Z"))
+        );
+        persist_reminded_through(&conn, dt("2026-12-01T13:00:00Z")).unwrap();
+        assert_eq!(
+            parse(&stored_watermark(&conn).unwrap()),
+            Some(dt("2026-12-01T13:00:00Z"))
+        );
+        assert_eq!(
+            load_reminded_through(&conn),
+            Some(dt("2026-12-01T13:00:00Z"))
+        );
+    }
+
+    #[test]
+    fn watermark_load_on_settings_less_connection_is_none_without_panic() {
+        // Error branch of `load_reminded_through`: a connection with no
+        // `settings` table fails the read; load yields `None` (scheduler
+        // starts unseeded) instead of propagating or panicking.
+        let broken = rusqlite::Connection::open_in_memory().unwrap();
+        assert_eq!(load_reminded_through(&broken), None);
+        assert_eq!(
+            SchedulerCore::with_reminded_through(load_reminded_through(&broken)).reminded_through(),
+            None
+        );
+    }
+
+    #[test]
+    fn watermark_locked_helpers_load_and_persist() {
+        let locked = Mutex::new(conn("sched-watermark-locked-helpers"));
+        let instant = dt("2026-12-01T12:00:00Z");
+
+        assert_eq!(load_startup_watermark(&locked), None);
+        assert_eq!(persist_watermark(&locked, instant), Ok(()));
+        assert_eq!(load_startup_watermark(&locked), Some(instant));
+        {
+            let guard = locked.lock().unwrap();
+            assert_eq!(
+                parse(&stored_watermark(&guard).unwrap()),
+                Some(instant),
+                "persist helper upserts through the shared connection"
+            );
+        }
+
+        // Monotonic through the helper too: an older advance does not lower
+        // the stored value, a later one is retained.
+        assert_eq!(
+            persist_watermark(&locked, dt("2026-12-01T11:00:00Z")),
+            Ok(())
+        );
+        assert_eq!(load_startup_watermark(&locked), Some(instant));
+        assert_eq!(
+            persist_watermark(&locked, dt("2026-12-01T13:00:00Z")),
+            Ok(())
+        );
+        assert_eq!(
+            load_startup_watermark(&locked),
+            Some(dt("2026-12-01T13:00:00Z"))
+        );
+
+        // Storage errors surface as helper errors, not panics: a connection
+        // with no `settings` table fails the persist.
+        let broken = Mutex::new(rusqlite::Connection::open_in_memory().unwrap());
+        assert!(persist_watermark(&broken, instant).is_err());
+        assert_eq!(load_startup_watermark(&broken), None);
+    }
+
+    fn poisoned_watermark_conn(name: &str) -> Mutex<rusqlite::Connection> {
+        let locked = Mutex::new(conn(name));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = locked.lock().unwrap();
+            panic!("poison the watermark mutex for the test");
+        }));
+        assert!(result.is_err(), "the poisoning panic is caught");
+        locked
+    }
+
+    #[test]
+    fn watermark_locked_helpers_handle_poisoned_mutex() {
+        let locked = poisoned_watermark_conn("sched-watermark-poisoned");
+
+        // Startup load: poisoned lock logs and yields no watermark.
+        assert_eq!(load_startup_watermark(&locked), None);
+
+        // Persist: poisoned lock is the exact `could not lock DB: ` error the
+        // production closure propagated before extraction.
+        let err = persist_watermark(&locked, dt("2026-12-01T12:00:00Z")).unwrap_err();
+        assert!(
+            err.starts_with("could not lock DB: "),
+            "persist error keeps the production lock message, got: {err}"
+        );
+        assert!(err.contains("poisoned"), "got: {err}");
     }
 }

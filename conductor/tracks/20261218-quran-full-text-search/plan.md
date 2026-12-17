@@ -14,14 +14,17 @@
 - **Covers:** FR-2, FR-3, FR-9, NFR-1, NFR-2, NFR-4; AC-3, AC-4, AC-5, AC-12
 - **Touches:** `crates/rafiq-core/src/quran/**`, `src-tauri/src/commands/quran.rs`, `src-tauri/src/commands.rs`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 3478898
+- **Evidence:** conductor/tracks/20261218-quran-full-text-search/verification/phase-1.md
 
-- [ ] **P1.T1: Implement normalized ayah search in core** — covers: FR-2, FR-3, NFR-2, NFR-4
-  - [ ] **P1.T1.1: Write failing core tests for normalization and matching** — Latin case, Arabic harakat/tatweel/alef/ya/ta-marbuta/hamza folds, mixed script, token AND within one field, token order independence, literal regex characters, whitespace/punctuation/diacritics-only queries, Mushaf order, limit clamp/default 50, accurate `total_matches`.
-  - [ ] **P1.T1.2: Implement `search_ayahs` core function and result types** — expose `AyahSearchMatch`/`AyahSearchResponse` with surah id/ayah number/localized names, matched fields with original text, and read from the existing `all_surahs()` snapshot (no new deps, schema, or I/O).
-- [ ] **P1.T2: Expose and register the `search_ayahs` Tauri command** — covers: FR-3, FR-9
-  - [ ] **P1.T2.1: Add `search_ayahs_impl` and `#[tauri::command] search_ayahs`** in `src-tauri/src/commands/quran.rs` with unit tests for empty query, limit clamping, and response shape.
-  - [ ] **P1.T2.2: Register the command and update the contract guard** — add to `generate_handler!`, update `EXPECTED_COMMANDS` from 57 to 58, and keep the exact-list assertion passing.
+- [x] **P1.T1: Implement normalized ayah search in core** — covers: FR-2, FR-3, NFR-2, NFR-4
+  - [x] **P1.T1.1: Write failing core tests for normalization and matching** — Latin case, Arabic harakat/tatweel/alef/ya/ta-marbuta/hamza folds, mixed script, token AND within one field, token order independence, literal regex characters, whitespace/punctuation/diacritics-only queries, Mushaf order, limit clamp/default 50, accurate `total_matches`.
+  - [x] **P1.T1.2: Implement `search_ayahs` core function and result types** — expose `AyahSearchMatch`/`AyahSearchResponse` with surah id/ayah number/localized names, matched fields with original text, and read from the existing `all_surahs()` snapshot (no new deps, schema, or I/O).
+- [x] **P1.T2: Expose and register the `search_ayahs` Tauri command** — covers: FR-3, FR-9
+  - [x] **P1.T2.1: Add `search_ayahs_impl` and `#[tauri::command] search_ayahs`** in `src-tauri/src/commands/quran.rs` with unit tests for empty query, limit clamping, and response shape.
+  - [x] **P1.T2.2: Register the command and update the contract guard** — add to `generate_handler!`, update `EXPECTED_COMMANDS` from 57 to 58, and keep the exact-list assertion passing.
 
 ## Phase 2: Unified Quran search UI
 

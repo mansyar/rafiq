@@ -42,7 +42,7 @@
   - [x] P2.T1: Bump versions to `1.7.1`; write the `[1.7.1]` changelog
     section (fix summary + v1.7.0 withdrawn/drafted note); confirm the
     `v1.7.0` release remains drafted and the tag untouched. covers: FR-4
-  - [ ] P2.T2: Full local gate (`pnpm verify`, `pnpm audit:ci`, `pnpm
+  - [x] P2.T2: Full local gate (`pnpm verify`, `pnpm audit:ci`, `pnpm
     build`, `pnpm e2e`, `pnpm test:a11y`, ≥80% changed-line coverage,
     unsigned packaging + `pnpm native:smoke` + `native:compat`); archive
     track; open release PR; on explicit user approval merge, push annotated
@@ -52,5 +52,7 @@
 - **Verification:** all CI checks green on the release PR; published
   installer launches and renders Quran content (AC-6); release assets
   complete with valid signatures.
-- **Status:** verified (local preparation; archive/PR/tag/published-installer
-  smoke are post-merge steps pending explicit approval)
+- **Status:** verified
+- Local preparation note: archive/PR/tag/published-installer smoke were
+  post-merge steps pending explicit approval; PR #41 is merged and the track
+  is complete (see `verification/phase-2.md`).

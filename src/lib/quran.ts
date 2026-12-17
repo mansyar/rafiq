@@ -40,6 +40,28 @@ export interface Surah {
   ayahs: Ayah[];
 }
 
+export type AyahSearchField = 'arabic' | QuranTranslation;
+
+export interface MatchedAyahField {
+  field: AyahSearchField;
+  text: string;
+}
+
+export interface AyahSearchMatch {
+  surah_id: number;
+  ayah_number: number;
+  surah_name_ar: string;
+  surah_name_en: string;
+  surah_name_id: string;
+  surah_name_transliteration: string;
+  matched_fields: MatchedAyahField[];
+}
+
+export interface AyahSearchResponse {
+  matches: AyahSearchMatch[];
+  total_matches: number;
+}
+
 // ── Tauri invoke wrappers ─────────────────────────────────────────────────
 
 export async function listSurahs(): Promise<Surah[]> {
@@ -52,6 +74,10 @@ export async function getSurah(id: number): Promise<Surah> {
 
 export async function searchSurahs(query: string, limit?: number): Promise<Surah[]> {
   return invoke<Surah[]>('search_surahs', { query, limit: limit ?? null });
+}
+
+export async function searchAyahs(query: string, limit?: number): Promise<AyahSearchResponse> {
+  return invoke<AyahSearchResponse>('search_ayahs', { query, limit: limit ?? null });
 }
 
 export async function getQuranTranslation(): Promise<QuranTranslation> {

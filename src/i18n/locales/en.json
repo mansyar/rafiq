@@ -454,8 +454,6 @@
   "quran": {
     "title": "Quran",
     "subtitle": "114 surahs — Uthmani + 3 translations",
-    "searchPlaceholder": "Search surah (name or number)",
-    "noResults": "No surah found",
     "loading": "Loading…",
     "error": "Could not load Quran: {{message}}",
     "surah": "Surah",
@@ -468,6 +466,28 @@
       "sahih": "Rowwad Translation Center",
       "clear": "The Clear Quran",
       "kemenag": "Kemenag"
+    },
+    "search": {
+      "label": "Search Quran",
+      "placeholder": "Search surah names or ayah text",
+      "surahs": "Surahs",
+      "ayahs": "Ayahs",
+      "surahCount_one": "{{count}} surah",
+      "surahCount_other": "{{count}} surahs",
+      "ayahCount_one": "{{count}} ayah",
+      "ayahCount_other": "{{count}} ayahs",
+      "surahLoading": "Searching surahs…",
+      "surahError": "Could not search surahs: {{message}}",
+      "ayahLoading": "Searching ayahs…",
+      "ayahError": "Could not search ayahs: {{message}}",
+      "refine": "Showing first {{shown}} of {{total}} — refine your search",
+      "noResults": "No results for “{{query}}”",
+      "fields": {
+        "arabic": "Arabic",
+        "sahih": "Rowwad Translation Center",
+        "clear": "The Clear Quran",
+        "kemenag": "Kemenag"
+      }
     },
     "translationLabel": "Translation",
     "translationError": "Could not switch translation: {{message}}",

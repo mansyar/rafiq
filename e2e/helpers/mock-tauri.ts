@@ -927,6 +927,115 @@ export async function installMockTauri(page: Page): Promise<void> {
         scored.sort((a, b) => a.score - b.score);
         return scored.slice(0, capped).map((x) => x.s);
       }
+      function isIgnoredSearchChar(cp: number) {
+        return (
+          (cp >= 0x0610 && cp <= 0x061a) ||
+          cp === 0x061c ||
+          cp === 0x0640 ||
+          (cp >= 0x064b && cp <= 0x065f) ||
+          cp === 0x0670 ||
+          (cp >= 0x06d6 && cp <= 0x06ed) ||
+          (cp >= 0x08d3 && cp <= 0x08ff) ||
+          (cp >= 0x200b && cp <= 0x200f) ||
+          (cp >= 0x202a && cp <= 0x202e) ||
+          (cp >= 0x2060 && cp <= 0x2069) ||
+          (cp >= 0xfe00 && cp <= 0xfe0f) ||
+          cp === 0xfeff
+        );
+      }
+      function foldArabicSearchChar(ch: string) {
+        switch (ch) {
+          case 'آ':
+          case 'أ':
+          case 'إ':
+          case 'ٱ':
+          case 'ٲ':
+          case 'ٳ':
+            return 'ا';
+          case 'ى':
+            return 'ي';
+          case 'ة':
+            return 'ه';
+          case 'ؤ':
+            return 'و';
+          case 'ئ':
+            return 'ي';
+          default:
+            return ch;
+        }
+      }
+      function normalizeAyahSearch(input: string) {
+        let out = '';
+        for (const ch of String(input ?? '')) {
+          if (isIgnoredSearchChar(ch.codePointAt(0) ?? 0)) continue;
+          out += foldArabicSearchChar(ch).toLowerCase();
+        }
+        return out;
+      }
+      function ayahSearchTokens(query: string) {
+        return normalizeAyahSearch(query)
+          .split(/\s+/u)
+          .filter((token) => token.length > 0 && /[\p{L}\p{N}]/u.test(token));
+      }
+      function searchAyahs(query: string, limit: number | null) {
+        const trimmed = String(query ?? '').trim();
+        if (Array.from(trimmed).length < 2) return { matches: [], total_matches: 0 };
+        const tokens = ayahSearchTokens(query);
+        if (tokens.length === 0) return { matches: [], total_matches: 0 };
+        const capped = Math.min(Math.max(limit ?? 50, 1), 50);
+        const surahs = listSurahs() as Array<{
+          id: number;
+          name_ar: string;
+          name_en: string;
+          name_id: string;
+          name_transliteration: string;
+          ayahs: Array<{
+            number: number;
+            arabic: string;
+            sahih: string;
+            clear: string;
+            kemenag: string;
+          }>;
+        }>;
+        const matches: Array<{
+          surah_id: number;
+          ayah_number: number;
+          surah_name_ar: string;
+          surah_name_en: string;
+          surah_name_id: string;
+          surah_name_transliteration: string;
+          matched_fields: Array<{ field: string; text: string }>;
+        }> = [];
+        let totalMatches = 0;
+        for (const surah of surahs) {
+          for (const ayah of surah.ayahs ?? []) {
+            const fields: Array<{ field: string; text: string }> = [
+              { field: 'arabic', text: ayah.arabic },
+              { field: 'sahih', text: ayah.sahih },
+              { field: 'clear', text: ayah.clear },
+              { field: 'kemenag', text: ayah.kemenag },
+            ];
+            const matched = fields.filter((entry) => {
+              const normalized = normalizeAyahSearch(entry.text);
+              return tokens.every((token) => normalized.includes(token));
+            });
+            if (matched.length === 0) continue;
+            totalMatches += 1;
+            if (matches.length < capped) {
+              matches.push({
+                surah_id: surah.id,
+                ayah_number: ayah.number,
+                surah_name_ar: surah.name_ar,
+                surah_name_en: surah.name_en,
+                surah_name_id: surah.name_id,
+                surah_name_transliteration: surah.name_transliteration,
+                matched_fields: matched,
+              });
+            }
+          }
+        }
+        return { matches, total_matches: totalMatches };
+      }
       /** Resolve a curated ayah reference into the full response shape. */
       function resolveAyahRef(ref: { surah_id: number; ayah_number: number; id?: string }) {
         try {
@@ -1318,6 +1427,8 @@ export async function installMockTauri(page: Page): Promise<void> {
             return getSurah(Number(args.id));
           case 'search_surahs':
             return searchSurahs(String(args.query ?? ''), args.limit as number | null);
+          case 'search_ayahs':
+            return searchAyahs(String(args.query ?? ''), args.limit as number | null);
           case 'list_quran_bookmarks':
             return {
               bookmarks: [...quranBookmarks].sort(compareMushaf).map((b) => ({ ...b })),

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Quran full-text search:** the Quran list now searches ayah text in Arabic and all three bundled translations alongside surah-name search. Results are grouped into labeled surah and ayah sections with highlighted, Unicode-safe excerpts, Arabic excerpts marked `lang="ar"` / `dir="rtl"`, and deep links to `/quran/{surah}?ayah={ayah}`. A 50-result cap shows a refine note, empty/loading/error states are localized in English and Indonesian, and installing or rolling back the Quran content pack invalidates cached search results. The Tauri contract gains `search_ayahs` (57 → 58 commands); SQLite stays schema v4.
 
+### Fixed
+
+- **Duplicate pre-prayer reminders after a restart:** the scheduler now persists its reminder watermark (`reminder_reminded_through`, RFC3339 UTC) in the existing `settings` table on every advance — when a reminder fires and when a stale retained reminder is dropped — and loads it at startup, so restarting the app and then shortening the reminder lead can no longer schedule a second reminder for an already-handled prayer. If the watermark cannot be written, the due reminder is skipped for that instant (the in-memory guard is kept, the error is logged, and the scheduler keeps running). SQLite stays schema v4 and the Tauri contract stays at 58 commands; no new setting is exposed.
+
 ## [1.8.0] - 2026-12-16
 
 Pre-Prayer Reminder and Adhan Controls - optional pre-prayer reminder notifications with a customizable lead, adhan stop controls across the prayer prompt, in-window indicator, and tray, and faster, more deterministic unit and E2E suites.

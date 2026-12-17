@@ -310,6 +310,26 @@ describe('QuranList unified search', () => {
     expect(screen.getByText('1. Al-Fatihah — The Opening')).toBeInTheDocument();
   });
 
+  it('keeps the normal surah list for a single astral character and searches two astral characters', async () => {
+    vi.mocked(searchSurahs).mockResolvedValue([alBaqarah]);
+    vi.mocked(searchAyahs).mockResolvedValue({ matches: [ayahMatch()], total_matches: 1 });
+    renderList();
+    expect(await screen.findByText('1. Al-Fatihah — The Opening')).toBeInTheDocument();
+
+    typeQuery('😀');
+    await flushDebounce();
+    expect(searchSurahs).not.toHaveBeenCalled();
+    expect(searchAyahs).not.toHaveBeenCalled();
+    expect(screen.getByText('1. Al-Fatihah — The Opening')).toBeInTheDocument();
+
+    typeQuery('😀😀');
+    await flushDebounce();
+    expect(searchSurahs).toHaveBeenCalledTimes(1);
+    expect(searchSurahs).toHaveBeenCalledWith('😀😀', 20);
+    expect(searchAyahs).toHaveBeenCalledTimes(1);
+    expect(searchAyahs).toHaveBeenCalledWith('😀😀', 50);
+  });
+
   it('debounces rapid typing to the final trimmed query only', async () => {
     vi.mocked(searchSurahs).mockResolvedValue([alBaqarah]);
     vi.mocked(searchAyahs).mockResolvedValue({ matches: [ayahMatch()], total_matches: 1 });
@@ -345,6 +365,23 @@ describe('QuranList unified search', () => {
     expect(await screen.findByText('1. Al-Fatihah — The Opening')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Surahs' })).not.toBeInTheDocument();
     expect(searchAyahs).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces surah and ayah result counts in live regions once results resolve', async () => {
+    vi.mocked(searchSurahs).mockResolvedValue([alBaqarah]);
+    vi.mocked(searchAyahs).mockResolvedValue({ matches: [ayahMatch()], total_matches: 1 });
+    renderList();
+    await screen.findByText('1. Al-Fatihah — The Opening');
+
+    typeQuery('Allah');
+    await flushDebounce();
+
+    const surahCount = await screen.findByText('1 surah');
+    expect(surahCount).toHaveAttribute('role', 'status');
+    expect(surahCount).toHaveAttribute('aria-live', 'polite');
+    const ayahCount = await screen.findByText('1 ayah');
+    expect(ayahCount).toHaveAttribute('role', 'status');
+    expect(ayahCount).toHaveAttribute('aria-live', 'polite');
   });
 
   it('renders labeled sections with ayah details, highlights, RTL attributes and deep links', async () => {
@@ -499,8 +536,8 @@ describe('QuranList unified search', () => {
     typeQuery('Allah');
     await flushDebounce();
 
-    const status = await screen.findByRole('status');
-    expect(status).toHaveTextContent('Searching ayahs…');
+    const status = await screen.findByText('Searching ayahs…');
+    expect(status).toHaveAttribute('role', 'status');
     expect(screen.getByText('2. Al-Baqarah — The Cow')).toBeInTheDocument();
 
     await act(async () => {

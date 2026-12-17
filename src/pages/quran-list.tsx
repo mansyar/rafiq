@@ -17,6 +17,8 @@ import {
 } from '@/lib/quran-notes';
 import { buildAyahExcerpt, type HighlightSegment, tokenizeAyahQuery } from '@/lib/quran-search';
 
+const AYAH_SEARCH_LIMIT = 50;
+
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -107,7 +109,7 @@ export function QuranList() {
   }, [query]);
 
   const locale = i18n.language === 'id' ? 'id' : 'en';
-  const isSearching = debounced.length >= 2;
+  const isSearching = Array.from(debounced).length >= 2;
 
   const listQuery = useQuery({
     queryKey: ['quran-list'],
@@ -124,7 +126,7 @@ export function QuranList() {
 
   const ayahSearchQuery = useQuery({
     queryKey: ['quran-ayah-search', debounced],
-    queryFn: () => searchAyahs(debounced, 50),
+    queryFn: () => searchAyahs(debounced, AYAH_SEARCH_LIMIT),
     enabled: isSearching,
   });
 
@@ -384,7 +386,11 @@ export function QuranList() {
                       {t('quran.search.surahs')}
                     </h2>
                     {!searchQuery.isLoading && !searchQuery.isError && surahs.length > 0 && (
-                      <span className="text-xs text-muted-foreground">
+                      <span
+                        role="status"
+                        aria-live="polite"
+                        className="text-xs text-muted-foreground"
+                      >
                         {t('quran.search.surahCount', { count: surahs.length })}
                       </span>
                     )}
@@ -413,7 +419,11 @@ export function QuranList() {
                       !ayahSearchQuery.isError &&
                       ayahResponse &&
                       ayahMatches.length > 0 && (
-                        <span className="text-xs text-muted-foreground">
+                        <span
+                          role="status"
+                          aria-live="polite"
+                          className="text-xs text-muted-foreground"
+                        >
                           {t('quran.search.ayahCount', { count: ayahResponse.total_matches })}
                         </span>
                       )}
@@ -446,7 +456,7 @@ export function QuranList() {
                             />
                           ))}
                         </ul>
-                        {ayahResponse.total_matches > 50 && (
+                        {ayahResponse.total_matches > AYAH_SEARCH_LIMIT && (
                           <p className="text-xs text-muted-foreground" role="status">
                             {t('quran.search.refine', {
                               shown: ayahMatches.length,

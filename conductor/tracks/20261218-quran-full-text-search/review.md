@@ -121,4 +121,4 @@ All three planned phases are marked verified with checkpoints and evidence (`pha
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | BLOCK | 0 | 1 | 1 | 1 | 0 |
+| 1 | BLOCK | 0 | 1 | 1 | 1 | F1, F2, F3 |

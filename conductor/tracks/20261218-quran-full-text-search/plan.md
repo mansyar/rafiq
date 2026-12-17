@@ -33,19 +33,22 @@
 - **Covers:** FR-1, FR-4, FR-5, FR-6, FR-7, FR-8, NFR-3, NFR-4, NFR-5; AC-1, AC-2, AC-5, AC-7, AC-8, AC-9, AC-10, AC-11
 - **Touches:** `src/lib/quran.ts`, `src/lib/quran-search.ts`, `src/lib/quran-search.test.ts`, `src/lib/packs.ts`, `src/lib/packs.test.ts`, `src/pages/quran-list.tsx`, `src/pages/quran-list.test.tsx`, `src/i18n/locales/en.json`, `src/i18n/locales/id.json`, `e2e/helpers/mock-tauri.ts`
 - **Verification:** `pnpm verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 54eb66e
+- **Evidence:** conductor/tracks/20261218-quran-full-text-search/verification/phase-2.md
 
-- [ ] **P2.T1: Add typed ayah-search API wrapper and display helpers** — covers: FR-3, FR-5, FR-9, NFR-3, NFR-4
-  - [ ] **P2.T1.1: Add `searchAyahs` wrapper and response types** in `src/lib/quran.ts`, with frontend normalization/token helpers matching the core rules.
-  - [ ] **P2.T1.2: Implement safe excerpt and highlight helpers** with tests for ~160 code-point truncation around the first match, Unicode-safe slicing, Arabic harakat/alef normalization with index mapping, literal tokens, and no HTML injection.
-- [ ] **P2.T2: Add localized strings and pack-change invalidation** — covers: FR-6, FR-7
-  - [ ] **P2.T2.1: Add EN/ID keys** for search label/placeholder, section headings, counts, refine note, no-results/loading/error text, and matched-field labels; keep locale parity.
-  - [ ] **P2.T2.2: Add `['quran-ayah-search']` to `QURAN_QUERY_KEYS`** and update `packs.test.ts` so installing/rolling back the quran pack invalidates ayah results.
-- [ ] **P2.T3: Build unified search sections and states in `QuranList`** — covers: FR-1, FR-4, FR-5, FR-8, NFR-3
-  - [ ] **P2.T3.1: Wire independent surah and ayah queries** to the same trimmed, 2+ character, 300 ms debounced value; keep the surah list below the threshold and restore it when cleared.
-  - [ ] **P2.T3.2: Render labeled sections, ayah result rows, refine note, and combined empty state** — localized surah name + `surah:ayah` reference, per-matched-field excerpts (Arabic `lang="ar" dir="rtl"` with Arabic font; translation labels), highlighted tokens, deep links `/quran/{id}?ayah={n}`, and accessible status/alert regions.
-  - [ ] **P2.T3.3: Add `QuranList` unit tests** for gating/debounce, both/one/no sections, refine note, loading/error isolation, locale switching, RTL attributes, highlight rendering, and deep-link hrefs.
-  - [ ] **P2.T3.4: Add the `search_ayahs` case to the E2E Tauri mock** so mocked runs never fall through on search queries.
+- [x] **P2.T1: Add typed ayah-search API wrapper and display helpers** — covers: FR-3, FR-5, FR-9, NFR-3, NFR-4
+  - [x] **P2.T1.1: Add `searchAyahs` wrapper and response types** in `src/lib/quran.ts`, with frontend normalization/token helpers matching the core rules.
+  - [x] **P2.T1.2: Implement safe excerpt and highlight helpers** with tests for ~160 code-point truncation around the first match, Unicode-safe slicing, Arabic harakat/alef normalization with index mapping, literal tokens, and no HTML injection.
+- [x] **P2.T2: Add localized strings and pack-change invalidation** — covers: FR-6, FR-7
+  - [x] **P2.T2.1: Add EN/ID keys** for search label/placeholder, section headings, counts, refine note, no-results/loading/error text, and matched-field labels; keep locale parity.
+  - [x] **P2.T2.2: Add `['quran-ayah-search']` to `QURAN_QUERY_KEYS`** and update `packs.test.ts` so installing/rolling back the quran pack invalidates ayah results.
+- [x] **P2.T3: Build unified search sections and states in `QuranList`** — covers: FR-1, FR-4, FR-5, FR-8, NFR-3
+  - [x] **P2.T3.1: Wire independent surah and ayah queries** to the same trimmed, 2+ character, 300 ms debounced value; keep the surah list below the threshold and restore it when cleared.
+  - [x] **P2.T3.2: Render labeled sections, ayah result rows, refine note, and combined empty state** — localized surah name + `surah:ayah` reference, per-matched-field excerpts (Arabic `lang="ar" dir="rtl"` with Arabic font; translation labels), highlighted tokens, deep links `/quran/{id}?ayah={n}`, and accessible status/alert regions.
+  - [x] **P2.T3.3: Add `QuranList` unit tests** for gating/debounce, both/one/no sections, refine note, loading/error isolation, locale switching, RTL attributes, highlight rendering, and deep-link hrefs.
+  - [x] **P2.T3.4: Add the `search_ayahs` case to the E2E Tauri mock** so mocked runs never fall through on search queries.
 
 ## Phase 3: E2E search flow and accessibility coverage
 

@@ -1,7 +1,6 @@
 ---
 description: Executes one Conductor phase, verifies it, and reports structured results. Use only from conductor-implement.
 mode: subagent
-model: opencode-go/muse-ember-1.1-free
 color: "#4f8cff"
 permissions:
   - action: "*"
@@ -133,6 +132,7 @@ permissions:
   - action: shell
     resource: "cargo build *"
     effect: allow
+model: opencode-go/muse-ember-1.1
 ---
 
 <!-- Conductor agent template: v2.3 -->

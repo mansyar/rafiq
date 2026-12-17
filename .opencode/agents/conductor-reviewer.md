@@ -70,6 +70,7 @@ permissions:
   - action: shell
     resource: "cargo test *"
     effect: allow
+model: opencode-go/deepseek-v4.1-flash
 ---
 
 <!-- Conductor agent template: v2.3 -->

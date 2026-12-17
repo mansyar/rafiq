@@ -80,7 +80,7 @@ pr:
   merge_method: "merge"
 agents:
   phase: "opencode:opencode-go/muse-ember-1.1"
-  reviewer: "antigravity:gemini-4-hydrogen"
+  reviewer: "opencode:opencode-go/deepseek-v4.1-flash"
 tower:
   enabled: true
   impl_model: "opencode-go:muse-ember-1.1"

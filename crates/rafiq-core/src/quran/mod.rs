@@ -7,6 +7,12 @@ use serde::{Deserialize, Serialize};
 #[cfg(any(test, debug_assertions))]
 use crate::packs::verify_pack;
 
+mod search;
+
+pub use search::{
+    search_ayahs, AyahSearchField, AyahSearchMatch, AyahSearchResponse, MatchedAyahField,
+};
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ayah {
     pub number: u16,

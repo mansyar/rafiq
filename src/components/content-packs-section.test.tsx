@@ -203,7 +203,7 @@ describe('ContentPacksSection', () => {
     );
     expect(rollbackContentPack).toHaveBeenCalledWith('quran');
     expect(invalidateAfterPackChange).toHaveBeenCalledWith(expect.anything(), 'quran');
-    expect(opener).toHaveFocus();
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 
   it('resets the targeted pack to bundled after confirmation', async () => {

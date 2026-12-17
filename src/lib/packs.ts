@@ -58,6 +58,7 @@ export const CONTENT_PACKS_QUERY_KEY = ['content-packs'] as const;
 const QURAN_QUERY_KEYS: readonly (readonly string[])[] = [
   ['quran-list'],
   ['quran-search'],
+  ['quran-ayah-search'],
   ['quran-surah'],
   ['quran-translation'],
   ['quran-notes'],

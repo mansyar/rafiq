@@ -454,8 +454,6 @@
   "quran": {
     "title": "Al-Qur'an",
     "subtitle": "114 surah — Uthmani + 3 terjemahan",
-    "searchPlaceholder": "Cari surah (nama atau nomor)",
-    "noResults": "Surah tidak ditemukan",
     "loading": "Memuat…",
     "error": "Gagal memuat Al-Qur'an: {{message}}",
     "surah": "Surah",
@@ -468,6 +466,28 @@
       "sahih": "Rowwad Translation Center",
       "clear": "The Clear Quran",
       "kemenag": "Kemenag"
+    },
+    "search": {
+      "label": "Cari Al-Qur'an",
+      "placeholder": "Cari nama surah atau teks ayat",
+      "surahs": "Surah",
+      "ayahs": "Ayat",
+      "surahCount_one": "{{count}} surah",
+      "surahCount_other": "{{count}} surah",
+      "ayahCount_one": "{{count}} ayat",
+      "ayahCount_other": "{{count}} ayat",
+      "surahLoading": "Mencari surah…",
+      "surahError": "Gagal mencari surah: {{message}}",
+      "ayahLoading": "Mencari ayat…",
+      "ayahError": "Gagal mencari ayat: {{message}}",
+      "refine": "Menampilkan {{shown}} pertama dari {{total}} — pertajam pencarian Anda",
+      "noResults": "Tidak ada hasil untuk “{{query}}”",
+      "fields": {
+        "arabic": "Arab",
+        "sahih": "Rowwad Translation Center",
+        "clear": "The Clear Quran",
+        "kemenag": "Kemenag"
+      }
     },
     "translationLabel": "Terjemahan",
     "translationError": "Gagal mengganti terjemahan: {{message}}",

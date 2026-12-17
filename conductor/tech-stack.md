@@ -23,6 +23,15 @@ the coverage/target layout aligned.
 > modules (`settings`, `location`, `prayer`, `quran`, `hijri`, `log`,
 > `recitation`, `tray`). One `commands::register()` list preserves the exact
 > command names and order; no module exceeds 400 production lines.
+>
+> **Note (2026-12-18):** Track `20261218-quran-full-text-search` adds normalized
+> token-AND ayah search in `rafiq-core::quran` (Arabic plus all three bundled
+> translations, Mushaf ordering, 1–50 limit clamp) and exposes it as the
+> registered `search_ayahs` Tauri command, growing the contract from **57 to 58
+> commands**. The frontend `/quran` list drives surah and ayah results from the
+> same debounced search input, highlights excerpts safely, validates Arabic RTL
+> attributes, and invalidates `['quran-ayah-search']` on Quran pack changes.
+> SQLite stays schema v4 and no dependency is added.
 
 ## Frontend
 - **Framework:** React + TypeScript (strict mode)

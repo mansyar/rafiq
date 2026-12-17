@@ -96,6 +96,7 @@ describe('invalidateAfterPackChange', () => {
     const keys = client.invalidateQueries.mock.calls.map(([options]) => options.queryKey);
     expect(keys).toContainEqual([...CONTENT_PACKS_QUERY_KEY]);
     expect(keys).toContainEqual(['quran-list']);
+    expect(keys).toContainEqual(['quran-ayah-search']);
     expect(keys).toContainEqual(['quran-notes']);
     expect(keys.some((key) => key[0] === 'city-search')).toBe(false);
   });
@@ -120,6 +121,7 @@ describe('invalidateAfterPackChange', () => {
     expect(keys).toContainEqual(['upcoming-hijri-events']);
     expect(keys.some((key) => key[0] === 'city-search')).toBe(false);
     expect(keys.some((key) => key[0] === 'quran-surah')).toBe(false);
+    expect(keys.some((key) => key[0] === 'quran-ayah-search')).toBe(false);
   });
 });
 

@@ -253,9 +253,10 @@ describe('PrayerPrompt double-submit guard', () => {
     triggerPrayerEvent();
 
     await screen.findByRole('button', { name: 'Prayed' });
+    await waitFor(() => expect(useAdhanPlayback.getState().promptVisible).toBe(true));
     fireEvent.keyDown(window, { key: 'Escape' });
 
-    expect(stop).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
     expect(logPrayer).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Prayed' })).not.toBeInTheDocument(),

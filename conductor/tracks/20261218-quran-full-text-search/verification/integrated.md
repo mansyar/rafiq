@@ -39,7 +39,24 @@ the remaining track-end layers were executed directly.
 - `.conductor/` and `coverage/` remain untracked/gitignored; no product files
   changed during integrated verification.
 
+## Post-review fix re-verification
+
+Review round 1 returned BLOCK and fixes F1, F2, F3 were committed in `affcaa6`
+(changes confined to `src/pages/quran-list.tsx`, its unit tests, and track
+evidence). The affected layers were re-run on `affcaa6`:
+
+| Layer | Command | Exit | Summary | Source |
+| --- | --- | --- | --- | --- |
+| static + unit | `pnpm verify` | 0 | 10/10 steps passed in 24.91s; frontend 67 files / 816 tests; Rust 214 + 6 + 321 + 1 passed; static checks clean | `verification/phase-R1.md` |
+| E2E | `pnpm e2e` | 0 | 87 passed (58.0s) | `verification/phase-R1.md` |
+| a11y | `pnpm exec playwright test --project=a11y e2e/a11y/harmonized-pages.a11y.spec.ts` | 0 | 6 passed (17.6s) | `verification/phase-R1.md` |
+| build | `pnpm build` | 0 | `tsc && vite build`, 2496 modules | `verification/phase-R1.md` |
+
+Delta re-review of `4ce9065..affcaa6` returned PASS. The earlier integrated
+results on the unchanged application layers remain valid.
+
 ## Conclusion
 
-All configured verification layers passed on the final code tree. The branch is
-ready for documentation sync and review.
+All configured verification layers passed on the final code tree, and the
+post-review fix commit passed the affected layers again. The branch is ready
+for completion and PR archival.

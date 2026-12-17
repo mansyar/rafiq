@@ -115,7 +115,7 @@ All three planned phases are marked verified with checkpoints and evidence (`pha
 
 ## Doc sync
 
-`pending` — post-review sync pending review fixes and delta re-review.
+`none` — the round-1 fixes aligned implementation with existing spec behavior and changed no documented contract; the pre-review doc sync in `8d896db` remains accurate. Re-verification of the fixes is recorded in `verification/phase-R1.md` and reflected in `verification/integrated.md`.
 
 ## History
 

@@ -57,10 +57,13 @@
 - **Covers:** FR-5, NFR-3, NFR-5; AC-6, AC-13
 - **Touches:** `e2e/quran.spec.ts`, `e2e/a11y/harmonized-pages.a11y.spec.ts`
 - **Verification:** `pnpm verify`, `pnpm e2e`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** a5ceec2
+- **Evidence:** conductor/tracks/20261218-quran-full-text-search/verification/phase-3.md
 
-- [ ] **P3.T1: Add E2E coverage for ayah search and reader jump** — covers: FR-4, FR-5
-  - [ ] **P3.T1.1: Test unified results and navigation** — type a query that matches surah names and ayah fields, assert the labeled sections, select an ayah result, and verify `/quran/{id}?ayah={n}` and the reader jump target.
-  - [ ] **P3.T1.2: Test search states end to end** — under-threshold list, single-section result, refine note for >50 matches, and localized empty state in EN and ID; assert Arabic excerpts expose `lang="ar"`/`dir="rtl"`.
-- [ ] **P3.T2: Audit active search results with axe** — covers: NFR-3
-  - [ ] **P3.T2.1: Extend the harmonized-pages a11y `/quran` checks** to type an ayah query and wait for result rows before auditing, in both locales, keeping zero axe violations of any impact.
+- [x] **P3.T1: Add E2E coverage for ayah search and reader jump** — covers: FR-4, FR-5
+  - [x] **P3.T1.1: Test unified results and navigation** — type a query that matches surah names and ayah fields, assert the labeled sections, select an ayah result, and verify `/quran/{id}?ayah={n}` and the reader jump target.
+  - [x] **P3.T1.2: Test search states end to end** — under-threshold list, single-section result, refine note for >50 matches, and localized empty state in EN and ID; assert Arabic excerpts expose `lang="ar"`/`dir="rtl"`.
+- [x] **P3.T2: Audit active search results with axe** — covers: NFR-3
+  - [x] **P3.T2.1: Extend the harmonized-pages a11y `/quran` checks** to type an ayah query and wait for result rows before auditing, in both locales, keeping zero axe violations of any impact.

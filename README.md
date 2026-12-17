@@ -68,9 +68,12 @@ the default).
 
 ## Quran reading, bookmarks, and notes
 
-Open **Quran** to browse all 114 surahs or search by name. In the reader you can
-bookmark any ayah, attach a note to a bookmarked ayah, and keep one note per
-surah. The reader remembers where you stopped: the Quran list shows a
+Open **Quran** to browse all 114 surahs, search by name, or search ayah text
+across Arabic and all three translations. Matching surahs and ayahs appear in
+labeled sections with highlighted excerpts; selecting an ayah opens the reader
+at that verse. If more than 50 ayahs match, refine the query to narrow results.
+In the reader you can bookmark any ayah, attach a note to a bookmarked ayah, and
+keep one note per surah. The reader remembers where you stopped: the Quran list shows a
 **Continue reading** card, and the reader offers a **Continue at ayah …** pill
 that jumps to the saved ayah only when you click it. **Bookmarks** in the Quran
 list opens `/quran/bookmarks`, which groups saved ayahs by surah, lets you jump

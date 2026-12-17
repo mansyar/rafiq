@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Quran full-text search:** the Quran list now searches ayah text in Arabic and all three bundled translations alongside surah-name search. Results are grouped into labeled surah and ayah sections with highlighted, Unicode-safe excerpts, Arabic excerpts marked `lang="ar"` / `dir="rtl"`, and deep links to `/quran/{surah}?ayah={ayah}`. A 50-result cap shows a refine note, empty/loading/error states are localized in English and Indonesian, and installing or rolling back the Quran content pack invalidates cached search results. The Tauri contract gains `search_ayahs` (57 → 58 commands); SQLite stays schema v4.
+
 ## [1.8.0] - 2026-12-16
 
 Pre-Prayer Reminder and Adhan Controls - optional pre-prayer reminder notifications with a customizable lead, adhan stop controls across the prayer prompt, in-window indicator, and tray, and faster, more deterministic unit and E2E suites.

@@ -2,11 +2,11 @@
   "id": "20261218-quran-full-text-search",
   "title": "Quran full-text search",
   "type": "feature",
-  "status": "in_progress",
+  "status": "complete",
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-17T19:46:15Z",
-  "updated_at": "2026-12-18T07:58:00Z",
+  "updated_at": "2026-12-18T07:58:16Z",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261218-quran-full-text-search",
@@ -22,10 +22,10 @@
   "review_verdict": "PASS",
   "review_rounds": 2,
   "doc_sync": "none",
-  "pr_url": null,
+  "pr_url": "https://github.com/mansyar/rafiq/pull/69",
   "reverted_at": null,
   "revert_commit": null,
   "revert_pr_url": null,
-  "archived_at": null,
-  "archive_path": null
+  "archived_at": "2026-12-18T07:58:16Z",
+  "archive_path": "conductor/archive/20261218-quran-full-text-search"
 }

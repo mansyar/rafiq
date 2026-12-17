@@ -219,6 +219,31 @@ pub fn persist_reminded_through(
     )
 }
 
+/// Loads the persisted watermark for scheduler startup from the shared DB
+/// connection (`AppState.conn`). A lock failure is logged and yields no
+/// watermark, exactly as the inline startup load behaved: the scheduler
+/// still starts unseeded.
+fn load_startup_watermark(conn: &Mutex<rusqlite::Connection>) -> Option<DateTime<Utc>> {
+    match conn.lock() {
+        Ok(conn) => load_reminded_through(&conn),
+        Err(e) => {
+            eprintln!("[scheduler] could not lock DB at startup: {e}");
+            None
+        }
+    }
+}
+
+/// Persists a watermark advance through the shared DB connection
+/// (`AppState.conn`), mapping lock and storage errors to the `String` the
+/// production tick closure propagates — unchanged from the inline closure.
+fn persist_watermark(
+    conn: &Mutex<rusqlite::Connection>,
+    instant: DateTime<Utc>,
+) -> Result<(), String> {
+    let conn = conn.lock().map_err(|e| format!("could not lock DB: {e}"))?;
+    persist_reminded_through(&conn, instant).map_err(|e| e.to_string())
+}
+
 /// Compute the next prayer (name + instant) for the persisted
 /// location/method/rule, optionally restricted to enabled prayers.
 fn compute_next_with(
@@ -673,14 +698,7 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
         // shortened lead) cannot re-remind an already handled instant.
         let loaded_watermark = {
             let state = app.state::<crate::commands::AppState>();
-            let loaded = match state.conn.lock() {
-                Ok(conn) => load_reminded_through(&conn),
-                Err(e) => {
-                    eprintln!("[scheduler] could not lock DB at startup: {e}");
-                    None
-                }
-            };
-            loaded
+            load_startup_watermark(&state.conn)
         };
         let mut core = SchedulerCore::with_reminded_through(loaded_watermark);
         loop {
@@ -690,11 +708,7 @@ pub fn spawn_scheduler(app: tauri::AppHandle) {
             // to `Skip` inside `on_tick_with_persistence`.
             match core.on_tick_with_persistence(now, |instant| -> Result<(), String> {
                 let state = app.state::<crate::commands::AppState>();
-                let conn = state
-                    .conn
-                    .lock()
-                    .map_err(|e| format!("could not lock DB: {e}"))?;
-                persist_reminded_through(&conn, instant).map_err(|e| e.to_string())
+                persist_watermark(&state.conn, instant)
             }) {
                 Tick::NeedTarget => {
                     let next = {
@@ -2208,5 +2222,121 @@ mod tests {
             core.on_tick(dt("2026-12-01T15:00:00Z")),
             fired("asr", "2026-12-01T15:00:00Z")
         );
+    }
+
+    #[test]
+    fn watermark_persist_replaces_malformed_stored_value_and_stays_monotonic() {
+        let conn = conn("sched-watermark-malformed-replace");
+        rafiq_core::storage::SettingsRepo::new(&conn)
+            .set(REMINDER_REMINDED_THROUGH_KEY, "not-a-timestamp")
+            .unwrap();
+
+        // The malformed stored value is replaced, not retained.
+        persist_reminded_through(&conn, dt("2026-12-01T12:00:00Z")).unwrap();
+        assert_eq!(
+            parse(&stored_watermark(&conn).unwrap()),
+            Some(dt("2026-12-01T12:00:00Z"))
+        );
+        assert_eq!(
+            load_reminded_through(&conn),
+            Some(dt("2026-12-01T12:00:00Z"))
+        );
+
+        // Afterwards the replaced value is monotonic: an older advance does
+        // not lower it, and a later advance is retained.
+        persist_reminded_through(&conn, dt("2026-12-01T11:00:00Z")).unwrap();
+        assert_eq!(
+            parse(&stored_watermark(&conn).unwrap()),
+            Some(dt("2026-12-01T12:00:00Z"))
+        );
+        persist_reminded_through(&conn, dt("2026-12-01T13:00:00Z")).unwrap();
+        assert_eq!(
+            parse(&stored_watermark(&conn).unwrap()),
+            Some(dt("2026-12-01T13:00:00Z"))
+        );
+        assert_eq!(
+            load_reminded_through(&conn),
+            Some(dt("2026-12-01T13:00:00Z"))
+        );
+    }
+
+    #[test]
+    fn watermark_load_on_settings_less_connection_is_none_without_panic() {
+        // Error branch of `load_reminded_through`: a connection with no
+        // `settings` table fails the read; load yields `None` (scheduler
+        // starts unseeded) instead of propagating or panicking.
+        let broken = rusqlite::Connection::open_in_memory().unwrap();
+        assert_eq!(load_reminded_through(&broken), None);
+        assert_eq!(
+            SchedulerCore::with_reminded_through(load_reminded_through(&broken)).reminded_through(),
+            None
+        );
+    }
+
+    #[test]
+    fn watermark_locked_helpers_load_and_persist() {
+        let locked = Mutex::new(conn("sched-watermark-locked-helpers"));
+        let instant = dt("2026-12-01T12:00:00Z");
+
+        assert_eq!(load_startup_watermark(&locked), None);
+        assert_eq!(persist_watermark(&locked, instant), Ok(()));
+        assert_eq!(load_startup_watermark(&locked), Some(instant));
+        {
+            let guard = locked.lock().unwrap();
+            assert_eq!(
+                parse(&stored_watermark(&guard).unwrap()),
+                Some(instant),
+                "persist helper upserts through the shared connection"
+            );
+        }
+
+        // Monotonic through the helper too: an older advance does not lower
+        // the stored value, a later one is retained.
+        assert_eq!(
+            persist_watermark(&locked, dt("2026-12-01T11:00:00Z")),
+            Ok(())
+        );
+        assert_eq!(load_startup_watermark(&locked), Some(instant));
+        assert_eq!(
+            persist_watermark(&locked, dt("2026-12-01T13:00:00Z")),
+            Ok(())
+        );
+        assert_eq!(
+            load_startup_watermark(&locked),
+            Some(dt("2026-12-01T13:00:00Z"))
+        );
+
+        // Storage errors surface as helper errors, not panics: a connection
+        // with no `settings` table fails the persist.
+        let broken = Mutex::new(rusqlite::Connection::open_in_memory().unwrap());
+        assert!(persist_watermark(&broken, instant).is_err());
+        assert_eq!(load_startup_watermark(&broken), None);
+    }
+
+    fn poisoned_watermark_conn(name: &str) -> Mutex<rusqlite::Connection> {
+        let locked = Mutex::new(conn(name));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = locked.lock().unwrap();
+            panic!("poison the watermark mutex for the test");
+        }));
+        assert!(result.is_err(), "the poisoning panic is caught");
+        locked
+    }
+
+    #[test]
+    fn watermark_locked_helpers_handle_poisoned_mutex() {
+        let locked = poisoned_watermark_conn("sched-watermark-poisoned");
+
+        // Startup load: poisoned lock logs and yields no watermark.
+        assert_eq!(load_startup_watermark(&locked), None);
+
+        // Persist: poisoned lock is the exact `could not lock DB: ` error the
+        // production closure propagated before extraction.
+        let err = persist_watermark(&locked, dt("2026-12-01T12:00:00Z")).unwrap_err();
+        assert!(
+            err.starts_with("could not lock DB: "),
+            "persist error keeps the production lock message, got: {err}"
+        );
+        assert!(err.contains("poisoned"), "got: {err}");
     }
 }

@@ -119,9 +119,16 @@ test.describe('Harmonized pages accessibility', () => {
       await expect(
         page.locator('a[href^="/quran/"]:not([href="/quran/bookmarks"])').first(),
       ).toBeVisible();
-      const violations = await auditStep(page, `${locale}-quran-list`);
-      expectNoBlockingViolations(violations, `${locale}-quran-list`);
-      expectNoViolationsOfAnyImpact(violations, `${locale}-quran-list`);
+      const listViolations = await auditStep(page, `${locale}-quran-list`);
+
+      await page.locator('#quran-search').fill('Yusuf');
+      const ayahRows = page.locator('a[href*="?ayah="]');
+      await waitForSettled(page, ayahRows.first());
+      const searchViolations = await auditStep(page, `${locale}-quran-search`);
+
+      const violations = [...listViolations, ...searchViolations];
+      expectNoBlockingViolations(violations, `${locale}-quran-list-and-search`);
+      expectNoViolationsOfAnyImpact(violations, `${locale}-quran-list-and-search`);
     });
   });
 

@@ -81,14 +81,14 @@ without changing the persisted-watermark behavior.
 `pnpm audit:ci`, `pnpm build`, `pnpm e2e`, `pnpm native:smoke` recorded as
 evidence; see tasks)
 
-- [ ] **R1.T1: Cover the remaining watermark branches and extract testable startup/persist helpers** - covers: FR-1, FR-2, NFR-4
-  - [ ] **R1.T1.1: Add the malformed-stored-value persist test**
+- [x] **R1.T1: Cover the remaining watermark branches and extract testable startup/persist helpers** - covers: FR-1, FR-2, NFR-4
+  - [x] **R1.T1.1: Add the malformed-stored-value persist test**
     - Call `persist_reminded_through` over an unparseable stored watermark;
       assert the value is replaced and a later advance is retained (covers the
       replacement branch, lines 211–213).
     - Also cover the `load_reminded_through` DB-read error branch (192–194)
       via a settings-less connection.
-  - [ ] **R1.T1.2: Extract the startup load and persist closure into helpers**
+  - [x] **R1.T1.2: Extract the startup load and persist closure into helpers**
     - Add small helpers taking `&Mutex<Connection>` (the `AppState.conn` type):
       a startup-load helper (lock → `load_reminded_through`, lock error logged,
       `None`) and a persist helper (lock → `persist_reminded_through`, errors
@@ -96,7 +96,7 @@ evidence; see tasks)
     - Rewire `spawn_scheduler` to call the helpers (removes the F3 redundant
       binding); behavior unchanged.
     - Test both helpers directly, including a poisoned-mutex error path.
-  - [ ] **R1.T1.3: Run targeted tests, `pnpm verify`, and the coverage gate**
+  - [x] **R1.T1.3: Run targeted tests, `pnpm verify`, and the coverage gate**
     - `cargo test -p rafiq --lib watermark` and the new helper tests pass.
     - `pnpm verify` exits 0.
     - Run `pnpm coverage:diff --base origin/main` and record the result
@@ -104,13 +104,17 @@ evidence; see tasks)
       note it if it persists — CI is authoritative).
     - Commit the task.
 
-- [ ] **R1.T2: Run track-end verification layers and correct integrated evidence** - covers: NFR-4
-  - [ ] **R1.T2.1: Run `pnpm audit:ci`, `pnpm build`, `pnpm e2e`, `pnpm native:smoke`**
+- [x] **R1.T2: Run track-end verification layers and correct integrated evidence** - covers: NFR-4
+  - [x] **R1.T2.1: Run `pnpm audit:ci`, `pnpm build`, `pnpm e2e`, `pnpm native:smoke`**
     - Run each on the R1 head; record command/exit/summary.
-  - [ ] **R1.T2.2: Update `verification/integrated.md`**
+  - [x] **R1.T2.2: Update `verification/integrated.md`**
     - Replace the "no remaining unexecuted layers" claim with the actual
       executed layers and results (including the coverage result from R1.T1.3).
     - Write the phase evidence to `verification/phase-R1.md` and commit.
+
+**Result:** verified
+**Checkpoint:** e8514e8
+**Evidence:** conductor/tracks/20261218-persist-pre-prayer-reminder-watermark/verification/phase-R1.md
 
 <!--
 The primary appends after acceptance:

@@ -5,7 +5,7 @@
 - **Date:** 2026-12-18
 - **Branch:** `fix/20261218-persist-pre-prayer-reminder-watermark`
 - **Base commit:** `b54362e63a671954f6d448054af8ac1b8c7f81ca` (`conductor(review): Open fix phase R1 …`)
-- **Head commit (code):** `924f8ff2bcef72eeb2398e4e18b5a229927abdb2` (`test(scheduler): cover watermark error branches and locked helpers`, R1.T1; this evidence commit follows on top)
+- **Head commit (code):** checkpoint `e8514e848ae8bec81797cb0a39145455d76eb6cc` (`test(scheduler): cover watermark error branches and locked helpers`; pre-squash R1.T1 commit `924f8ff` — identical code tree)
 - **Result:** verified — R1.T1 code/tests, `pnpm verify`, `pnpm build`, `pnpm audit:ci`, `pnpm e2e`, and `pnpm native:smoke` pass on the R1 head. The subagent could not run four commands (shell permission denied); the primary ran them all on the R1 head afterwards (see "Primary runs" below). `pnpm coverage:diff --base origin/main` was executed by the primary and fails closed locally (`Rust: 0/156`) because Windows `cargo llvm-cov` omits the app crate from Cobertura (app-only run: 0 classes) — CI (Ubuntu) is authoritative for that gate; manual accounting shows all new branches covered except ~3 wiring lines.
 
 Task commits:

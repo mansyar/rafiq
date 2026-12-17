@@ -4,7 +4,7 @@
 - **Date:** 2026-12-18
 - **Branch:** `fix/20261218-persist-pre-prayer-reminder-watermark`
 - **Final phase checkpoint:** `41d0f18d2f96f331a4f72003ba7ec00b3065f33e` (`feat(scheduler): persist pre-prayer reminder watermark`)
-- **Review-fix head (code):** `924f8ff2bcef72eeb2398e4e18b5a229927abdb2` (`test(scheduler): cover watermark error branches and locked helpers`, Phase R1.T1)
+- **Review-fix checkpoint (code):** `e8514e848ae8bec81797cb0a39145455d76eb6cc` (`test(scheduler): cover watermark error branches and locked helpers`; pre-squash R1.T1 commit `924f8ff` — identical code tree)
 - **Result:** pass (with coverage-tooling caveat) — `pnpm verify`, targeted watermark tests, `pnpm build`, `pnpm audit:ci`, `pnpm e2e`, and `pnpm native:smoke` all pass on the R1 head. `pnpm coverage:diff --base origin/main` was executed by the primary locally and fails closed (`Rust: 0/156`) because Windows `cargo llvm-cov` omits the app crate from Cobertura; CI (Ubuntu) generates the authoritative report. See `verification/phase-R1.md`.
 
 ## Freshness / reuse

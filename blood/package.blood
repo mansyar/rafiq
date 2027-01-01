@@ -38,6 +38,15 @@ Package {
             "LoadImageW",
             "DestroyIcon",
             "Shell_NotifyIconW",
+            "GetModuleHandleW",
+            "CreateWindowExW",
+            "SetWindowLongPtrW",
+            "DefWindowProcW",
+            "PeekMessageW",
+            "TranslateMessage",
+            "DispatchMessageW",
+            "DestroyWindow",
+            "rafiq_tray_wnd_proc",
         ]
         windows: Link {
             libs: ["winmm", "shell32", "user32", "kernel32", "advapi32"]

@@ -1,0 +1,277 @@
+namespace rafiq.platform;
+
+// Portable prayer-notification scheduler (P9.T2, FR-16).
+//
+// Pure core: `scheduler_step` computes which pre-prayer reminders and
+// prayer-due events became due in `(watermark, now]`, where the
+// watermark is a persisted epoch-seconds high-water mark (store key
+// `scheduler.watermark_secs`). Because the watermark only moves
+// forward and is saved after dispatch, restarts never re-notify, and
+// events missed while the app was closed are delivered once on the
+// next run — unless they are stale (see below).
+//
+// Defensive rules:
+// - Clock moved backwards (watermark > now): no events fire and the
+//   watermark resyncs to `now`, so a wrong clock cannot suppress real
+//   events later nor replay the past.
+// - Sleep / long closure: events older than
+//   `SCHEDULER_CATCHUP_WINDOW_SECS` are counted as `skipped_stale`
+//   instead of firing a burst of outdated adhan/reminders on wake.
+// - Per-prayer switches and the reminder lead come from AppSettings
+//   (lead clamped 0..=60; 0 disables pre-prayer reminders by default).
+// - Volume gate: adhan dispatch (notification + playback start) only
+//   happens when `settings.volume > 0`; at volume 0 the due event is
+//   still recorded/stepped past but no sound is requested.
+//
+// Stop semantics (FR-16): `scheduler_stop_current_playback` stops only
+// the currently playing audio via the Host. It never touches the
+// queue, the watermark, future events, or any log — stopping can never
+// cancel a future prayer notification.
+
+/// Store key for the scheduler watermark (epoch seconds, decimal).
+pub const SCHEDULER_WATERMARK_KEY: str = "scheduler.watermark_secs"
+
+/// Events older than this are skipped on catch-up instead of firing.
+pub const SCHEDULER_CATCHUP_WINDOW_SECS: i64 = 3600i64
+
+/// Whether an event is a pre-prayer reminder or the prayer itself.
+@derive(std.Eq, std.Hash, Copy)
+pub enum ScheduleEventKind {
+    PrePrayer,
+    PrayerDue,
+}
+
+/// One due scheduler event.
+@derive(std.Eq)
+pub struct ScheduleEvent {
+    pub kind: ScheduleEventKind,
+    pub prayer: rafiq.domain.LogPrayer,
+    pub instant_secs: i64,
+}
+
+/// Everything the pure step needs: injected now, settings, today's
+/// times, and tomorrow's Fajr (for the post-midnight window).
+pub struct SchedulerInputs {
+    pub now_secs: i64,
+    pub settings: rafiq.domain.AppSettings,
+    pub today: rafiq.domain.PrayerTimes,
+    pub tomorrow_fajr_secs: i64,
+}
+
+/// Result of one pure step: events to dispatch (oldest first), the new
+/// watermark to persist, and how many stale events were skipped.
+@derive(std.Eq)
+pub struct SchedulerStep {
+    pub events: Vec<ScheduleEvent>,
+    pub watermark_secs: i64,
+    pub skipped_stale: u64,
+}
+
+/// The five observable prayers in day order.
+pub fn scheduler_prayers() -> Vec<rafiq.domain.LogPrayer> {
+    let prayers: Vec<rafiq.domain.LogPrayer> = Vec.new()
+    prayers.push(.Fajr)
+    prayers.push(.Dhuhr)
+    prayers.push(.Asr)
+    prayers.push(.Maghrib)
+    prayers.push(.Isha)
+    prayers
+}
+
+/// Epoch seconds for one prayer in a day's times.
+pub fn scheduler_prayer_instant(times: rafiq.domain.PrayerTimes, prayer: rafiq.domain.LogPrayer) -> i64 {
+    match prayer {
+        .Fajr => times.fajr,
+        .Dhuhr => times.dhuhr,
+        .Asr => times.asr,
+        .Maghrib => times.maghrib,
+        .Isha => times.isha,
+    }
+}
+
+fn scheduler_collect_candidates(inp: SchedulerInputs, lead_secs: i64) -> Vec<ScheduleEvent> {
+    let candidates: Vec<ScheduleEvent> = Vec.new()
+    for prayer in scheduler_prayers().view_of() {
+        if !rafiq.domain.toggle_for(inp.settings.prayers, prayer) {
+            continue
+        }
+        let instant: i64 = scheduler_prayer_instant(inp.today, prayer)
+        if lead_secs > 0i64 {
+            candidates.push(ScheduleEvent { kind: .PrePrayer, prayer: prayer, instant_secs: instant - lead_secs })
+        }
+        candidates.push(ScheduleEvent { kind: .PrayerDue, prayer: prayer, instant_secs: instant })
+    }
+    if inp.tomorrow_fajr_secs > 0i64 && rafiq.domain.toggle_for(inp.settings.prayers, .Fajr) {
+        if lead_secs > 0i64 {
+            candidates.push(ScheduleEvent { kind: .PrePrayer, prayer: .Fajr, instant_secs: inp.tomorrow_fajr_secs - lead_secs })
+        }
+        candidates.push(ScheduleEvent { kind: .PrayerDue, prayer: .Fajr, instant_secs: inp.tomorrow_fajr_secs })
+    }
+    candidates
+}
+
+fn scheduler_sort_by_instant(mut events: Vec<ScheduleEvent>) -> Vec<ScheduleEvent> {
+    let sorted: Vec<ScheduleEvent> = Vec.new()
+    while events.len() > 0u64 {
+        let best_index: u64 = 0u64
+        let best_instant: i64 = events[0u64].instant_secs
+        for index in 1u64..events.len() {
+            if events[index].instant_secs < best_instant {
+                best_instant = events[index].instant_secs
+                best_index = index
+            }
+        }
+        match events.try_remove(best_index) {
+            .Some(event) => sorted.push(event),
+            .None => {}
+        }
+    }
+    sorted
+}
+
+/// Pure scheduler step. See the file header for the watermark, stale,
+/// and backwards-clock rules. Never fails and never touches a host.
+pub fn scheduler_step(inp: SchedulerInputs, watermark_secs: i64) -> SchedulerStep {
+    if watermark_secs > inp.now_secs {
+        return SchedulerStep { events: Vec.new(), watermark_secs: inp.now_secs, skipped_stale: 0 }
+    }
+    let lead_minutes: u64 = rafiq.domain.clamp_reminder_lead(inp.settings.reminder_lead_minutes.to_f64())
+    let lead_secs: i64 = (lead_minutes * 60u64).to_i64()
+    let stale_before: i64 = inp.now_secs - SCHEDULER_CATCHUP_WINDOW_SECS
+    let due: Vec<ScheduleEvent> = Vec.new()
+    let skipped_stale: u64 = 0
+    for candidate in scheduler_collect_candidates(inp.clone(), lead_secs).view_of() {
+        if candidate.instant_secs <= watermark_secs || candidate.instant_secs > inp.now_secs {
+            continue
+        }
+        if candidate.instant_secs < stale_before {
+            skipped_stale = skipped_stale + 1u64
+            continue
+        }
+        due.push(candidate.clone())
+    }
+    SchedulerStep {
+        events: scheduler_sort_by_instant(mut due),
+        watermark_secs: inp.now_secs,
+        skipped_stale: skipped_stale,
+    }
+}
+
+/// Whether the adhan should sound for a due event under these settings
+/// (volume gate only; per-prayer switches already filtered the event).
+pub fn scheduler_adhan_audible(settings: rafiq.domain.AppSettings) -> bool {
+    settings.volume > 0u64
+}
+
+// --- Watermark persistence (store key/value, sql.Db) ---
+
+/// Encodes a watermark for the store (plain decimal seconds).
+pub fn scheduler_encode_watermark(watermark_secs: i64) -> str {
+    "$watermark_secs".clone()
+}
+
+/// Decodes a stored watermark; malformed/empty text is "no watermark".
+pub fn scheduler_decode_watermark(text: str) -> Option<i64> {
+    let trimmed: str = text.trim()
+    if trimmed.is_empty() {
+        return .None
+    }
+    try { Option.Some(std.num.parse_i64(trimmed)?) } catch { Malformed { .. } => Option.None, std.Overflow { .. } => Option.None }
+}
+
+/// Loads the persisted watermark (0 when never saved).
+pub fn scheduler_load_watermark() -> i64 needs { sql.Db } fails { rafiq.store.StoreError } {
+    match rafiq.store.get_setting(SCHEDULER_WATERMARK_KEY)? {
+        .Some(text) => scheduler_decode_watermark(text) ?? 0i64,
+        .None => 0i64,
+    }
+}
+
+/// Persists the watermark after a successful dispatch.
+pub fn scheduler_save_watermark(watermark_secs: i64) needs { sql.Db } fails { rafiq.store.StoreError } {
+    rafiq.store.save_setting(SCHEDULER_WATERMARK_KEY, scheduler_encode_watermark(watermark_secs))?
+}
+
+// --- Host dispatch glue ---
+
+/// Outcome of one scheduler run against the Host.
+@derive(std.Eq)
+pub struct SchedulerRunOutcome {
+    pub delivered: u64,
+    pub adhan_due: Vec<rafiq.domain.LogPrayer>,
+    pub skipped_stale: u64,
+    pub watermark_secs: i64,
+}
+
+/// Builds the notification request for one due event.
+pub fn scheduler_event_notification(event: ScheduleEvent, lead_minutes: u64) -> NotificationRequest {
+    match event.kind {
+        .PrayerDue => prayer_due_notification(event.prayer, ""),
+        .PrePrayer => pre_prayer_notification(event.prayer, lead_minutes),
+    }
+}
+
+/// Runs one scheduler pass: computes due events from the watermark,
+/// enqueues their notifications, and drains the queue through
+/// `Host.notify` (dequeueing only after each successful delivery, so a
+/// host failure leaves the remainder queued for the next pass). The
+/// caller persists `outcome.watermark_secs` afterwards. `adhan_due`
+/// lists prayers whose adhan should start (already volume-gated);
+/// playback itself is `scheduler_start_due_adhan`.
+pub fn scheduler_run_once(inp: SchedulerInputs, queue: NotificationQueue, watermark_secs: i64) -> (SchedulerRunOutcome, NotificationQueue) needs { Host } fails { HostError } {
+    let lead_minutes: u64 = rafiq.domain.clamp_reminder_lead(inp.settings.reminder_lead_minutes.to_f64())
+    let step: SchedulerStep = scheduler_step(inp.clone(), watermark_secs)
+    let work_queue: NotificationQueue = queue.clone()
+    for event in step.events.view_of() {
+        let (_enqueued, next_queue): (bool, NotificationQueue) = notification_queue_enqueue(work_queue.clone(), scheduler_event_notification(event.clone(), lead_minutes))
+        work_queue = next_queue
+    }
+    let delivered: u64 = 0
+    loop {
+        match notification_queue_peek(work_queue.clone()) {
+            .Some(next) => {
+                Host.notify(request_to_host_notification(next))?
+                let (_removed, remaining_queue): (Option<NotificationRequest>, NotificationQueue) = notification_queue_dequeue(work_queue.clone())
+                work_queue = remaining_queue
+                delivered = delivered + 1u64
+            }
+            .None => break,
+        }
+    }
+    let adhan_due: Vec<rafiq.domain.LogPrayer> = Vec.new()
+    if scheduler_adhan_audible(inp.settings.clone()) {
+        for event in step.events.view_of() {
+            if event.kind is .PrayerDue {
+                adhan_due.push(event.prayer)
+            }
+        }
+    }
+    (
+        SchedulerRunOutcome {
+            delivered: delivered,
+            adhan_due: adhan_due,
+            skipped_stale: step.skipped_stale,
+            watermark_secs: step.watermark_secs,
+        },
+        work_queue,
+    )
+}
+
+/// Starts adhan playback for due prayers when audible. Opens the
+/// source and plays only the first due prayer (one adhan at a time);
+/// volume was already gated by the caller via `adhan_due` contents
+/// plus this function's own recheck.
+pub fn scheduler_start_due_adhan(adhan_due: Vec<rafiq.domain.LogPrayer>, settings: rafiq.domain.AppSettings, source: str) needs { Host } fails { HostError } {
+    if adhan_due.len() == 0u64 || !scheduler_adhan_audible(settings) {
+        return
+    }
+    Host.audio_open(source)?
+    Host.audio_play()?
+}
+
+/// FR-16 stop: stops only the currently playing adhan/prompt audio.
+/// Deliberately touches nothing else — no queue drain, no watermark
+/// change, no future-event cancellation, no log writes.
+pub fn scheduler_stop_current_playback() needs { Host } fails { HostError } {
+    Host.audio_stop()?
+}

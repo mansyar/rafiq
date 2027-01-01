@@ -1,0 +1,43 @@
+namespace rafiq.platform;
+
+// Live updater fetcher (P9.T4, FR-19).
+//
+// `Fetcher.Live` adapts the locked first-party `http.Client` (with
+// its TLS layers composed by the app shell) to the `Fetcher` seam in
+// `../updater.blood`. HTTP status failures surface as
+// `FetchError.Http`; transport/TLS failures as `FetchError.Transport`;
+// undecodable text bodies as `FetchError.Malformed`. The app shell
+// provides the client stack, e.g. `http.Client.Live` under
+// `http.tls` roots — this layer deliberately adds no network policy
+// of its own, and the updater's explicit-consent/HTTPS rules live in
+// the portable updater core, not here.
+
+fn live_fetch_map_error(error: http.ClientError) -> FetchError {
+    match error {
+        .Response { status, .. } => .Http { status: status },
+        .Request { .. } => .Transport { message: "update fetch failed (network or TLS)" },
+    }
+}
+
+fn live_fetch_get(url: str) -> http.ClientResponse needs { http.Client } fails { FetchError } {
+    try { http.Client.get(url)? } catch { err => fail live_fetch_map_error(err) }
+}
+
+/// Real HTTPS fetcher over `http.Client`.
+pub layer Fetcher.Live: Fetcher needs { http.Client } {
+    fn fetch_text(url: str) -> str fails { FetchError } {
+        let response: http.ClientResponse = live_fetch_get(url)?
+        if !response.is_ok() {
+            fail .Http { status: response.status }
+        }
+        try { http.ClientResponse.text(response)? } catch { _err => fail .Malformed { message: "update response is not valid UTF-8" } }
+    }
+
+    fn fetch_bytes(url: str) -> Vec<u8> fails { FetchError } {
+        let response: http.ClientResponse = live_fetch_get(url)?
+        if !response.is_ok() {
+            fail .Http { status: response.status }
+        }
+        response.body.clone()
+    }
+}

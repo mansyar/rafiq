@@ -24,9 +24,10 @@ namespace rafiq.platform;
 //   as the field layout in winuser.h (cbSize, hWnd, uID, uFlags,
 //   uCallbackMessage, hIcon, szTip[128], dwState, dwStateMask,
 //   szInfo[256], uVersion, szInfoTitle[64], dwInfoFlags, guid,
-//   hBalloonIcon). It is declared so the tray binding is compile-checked;
-//   the interactive tray itself needs a host window/message loop (see the
-//   documented gap in `win_live.blood`).
+//   hBalloonIcon). The interactive tray (P9) uses a hidden STATIC
+//   message window subclassed with a Blood `@c_fn` WndProc (see
+//   `notify_win.blood`); `MSG` below is the `winuser.h` message record
+//   filled by `PeekMessageW` and consumed by `DispatchMessageW`.
 //
 // Manifest side (`blood/package.blood`): `ffi.symbols` lists every
 // symbol bound here, and `Ffi.windows` links only Windows system
@@ -52,6 +53,20 @@ pub struct NotifyIconDataW {
     pub balloon_icon: u64
 }
 
+/// `winuser.h` MSG record as filled by `PeekMessageW`.
+@repr(C)
+pub struct Msg {
+    pub hwnd: u64
+    pub message: u32
+    pub pad: u32
+    pub wparam: u64
+    pub lparam: i64
+    pub time: u32
+    pub pt_x: i32
+    pub pt_y: i32
+    pub l_private: u32
+}
+
 // Win32 constants used by the Live host.
 pub const WIN_ERROR_SUCCESS: u32 = 0
 pub const WIN_ERROR_FILE_NOT_FOUND: u32 = 2
@@ -63,6 +78,29 @@ pub const WIN_REG_SZ: u32 = 1
 pub const WIN_SW_SHOW: i32 = 5
 pub const WIN_SW_RESTORE: i32 = 9
 pub const WIN_SW_SHOWNORMAL: i32 = 1
+// Tray icon (Shell_NotifyIconW ops/flags, shellapi.h).
+pub const WIN_NIM_ADD: u32 = 0
+pub const WIN_NIM_MODIFY: u32 = 1
+pub const WIN_NIM_DELETE: u32 = 2
+pub const WIN_NIF_MESSAGE: u32 = 1
+pub const WIN_NIF_ICON: u32 = 2
+pub const WIN_NIF_TIP: u32 = 4
+pub const WIN_NIF_INFO: u32 = 16
+pub const WIN_NIIF_INFO: u32 = 1
+pub const WIN_IMAGE_ICON: u32 = 1
+pub const WIN_LR_LOADFROMFILE: u32 = 16
+// Hidden message window + subclassed WndProc (user32).
+pub const WIN_HWND_MESSAGE: u64 = 18446744073709551613
+pub const WIN_GWLP_WNDPROC: i32 = -4
+pub const WIN_PM_REMOVE: u32 = 1
+pub const WIN_WM_DESTROY: u32 = 2
+/// Callback message Shell_NotifyIconW posts to the tray window
+/// (WM_USER + 0x11).
+pub const WIN_TRAY_CALLBACK_MESSAGE: u32 = 1041
+/// Title of the hidden tray message window.
+pub const WIN_TRAY_WINDOW_TITLE: str = "RafiqBloodTray"
+/// Title the activation path looks up to focus the main window.
+pub const WIN_MAIN_WINDOW_TITLE: str = "Rafiq"
 
 pub extern service WinSys {
     // --- MCI audio (winmm) ---
@@ -127,6 +165,37 @@ pub extern service WinSys {
 
     @target(os = "windows")
     fn shell_notify_icon(op: u32, mut data: NotifyIconDataW) -> i32 = "Shell_NotifyIconW"
+
+    // --- Hidden tray message window + WndProc subclass (user32) ---
+    @target(os = "windows")
+    fn get_module_handle(@ptr name: Option<[u16]>) -> u64 = "GetModuleHandleW"
+
+    @target(os = "windows")
+    fn create_window_ex(ex_style: u32, @ptr class_name: [u16], @ptr window_name: Option<[u16]>, style: u32, x: i32, y: i32, w: i32, h: i32, parent: u64, menu: u64, instance: u64, param: u64) -> u64 = "CreateWindowExW"
+
+    @target(os = "windows")
+    fn set_window_long_ptr(hwnd: u64, index: i32, value: i64) -> i64 = "SetWindowLongPtrW"
+
+    @target(os = "windows")
+    fn def_window_proc(hwnd: u64, message: u32, wparam: u64, lparam: i64) -> i64 = "DefWindowProcW"
+
+    @target(os = "windows")
+    fn peek_message(mut msg: Msg, hwnd: u64, first: u32, last: u32, remove: u32) -> i32 = "PeekMessageW"
+
+    @target(os = "windows")
+    fn translate_message(mut msg: Msg) -> i32 = "TranslateMessage"
+
+    @target(os = "windows")
+    fn dispatch_message(mut msg: Msg) -> i64 = "DispatchMessageW"
+
+    @target(os = "windows")
+    fn destroy_window(hwnd: u64) -> i32 = "DestroyWindow"
+
+    // Address of the Blood `@c_fn` WndProc (cfn.blood `CFn`): the symbol
+    // name is the exported C name of `rafiq_tray_wnd_proc` in
+    // notify_win.blood. The returned `CFn` crosses as one pointer word.
+    @target(os = "windows")
+    fn tray_wnd_proc_addr() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64> = "rafiq_tray_wnd_proc"
 }
 
 // --- Wide-string helpers (pure except the guarded sends below) ---

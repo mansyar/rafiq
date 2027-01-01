@@ -1,0 +1,118 @@
+namespace rafiq.platform;
+
+// Phase 9 notification tests (P9.T1, FR-16): builders, the bounded
+// coalescing queue, tray-activation mapping, and Host dispatch against
+// the fake host. No Win32 calls — live delivery is exercised only
+// through the same Host.notify seam the app uses.
+
+test "prayer due and pre-prayer builders form stable identifiers" {
+    let due: NotificationRequest = prayer_due_notification(.Maghrib, "19:24")
+    assert due.kind == .PrayerDue
+    assert due.title == "Time for Maghrib prayer"
+    assert due.body == "Maghrib prayer · 19:24"
+    assert due.identifier == "prayer-due-maghrib"
+    let due_plain: NotificationRequest = prayer_due_notification(.Fajr, "")
+    assert due_plain.body == "Fajr prayer has begun"
+    assert due_plain.identifier == "prayer-due-fajr"
+    let pre: NotificationRequest = pre_prayer_notification(.Fajr, 15u64)
+    assert pre.kind == .PrePrayer
+    assert pre.title == "Fajr prayer in 15 min"
+    assert pre.identifier == "pre-prayer-fajr"
+    let host_note: Notification = request_to_host_notification(pre.clone())
+    assert host_note.title == "Fajr prayer in 15 min"
+    assert host_note.identifier == .Some("pre-prayer-fajr")
+}
+
+test "queue coalesces by identifier and bounds overflow by dropping oldest" {
+    let queue: NotificationQueue = notification_queue_new()
+    assert notification_queue_len(queue.clone()) == 0u64
+    let (flag1, q1): (bool, NotificationQueue) = notification_queue_enqueue(queue, info_notification("One", "first", "id-1"))
+    assert !flag1
+    assert notification_queue_contains(q1.clone(), "id-1")
+    let (flag2, q2): (bool, NotificationQueue) = notification_queue_enqueue(q1, info_notification("One again", "second", "id-1"))
+    assert flag2
+    assert notification_queue_len(q2.clone()) == 1u64
+    assert q2.coalesced_count == 1u64
+    let peeked: Option<NotificationRequest> = notification_queue_peek(q2.clone())
+    match peeked {
+        .Some(entry) => assert entry.body == "second",
+        .None => assert false,
+    }
+    let bounded: NotificationQueue = notification_queue_with_max(2u64)
+    let (_b1, bq1): (bool, NotificationQueue) = notification_queue_enqueue(bounded.clone(), info_notification("A", "a", "a"))
+    let (_b2, bq2): (bool, NotificationQueue) = notification_queue_enqueue(bq1, info_notification("B", "b", "b"))
+    let (flag3, bq3): (bool, NotificationQueue) = notification_queue_enqueue(bq2, info_notification("C", "c", "c"))
+    assert flag3
+    assert notification_queue_len(bq3.clone()) == 2u64
+    assert bq3.coalesced_count == 1u64
+    assert !notification_queue_contains(bq3.clone(), "a")
+    assert notification_queue_contains(bq3.clone(), "b")
+    assert notification_queue_contains(bq3.clone(), "c")
+}
+
+test "queue dequeue is FIFO and peek does not remove" {
+    let (_f1, q1): (bool, NotificationQueue) = notification_queue_enqueue(notification_queue_new(), info_notification("A", "a", "a"))
+    let (_f2, q2): (bool, NotificationQueue) = notification_queue_enqueue(q1, info_notification("B", "b", "b"))
+    let peeked: Option<NotificationRequest> = notification_queue_peek(q2.clone())
+    match peeked {
+        .Some(entry) => assert entry.identifier == "a",
+        .None => assert false,
+    }
+    assert notification_queue_len(q2.clone()) == 2u64
+    let (first, rest): (Option<NotificationRequest>, NotificationQueue) = notification_queue_dequeue(q2.clone())
+    match first {
+        .Some(entry) => assert entry.identifier == "a",
+        .None => assert false,
+    }
+    let (second, empty): (Option<NotificationRequest>, NotificationQueue) = notification_queue_dequeue(rest)
+    match second {
+        .Some(entry) => assert entry.identifier == "b",
+        .None => assert false,
+    }
+    assert notification_queue_len(empty.clone()) == 0u64
+    let (third, _still): (Option<NotificationRequest>, NotificationQueue) = notification_queue_dequeue(empty.clone())
+    match third {
+        .Some(_) => assert false,
+        .None => {}
+    }
+    notification_queue_clear(mut empty)
+}
+
+test "tray activation maps mouse messages to focus menu open today" {
+    assert tray_activation_for_mouse_message(0x0202u32) == .FocusApp
+    assert tray_activation_for_mouse_message(0x0203u32) == .OpenToday
+    assert tray_activation_for_mouse_message(0x0205u32) == .ShowMenu
+    assert tray_activation_for_mouse_message(0x007Bu32) == .ShowMenu
+    assert tray_activation_for_mouse_message(0x0201u32) == .None
+    assert tray_activation_for_mouse_message(0x0200u32) == .None
+    assert tray_activation_focuses(.FocusApp)
+    assert tray_activation_focuses(.OpenToday)
+    assert !tray_activation_focuses(.ShowMenu)
+    assert !tray_activation_focuses(.None)
+}
+
+test "dispatch delivers through host fake in order" {
+    provide { Host.Fake } {
+        dispatch_notification(prayer_due_notification(.Isha, "20:05"))?
+        let sent: Vec<Notification> = FakeCtrl.notifications()
+        assert sent.len() == 1u64
+        assert sent[0u64].title == "Time for Isha prayer"
+        assert sent[0u64].identifier == .Some("prayer-due-isha")
+        let (_f1, q1): (bool, NotificationQueue) = notification_queue_enqueue(notification_queue_new(), pre_prayer_notification(.Fajr, 10u64))
+        let (_f2, q2): (bool, NotificationQueue) = notification_queue_enqueue(q1, prayer_due_notification(.Fajr, ""))
+        dispatch_queue(q2)?
+        let sent_after: Vec<Notification> = FakeCtrl.notifications()
+        assert sent_after.len() == 3u64
+        assert sent_after[1u64].identifier == .Some("pre-prayer-fajr")
+        assert sent_after[2u64].identifier == .Some("prayer-due-fajr")
+    }
+}
+
+test "dispatch propagates typed host failure without retry" {
+    provide { Host.Fake } {
+        FakeCtrl.set_next_error(.Failed { message: "toast backend down" })
+        let tag: str = try { dispatch_notification(info_notification("T", "B", "x"))?; "ok" } catch { HostError.Failed { message } => message, _ => "other" }
+        assert tag == "toast backend down"
+        assert FakeCtrl.notifications().len() == 0u64
+    }
+}

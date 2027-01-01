@@ -1,0 +1,85 @@
+namespace rafiq.platform;
+
+// Portable launch-at-login policy (P9.T3, FR-18).
+//
+// The policy lives here, platform-neutral and pure: default off,
+// idempotent enable/disable, and Settings reflection. The actual
+// registry write is the `Host.autostart_set` service op — on Windows
+// `Host.Live` writes the per-user HKCU `Run` value `RafiqBlood`
+// (see win/win_live.blood), which is reversible by construction:
+// disabling deletes the same value. Tests run entirely against
+// `Host.Fake`, so no real registry is ever touched by the test suite.
+
+/// What applying a desired autostart state should do.
+@derive(std.Eq, std.Hash, Copy)
+pub enum AutostartAction {
+    /// Already in the desired state; no host call needed.
+    NoOp,
+    /// Write the Run value via the host.
+    Enable,
+    /// Delete the Run value via the host.
+    Disable,
+}
+
+/// Pure decision: given the persisted setting, the host's current
+/// state, and the executable path, what (if anything) must change.
+/// Idempotent: applying the result twice converges to `NoOp`.
+pub fn autostart_decide(desired: bool, currently_enabled: bool) -> AutostartAction {
+    if desired && !currently_enabled {
+        return .Enable
+    }
+    if !desired && currently_enabled {
+        return .Disable
+    }
+    .NoOp
+}
+
+/// Outcome of one apply: the action taken (or `NoOp`).
+@derive(std.Eq, Copy)
+pub struct AutostartOutcome {
+    pub action: AutostartAction,
+    pub enabled_after: bool,
+}
+
+/// Applies the desired autostart state through the Host, idempotently.
+/// `exe_path` is required only when enabling (validated by the host);
+/// disabling ignores it so turning the toggle off always works even
+/// if the recorded path has gone stale.
+pub fn autostart_apply(desired: bool, exe_path: str) -> AutostartOutcome needs { Host } fails { HostError } {
+    let currently_enabled: bool = Host.autostart_is_enabled(exe_path.clone())?
+    match autostart_decide(desired, currently_enabled) {
+        .NoOp => AutostartOutcome { action: .NoOp, enabled_after: currently_enabled },
+        .Enable => {
+            Host.autostart_set(true, exe_path)?
+            AutostartOutcome { action: .Enable, enabled_after: true }
+        }
+        .Disable => {
+            Host.autostart_set(false, exe_path)?
+            AutostartOutcome { action: .Disable, enabled_after: false }
+        }
+    }
+}
+
+/// Reflects the host's real autostart state back into Settings: the
+/// persisted `settings.autostart` is reconciled with what the OS
+/// actually has registered, so the Settings switch never lies. When
+/// the host cannot answer (typed error), Settings keep their value
+/// and the error propagates for the caller to surface.
+pub fn autostart_reconcile_settings(settings: rafiq.domain.AppSettings, exe_path: str) -> rafiq.domain.AppSettings needs { Host } fails { HostError } {
+    let enabled: bool = Host.autostart_is_enabled(exe_path)?
+    let updated: rafiq.domain.AppSettings = settings.clone()
+    updated.autostart = enabled
+    updated
+}
+
+/// The Settings toggle handler (FR-18): flips `settings.autostart` and
+/// applies it through the host. On host failure the returned settings
+/// keep the *old* toggle value (the switch reflects reality) and the
+/// error propagates. Pure part (`with_autostart` in ui/settings.blood)
+/// is reused so UI and platform agree on the field update.
+pub fn autostart_set_from_settings(settings: rafiq.domain.AppSettings, exe_path: str) -> rafiq.domain.AppSettings needs { Host } fails { HostError } {
+    let desired: bool = !settings.autostart
+    let _ = autostart_apply(desired, exe_path.clone())?
+    let (updated, _note): (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_autostart(settings.clone(), desired)
+    updated
+}

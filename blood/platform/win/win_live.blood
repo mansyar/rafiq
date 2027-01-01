@@ -20,25 +20,39 @@ namespace rafiq.platform;
 // - Autostart: HKCU `Run` key via advapi32.
 // - Paths: the portable resolver in paths.blood (via std.sys.Env).
 //
-// Documented gaps (typed `Unsupported`, never faked success):
-// - Tray icon/menu: `Shell_NotifyIconW` + `LoadImageW` bindings are
-//   declared and compile-checked in win_sys.blood, but an interactive
-//   tray needs a host HWND with a message loop and a registered window
-//   class to receive callbacks. The Blood `ui` shell that owns a window
-//   is a later phase; until then tray menu formatting/dispatch are
-//   implemented and tested purely in tray.blood, and the fake host
-//   models tray state. `tray_show`/update/hide return Unsupported.
-// - Notifications: WinRT toasts need the shell window/app identity;
-//   same later-phase dependency as tray. `notify` returns Unsupported.
-// - Updater: later phase by spec (FR-19). `updater_check` Unsupported.
+// Tray + notifications (P9, FR-16) are implemented in notify_win.blood:
+// a hidden STATIC message window (`HWND_MESSAGE`) subclassed with a
+// Blood `@c_fn` WndProc receives `Shell_NotifyIconW` callbacks
+// (click-to-focus), and balloons use `NIF_INFO`. The window belongs
+// to the calling thread, so each tray/notify op pumps the message
+// queue non-blockingly before returning; the app shell should also
+// call `win_tray_pump_messages()` from its own loop. Failures are
+// typed (`Failed` naming the Win32 step); nothing is faked.
+//
+// Remaining documented gap:
+// - Updater: the legacy `updater_check` op still returns typed
+//   `Unsupported`; the real update flow is the portable updater core
+//   in `../updater.blood` over the `Fetcher` seam, whose live layer
+//   is `Fetcher.Live` in `updater_win.blood` (app shell composes the
+//   `http.Client` stack).
 
 struct LiveState {
     audio: AudioPlayerState = audio_player_new()
     mutex_handle: u64 = 0
+    tray_hwnd: u64 = 0
+    tray_icon: u64 = 0
+    tray_visible: bool = false
 }
 
 fn empty_live_state() -> LiveState {
-    LiveState { audio: audio_player_new(), mutex_handle: 0 }
+    LiveState { audio: audio_player_new(), mutex_handle: 0, tray_hwnd: 0, tray_icon: 0, tray_visible: false }
+}
+
+fn tray_icon_candidates() -> Vec<str> {
+    let candidates: Vec<str> = Vec.new()
+    candidates.push("assets\\icons\\icon.ico")
+    candidates.push("blood\\assets\\icons\\icon.ico")
+    candidates
 }
 
 fn live_guard(op: str) fails { HostError } {
@@ -57,7 +71,7 @@ fn shell_open(file: str) needs { WinSys } fails { HostError } {
 
 fn registry_run_key(access: u32) -> (u64, i32) needs { WinSys } fails { HostError } {
     if !(std.os.target() is .Windows) { fail .Unsupported { op: "registry" } }
-    let subkey: Vec<u16> = win_wide_z("Software\\Microsoft\\Windows\\CurrentVersion\\Run")
+    let subkey: Vec<u16> = win_wide_z(WIN_RUN_KEY_PATH)
     let key: u64 = 0
     let rc: i32 = WinSys.reg_open_key_ex(WIN_HKEY_CURRENT_USER, subkey.view_of(), 0, access, mut key)
     (key, rc)
@@ -66,29 +80,92 @@ fn registry_run_key(access: u32) -> (u64, i32) needs { WinSys } fails { HostErro
 pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
     let state: Shared<Mutex<LiveState>> = Shared.new_mutex(empty_live_state())
 
-    // --- Tray: bindings declared; interactive tray is a later phase ---
+    // --- Tray icon + balloon notifications (notify_win.blood) ---
     fn tray_show(tip: str) fails { HostError } {
         live_guard("tray_show")?
-        let _ = tip
-        fail .Unsupported { op: "tray_show" }
+        unwrap_host_result(validate_host_text(tip.clone(), "tray tip"))?
+        win_tray_pump_messages()
+        let hwnd: u64 = state.with_mutex { mut st => st.tray_hwnd }
+        let icon: u64 = state.with_mutex { mut st => st.tray_icon }
+        let visible: bool = state.with_mutex { mut st => st.tray_visible }
+        if hwnd == 0u64 {
+            hwnd = win_tray_ensure_window()?
+        }
+        if icon == 0u64 {
+            icon = win_tray_load_icon(tray_icon_candidates())?
+        }
+        let ok: bool = if visible {
+            win_tray_modify_tip(hwnd, tip.clone())?
+        } else {
+            win_tray_add(hwnd, icon, tip.clone())?
+        }
+        if !ok {
+            fail .Failed { message: "Shell_NotifyIconW tray_show failed" }
+        }
+        state.with_mutex { mut st =>
+            st.tray_hwnd = hwnd
+            st.tray_icon = icon
+            st.tray_visible = true
+        }
+        win_tray_pump_messages()
     }
 
     fn tray_update_tip(tip: str) fails { HostError } {
         live_guard("tray_update_tip")?
-        let _ = tip
-        fail .Unsupported { op: "tray_update_tip" }
+        unwrap_host_result(validate_host_text(tip.clone(), "tray tip"))?
+        let hwnd: u64 = state.with_mutex { mut st => st.tray_hwnd }
+        let visible: bool = state.with_mutex { mut st => st.tray_visible }
+        if !visible || hwnd == 0u64 {
+            fail .Failed { message: "tray icon is not visible" }
+        }
+        if !win_tray_modify_tip(hwnd, tip.clone())? {
+            fail .Failed { message: "Shell_NotifyIconW tray_update_tip failed" }
+        }
+        win_tray_pump_messages()
     }
 
     fn tray_hide() fails { HostError } {
         live_guard("tray_hide")?
-        fail .Unsupported { op: "tray_hide" }
+        let hwnd: u64 = state.with_mutex { mut st => st.tray_hwnd }
+        let visible: bool = state.with_mutex { mut st => st.tray_visible }
+        if visible && hwnd != 0u64 {
+            if !win_tray_remove(hwnd)? {
+                fail .Failed { message: "Shell_NotifyIconW tray_hide failed" }
+            }
+        }
+        state.with_mutex { mut st => st.tray_visible = false }
+        win_tray_pump_messages()
     }
 
-    // --- Notifications: WinRT toasts are a later phase ---
+    // --- Notifications: balloon via the tray icon (NIF_INFO) ---
     fn notify(note: Notification) fails { HostError } {
         live_guard("notify")?
-        let _ = note
-        fail .Unsupported { op: "notify" }
+        unwrap_host_result(validate_host_text(note.title.clone(), "notification title"))?
+        unwrap_host_result(validate_host_text(note.body.clone(), "notification body"))?
+        win_tray_pump_messages()
+        let hwnd: u64 = state.with_mutex { mut st => st.tray_hwnd }
+        let icon: u64 = state.with_mutex { mut st => st.tray_icon }
+        let visible: bool = state.with_mutex { mut st => st.tray_visible }
+        if hwnd == 0u64 {
+            hwnd = win_tray_ensure_window()?
+        }
+        if icon == 0u64 {
+            icon = win_tray_load_icon(tray_icon_candidates())?
+        }
+        if !visible {
+            if !win_tray_add(hwnd, icon, note.title.clone())? {
+                fail .Failed { message: "Shell_NotifyIconW notify (add) failed" }
+            }
+            state.with_mutex { mut st =>
+                st.tray_hwnd = hwnd
+                st.tray_icon = icon
+                st.tray_visible = true
+            }
+        }
+        if !win_tray_notify(hwnd, icon, note.clone())? {
+            fail .Failed { message: "Shell_NotifyIconW balloon failed" }
+        }
+        win_tray_pump_messages()
     }
 
     // --- Audio (MCI, winmm) ---
@@ -207,20 +284,19 @@ pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
     fn autostart_set(enabled: bool, exe_path: str) fails { HostError } {
         live_guard("autostart_set")?
         if enabled {
-            unwrap_host_result(validate_local_path(exe_path))?
+            unwrap_host_result(validate_local_path(exe_path.clone()))?
+            if !win_autostart_exe_path_valid(exe_path.clone()) {
+                fail .InvalidInput { message: "autostart executable path is not registrable" }
+            }
         }
         let (key, open_rc): (u64, i32) = registry_run_key(WIN_KEY_SET_VALUE)?
         if open_rc != 0 || key == 0 {
             fail .Failed { message: "RegOpenKeyExW failed ($open_rc)" }
         }
         defer WinSys.reg_close_key(key)
-        let name: Vec<u16> = win_wide_z("RafiqBlood")
+        let name: Vec<u16> = win_wide_z(WIN_AUTOSTART_VALUE_NAME)
         if enabled {
-            let quoted: std.text.Builder = std.text.Builder.new()
-            quoted.push_str("\"")
-            quoted.push_str(exe_path)
-            quoted.push_str("\"")
-            let data: Vec<u16> = win_wide_z(quoted.finish())
+            let data: Vec<u16> = win_wide_z(win_autostart_command(exe_path.clone()))
             let byte_len: u32 = (data.len() * 2).to_u32()
             let rc: i32 = WinSys.reg_set_value_ex(key, name.view_of(), 0, WIN_REG_SZ, data.view_of(), byte_len)
             if rc != 0 {
@@ -241,7 +317,7 @@ pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
             return false
         }
         defer WinSys.reg_close_key(key)
-        let name: Vec<u16> = win_wide_z("RafiqBlood")
+        let name: Vec<u16> = win_wide_z(WIN_AUTOSTART_VALUE_NAME)
         let buf: Vec<u16> = win_wide_buffer(1024)
         let ty: u32 = 0
         let byte_len: u32 = 2048
@@ -255,7 +331,7 @@ pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
         let units: u64 = byte_len.to_u64() / 2
         let n: u64 = if units < buf.len() { units } else { buf.len() }
         let stored: str = std.utf16.utf16_to_utf8_lossy(buf.view_of()[0..n])
-        stored.contains(exe_path)
+        win_autostart_value_matches(stored, exe_path)
     }
 
     // --- Single instance (kernel32 mutex + user32 focus) ---
@@ -306,7 +382,7 @@ pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
         shell_open(path)?
     }
 
-    // --- Updater: later phase ---
+    // --- Updater: see Fetcher seam (updater.blood / updater_win.blood) ---
     fn updater_check() -> str fails { HostError } {
         live_guard("updater_check")?
         fail .Unsupported { op: "updater_check" }

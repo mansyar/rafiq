@@ -1,0 +1,38 @@
+namespace rafiq.platform;
+
+// Phase 9 Windows-layer pure tests (P9.T1/P9.T3): the HKCU Run-key
+// builders and tray text truncation. These never call Win32 — the
+// live tray/registry effects are manual-smoke territory (see the
+// phase-9 evidence), while every string the FFI layer sends is
+// pinned down here.
+
+test "windows autostart command quotes the exe path" {
+    assert WIN_RUN_KEY_PATH == "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+    assert WIN_AUTOSTART_VALUE_NAME == "RafiqBlood"
+    assert win_autostart_command("C:\\Rafiq\\rafiq.exe") == "\"C:\\Rafiq\\rafiq.exe\""
+    assert win_autostart_command("C:\\Program Files\\Rafiq\\rafiq.exe") == "\"C:\\Program Files\\Rafiq\\rafiq.exe\""
+}
+
+test "windows autostart value matching is exact quoted command" {
+    let exe: str = "C:\\Rafiq\\rafiq.exe"
+    assert win_autostart_value_matches("\"C:\\Rafiq\\rafiq.exe\"", exe.clone())
+    assert win_autostart_value_matches("  \"C:\\Rafiq\\rafiq.exe\"  ", exe.clone())
+    assert !win_autostart_value_matches("\"C:\\Old\\Rafiq\\rafiq.exe\"", exe.clone())
+    assert !win_autostart_value_matches("C:\\Rafiq\\rafiq.exe", exe.clone())
+    assert !win_autostart_value_matches("", exe.clone())
+}
+
+test "windows autostart exe path validation rejects unregistrable paths" {
+    assert win_autostart_exe_path_valid("C:\\Rafiq\\rafiq.exe")
+    assert !win_autostart_exe_path_valid("")
+    assert !win_autostart_exe_path_valid("   ")
+    assert !win_autostart_exe_path_valid("C:\\Rafiq\"quoted\\rafiq.exe")
+}
+
+test "tray text truncation leaves room for the nul terminator" {
+    assert win_tray_truncate("hello", 128u64) == "hello"
+    assert win_tray_truncate("abcdef", 4u64) == "abc"
+    assert win_tray_truncate("abcdef", 1u64) == ""
+    assert win_tray_truncate("abcdef", 0u64) == ""
+    assert win_tray_truncate("", 128u64) == ""
+}

@@ -1,0 +1,578 @@
+namespace rafiq.platform;
+
+// HTTPS updater with SHA-256 verification (P9.T4, FR-19).
+//
+// Rules enforced here:
+// - Checks happen only on explicit user action (this module has no
+//   timers, background polling, or auto-download paths).
+// - The manifest URL is configurable and must be HTTPS (the shared
+//   external-URL validator refuses anything else, including http://).
+// - Download requires explicit consent (`consented: true`).
+// - Bytes land in a `.part` file first; the SHA-256 in the manifest
+//   must match the downloaded bytes before anything is staged under
+//   its final name. Any failure (network, HTTP status, checksum,
+//   read-only/full disk, offline) aborts with a typed `FetchError`
+//   and leaves the running executable untouched — no replacement
+//   file is ever produced on the failure paths.
+// - Applying is apply-on-restart: `updater_prepare_apply` stages a
+//   `<exe>.pending` sibling and `updater_apply_pending` renames it
+//   over the target at startup; if the target is locked (still
+//   running), the pending file stays put and the state remains
+//   `ApplyPendingOnRestart` for the next start.
+//
+// Tests never touch the network or the real executable: they inject
+// `Fetcher.Fake` and, for staging, a temp directory via SystemFs.
+
+/// Placeholder default manifest URL (`.invalid` never resolves). The
+/// app ships a real configurable HTTPS endpoint here at release time;
+/// until then `updater_check` against the default fails cleanly.
+pub const UPDATER_DEFAULT_MANIFEST_URL: str = "https://updates.example.invalid/rafiq/manifest.json"
+
+/// Errors from the updater seam. HTTP status, transport, malformed
+/// manifest, consent, and checksum failures are distinct so the UI
+/// can say exactly why an update did not happen.
+@derive(std.Eq)
+pub enum FetchError {
+    Http { status: u16 },
+    Transport { message: str },
+    Malformed { message: str },
+    ConsentRequired,
+    ChecksumMismatch { expected: str, actual: str },
+}
+
+/// The network seam for the updater. `Fetcher.Live` (win layer) is
+/// backed by the locked first-party `http.Client`; tests use
+/// `Fetcher.Fake`. Keeping fetch behind this service is what makes
+/// the whole updater offline-testable.
+pub service Fetcher {
+    fn fetch_text(url: str) -> str fails { FetchError }
+    fn fetch_bytes(url: str) -> Vec<u8> fails { FetchError }
+}
+
+/// Inspection/control surface for the fake fetcher (mirrors FakeCtrl).
+pub service FetcherCtrl {
+    fn requested_urls() -> Vec<str>
+    fn request_count() -> u64
+    fn clear_requests()
+    fn set_text(url: str, body: str)
+    fn set_bytes(url: str, body: Vec<u8>)
+    fn set_error(url: str, error: FetchError)
+    fn clear_routes()
+}
+
+/// One programmed fake route.
+@derive(std.Eq)
+pub struct FakeFetchRoute {
+    pub url: str,
+    pub text: str,
+    pub bytes: Vec<u8>,
+    pub error: Option<FetchError>,
+}
+
+struct FakeFetcherState {
+    routes: Vec<FakeFetchRoute> = Vec.new()
+    requests: Vec<str> = Vec.new()
+}
+
+fn empty_fake_fetcher_state() -> FakeFetcherState {
+    FakeFetcherState { routes: Vec.new(), requests: Vec.new() }
+}
+
+fn fake_fetch_route_for(routes: Vec<FakeFetchRoute>, url: str) -> Option<FakeFetchRoute> {
+    for route in routes.view_of() {
+        if route.url == url {
+            return .Some(route.clone())
+        }
+    }
+    .None
+}
+
+/// In-memory Fetcher for tests. Records every requested URL, serves
+/// programmed text/bytes/errors, and never touches the network.
+pub layer Fetcher.Fake: Fetcher, FetcherCtrl {
+    let state: Shared<Mutex<FakeFetcherState>> = Shared.new_mutex(empty_fake_fetcher_state())
+
+    fn fetch_text(url: str) -> str fails { FetchError } {
+        let found: Option<FakeFetchRoute> = state.with_mutex { mut st =>
+            st.requests.push(url.clone())
+            fake_fetch_route_for(st.routes.clone(), url.clone())
+        }
+        match found {
+            .Some(route) => {
+                match route.error {
+                    .Some(error) => fail error,
+                    .None => route.text,
+                }
+            }
+            .None => fail .Transport { message: "no fake fetch route for $url" },
+        }
+    }
+
+    fn fetch_bytes(url: str) -> Vec<u8> fails { FetchError } {
+        let found: Option<FakeFetchRoute> = state.with_mutex { mut st =>
+            st.requests.push(url.clone())
+            fake_fetch_route_for(st.routes.clone(), url.clone())
+        }
+        match found {
+            .Some(route) => {
+                match route.error {
+                    .Some(error) => fail error,
+                    .None => route.bytes.clone(),
+                }
+            }
+            .None => fail .Transport { message: "no fake fetch route for $url" },
+        }
+    }
+
+    fn requested_urls() -> Vec<str> {
+        state.with_mutex { mut st => st.requests.clone() }
+    }
+
+    fn request_count() -> u64 {
+        state.with_mutex { mut st => st.requests.len() }
+    }
+
+    fn clear_requests() {
+        state.with_mutex { mut st =>
+            st.requests = Vec.new()
+        }
+    }
+
+    fn set_text(url: str, body: str) {
+        state.with_mutex { mut st =>
+            st.routes.push(FakeFetchRoute { url: url.clone(), text: body.clone(), bytes: Vec.new(), error: .None })
+        }
+    }
+
+    fn set_bytes(url: str, body: Vec<u8>) {
+        state.with_mutex { mut st =>
+            st.routes.push(FakeFetchRoute { url: url.clone(), text: "", bytes: body.clone(), error: .None })
+        }
+    }
+
+    fn set_error(url: str, error: FetchError) {
+        state.with_mutex { mut st =>
+            st.routes.push(FakeFetchRoute { url: url.clone(), text: "", bytes: Vec.new(), error: .Some(error.clone()) })
+        }
+    }
+
+    fn clear_routes() {
+        state.with_mutex { mut st =>
+            st.routes = Vec.new()
+        }
+    }
+}
+
+// --- Manifest + semver ---
+
+/// The update manifest JSON: version, download URL, expected SHA-256
+/// (lowercase hex), and human-readable release notes.
+@derive(std.Eq, std.Json)
+pub struct UpdateManifest {
+    pub version: str,
+    pub url: str,
+    pub sha256: str,
+    pub notes: str,
+}
+
+/// A parsed `major.minor.patch` version.
+@derive(std.Eq, Copy)
+pub struct Semver {
+    pub major: u64,
+    pub minor: u64,
+    pub patch: u64,
+}
+
+fn parse_semver_part(text: str) -> Option<u64> {
+    let trimmed: str = text.trim()
+    if trimmed.is_empty() {
+        return .None
+    }
+    let parsed: Option<i64> = try { Option.Some(std.num.parse_i64(trimmed)?) } catch { Malformed { .. } => Option.None, std.Overflow { .. } => Option.None }
+    match parsed {
+        .Some(value) => {
+            if value < 0i64 {
+                .None
+            } else {
+                .Some(value.to_u64())
+            }
+        }
+        .None => .None,
+    }
+}
+
+/// Parses `major.minor.patch` strictly (extra/missing/non-numeric
+/// parts are rejected; pre-release suffixes are not supported).
+pub fn parse_semver(text: str) -> Option<Semver> {
+    let parts: Vec<str> = text.trim().split(".")
+    if parts.len() != 3u64 {
+        return .None
+    }
+    let major: u64 = match parse_semver_part(parts[0u64].clone()) {
+        .Some(value) => value,
+        .None => return .None,
+    }
+    let minor: u64 = match parse_semver_part(parts[1u64].clone()) {
+        .Some(value) => value,
+        .None => return .None,
+    }
+    let patch: u64 = match parse_semver_part(parts[2u64].clone()) {
+        .Some(value) => value,
+        .None => return .None,
+    }
+    .Some(Semver { major: major, minor: minor, patch: patch })
+}
+
+/// Orders two versions: -1 when `a < b`, 0 when equal, 1 when `a > b`.
+pub fn compare_semver(a: Semver, b: Semver) -> i64 {
+    if a.major != b.major {
+        return if a.major < b.major { -1i64 } else { 1i64 }
+    }
+    if a.minor != b.minor {
+        return if a.minor < b.minor { -1i64 } else { 1i64 }
+    }
+    if a.patch != b.patch {
+        return if a.patch < b.patch { -1i64 } else { 1i64 }
+    }
+    0i64
+}
+
+/// Whether `candidate` is a strictly newer version than `current`.
+pub fn updater_is_newer(candidate: str, current: str) -> bool {
+    match parse_semver(candidate) {
+        .Some(next) => {
+            match parse_semver(current) {
+                .Some(here) => compare_semver(next, here) > 0i64,
+                .None => false,
+            }
+        }
+        .None => false,
+    }
+}
+
+/// Lowercase-hex SHA-256 of `bytes` (same helper shape as domain backup).
+pub fn updater_sha256_hex(bytes: Vec<u8>) -> str {
+    let digest: [u8; 32] = std.crypto.sha256(bytes.view_of())
+    let hex: std.bytes.Bytes = std.bytes.Bytes.new()
+    for index in 0u64..32u64 {
+        let byte: u8 = digest[index]
+        hex.push_byte(updater_hex_digit(byte / 16u8))
+        hex.push_byte(updater_hex_digit(byte % 16u8))
+    }
+    hex.to_str() ?? ""
+}
+
+fn updater_hex_digit(nibble: u8) -> u8 {
+    match nibble {
+        0u8 => 48u8,
+        1u8 => 49u8,
+        2u8 => 50u8,
+        3u8 => 51u8,
+        4u8 => 52u8,
+        5u8 => 53u8,
+        6u8 => 54u8,
+        7u8 => 55u8,
+        8u8 => 56u8,
+        9u8 => 57u8,
+        10u8 => 97u8,
+        11u8 => 98u8,
+        12u8 => 99u8,
+        13u8 => 100u8,
+        14u8 => 101u8,
+        15u8 => 102u8,
+        _ => 48u8,
+    }
+}
+
+fn updater_is_hex(text: str) -> bool {
+    if text.len() == 0u64 {
+        return false
+    }
+    for byte in std.bytes.of_str(text) {
+        let ok: bool = (byte >= 48u8 && byte <= 57u8) || (byte >= 97u8 && byte <= 102u8) || (byte >= 65u8 && byte <= 70u8)
+        if !ok {
+            return false
+        }
+    }
+    true
+}
+
+/// Validates manifest fields. Returns an error message, or "" if valid.
+pub fn updater_validate_manifest(manifest: UpdateManifest) -> str {
+    if parse_semver(manifest.version.clone()).is_none() {
+        return "manifest version is not major.minor.patch"
+    }
+    let expected: str = manifest.sha256.trim().lower()
+    if expected.len() != 64u64 || !updater_is_hex(expected.clone()) {
+        return "manifest sha256 is not 64 hex characters"
+    }
+    if !manifest.url.starts_with("https://") {
+        return "manifest url must be https"
+    }
+    match validate_external_url(manifest.url.clone()) {
+        .Ok(()) => "",
+        .Err(error) => {
+            match error {
+                .InvalidInput { message } => message,
+                .Failed { message } => message,
+                .Unsupported { op } => "unsupported url op $op",
+            }
+        }
+    }
+}
+
+// --- State machine ---
+
+/// Updater states: Idle → Checking → UpToDate | Available →
+/// Downloading → Verifying → Staged → ApplyPendingOnRestart | Error.
+@derive(std.Eq, std.Hash, Copy)
+pub enum UpdateState {
+    Idle,
+    Checking,
+    UpToDate,
+    Available,
+    Downloading,
+    Verifying,
+    Staged,
+    ApplyPendingOnRestart,
+    Error,
+}
+
+/// Events driving `updater_next_state`.
+@derive(std.Eq, std.Hash, Copy)
+pub enum UpdaterEvent {
+    CheckStarted,
+    CheckFoundUpToDate,
+    CheckFoundNewer,
+    DownloadStarted,
+    DownloadFinished,
+    VerifyPassed,
+    VerifyFailed,
+    ApplyPrepared,
+    Failed,
+}
+
+/// Pure transition table. Any (state, event) pair not listed is an
+/// `Error` transition — the machine refuses to improvise.
+pub fn updater_next_state(state: UpdateState, event: UpdaterEvent) -> UpdateState {
+    if event is .Failed {
+        return .Error
+    }
+    match state {
+        .Idle => {
+            match event {
+                .CheckStarted => .Checking,
+                _ => .Error,
+            }
+        }
+        .Checking => {
+            match event {
+                .CheckFoundUpToDate => .UpToDate,
+                .CheckFoundNewer => .Available,
+                _ => .Error,
+            }
+        }
+        .Available => {
+            match event {
+                .DownloadStarted => .Downloading,
+                _ => .Error,
+            }
+        }
+        .Downloading => {
+            match event {
+                .DownloadFinished => .Verifying,
+                _ => .Error,
+            }
+        }
+        .Verifying => {
+            match event {
+                .VerifyPassed => .Staged,
+                .VerifyFailed => .Error,
+                _ => .Error,
+            }
+        }
+        .Staged => {
+            match event {
+                .ApplyPrepared => .ApplyPendingOnRestart,
+                _ => .Error,
+            }
+        }
+        .UpToDate => .Error,
+        .ApplyPendingOnRestart => .Error,
+        .Error => .Error,
+    }
+}
+
+/// Status snapshot shown to the user (state + message + progress).
+@derive(std.Eq)
+pub struct UpdaterStatus {
+    pub state: UpdateState,
+    pub message: str,
+    pub progress_percent: u64,
+}
+
+/// A fresh status in the given state with empty message/progress.
+pub fn updater_status_new(state: UpdateState, message: str) -> UpdaterStatus {
+    UpdaterStatus { state: state, message: message.clone(), progress_percent: 0 }
+}
+
+/// Moves a status through one event, preserving message/progress for
+/// the simple transitions and clearing progress on terminal states.
+pub fn updater_advance(status: UpdaterStatus, event: UpdaterEvent) -> UpdaterStatus {
+    let next: UpdateState = updater_next_state(status.state, event)
+    let progress: u64 = match next {
+        .Staged => 100u64,
+        .UpToDate => 100u64,
+        .Error => 0u64,
+        _ => status.progress_percent,
+    }
+    UpdaterStatus { state: next, message: status.message.clone(), progress_percent: progress }
+}
+
+// --- Check (explicit user action only) ---
+
+fn updater_unsupported_op_message(op: str) -> str {
+    let builder: std.text.Builder = std.text.Builder.new()
+    builder.push_str("unsupported url op ")
+    builder.push_str(op)
+    builder.finish()
+}
+
+fn updater_map_host_error(error: HostError) -> FetchError {
+    match error {
+        .InvalidInput { message } => .Malformed { message: message.clone() },
+        .Failed { message } => .Transport { message: message.clone() },
+        .Unsupported { op } => .Malformed { message: updater_unsupported_op_message(op.clone()) },
+    }
+}
+
+/// Fetches and validates the manifest at `manifest_url` and compares
+/// versions. Returns the resulting status (`Available` with the
+/// manifest when newer, otherwise `UpToDate`) or a typed error.
+/// Callers must invoke this only from an explicit user action.
+pub fn updater_check(manifest_url: str, current_version: str) -> Result<(UpdaterStatus, UpdateManifest), FetchError> needs { Fetcher } {
+    match validate_external_url(manifest_url.clone()) {
+        .Ok(()) => {}
+        .Err(error) => return .Err(updater_map_host_error(error)),
+    }
+    if !manifest_url.starts_with("https://") {
+        return .Err(.Malformed { message: "manifest url must be https" })
+    }
+    let body: str = try { Fetcher.fetch_text(manifest_url.clone())? } catch { err => return .Err(err) }
+    let manifest: UpdateManifest = try { std.json.decode(body)? } catch { _err => return .Err(.Malformed { message: "manifest is not valid JSON" }) }
+    let problem: str = updater_validate_manifest(manifest.clone())
+    if !problem.is_empty() {
+        return .Err(.Malformed { message: problem })
+    }
+    if updater_is_newer(manifest.version.clone(), current_version.clone()) {
+        .Ok((updater_status_new(.Available, "update ${manifest.version} available"), manifest))
+    } else {
+        .Ok((updater_status_new(.UpToDate, "rafiq is up to date"), manifest))
+    }
+}
+
+// --- Download + verify + stage ---
+
+/// Outcome of a download/apply step: status plus the staged path
+/// (empty when nothing was staged).
+@derive(std.Eq)
+pub struct UpdaterOutcome {
+    pub status: UpdaterStatus,
+    pub staged_path: str,
+}
+
+/// File name for a staged update in the destination directory.
+pub fn updater_staged_file_name(version: str) -> str {
+    "rafiq-update-$version.exe".clone()
+}
+
+/// Downloads the manifest's artifact to `<dest>.part`, verifies its
+/// SHA-256, then renames it to its final staged name. Requires
+/// explicit consent. On any failure the `.part` file is removed (best
+/// effort) and a typed error is returned; the current executable is
+/// never touched by this function. Progress: the Fetcher seam buffers
+/// the body, so progress reports 0% while fetching and 100% once
+/// bytes are on disk pending verification (see outcome status).
+pub fn updater_download_and_stage(manifest: UpdateManifest, dest_dir: str, consented: bool) -> Result<UpdaterOutcome, FetchError> needs { Fetcher, std.sys.Fs } {
+    if !consented {
+        return .Err(.ConsentRequired)
+    }
+    match validate_external_url(manifest.url.clone()) {
+        .Ok(()) => {}
+        .Err(error) => return .Err(updater_map_host_error(error)),
+    }
+    if !manifest.url.starts_with("https://") {
+        return .Err(.Malformed { message: "manifest url must be https" })
+    }
+    let bytes: Vec<u8> = try { Fetcher.fetch_bytes(manifest.url.clone())? } catch { err => return .Err(err) }
+    let final_path: str = std.path.join(dest_dir.clone(), updater_staged_file_name(manifest.version.clone()))
+    let part_path: str = "$final_path.part".clone()
+    match try { std.sys.Fs.write(part_path.clone(), bytes.clone())?; true } catch { _err => false } {
+        true => {}
+        false => {
+            let _ = try { std.sys.Fs.remove(part_path.clone())?; true } catch { _err => false }
+            return .Err(.Transport { message: "failed to write update part (disk full or read-only)" })
+        }
+    }
+    let expected: str = manifest.sha256.trim().lower()
+    let actual: str = updater_sha256_hex(bytes.clone())
+    if actual != expected {
+        let _ = try { std.sys.Fs.remove(part_path.clone())?; true } catch { _err => false }
+        return .Err(.ChecksumMismatch { expected: expected, actual: actual })
+    }
+    match try { std.sys.Fs.rename(part_path.clone(), final_path.clone())?; true } catch { _err => false } {
+        true => .Ok(UpdaterOutcome {
+            status: UpdaterStatus { state: .Staged, message: "update staged; applies on restart", progress_percent: 100 },
+            staged_path: final_path,
+        }),
+        false => {
+            let _ = try { std.sys.Fs.remove(part_path.clone())?; true } catch { _err => false }
+            .Err(.Transport { message: "failed to stage verified update" })
+        }
+    }
+}
+
+// --- Apply on restart ---
+
+/// The pending-apply sibling path for a target executable.
+pub fn updater_pending_path(target_exe: str) -> str {
+    "$target_exe.pending".clone()
+}
+
+/// Prepares apply-on-restart: renames the staged update to
+/// `<target>.pending`. Does not touch the running executable.
+pub fn updater_prepare_apply(staged_path: str, target_exe: str) -> Result<UpdaterOutcome, FetchError> needs { std.sys.Fs } {
+    let pending: str = updater_pending_path(target_exe.clone())
+    match try { std.sys.Fs.rename(staged_path.clone(), pending.clone())?; true } catch { _err => false } {
+        true => .Ok(UpdaterOutcome {
+            status: UpdaterStatus { state: .ApplyPendingOnRestart, message: "update will apply on next start", progress_percent: 100 },
+            staged_path: pending,
+        }),
+        false => .Err(.Transport { message: "failed to prepare update apply" }),
+    }
+}
+
+/// Startup-time apply: if `<target>.pending` exists, renames it over
+/// the target. When the target is locked (still running) the rename
+/// fails and the pending file is retained (`ApplyPendingOnRestart`)
+/// for the next start — never a partial overwrite.
+pub fn updater_apply_pending(target_exe: str) -> Result<UpdaterOutcome, FetchError> needs { std.sys.Fs } {
+    let pending: str = updater_pending_path(target_exe.clone())
+    let exists: bool = try { std.sys.Fs.exists(pending.clone())? } catch { _err => false }
+    if !exists {
+        return .Ok(UpdaterOutcome {
+            status: updater_status_new(.Idle, "no pending update to apply"),
+            staged_path: "",
+        })
+    }
+    match try { std.sys.Fs.rename(pending.clone(), target_exe.clone())?; true } catch { _err => false } {
+        true => .Ok(UpdaterOutcome {
+            status: UpdaterStatus { state: .Staged, message: "pending update applied; restart to finish", progress_percent: 100 },
+            staged_path: target_exe.clone(),
+        }),
+        false => .Ok(UpdaterOutcome {
+            status: UpdaterStatus { state: .ApplyPendingOnRestart, message: "update target locked; will apply on next start", progress_percent: 100 },
+            staged_path: pending,
+        }),
+    }
+}

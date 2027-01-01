@@ -1,0 +1,242 @@
+namespace rafiq.platform;
+
+// Portable OS-notification model (P9.T1, FR-16).
+//
+// This file is the platform-neutral half of Windows OS notifications:
+// builders for prayer-due and pre-prayer notifications, a bounded
+// coalescing queue in front of the `Host.notify` service op, and the
+// tray-activation decision mapping. It contains no Win32 calls; the
+// live Windows delivery (tray balloon via `Shell_NotifyIconW`) lives in
+// `win/notify_win.blood` and is reached through the `Host` service, so
+// fake-host tests exercise exactly the code paths the app runs.
+//
+// Queue semantics:
+// - Bounded: at most `NOTIFY_QUEUE_MAX` pending entries. Enqueueing
+//   past the bound drops the oldest pending entry (counted in
+//   `coalesced_count` alongside identifier coalescing) so a long
+//   sleep/clock-jump catch-up can never grow memory without limit.
+// - Coalescing: an entry whose `identifier` matches a pending entry
+//   replaces it in place (Picasso/toast grouping semantics: the newest
+//   text for the same prayer event wins, no duplicate toasts).
+// - FIFO dequeue: `notification_queue_dequeue` removes the oldest.
+
+/// Default bound for the pending-notification queue.
+pub const NOTIFY_QUEUE_MAX: u64 = 8
+
+/// The kind of user-visible notification being built.
+@derive(std.Eq, std.Hash, Copy)
+pub enum NotifyKind {
+    PrayerDue,
+    PrePrayer,
+    Info,
+}
+
+/// A built notification request, before it crosses the Host seam.
+@derive(std.Eq)
+pub struct NotificationRequest {
+    pub kind: NotifyKind,
+    pub title: str,
+    pub body: str,
+    pub identifier: str,
+}
+
+/// Display name for a prayer in notification text ("Fajr", "Dhuhr", ...).
+pub fn notify_prayer_label(prayer: rafiq.domain.LogPrayer) -> str {
+    match prayer {
+        .Fajr => "Fajr",
+        .Dhuhr => "Dhuhr",
+        .Asr => "Asr",
+        .Maghrib => "Maghrib",
+        .Isha => "Isha",
+    }
+}
+
+/// "It's time for Maghrib" notification for a prayer entering now.
+/// `when_label` is a caller-formatted local time (for example "19:24").
+pub fn prayer_due_notification(prayer: rafiq.domain.LogPrayer, when_label: str) -> NotificationRequest {
+    let label: str = notify_prayer_label(prayer)
+    let name: str = rafiq.domain.log_prayer_name(prayer)
+    NotificationRequest {
+        kind: .PrayerDue,
+        title: "Time for $label prayer",
+        body: if when_label.is_empty() { "$label prayer has begun".clone() } else { "$label prayer · $when_label".clone() },
+        identifier: "prayer-due-$name",
+    }
+}
+
+/// Pre-prayer reminder `lead_minutes` before a prayer (lead is clamped
+/// to 1..=60 by the caller/settings sanitizer; 0 never builds one).
+pub fn pre_prayer_notification(prayer: rafiq.domain.LogPrayer, lead_minutes: u64) -> NotificationRequest {
+    let label: str = notify_prayer_label(prayer)
+    let name: str = rafiq.domain.log_prayer_name(prayer)
+    NotificationRequest {
+        kind: .PrePrayer,
+        title: "$label prayer in $lead_minutes min",
+        body: "Get ready — $label is at hand".clone(),
+        identifier: "pre-prayer-$name",
+    }
+}
+
+/// Free-form informational notification (updates available, errors).
+pub fn info_notification(title: str, body: str, identifier: str) -> NotificationRequest {
+    NotificationRequest { kind: .Info, title: title.clone(), body: body.clone(), identifier: identifier.clone() }
+}
+
+/// Crosses the Host seam: the portable request becomes a Host Notification.
+pub fn request_to_host_notification(request: NotificationRequest) -> Notification {
+    Notification {
+        title: request.title.clone(),
+        body: request.body.clone(),
+        identifier: .Some(request.identifier.clone()),
+    }
+}
+
+// --- Bounded coalescing queue ---
+
+/// FIFO pending-notification queue with identifier coalescing.
+@derive(std.Eq)
+pub struct NotificationQueue {
+    pub entries: Vec<NotificationRequest>,
+    pub max_len: u64,
+    pub coalesced_count: u64,
+}
+
+/// A new empty queue with the default bound.
+pub fn notification_queue_new() -> NotificationQueue {
+    NotificationQueue { entries: Vec.new(), max_len: NOTIFY_QUEUE_MAX, coalesced_count: 0 }
+}
+
+/// A new empty queue with a caller-chosen bound (0 means the default).
+pub fn notification_queue_with_max(max_len: u64) -> NotificationQueue {
+    NotificationQueue {
+        entries: Vec.new(),
+        max_len: if max_len == 0u64 { NOTIFY_QUEUE_MAX } else { max_len },
+        coalesced_count: 0,
+    }
+}
+
+/// Number of pending entries.
+pub fn notification_queue_len(queue: NotificationQueue) -> u64 {
+    queue.entries.len()
+}
+
+/// Whether an entry with this identifier is already pending.
+pub fn notification_queue_contains(queue: NotificationQueue, identifier: str) -> bool {
+    for entry in queue.entries.view_of() {
+        if entry.identifier == identifier {
+            return true
+        }
+    }
+    false
+}
+
+/// Enqueues a request. Returns true when an existing pending entry with
+/// the same identifier was replaced (coalesced) or when the oldest
+/// entry had to be dropped to stay within the bound; false for a plain
+/// append. Both coalescing and overflow-drops increment
+/// `coalesced_count` so catch-up storms stay observable.
+pub fn notification_queue_enqueue(queue: NotificationQueue, request: NotificationRequest) -> (bool, NotificationQueue) {
+    let work_queue: NotificationQueue = queue.clone()
+    for index in 0u64..work_queue.entries.len() {
+        if work_queue.entries[index].identifier == request.identifier {
+            work_queue.entries[index] = request.clone()
+            work_queue.coalesced_count = work_queue.coalesced_count + 1u64
+            return (true, work_queue)
+        }
+    }
+    let dropped: bool = false
+    while work_queue.entries.len() >= work_queue.max_len && work_queue.entries.len() > 0u64 {
+        match work_queue.entries.try_remove(0u64) {
+            .Some(_) => {
+                dropped = true
+                work_queue.coalesced_count = work_queue.coalesced_count + 1u64
+            }
+            .None => {}
+        }
+    }
+    work_queue.entries.push(request.clone())
+    (dropped, work_queue)
+}
+
+/// Removes and returns the oldest pending entry, if any, with the
+/// remaining queue.
+pub fn notification_queue_dequeue(queue: NotificationQueue) -> (Option<NotificationRequest>, NotificationQueue) {
+    let work_queue: NotificationQueue = queue.clone()
+    let removed: Option<NotificationRequest> = work_queue.entries.try_remove(0u64)
+    (removed, work_queue)
+}
+
+/// Peeks at the oldest pending entry without removing it.
+pub fn notification_queue_peek(queue: NotificationQueue) -> Option<NotificationRequest> {
+    if queue.entries.len() == 0u64 {
+        return .None
+    }
+    .Some(queue.entries[0u64].clone())
+}
+
+/// Drops every pending entry (for example on stop/dismiss-all).
+pub fn notification_queue_clear(mut queue: NotificationQueue) {
+    queue.entries = Vec.new()
+}
+
+// --- Tray activation (click-to-focus) ---
+
+/// What a tray-icon mouse event should do.
+@derive(std.Eq, std.Hash, Copy)
+pub enum TrayActivation {
+    None,
+    FocusApp,
+    ShowMenu,
+    OpenToday,
+}
+
+// Win32 mouse messages delivered in NOTIFYICONDATA's callback lParam
+// (WM_MOUSEMOVE 0x0200, WM_LBUTTONDOWN 0x0201, WM_LBUTTONUP 0x0202,
+// WM_LBUTTONDBLCLK 0x0203, WM_RBUTTONDOWN 0x0204, WM_RBUTTONUP 0x0205,
+// WM_CONTEXTMENU 0x007B). Kept here as data so the mapping is portable
+// and testable; win/notify_win.blood feeds raw lParam values in.
+
+/// Maps a tray callback mouse message to an activation action. Left
+/// button up focuses the app (the FR-16 click-to-focus path), left
+/// double-click opens Today's view, right button up / context menu
+/// shows the tray menu, everything else (hover, button-down) is inert.
+pub fn tray_activation_for_mouse_message(mouse_message: u32) -> TrayActivation {
+    match mouse_message {
+        0x0202u32 => .FocusApp,
+        0x0203u32 => .OpenToday,
+        0x0205u32 => .ShowMenu,
+        0x007Bu32 => .ShowMenu,
+        _ => .None,
+    }
+}
+
+/// Whether this activation brings the main window forward (FR-16).
+pub fn tray_activation_focuses(activation: TrayActivation) -> bool {
+    activation is .FocusApp || activation is .OpenToday
+}
+
+// --- Dispatch through the Host seam ---
+
+/// Delivers one built request through `Host.notify`. Native errors
+/// (for example typed `Unsupported` on a host without toast support)
+/// propagate unchanged; callers decide whether that is fatal or a
+/// logged gap. Never retries silently.
+pub fn dispatch_notification(request: NotificationRequest) needs { Host } fails { HostError } {
+    Host.notify(request_to_host_notification(request))?
+}
+
+/// Drains the queue through `Host.notify` in FIFO order, returning how
+/// many were delivered. Stops at the first host error (the failing
+/// entry and everything behind it stay queued via the returned queue
+/// state is the caller's copy — see `notification_queue_dequeue`
+/// usage in the scheduler glue, which dequeues only after success).
+pub fn dispatch_queue(queue: NotificationQueue) needs { Host } fails { HostError } {
+    let remaining: NotificationQueue = queue.clone()
+    for entry in queue.entries.view_of() {
+        Host.notify(request_to_host_notification(entry.clone()))?
+        match remaining.entries.try_remove(0u64) {
+            .Some(_) => {}
+            .None => {}
+        }
+    }
+}

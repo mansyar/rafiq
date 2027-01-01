@@ -153,7 +153,7 @@ Three layers implement it:
 
 | Layer | Where | Behaviour |
 | --- | --- | --- |
-| `Host.Live` | `platform/win/win_live.blood` | Real Win32 FFI on Windows; typed `Unsupported` for tray/notifications/updater (see gap below). |
+| `Host.Live` | `platform/win/win_live.blood` | Real Win32 FFI on Windows, including tray icon + balloon notifications (hidden `STATIC` message window, see below). The legacy `updater_check` op stays typed `Unsupported`; the real update flow is the portable updater core over the `Fetcher` seam (`platform/updater.blood`, Live adapter in `platform/win/updater_win.blood`). |
 | `Host.Fake` | `platform/fake.blood` | Recording fake + `FakeCtrl` inspection service; validation identical to Live; one-shot error injection. |
 | `Host.Stub` | `platform/stub.blood` | Every op fails typed `Unsupported`. Selected automatically on non-Windows targets. |
 
@@ -174,22 +174,48 @@ via `mciGetErrorStringW`); external links and path reveal via
 `ShellExecuteW`; single-instance via a named mutex (`CreateMutexW`,
 `ERROR_ALREADY_EXISTS` → already-running) with `FindWindowW` +
 restore/foreground focus for the second launch; launch-at-login via
-`HKCU\...\Run` (`RafiqBlood` value); `data_dir` delegates to the
-portable resolver in `platform/paths.blood`.
+`HKCU\...\Run` (`RafiqBlood` value, quoted exe path); `data_dir`
+delegates to the portable resolver in `platform/paths.blood`; tray
+icon and balloon notifications via `Shell_NotifyIconW` on a hidden
+message-only window (Phase 9, `platform/win/notify_win.blood`).
 
-**Known gap (recorded, not faked):** the interactive tray icon and
-toast notifications are **not** live yet. `Shell_NotifyIconW` /
-`LoadImageW` bindings are declared and compile-checked, but a working
-tray needs a host `HWND` with a message loop and callback dispatch,
-which belong to the future `ui.desktop` shell phase (unavailable in
-Blood 0.0.26 on this host — see "Toolchain gotchas"). Until then
-`Host.Live.tray_*` and `Host.notify` return typed `Unsupported`, while
-the pure tray logic is complete and tested: menu formatting with
-next-prayer countdown, Show/Hide, Stop-adhan and Quit entries
-(`platform/tray.blood`, icon: `assets/icons/tray.png`), and the
-close-to-tray decision with its one-time explainer. Updater checks are
-a later phase; the host operation already exists with fake/stub/Live
-behaviour.
+**Tray and notifications are live since Phase 9** (`platform/win/
+notify_win.blood`): `Host.Live` creates a hidden message-only window
+(parent `HWND_MESSAGE`, built-in `STATIC` class — no `RegisterClassExW`,
+whose `WNDCLASSEXW` wide-string class-name pointer cannot be minted
+from user Blood code), subclasses it with a Blood `@c_fn` WndProc
+(`SetWindowLongPtrW`), adds the tray icon with
+`NIF_MESSAGE | NIF_ICON | NIF_TIP`, and pumps messages cooperatively
+(non-blocking `PeekMessageW`, no extra OS thread) on `tray_*`/`notify`
+calls. Balloons use `NIF_INFO` with title/body. The WndProc maps
+callback mouse messages via `platform/notify.blood`
+(`tray_activation_for_mouse_message`: left-up → focus, left-double →
+open Today, right-up/context → menu) and focuses the window titled
+`Rafiq` (`FindWindowW`/`ShowWindow`/`SetForegroundWindow`) for focus
+activations; everything else goes to `DefWindowProcW`. No modal
+dialogs anywhere. The pure tray logic stays as before: menu
+formatting with next-prayer countdown, Show/Hide, Stop-adhan and
+Quit entries (`platform/tray.blood`), and the close-to-tray decision
+with its one-time explainer. Recorded gaps: the icon path resolves
+relative to the working directory (`assets\icons\icon.ico`, then
+`blood\assets\icons\icon.ico`) until packaging embeds it; interactive
+click behaviour is covered by mapping tests plus the manual smoke
+checklist below, not by automated UI tests.
+
+**Scheduling, autostart and updater cores (Phase 9):** the portable
+scheduler (`platform/scheduler.blood`) turns prayer times +
+settings + an injected `now` into pre-prayer/prayer-due events
+behind a persisted watermark (`scheduler.watermark_secs` store key),
+so restarts never replay or skip silently; stop only halts current
+playback. Autostart policy (`platform/autostart.blood` +
+`platform/win/autostart_win.blood`) is idempotent and off by
+default. The updater (`platform/updater.blood`) checks a
+configurable HTTPS JSON manifest only on explicit user action,
+verifies SHA-256 before staging a `.part` download, and applies on
+restart via a pending sibling rename; every failure aborts without
+touching the running executable. The app shell still has to compose
+`Fetcher.Live` (`platform/win/updater_win.blood`, needs
+`http.Client`) and drive the scheduler loop.
 
 Manual Windows smoke checklist (run `build/rafiq.exe` twice):
 
@@ -201,6 +227,13 @@ Manual Windows smoke checklist (run `build/rafiq.exe` twice):
    typed `Failed` with the MCI error text instead of crashing.
 3. Links: `open_url("https://example.com")` opens the browser;
    `reveal_path` opens Explorer.
-4. Tray/close-to-tray/notifications/updater: currently typed
-   `Unsupported` on Live (gap above) — verify the app degrades
-   gracefully and shows no tray icon until the shell phase lands.
+4. Tray/notifications (Phase 9, needs a build wired to `Host.Live`):
+   tray icon appears with the next-prayer tooltip; `notify` shows a
+   balloon; left-clicking the tray icon focuses the `Rafiq` window;
+   right-click is reserved for the shell menu. Icon must resolve
+   from `assets\icons\icon.ico` relative to the working directory.
+5. Updater manual smoke (never in automated tests): point the
+   manifest URL at a test HTTPS host serving
+   `{version,url,sha256,notes}`; check → consent → download verifies
+   SHA-256 → staged file appears; restart applies it. Corrupt the
+   checksum and confirm the run aborts with the exe untouched.

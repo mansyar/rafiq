@@ -146,23 +146,27 @@
 - **Covers:** FR-5, FR-9, FR-10, FR-11, AC-2, AC-5, AC-6, AC-8, AC-9
 - **Touches:** `blood/ui/today.blood`, `blood/ui/onboarding.blood`, `blood/ui/calendar.blood`, `blood/ui/today_controller.blood`
 - **Verification:** `cd blood && blood check && blood lint && blood test`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P5.T1: Today screen** - covers: FR-5, FR-10, AC-6
-  - [ ] **P5.T1.1:** Render location/timezone header, next-prayer hero with countdown, full daily schedule with active/next/past states, and calculation-method summary.
-  - [ ] **P5.T1.2:** Render daily ayah/hadith card, upcoming observances strip, and Continue-reading card linking to the reader (placeholder until Phase 6).
-  - [ ] **P5.T1.3:** Add headless UI tests for content states, EN/ID rendering, and empty/loading/error states.
-- [ ] **P5.T2: Prayer prompt and pre-prayer/adhan state controller** - covers: FR-5, FR-16, AC-6
-  - [ ] **P5.T2.1:** Implement a pure time-driven controller computing next prayer, reminder eligibility (per-prayer switch, pre-prayer lead 1-60), pre-prayer prompt state, adhan-playing indicator state, and Stop/dismiss behavior that only affects current playback and never logs prayers or cancels future reminders.
-  - [ ] **P5.T2.2:** Wire the in-window adhan banner/indicator with a Stop control and simulated clock tests across prayer, pre-prayer, and midnight boundaries.
-- [ ] **P5.T3: Calendar screen** - covers: FR-9, AC-8, AC-5
-  - [ ] **P5.T3.1:** Render month grid with Gregorian and Hijri dates, today marker, observance markers, prev/next/today navigation, and selected-day details.
-  - [ ] **P5.T3.2:** Add headless tests for month navigation, conversion consistency, and observance markers.
-- [ ] **P5.T4: Onboarding flow** - covers: FR-11, AC-9, AC-5
-  - [ ] **P5.T4.1:** Implement first-run onboarding steps (language, location search/manual coordinates, calculation method with explanations, summary/start) with skip using trustworthy defaults (MWL, Umm al-Qura, language from setting/fallback).
-  - [ ] **P5.T4.2:** Persist choices, expose re-run from Settings entry point, and add headless tests for full flow, skip flow, validation errors, and persistence.
-- [ ] **P5.T5: Screen integration tests** - covers: AC-5, AC-6
-  - [ ] **P5.T5.1:** Add integrated headless tests covering Today -> Calendar -> Onboarding/Settings navigation, EN/ID strings, and keyboard/accessibility checks for these screens.
+**Result:** verified
+**Checkpoint:** 5a3f987
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-5.md
+
+- [x] **P5.T1: Today screen** - covers: FR-5, FR-10, AC-6
+  - [x] **P5.T1.1:** Render location/timezone header, next-prayer hero with countdown, full daily schedule with active/next/past states, and calculation-method summary.
+  - [x] **P5.T1.2:** Render daily ayah/hadith card, upcoming observances strip, and Continue-reading card linking to the reader (placeholder until Phase 6).
+  - [x] **P5.T1.3:** Add headless UI tests for content states, EN/ID rendering, and empty/loading/error states.
+- [x] **P5.T2: Prayer prompt and pre-prayer/adhan state controller** - covers: FR-5, FR-16, AC-6
+  - [x] **P5.T2.1:** Implement a pure time-driven controller computing next prayer, reminder eligibility (per-prayer switch, pre-prayer lead 1-60), pre-prayer prompt state, adhan-playing indicator state, and Stop/dismiss behavior that only affects current playback and never logs prayers or cancels future reminders.
+  - [x] **P5.T2.2:** Wire the in-window adhan banner/indicator with a Stop control and simulated clock tests across prayer, pre-prayer, and midnight boundaries.
+- [x] **P5.T3: Calendar screen** - covers: FR-9, AC-8, AC-5
+  - [x] **P5.T3.1:** Render month grid with Gregorian and Hijri dates, today marker, observance markers, prev/next/today navigation, and selected-day details.
+  - [x] **P5.T3.2:** Add headless tests for month navigation, conversion consistency, and observance markers.
+- [x] **P5.T4: Onboarding flow** - covers: FR-11, AC-9, AC-5
+  - [x] **P5.T4.1:** Implement first-run onboarding steps (language, location search/manual coordinates, calculation method with explanations, summary/start) with skip using trustworthy defaults (MWL, Umm al-Qura, language from setting/fallback).
+  - [x] **P5.T4.2:** Persist choices, expose re-run from Settings entry point, and add headless tests for full flow, skip flow, validation errors, and persistence.
+- [x] **P5.T5: Screen integration tests** - covers: AC-5, AC-6
+  - [x] **P5.T5.1:** Add integrated headless tests covering Today -> Calendar -> Onboarding/Settings navigation, EN/ID strings, and keyboard/accessibility checks for these screens.
 
 ## Phase 6: Quran Reader, Search, Bookmarks, Notes, and Progress UI
 

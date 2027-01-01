@@ -1,0 +1,322 @@
+namespace rafiq.recitation
+
+// Phase 10 (P10.T2): recitation + adhan playback controller.
+//
+// Pure state transitions live here so the reader UI can drive them
+// without any platform handle; the `needs { rafiq.platform.Host }`
+// runners adapt a `PlaybackState` onto the host audio service
+// (open/play/pause/resume/stop/close/set_volume/set_rate/seek).
+// Playback only ever opens files that are already in the permanent
+// cache (`is_cached`); downloading is the download controller's job
+// (`ensure_cached`), so a missing ayah surfaces as `NotCached`
+// instead of a surprise network call from the player.
+//
+// Speed presets are the domain presets (0.75x..2x) expressed to the
+// host as rate_x1000 (750..2000). Repeat ayah/surah and auto-advance
+// are pure transitions (`on_ayah_finished`); surah 114 simply stops.
+// The last played position per surah is persisted through
+// `store.put_recitation_state`.
+
+/// What is loaded in the (single) host audio player.
+@derive(std.Eq, Copy)
+pub enum PlaybackKind {
+    Recitation,
+    Adhan,
+}
+
+/// Controller-side playback status.
+@derive(std.Eq, Copy)
+pub enum PlaybackStatus {
+    Idle,
+    Playing,
+    Paused,
+    Stopped,
+}
+
+/// Errors from the playback controller.
+@derive(std.Eq)
+pub enum PlaybackError {
+    HostFailed { detail: str },
+    NotCached { global_ayah: u32 },
+    Invalid { message: str },
+    StoreFailed { detail: str },
+}
+
+pub fn playback_error_message(error: PlaybackError) -> str {
+    match error {
+        .HostFailed { detail } => detail.clone(),
+        .NotCached { global_ayah } => "ayah $global_ayah is not downloaded yet",
+        .Invalid { message } => message.clone(),
+        .StoreFailed { detail } => detail.clone(),
+    }
+}
+
+/// Complete playback controller state (plain values only).
+@derive(std.Eq)
+pub struct PlaybackState {
+    pub kind: PlaybackKind,
+    pub status: PlaybackStatus,
+    pub surah_id: u8,
+    pub global_ayah: u32,
+    pub file_path: str,
+    pub volume_0_100: u32,
+    pub rate_x1000: u32,
+}
+
+pub fn playback_new() -> PlaybackState {
+    PlaybackState {
+        kind: .Recitation,
+        status: .Idle,
+        surah_id: 0u8,
+        global_ayah: 0u32,
+        file_path: "",
+        volume_0_100: 100u32,
+        rate_x1000: 1000u32,
+    }
+}
+
+/// Accepted speed presets in thousandths (0.75x, 1x, 1.25x, 1.5x, 2x).
+pub fn recitation_rate_presets_x1000() -> Vec<u32> {
+    let presets: Vec<u32> = Vec.new()
+    presets.push(750u32)
+    presets.push(1000u32)
+    presets.push(1250u32)
+    presets.push(1500u32)
+    presets.push(2000u32)
+    presets
+}
+
+/// Index of `rate_x1000` in the preset list, if it is a preset.
+pub fn speed_preset_index(rate_x1000: u32) -> Option<u64> {
+    let presets: Vec<u32> = recitation_rate_presets_x1000()
+    let idx: u64 = 0u64
+    for preset in presets.view_of() {
+        if preset == rate_x1000 { return .Some(idx) }
+        idx = idx + 1u64
+    }
+    .None
+}
+
+/// Normalize a settings speed (f64 multiplier) to a preset rate_x1000.
+pub fn rate_x1000_for_speed(speed: f64) -> u32 {
+    let normalized: f64 = rafiq.domain.normalize_recitation_speed(speed)
+    (normalized * 1000.0).to_u32()
+}
+
+/// Clamp any rate into the recitation preset range 750..2000.
+pub fn clamp_recitation_rate(rate_x1000: u32) -> u32 {
+    std.num.clamp(rate_x1000, 750u32, 2000u32)
+}
+
+/// The ayah after `global_ayah` within the same surah, if any.
+pub fn next_ayah(global_ayah: u32, surah_id: u8) -> Option<u32> {
+    let start: u32 = rafiq.domain.surah_start_global(surah_id)?
+    let count: u32 = (rafiq.domain.mushaf_surah_ayah_count(surah_id)?).to_u32()
+    if global_ayah < start || global_ayah >= start + count { return .None }
+    if global_ayah + 1u32 < start + count { .Some(global_ayah + 1u32) } else { .None }
+}
+
+/// Which global ayah should play after the current one finishes:
+/// repeat-ayah loops, repeat-surah wraps to the surah start, and
+/// auto-advance moves to the next ayah (stopping after ayah 114's
+/// last ayah because `next_ayah` returns None there).
+pub fn ayah_after_finish(state: PlaybackState, repeat_mode: rafiq.domain.RepeatMode, auto_advance: bool) -> Option<u32> {
+    if state.global_ayah == 0u32 { return .None }
+    match repeat_mode {
+        .Ayah => .Some(state.global_ayah),
+        .Surah => rafiq.domain.surah_start_global(state.surah_id),
+        .Off => {
+            if auto_advance { next_ayah(state.global_ayah, state.surah_id) } else { .None }
+        }
+    }
+}
+
+/// Pure transition for "the current ayah finished playing".
+pub fn on_ayah_finished(state: PlaybackState, repeat_mode: rafiq.domain.RepeatMode, auto_advance: bool) -> PlaybackState {
+    match ayah_after_finish(state.clone(), repeat_mode, auto_advance) {
+        .Some(next_global) => PlaybackState {
+            kind: state.kind,
+            status: .Playing,
+            surah_id: state.surah_id,
+            global_ayah: next_global,
+            file_path: "",
+            volume_0_100: state.volume_0_100,
+            rate_x1000: state.rate_x1000,
+        },
+        .None => PlaybackState {
+            kind: state.kind,
+            status: .Stopped,
+            surah_id: state.surah_id,
+            global_ayah: state.global_ayah,
+            file_path: state.file_path.clone(),
+            volume_0_100: state.volume_0_100,
+            rate_x1000: state.rate_x1000,
+        },
+    }
+}
+
+/// Pure "start playing this ayah" transition.
+pub fn playback_start(state: PlaybackState, surah_id: u8, global_ayah: u32, file_path: str, volume_0_100: u32, rate_x1000: u32) -> PlaybackState {
+    PlaybackState {
+        kind: .Recitation,
+        status: .Playing,
+        surah_id: surah_id,
+        global_ayah: global_ayah,
+        file_path: file_path.clone(),
+        volume_0_100: volume_0_100,
+        rate_x1000: clamp_recitation_rate(rate_x1000),
+    }
+}
+
+fn host_error_detail(error: rafiq.platform.HostError) -> str {
+    match error {
+        .Unsupported { .. } => "audio playback is not supported on this platform",
+        .InvalidInput { message } => message.clone(),
+        .Failed { message } => message.clone(),
+    }
+}
+
+fn host_fail(error: rafiq.platform.HostError) -> PlaybackError {
+    .HostFailed { detail: host_error_detail(error) }
+}
+
+/// Persist the per-surah last played position.
+pub fn persist_position(state: PlaybackState, now_stamp: str) -> () needs { sql.Db } fails { PlaybackError } {
+    if state.surah_id == 0u8 || state.global_ayah == 0u32 { return () }
+    let _saved: rafiq.store.RecitationState = try { rafiq.store.put_recitation_state(state.surah_id, state.global_ayah, now_stamp.clone())? } catch { e => fail .StoreFailed { detail: rafiq.store.store_error_message(e) } }
+    ()
+}
+
+/// Play the ayah described by `state` from the permanent cache.
+/// Fails with `NotCached` when the file is not on disk yet — the
+/// caller is expected to `ensure_cached` first. Applies the
+/// settings volume and speed preset to the host player.
+pub fn play_recitation(cache_dir: str, state: PlaybackState, settings: rafiq.domain.AppSettings, now_stamp: str) -> PlaybackState needs { rafiq.platform.Host, sql.Db, std.sys.Fs } fails { PlaybackError } {
+    if state.global_ayah == 0u32 {
+        fail .Invalid { message: "no ayah selected for playback" }
+    }
+    let cached: bool = try { is_cached(cache_dir.clone(), state.global_ayah)? } catch { e => fail .StoreFailed { detail: recitation_error_message(e) } }
+    if !cached {
+        fail .NotCached { global_ayah: state.global_ayah }
+    }
+    let file_path: str = std.path.join(cache_dir.clone(), rafiq.domain.recitation_cache_path(state.global_ayah))
+    let volume: u32 = std.num.clamp(settings.volume, 0u64, 100u64).to_u32()
+    let rate: u32 = rate_x1000_for_speed(settings.recitation_speed)
+    try { rafiq.platform.Host.audio_open(file_path.clone())? } catch { e => fail host_fail(e) }
+    try { rafiq.platform.Host.audio_set_volume(volume)? } catch { e => fail host_fail(e) }
+    try { rafiq.platform.Host.audio_set_rate(rate)? } catch { e => fail host_fail(e) }
+    try { rafiq.platform.Host.audio_play()? } catch { e => fail host_fail(e) }
+    let started: PlaybackState = playback_start(state.clone(), state.surah_id, state.global_ayah, file_path.clone(), volume, rate)
+    persist_position(started.clone(), now_stamp.clone())?
+    started
+}
+
+pub fn pause_playback(state: PlaybackState) -> PlaybackState needs { rafiq.platform.Host } fails { PlaybackError } {
+    try { rafiq.platform.Host.audio_pause()? } catch { e => fail host_fail(e) }
+    PlaybackState {
+        kind: state.kind,
+        status: .Paused,
+        surah_id: state.surah_id,
+        global_ayah: state.global_ayah,
+        file_path: state.file_path.clone(),
+        volume_0_100: state.volume_0_100,
+        rate_x1000: state.rate_x1000,
+    }
+}
+
+pub fn resume_playback(state: PlaybackState) -> PlaybackState needs { rafiq.platform.Host } fails { PlaybackError } {
+    try { rafiq.platform.Host.audio_resume()? } catch { e => fail host_fail(e) }
+    PlaybackState {
+        kind: state.kind,
+        status: .Playing,
+        surah_id: state.surah_id,
+        global_ayah: state.global_ayah,
+        file_path: state.file_path.clone(),
+        volume_0_100: state.volume_0_100,
+        rate_x1000: state.rate_x1000,
+    }
+}
+
+/// Stop and close whatever is loaded. This stops only the current
+/// playback; the scheduler keeps later prayers scheduled.
+pub fn stop_playback(state: PlaybackState) -> PlaybackState needs { rafiq.platform.Host } fails { PlaybackError } {
+    try { rafiq.platform.Host.audio_stop()? } catch { e => fail host_fail(e) }
+    try { rafiq.platform.Host.audio_close()? } catch { e => fail host_fail(e) }
+    PlaybackState {
+        kind: state.kind,
+        status: .Stopped,
+        surah_id: state.surah_id,
+        global_ayah: state.global_ayah,
+        file_path: state.file_path.clone(),
+        volume_0_100: state.volume_0_100,
+        rate_x1000: state.rate_x1000,
+    }
+}
+
+/// Handle the host signalling "current ayah finished": advance per
+/// repeat/auto-advance, opening the next cached ayah and persisting
+/// its position. When the next ayah is not downloaded yet the
+/// controller parks in `Paused` on that ayah (status queryable by
+/// the UI) and the caller runs `ensure_cached` + `play_recitation`.
+/// When there is no next ayah (incl. end of surah 114) playback stops.
+pub fn advance_after_ayah(cache_dir: str, state: PlaybackState, settings: rafiq.domain.AppSettings, now_stamp: str) -> PlaybackState needs { rafiq.platform.Host, sql.Db, std.sys.Fs } fails { PlaybackError } {
+    let next_state: PlaybackState = on_ayah_finished(state.clone(), settings.repeat_mode, settings.auto_advance)
+    match next_state.status {
+        .Stopped => {
+            let stopped: PlaybackState = try { stop_playback(state.clone())? } catch { e => fail e }
+            stopped
+        }
+        .Playing => {
+            let cached: bool = try { is_cached(cache_dir.clone(), next_state.global_ayah)? } catch { e => fail .StoreFailed { detail: recitation_error_message(e) } }
+            if cached {
+                let played: PlaybackState = try { play_recitation(cache_dir.clone(), next_state.clone(), settings.clone(), now_stamp.clone())? } catch { e => fail e }
+                played
+            } else {
+                PlaybackState {
+                    kind: next_state.kind,
+                    status: .Paused,
+                    surah_id: next_state.surah_id,
+                    global_ayah: next_state.global_ayah,
+                    file_path: "",
+                    volume_0_100: next_state.volume_0_100,
+                    rate_x1000: next_state.rate_x1000,
+                }
+            }
+        }
+        .Idle => next_state.clone(),
+        .Paused => next_state.clone(),
+    }
+}
+
+/// Play the adhan `source` at `volume_0_100` (0..100). Used both for
+/// the real adhan and for the settings volume preview; the preview
+/// caller stops it with `stop_playback`, exactly like recitation.
+pub fn play_adhan(source: str, volume_0_100: u32) -> PlaybackState needs { rafiq.platform.Host } fails { PlaybackError } {
+    match rafiq.platform.validate_volume(volume_0_100) {
+        .Ok(()) => (),
+        .Err(e) => fail host_fail(e),
+    }
+    try { rafiq.platform.Host.audio_open(source.clone())? } catch { e => fail host_fail(e) }
+    try { rafiq.platform.Host.audio_set_volume(volume_0_100)? } catch { e => fail host_fail(e) }
+    try { rafiq.platform.Host.audio_set_rate(1000u32)? } catch { e => fail host_fail(e) }
+    try { rafiq.platform.Host.audio_play()? } catch { e => fail host_fail(e) }
+    PlaybackState {
+        kind: .Adhan,
+        status: .Playing,
+        surah_id: 0u8,
+        global_ayah: 0u32,
+        file_path: source.clone(),
+        volume_0_100: volume_0_100,
+        rate_x1000: 1000u32,
+    }
+}
+
+/// Whether the given host snapshot reports audible playback.
+pub fn snapshot_is_playing(snapshot: rafiq.platform.AudioSnapshot) -> bool {
+    match snapshot.state {
+        .Playing => true,
+        .Empty => false,
+        .Stopped => false,
+        .Paused => false,
+    }
+}

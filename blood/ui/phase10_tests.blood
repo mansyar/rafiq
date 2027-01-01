@@ -1,0 +1,233 @@
+namespace rafiq.ui.phase10_tests
+
+// Phase 10 (P10.T3/P10.T6) integrated headless scenarios: reader
+// recitation controls in EN + ID, download/state reflection through
+// the shell message policy, delete-while-playing protection at both
+// the ayah and surah level, follow-scroll advance + progress
+// persistence, and Settings volume preview / updater / autostart
+// note wiring. Everything runs through the pure AppState/apply_msg
+// policy plus the harness; no platform handles.
+
+fn p10_key(id: str) -> ui.Id {
+    ui.key("root").child("main").child("content").child(id)
+}
+
+fn p10_ayah(number: u16) -> rafiq.domain.Ayah {
+    rafiq.domain.Ayah {
+        number: number,
+        arabic: "بِسْمِ ٱللَّهِ ${number}",
+        sahih: "Rowwad mercy ${number}",
+        clear: "Clear compassion ${number}",
+        kemenag: "Kemenag teks ${number}",
+    }
+}
+
+fn p10_surah(id: u8, count: u16) -> rafiq.domain.Surah {
+    let ayahs: Vec<rafiq.domain.Ayah> = Vec.new()
+    let n: u16 = 1u16
+    while n <= count {
+        ayahs.push(p10_ayah(n))
+        n = n + 1u16
+    }
+    rafiq.domain.Surah {
+        id: id,
+        name_ar: "البقرة",
+        name_transliteration: "Al-Baqarah",
+        name_en: "The Cow",
+        name_id: "Sapi Betina",
+        ayah_count: count,
+        revelation_type: "medinan",
+        ayahs: ayahs,
+    }
+}
+
+fn p10_app() -> rafiq.ui.shell.AppState {
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    app.screen = rafiq.ui.shell.Screen.QuranReader
+    app.onboarded = true
+    let surahs: Vec<rafiq.domain.Surah> = Vec.new()
+    surahs.push(p10_surah(2u8, 286u16))
+    app.quran_surahs = surahs
+    app.reader_surah = 2u64
+    app.reader_ayah = 1u64
+    app
+}
+
+fn p10_entry(global_ayah: u32) -> rafiq.domain.RecitationCacheEntry {
+    rafiq.domain.RecitationCacheEntry {
+        global_ayah: global_ayah,
+        file_path: rafiq.domain.recitation_cache_path(global_ayah),
+        size_bytes: 100u64,
+        fetched_at: "2026-12-01T11:00:00Z",
+    }
+}
+
+test "build_vm maps globals and prefers explicit status over cache state" {
+    let c: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let settings: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+    let entries: Vec<rafiq.domain.RecitationCacheEntry> = Vec.new()
+    entries.push(p10_entry(8u32))
+    assert rafiq.ui.recitation.global_for(2u64, 1u64) == 8u32
+    assert rafiq.ui.recitation.global_for(114u64, 6u64) == 6236u32
+    assert rafiq.ui.recitation.global_for(0u64, 1u64) == 0u32
+    assert rafiq.ui.recitation.global_for(2u64, 0u64) == 0u32
+    assert rafiq.ui.recitation.global_for(115u64, 1u64) == 0u32
+    let cached: rafiq.ui.recitation.RecitationVm = rafiq.ui.recitation.build_vm(c.clone(), settings.clone(), entries.clone(), 0u32, 2u64, 1u64, false, "", false)
+    assert cached.global_ayah == 8u32
+    assert cached.cached
+    assert cached.status_text == c.recitation_cached.clone()
+    let missing: rafiq.ui.recitation.RecitationVm = rafiq.ui.recitation.build_vm(c.clone(), settings.clone(), entries.clone(), 0u32, 2u64, 2u64, false, "", false)
+    assert !missing.cached
+    assert missing.status_text == c.recitation_missing.clone()
+    let busy: rafiq.ui.recitation.RecitationVm = rafiq.ui.recitation.build_vm(c.clone(), settings.clone(), entries.clone(), 0u32, 2u64, 2u64, true, "", false)
+    assert busy.status_text == c.recitation_downloading.clone()
+    let explicit: rafiq.ui.recitation.RecitationVm = rafiq.ui.recitation.build_vm(c.clone(), settings.clone(), entries.clone(), 8u32, 2u64, 1u64, true, "custom status", true)
+    assert explicit.status_text == "custom status"
+    assert explicit.playing
+    assert rafiq.ui.recitation.repeat_label(c.clone(), rafiq.domain.RepeatMode.Ayah) == c.settings_repeat_ayah.clone()
+    assert rafiq.ui.recitation.entries_without_global(entries.clone(), 8u32).len() == 0u64
+    assert rafiq.ui.recitation.entries_without_global(entries.clone(), 9u32).len() == 1u64
+}
+
+test "reader recitation panel reflects download flow and speed presets in EN" {
+    let app: rafiq.ui.shell.AppState = p10_app()
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app.clone(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, p10_key("recitation_title"))
+    assert rafiq.ui.harness.speak(h, p10_key("recitation_title")).contains("Recitation audio")
+    assert rafiq.ui.harness.node_exists(h, p10_key("recitation_controls").child("recitation_download"))
+    assert !rafiq.ui.harness.node_exists(h, p10_key("recitation_controls").child("recitation_delete"))
+    assert rafiq.ui.harness.speak(h, p10_key("recitation_controls").child("recitation_cache_state")).contains("Audio not downloaded")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationDownloadCurrent)
+    assert h.app.recitation_downloading
+    let _k2: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, p10_key("recitation_controls").child("recitation_downloading"))
+    app = h.app.clone()
+    assert app.recitation_status == "Downloading audio…"
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationDownloadDone(true))
+    assert !h.app.recitation_downloading
+    assert h.app.recitation_status == "Audio available offline"
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationSetSpeed(1.5))
+    assert h.app.settings.recitation_speed == 1.5
+    let _k3: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.speak(h, p10_key("recitation_speed_label")).contains("1.5x")
+    app = h.app.clone()
+    assert app.reader_ayah == 1u64
+}
+
+test "delete current ayah is blocked while playing and allowed after stop" {
+    let app: rafiq.ui.shell.AppState = p10_app()
+    app.cache_entries.push(p10_entry(8u32))
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app.clone(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, p10_key("recitation_controls").child("recitation_delete"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderPlay)
+    assert h.app.follow.playing
+    assert h.app.recitation_active_global == 8u32
+    assert h.app.recitation_status == "Audio available offline"
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationDeleteCurrent)
+    assert h.app.recitation_status == "Stop playback before deleting this audio"
+    assert h.app.cache_entries.len() == 1u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderStopRecitation)
+    assert h.app.recitation_active_global == 0u32
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationDeleteCurrent)
+    assert h.app.cache_entries.len() == 0u64
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    assert h.app.recitation_status == en.cache_deleted.clone()
+    app = h.app.clone()
+    assert app.reader_surah == 2u64
+}
+
+test "surah cache delete is blocked while an ayah of that surah plays" {
+    let app: rafiq.ui.shell.AppState = p10_app()
+    app.cache_entries.push(p10_entry(8u32))
+    app.cache_entries.push(p10_entry(9u32))
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app.clone(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderPlay)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.CacheDeleteSurah(2u64))
+    assert h.app.cache_status == "Stop playback before deleting this audio"
+    assert h.app.cache_entries.len() == 2u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderStopRecitation)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.CacheDeleteSurah(2u64))
+    assert h.app.cache_entries.len() == 0u64
+    app = h.app.clone()
+    assert app.reader_ayah == 1u64
+}
+
+test "recitation advance follows playback and persists per-surah progress" {
+    let app: rafiq.ui.shell.AppState = p10_app()
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app.clone(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderPlay)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationAdvance { surah: 2u64, ayah: 3u64 })
+    assert h.app.reader_ayah == 3u64
+    assert h.app.recitation_active_global == 10u32
+    let progress: Option<rafiq.domain.QuranProgress> = rafiq.domain.get_progress(h.app.notes.clone(), 2u8)
+    match progress {
+        .Some(entry) => assert entry.last_ayah == 3u16,
+        .None => assert false,
+    }
+    let _k2: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, p10_key("ayah_3").child("ayah_3"))
+}
+
+test "settings wires volume preview updater status and autostart note in EN" {
+    let app: rafiq.ui.shell.AppState = p10_app()
+    app.screen = rafiq.ui.shell.Screen.Settings
+    app.settings.volume = 55u64
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app.clone(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, p10_key("settings_volume_preview"))
+    assert rafiq.ui.harness.node_exists(h, p10_key("settings_updates").child("settings_update_check"))
+    assert rafiq.ui.harness.node_exists(h, p10_key("settings_updates").child("settings_update_download"))
+    assert rafiq.ui.harness.speak(h, p10_key("settings_updates").child("settings_update_check")).contains("Check for updates")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SettingsPreviewVolume)
+    assert h.app.set_status == "Preview volume: 55%"
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SettingsCheckUpdates)
+    assert h.app.set_status == "Check for updates"
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SettingsDownloadUpdate)
+    assert h.app.set_status == "Download update"
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SettingsUpdateDone("Staged update ready"))
+    assert h.app.set_status == "Staged update ready"
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.AutostartNote(en.settings_autostart_unsupported.clone()))
+    let _k2: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, p10_key("settings_autostart_note"))
+    assert rafiq.ui.harness.speak(h, p10_key("settings_autostart_note")).contains(en.settings_autostart_unsupported.clone())
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SettingsToggleAutostart)
+    assert h.app.set_autostart_note == ""
+    app = h.app.clone()
+    assert app.settings.volume == 55u64
+}
+
+test "reader recitation panel renders Indonesian labels" {
+    let app: rafiq.ui.shell.AppState = p10_app()
+    app.locale = rafiq.ui.i18n.Locale.Id
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app.clone(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.speak(h, p10_key("recitation_title")).contains("Audio tilawah")
+    assert rafiq.ui.harness.speak(h, p10_key("recitation_controls").child("recitation_download")).contains("Unduh audio ayat ini")
+    assert rafiq.ui.harness.speak(h, p10_key("recitation_controls").child("recitation_cache_state")).contains("Audio belum diunduh")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationDownloadCurrent)
+    let _k2: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.speak(h, p10_key("recitation_controls").child("recitation_downloading")).contains("Mengunduh audio")
+    app = h.app.clone()
+    assert app.recitation_downloading
+}
+
+test "integrated scenario EN switches to ID mid-flow without losing state" {
+    let app: rafiq.ui.shell.AppState = p10_app()
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app.clone(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationSetSpeed(2.0))
+    assert h.app.settings.recitation_speed == 2.0
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
+    assert h.app.settings.language == "id"
+    let _k2: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.speak(h, p10_key("recitation_title")).contains("Audio tilawah")
+    assert rafiq.ui.harness.speak(h, p10_key("recitation_speed_label")).contains("2.0x")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderPlay)
+    assert h.app.recitation_active_global == 8u32
+    assert h.app.recitation_status == "Audio belum diunduh"
+}

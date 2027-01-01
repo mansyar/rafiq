@@ -1,0 +1,213 @@
+namespace rafiq.recitation
+
+// Phase 10 (P10.T4/P10.T5) lifecycle tests: one scheduler tick with
+// watermark persistence over a fake clock/host, stop-current-only
+// semantics (later prayers still fire), tray/notification activation
+// mapping, autostart toggle/reconcile including the typed
+// Unsupported path, updater check/download/stage through the
+// lifecycle wrappers, and startup preparation. No real OS surfaces.
+
+fn lc_midnight() -> i64 {
+    rafiq.domain.days_from_civil(2026, 6, 16) * 86400i64
+}
+
+fn lc_fajr() -> i64 {
+    lc_midnight() + 18000i64
+}
+
+fn lc_dhuhr() -> i64 {
+    lc_midnight() + 43200i64
+}
+
+fn lc_settings() -> rafiq.domain.AppSettings {
+    let settings: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+    settings.reminder_lead_minutes = 0u64
+    settings.volume = 100u64
+    settings
+}
+
+fn lc_inputs(now_secs: i64, settings: rafiq.domain.AppSettings) -> rafiq.platform.SchedulerInputs {
+    rafiq.platform.SchedulerInputs {
+        now_secs: now_secs,
+        settings: settings.clone(),
+        today: rafiq.domain.PrayerTimes {
+            fajr: lc_fajr(),
+            sunrise: lc_midnight() + 23400i64,
+            dhuhr: lc_dhuhr(),
+            asr: lc_midnight() + 55800i64,
+            maghrib: lc_midnight() + 64800i64,
+            isha: lc_midnight() + 70200i64,
+        },
+        tomorrow_fajr_secs: lc_midnight() + 86400i64 + 18000i64,
+    }
+}
+
+fn lc_bytes(text: str) -> Vec<u8> {
+    let bytes: Vec<u8> = Vec.new()
+    for byte in std.bytes.of_str(text) {
+        bytes.push(byte)
+    }
+    bytes
+}
+
+test "tray actions and activations map onto shell commands" {
+    assert tray_command_for_action(rafiq.platform.TrayAction.ShowWindow) == .FocusApp
+    assert tray_command_for_action(rafiq.platform.TrayAction.HideWindow) == .None
+    assert tray_command_for_action(rafiq.platform.TrayAction.StopAdhan) == .StopPlayback
+    assert tray_command_for_action(rafiq.platform.TrayAction.Quit) == .QuitApp
+    assert tray_command_for_activation(rafiq.platform.TrayActivation.FocusApp) == .FocusApp
+    assert tray_command_for_activation(rafiq.platform.TrayActivation.OpenToday) == .ShowToday
+    assert tray_command_for_activation(rafiq.platform.TrayActivation.ShowMenu) == .None
+    assert tray_command_for_activation(rafiq.platform.TrayActivation.None) == .None
+    assert tray_command_for_mouse_message(514u32) == .FocusApp
+    assert tray_command_for_mouse_message(515u32) == .ShowToday
+    assert tray_command_for_mouse_message(517u32) == .None
+    assert tray_command_for_mouse_message(999u32) == .None
+}
+
+test "stop tray command silences only current playback" {
+    provide { rafiq.platform.Host.Fake } {
+        rafiq.platform.Host.audio_open("adhan.mp3")?
+        rafiq.platform.Host.audio_play()?
+        assert rafiq.platform.FakeCtrl.audio_state().state == rafiq.platform.AudioState.Playing
+        let (_command, stopped): (TrayCommand, PlaybackState) = apply_tray_command(.StopPlayback, playback_new())?
+        assert stopped.status == .Stopped
+        assert rafiq.platform.FakeCtrl.audio_state().state == rafiq.platform.AudioState.Stopped
+        let (_focus_command, unchanged): (TrayCommand, PlaybackState) = apply_tray_command(.FocusApp, stopped.clone())?
+        assert unchanged.status == .Stopped
+    }
+}
+
+test "scheduler tick persists watermark and later prayers still fire after stop" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-lifecycle-tick")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), rafiq.platform.Host.Fake } {
+            rafiq.store.initialize_schema()?
+            let fajr: i64 = lc_fajr()
+            let first: SchedulerTickOutcome = scheduler_tick(lc_inputs(fajr, lc_settings()), rafiq.platform.notification_queue_new())?
+            assert first.delivered == 1u64
+            assert first.adhan_due.len() == 1u64
+            assert first.adhan_due[0u64] == rafiq.domain.LogPrayer.Fajr
+            assert first.watermark_secs == fajr
+            assert rafiq.platform.FakeCtrl.notifications().len() == 1u64
+            assert rafiq.platform.scheduler_load_watermark()? == fajr
+            let again: SchedulerTickOutcome = scheduler_tick(lc_inputs(fajr, lc_settings()), first.queue.clone())?
+            assert again.delivered == 0u64
+            assert rafiq.platform.FakeCtrl.notifications().len() == 1u64
+            rafiq.platform.Host.audio_open("adhan.mp3")?
+            rafiq.platform.Host.audio_play()?
+            let stopped: PlaybackState = stop_current_playback_only(playback_new())?
+            assert stopped.status == .Stopped
+            assert rafiq.platform.FakeCtrl.audio_state().state == rafiq.platform.AudioState.Stopped
+            assert rafiq.platform.scheduler_load_watermark()? == fajr
+            let dhuhr: i64 = lc_dhuhr()
+            let later: SchedulerTickOutcome = scheduler_tick(lc_inputs(dhuhr, lc_settings()), again.queue.clone())?
+            assert later.delivered == 1u64
+            assert later.adhan_due.len() == 1u64
+            assert later.adhan_due[0u64] == rafiq.domain.LogPrayer.Dhuhr
+            assert rafiq.platform.scheduler_load_watermark()? == dhuhr
+        }
+    }
+}
+
+test "autostart toggle applies through the host and flips back" {
+    provide { rafiq.platform.Host.Fake } {
+        let settings: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+        assert !settings.autostart
+        let on: AutostartApplyOutcome = toggle_autostart(settings.clone(), "rafiq.exe")
+        assert on.supported
+        assert on.applied
+        assert on.settings.autostart
+        assert on.note_key == ""
+        assert rafiq.platform.FakeCtrl.autostart_enabled()
+        let off: AutostartApplyOutcome = toggle_autostart(on.settings.clone(), "rafiq.exe")
+        assert off.applied
+        assert !off.settings.autostart
+        assert !rafiq.platform.FakeCtrl.autostart_enabled()
+    }
+}
+
+test "autostart reconcile reflects the registered OS state" {
+    provide { rafiq.platform.Host.Fake } {
+        rafiq.platform.Host.autostart_set(true, "rafiq.exe")?
+        let settings: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+        assert !settings.autostart
+        let reconciled: AutostartApplyOutcome = reconcile_autostart(settings.clone(), "rafiq.exe")
+        assert reconciled.supported
+        assert reconciled.settings.autostart
+    }
+}
+
+test "autostart unsupported is reported honestly without faking success" {
+    provide { rafiq.platform.Host.Fake } {
+        let settings: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+        rafiq.platform.FakeCtrl.set_next_error(.Unsupported { op: "autostart_set" })
+        let outcome: AutostartApplyOutcome = toggle_autostart(settings.clone(), "rafiq.exe")
+        assert !outcome.supported
+        assert !outcome.applied
+        assert outcome.note_key == "settings_autostart_unsupported"
+        assert outcome.settings.autostart == settings.autostart
+        rafiq.platform.FakeCtrl.set_next_error(.Unsupported { op: "autostart_is_enabled" })
+        let reconciled: AutostartApplyOutcome = reconcile_autostart(settings.clone(), "rafiq.exe")
+        assert !reconciled.supported
+        assert reconciled.note_key == "settings_autostart_unsupported"
+    }
+}
+
+test "updater check download and stage go through consent and checksum" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-lifecycle-updater")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let dest_dir: str = std.r#test.TempDir.path(dir)
+        provide { rafiq.platform.Fetcher.Fake } {
+            let manifest_url: str = "https://example.com/rafiq/manifest.json"
+            let payload_url: str = "https://example.com/rafiq/rafiq-1.2.0.exe"
+            let payload: Vec<u8> = lc_bytes("fake-update-bytes")
+            let sha: str = rafiq.platform.updater_sha256_hex(payload.clone())
+            let manifest_json: str = "{\"version\":\"1.2.0\",\"url\":\"$payload_url\",\"sha256\":\"$sha\",\"notes\":\"fixes\"}"
+            rafiq.platform.FetcherCtrl.set_text(manifest_url.clone(), manifest_json.clone())
+            rafiq.platform.FetcherCtrl.set_bytes(payload_url.clone(), payload.clone())
+            let checked: UpdateStepOutcome = check_for_update(manifest_url.clone(), "1.0.0")
+            assert checked.state == rafiq.platform.UpdateState.Available
+            let manifest: rafiq.platform.UpdateManifest = checked.manifest ?? rafiq.platform.UpdateManifest { version: "", url: "", sha256: "", notes: "" }
+            assert manifest.version == "1.2.0"
+            let refused: UpdateStepOutcome = download_update(manifest.clone(), dest_dir.clone(), false)
+            assert refused.state == rafiq.platform.UpdateState.Error
+            assert refused.message == "update download requires your confirmation"
+            let staged: UpdateStepOutcome = download_update(manifest.clone(), dest_dir.clone(), true)
+            assert staged.state == rafiq.platform.UpdateState.Staged
+            assert !staged.staged_path.is_empty()
+            assert std.sys.Fs.exists(staged.staged_path.clone())?
+            let target: str = std.path.join(dest_dir.clone(), "rafiq.exe")
+            let prepared: UpdateStepOutcome = prepare_update_apply(staged.staged_path.clone(), target.clone())
+            assert prepared.state == rafiq.platform.UpdateState.ApplyPendingOnRestart
+            assert prepared.staged_path.ends_with(".pending")
+            assert std.sys.Fs.exists(prepared.staged_path.clone())?
+            let wrong_sha: str = rafiq.platform.updater_sha256_hex(lc_bytes("someone-elses-bytes"))
+            let bad_manifest: rafiq.platform.UpdateManifest = rafiq.platform.UpdateManifest { version: manifest.version.clone(), url: payload_url.clone(), sha256: wrong_sha.clone(), notes: "fixes" }
+            let mismatch: UpdateStepOutcome = download_update(bad_manifest, dest_dir.clone(), true)
+            assert mismatch.state == rafiq.platform.UpdateState.Error
+            assert mismatch.message.starts_with("update checksum mismatch")
+        }
+    }
+}
+
+test "startup prepare initializes schema and takes the single instance slot once" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-lifecycle-startup")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), rafiq.platform.Host.Fake } {
+            let first: StartupOutcome = startup_prepare("fake-data-dir")?
+            assert first.schema_ready
+            assert first.single_instance_first
+            assert first.data_dir == "fake-data-dir"
+            let second: StartupOutcome = startup_prepare("fake-data-dir")?
+            assert second.schema_ready
+            assert !second.single_instance_first
+            assert SINGLE_INSTANCE_NAME == "rafiq-blood-main"
+        }
+    }
+}

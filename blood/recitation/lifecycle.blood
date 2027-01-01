@@ -1,0 +1,329 @@
+namespace rafiq.recitation
+
+// Phase 10 (P10.T4 + P10.T5): app/platform lifecycle integration.
+//
+// This is the composition layer the real shell (Phase 11) calls:
+// one scheduler tick (load watermark → run once → save watermark,
+// notifications drained through the Host, adhan-due list returned),
+// tray/notification activation routing onto shell commands, a
+// stop-current-playback-only helper that never touches the
+// watermark (so later prayers still fire), autostart toggle/reconcile
+// that reports typed `Unsupported` instead of fake success, and the
+// updater check/download/prepare wrappers over the existing
+// platform updater core (explicit consent + SHA-256 staging happen
+// there, unchanged). Everything is testable against `Host.Fake`,
+// `Fetcher.Fake`, and a temp-dir store; nothing here owns a window.
+
+/// Errors from lifecycle operations.
+@derive(std.Eq)
+pub enum LifecycleError {
+    HostFailed { detail: str },
+    StoreFailed { detail: str },
+    Unsupported { op: str },
+}
+
+pub fn lifecycle_error_message(error: LifecycleError) -> str {
+    match error {
+        .HostFailed { detail } => detail.clone(),
+        .StoreFailed { detail } => detail.clone(),
+        .Unsupported { op } => "not supported on this platform: $op",
+    }
+}
+
+fn lifecycle_host_error(error: rafiq.platform.HostError) -> LifecycleError {
+    match error {
+        .Unsupported { op } => .Unsupported { op: op.clone() },
+        .InvalidInput { message } => .HostFailed { detail: message.clone() },
+        .Failed { message } => .HostFailed { detail: message.clone() },
+    }
+}
+
+/// Outcome of one scheduler tick.
+@derive(std.Eq)
+pub struct SchedulerTickOutcome {
+    pub delivered: u64,
+    pub adhan_due: Vec<rafiq.domain.LogPrayer>,
+    pub skipped_stale: u64,
+    pub watermark_secs: i64,
+    pub queue: rafiq.platform.NotificationQueue,
+}
+
+/// One non-blocking scheduler pass with watermark load/save around
+/// `scheduler_run_once`. The queue is threaded through by the caller
+/// (usually seeded from `notification_queue_new()`); only
+/// successfully delivered notifications are dequeued inside, and the
+/// watermark is persisted only after the run succeeds.
+pub fn scheduler_tick(inp: rafiq.platform.SchedulerInputs, queue: rafiq.platform.NotificationQueue) -> SchedulerTickOutcome needs { rafiq.platform.Host, sql.Db } fails { LifecycleError } {
+    let watermark: i64 = try { rafiq.platform.scheduler_load_watermark()? } catch { e => fail .StoreFailed { detail: rafiq.store.store_error_message(e) } }
+    let run: (rafiq.platform.SchedulerRunOutcome, rafiq.platform.NotificationQueue) = try { rafiq.platform.scheduler_run_once(inp.clone(), queue.clone(), watermark)? } catch { e => fail lifecycle_host_error(e) }
+    let (outcome, next_queue): (rafiq.platform.SchedulerRunOutcome, rafiq.platform.NotificationQueue) = run
+    try { rafiq.platform.scheduler_save_watermark(outcome.watermark_secs)? } catch { e => fail .StoreFailed { detail: rafiq.store.store_error_message(e) } }
+    SchedulerTickOutcome {
+        delivered: outcome.delivered,
+        adhan_due: outcome.adhan_due.clone(),
+        skipped_stale: outcome.skipped_stale,
+        watermark_secs: outcome.watermark_secs,
+        queue: next_queue,
+    }
+}
+
+/// Stop only the currently loaded playback (tray "Stop adhan" /
+/// notification stop). Deliberately does NOT touch the scheduler
+/// watermark or queue: later prayers keep firing normally.
+pub fn stop_current_playback_only(state: PlaybackState) -> PlaybackState needs { rafiq.platform.Host } fails { LifecycleError } {
+    try { rafiq.platform.Host.audio_stop()? } catch { e => fail lifecycle_host_error(e) }
+    PlaybackState {
+        kind: state.kind,
+        status: .Stopped,
+        surah_id: state.surah_id,
+        global_ayah: state.global_ayah,
+        file_path: state.file_path.clone(),
+        volume_0_100: state.volume_0_100,
+        rate_x1000: state.rate_x1000,
+    }
+}
+
+/// Shell commands the tray and notification activations route to.
+@derive(std.Eq, Copy)
+pub enum TrayCommand {
+    None,
+    FocusApp,
+    ShowToday,
+    StopPlayback,
+    QuitApp,
+}
+
+/// Map a tray menu action onto a shell command. Pure.
+pub fn tray_command_for_action(action: rafiq.platform.TrayAction) -> TrayCommand {
+    match action {
+        .ShowWindow => .FocusApp,
+        .HideWindow => .None,
+        .StopAdhan => .StopPlayback,
+        .Quit => .QuitApp,
+    }
+}
+
+/// Map a tray icon activation (click / double-click) onto a shell
+/// command. Pure.
+pub fn tray_command_for_activation(activation: rafiq.platform.TrayActivation) -> TrayCommand {
+    match activation {
+        .None => .None,
+        .FocusApp => .FocusApp,
+        .ShowMenu => .None,
+        .OpenToday => .ShowToday,
+    }
+}
+
+/// Map a raw tray callback mouse message straight to a shell command
+/// (notification/tray activation focuses the app, per FR-16).
+pub fn tray_command_for_mouse_message(mouse_message: u32) -> TrayCommand {
+    tray_command_for_activation(rafiq.platform.tray_activation_for_mouse_message(mouse_message))
+}
+
+/// Execute a tray command against the playback controller. Only
+/// `StopPlayback` has a host effect here; focus/show/quit are shell
+/// window operations owned by Phase 11's real window wiring.
+pub fn apply_tray_command(command: TrayCommand, state: PlaybackState) -> (TrayCommand, PlaybackState) needs { rafiq.platform.Host } fails { LifecycleError } {
+    match command {
+        .StopPlayback => {
+            let stopped: PlaybackState = stop_current_playback_only(state.clone())?
+            (.StopPlayback, stopped)
+        }
+        .None => (.None, state.clone()),
+        .FocusApp => (.FocusApp, state.clone()),
+        .ShowToday => (.ShowToday, state.clone()),
+        .QuitApp => (.QuitApp, state.clone()),
+    }
+}
+
+/// Result of an autostart toggle/reconcile: the settings to persist,
+/// whether the desired state is now registered, whether the platform
+/// supported the operation at all, and an i18n note key (empty when
+/// fine, `settings_autostart_unsupported` when the host answered
+/// typed `Unsupported` — never a fake success).
+pub struct AutostartApplyOutcome {
+    pub settings: rafiq.domain.AppSettings,
+    pub applied: bool,
+    pub supported: bool,
+    pub note_key: str,
+}
+
+/// Toggle autostart from Settings and apply through the Host
+/// (idempotent; see `platform.autostart_apply`).
+pub fn toggle_autostart(settings: rafiq.domain.AppSettings, exe_path: str) -> AutostartApplyOutcome needs { rafiq.platform.Host } {
+    let desired: bool = !settings.autostart
+    let applied_result: Result<rafiq.platform.AutostartOutcome, rafiq.platform.HostError> = try rafiq.platform.autostart_apply(desired, exe_path.clone())
+    match applied_result {
+        .Ok(outcome) => {
+            let updated: rafiq.domain.AppSettings = settings.clone()
+            updated.autostart = outcome.enabled_after
+            AutostartApplyOutcome {
+                settings: updated,
+                applied: outcome.enabled_after == desired,
+                supported: true,
+                note_key: "",
+            }
+        }
+        .Err(error) => {
+            match error {
+                .Unsupported { .. } => AutostartApplyOutcome {
+                    settings: settings.clone(),
+                    applied: false,
+                    supported: false,
+                    note_key: "settings_autostart_unsupported",
+                },
+                .InvalidInput { .. } => AutostartApplyOutcome {
+                    settings: settings.clone(),
+                    applied: false,
+                    supported: true,
+                    note_key: "",
+                },
+                .Failed { .. } => AutostartApplyOutcome {
+                    settings: settings.clone(),
+                    applied: false,
+                    supported: true,
+                    note_key: "",
+                },
+            }
+        }
+    }
+}
+
+/// Reconcile persisted settings with the OS-registered autostart
+/// state at startup, so the Settings switch reflects reality.
+pub fn reconcile_autostart(settings: rafiq.domain.AppSettings, exe_path: str) -> AutostartApplyOutcome needs { rafiq.platform.Host } {
+    let reconciled: Result<rafiq.domain.AppSettings, rafiq.platform.HostError> = try rafiq.platform.autostart_reconcile_settings(settings.clone(), exe_path.clone())
+    match reconciled {
+        .Ok(updated) => AutostartApplyOutcome {
+            settings: updated,
+            applied: true,
+            supported: true,
+            note_key: "",
+        },
+        .Err(error) => {
+            match error {
+                .Unsupported { .. } => AutostartApplyOutcome {
+                    settings: settings.clone(),
+                    applied: false,
+                    supported: false,
+                    note_key: "settings_autostart_unsupported",
+                },
+                .InvalidInput { .. } => AutostartApplyOutcome {
+                    settings: settings.clone(),
+                    applied: false,
+                    supported: true,
+                    note_key: "",
+                },
+                .Failed { .. } => AutostartApplyOutcome {
+                    settings: settings.clone(),
+                    applied: false,
+                    supported: true,
+                    note_key: "",
+                },
+            }
+        }
+    }
+}
+
+/// User-visible updater error text.
+pub fn updater_error_message(error: rafiq.platform.FetchError) -> str {
+    match error {
+        .Http { status } => "update failed with HTTP status $status",
+        .Transport { message } => message.clone(),
+        .Malformed { message } => message.clone(),
+        .ConsentRequired => "update download requires your confirmation",
+        .ChecksumMismatch { expected, actual } => "update checksum mismatch (expected $expected, got $actual)",
+    }
+}
+
+/// Outcome of an updater step for display in Settings.
+@derive(std.Eq)
+pub struct UpdateStepOutcome {
+    pub state: rafiq.platform.UpdateState,
+    pub message: str,
+    pub manifest: Option<rafiq.platform.UpdateManifest>,
+    pub staged_path: str,
+}
+
+fn update_error_outcome(error: rafiq.platform.FetchError) -> UpdateStepOutcome {
+    UpdateStepOutcome {
+        state: .Error,
+        message: updater_error_message(error),
+        manifest: .None,
+        staged_path: "",
+    }
+}
+
+/// Explicit user action only: check the manifest at `manifest_url`
+/// (HTTPS enforced by the platform core) against `current_version`.
+pub fn check_for_update(manifest_url: str, current_version: str) -> UpdateStepOutcome needs { rafiq.platform.Fetcher } {
+    let checked: Result<(rafiq.platform.UpdaterStatus, rafiq.platform.UpdateManifest), rafiq.platform.FetchError> = rafiq.platform.updater_check(manifest_url.clone(), current_version.clone())
+    match checked {
+        .Ok(pair) => {
+            let (status, manifest): (rafiq.platform.UpdaterStatus, rafiq.platform.UpdateManifest) = pair
+            UpdateStepOutcome {
+                state: status.state,
+                message: status.message.clone(),
+                manifest: .Some(manifest.clone()),
+                staged_path: "",
+            }
+        }
+        .Err(error) => update_error_outcome(error),
+    }
+}
+
+/// Download + SHA-256 verify + stage an update. Requires explicit
+/// consent; the running executable is never touched here.
+pub fn download_update(manifest: rafiq.platform.UpdateManifest, dest_dir: str, consented: bool) -> UpdateStepOutcome needs { rafiq.platform.Fetcher, std.sys.Fs } {
+    let staged: Result<rafiq.platform.UpdaterOutcome, rafiq.platform.FetchError> = rafiq.platform.updater_download_and_stage(manifest.clone(), dest_dir.clone(), consented)
+    match staged {
+        .Ok(outcome) => UpdateStepOutcome {
+            state: outcome.status.state,
+            message: outcome.status.message.clone(),
+            manifest: .Some(manifest.clone()),
+            staged_path: outcome.staged_path.clone(),
+        },
+        .Err(error) => update_error_outcome(error),
+    }
+}
+
+/// Prepare a staged update to be applied on restart.
+pub fn prepare_update_apply(staged_path: str, target_exe: str) -> UpdateStepOutcome needs { std.sys.Fs } {
+    let prepared: Result<rafiq.platform.UpdaterOutcome, rafiq.platform.FetchError> = rafiq.platform.updater_prepare_apply(staged_path.clone(), target_exe.clone())
+    match prepared {
+        .Ok(outcome) => UpdateStepOutcome {
+            state: outcome.status.state,
+            message: outcome.status.message.clone(),
+            manifest: .None,
+            staged_path: outcome.staged_path.clone(),
+        },
+        .Err(error) => update_error_outcome(error),
+    }
+}
+
+/// Single-instance name used at startup.
+pub const SINGLE_INSTANCE_NAME: str = "rafiq-blood-main"
+
+/// Outcome of startup preparation.
+@derive(std.Eq)
+pub struct StartupOutcome {
+    pub data_dir: str,
+    pub schema_ready: bool,
+    pub single_instance_first: bool,
+}
+
+/// Startup composition helper: initialize the schema and acquire
+/// the single-instance slot. Window creation itself is Phase 11.
+pub fn startup_prepare(data_dir: str) -> StartupOutcome needs { sql.Db, rafiq.platform.Host } fails { LifecycleError } {
+    try { rafiq.store.initialize_schema()? } catch { e => fail .StoreFailed { detail: rafiq.store.store_error_message(e) } }
+    let result: rafiq.platform.SingleInstanceResult = try { rafiq.platform.Host.single_instance_acquire(SINGLE_INSTANCE_NAME.clone())? } catch { e => fail lifecycle_host_error(e) }
+    let first: bool = match result {
+        .Acquired => true,
+        .AlreadyRunning => false,
+    }
+    StartupOutcome {
+        data_dir: data_dir.clone(),
+        schema_ready: true,
+        single_instance_first: first,
+    }
+}

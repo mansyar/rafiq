@@ -1,0 +1,129 @@
+// Recitation audio controls (Phase 10, P10.T3): the reader-side panel for
+// per-ayah Alafasy audio. This module is pure view-model + draw only; the
+// actual download/playback effects live in `rafiq.recitation.download` and
+// `rafiq.recitation.playback` and are driven by capability callers that
+// dispatch the resulting `rafiq.ui.shell.Msg` values. Cache state shown
+// here comes from the caller-supplied cache index mirror (validated
+// against real files by `rafiq.recitation.download.is_cached`).
+
+namespace rafiq.ui.recitation
+
+/// View model for the recitation controls panel under the reader.
+pub struct RecitationVm {
+    pub global_ayah: u32,
+    pub cached: bool,
+    pub downloading: bool,
+    pub playing: bool,
+    pub status_text: str,
+    pub speed: f64,
+    pub repeat_mode: rafiq.domain.RepeatMode,
+    pub auto_advance: bool,
+}
+
+/// Global (1..=6236) ayah number for a surah/ayah reference, or 0 when the
+/// reference is outside the mushaf.
+pub fn global_for(surah: u64, ayah: u64) -> u32 {
+    if surah == 0u64 || ayah == 0u64 { return 0u32 }
+    match rafiq.domain.surah_start_global(surah.to_u8()) {
+        Option.Some(start) => start + (ayah - 1u64).to_u32(),
+        Option.None => 0u32,
+    }
+}
+
+/// Whether the cache index mirror holds an entry for `global_ayah`.
+pub fn cache_contains(entries: Vec<rafiq.domain.RecitationCacheEntry>, global_ayah: u32) -> bool {
+    if global_ayah == 0u32 { return false }
+    for entry in entries.view_of() {
+        if entry.global_ayah == global_ayah { return true }
+    }
+    false
+}
+
+/// Cache index mirror without one ayah (pure delete for the panel's
+/// delete-current action; the capability layer removes the file + domain
+/// row and re-syncs the mirror).
+pub fn entries_without_global(entries: Vec<rafiq.domain.RecitationCacheEntry>, global_ayah: u32) -> Vec<rafiq.domain.RecitationCacheEntry> {
+    let out: Vec<rafiq.domain.RecitationCacheEntry> = Vec.new()
+    for entry in entries.view_of() {
+        if entry.global_ayah != global_ayah {
+            out.push(entry.clone())
+        }
+    }
+    out
+}
+
+pub fn build_vm(
+    c: rafiq.ui.i18n.Catalog,
+    settings: rafiq.domain.AppSettings,
+    entries: Vec<rafiq.domain.RecitationCacheEntry>,
+    active_global: u32,
+    surah: u64,
+    ayah: u64,
+    downloading: bool,
+    status: str,
+    playing: bool,
+) -> RecitationVm {
+    let g: u32 = global_for(surah, ayah)
+    let cached: bool = cache_contains(entries.clone(), g)
+    let _active: u32 = active_global
+    let status_text: str = if !status.is_empty() {
+        status.clone()
+    } else if downloading {
+        c.recitation_downloading.clone()
+    } else if cached {
+        c.recitation_cached.clone()
+    } else {
+        c.recitation_missing.clone()
+    }
+    RecitationVm {
+        global_ayah: g,
+        cached: cached,
+        downloading: downloading,
+        playing: playing && active_global == g,
+        status_text: status_text,
+        speed: rafiq.domain.normalize_recitation_speed(settings.recitation_speed),
+        repeat_mode: settings.repeat_mode,
+        auto_advance: settings.auto_advance,
+    }
+}
+
+pub fn repeat_label(c: rafiq.ui.i18n.Catalog, mode: rafiq.domain.RepeatMode) -> str {
+    match mode {
+        rafiq.domain.RepeatMode.Ayah => c.settings_repeat_ayah.clone(),
+        rafiq.domain.RepeatMode.Surah => c.settings_repeat_surah.clone(),
+        rafiq.domain.RepeatMode.Off => c.settings_repeat_off.clone(),
+    }
+}
+
+pub fn draw(
+    mut v: ui.View<rafiq.ui.shell.Msg>,
+    c: rafiq.ui.i18n.Catalog,
+    vm: RecitationVm,
+    body_st: ui.StyleId,
+    muted_st: ui.StyleId,
+    primary_st: ui.StyleId,
+    idle_st: ui.StyleId,
+) {
+    v.text("recitation_title", c.recitation_title.clone(), body_st)
+    v.row("recitation_controls", ui.Box { gap: 8.0 }, |mut v| {
+        if vm.downloading {
+            v.text("recitation_downloading", c.recitation_downloading.clone(), muted_st)
+        } else if vm.cached {
+            v.button_styled("recitation_delete", c.recitation_delete.clone(), idle_st, rafiq.ui.shell.Msg.RecitationDeleteCurrent)
+        } else {
+            v.button_styled("recitation_download", c.recitation_download.clone(), primary_st, rafiq.ui.shell.Msg.RecitationDownloadCurrent)
+        }
+        v.text("recitation_cache_state", vm.status_text.clone(), muted_st)
+    })
+    v.text("recitation_speed_label", "${c.recitation_speed}: ${vm.speed}x", muted_st)
+    v.row("recitation_speeds", ui.Box { gap: 8.0 }, |mut v| {
+        for speed in rafiq.domain.recitation_speed_presets().view_of() {
+            let selected: bool = vm.speed == speed
+            let st: ui.StyleId = if selected { primary_st } else { idle_st }
+            v.button_styled("recitation_speed_${speed}", "${speed}x", st, rafiq.ui.shell.Msg.RecitationSetSpeed(speed))
+            rafiq.ui.a11y.mark_selected(mut v, selected)
+        }
+    })
+    let auto_text: str = if vm.auto_advance { c.settings_auto_advance.clone() } else { c.recitation_auto_next.clone() }
+    v.text("recitation_repeat_label", "${c.recitation_repeat}: ${repeat_label(c.clone(), vm.repeat_mode)} · ${auto_text}", muted_st)
+}

@@ -254,6 +254,22 @@ pub struct Catalog {
     pub cache_confirm: str,
     pub cache_cleared: str,
     pub cache_deleted: str,
+    pub recitation_title: str,
+    pub recitation_download: str,
+    pub recitation_downloading: str,
+    pub recitation_cached: str,
+    pub recitation_missing: str,
+    pub recitation_delete: str,
+    pub recitation_delete_blocked: str,
+    pub recitation_speed: str,
+    pub recitation_repeat: str,
+    pub recitation_auto_next: str,
+    pub recitation_download_failed: str,
+    pub settings_volume_preview: str,
+    pub settings_update_check: str,
+    pub settings_update_available: str,
+    pub settings_update_uptodate: str,
+    pub settings_update_download: str,
 }
 
 pub fn catalog_for(locale: Locale) -> Catalog {
@@ -483,6 +499,22 @@ pub fn catalog_keys() -> Vec<str> {
         "cache_confirm",
         "cache_cleared",
         "cache_deleted",
+        "recitation_title",
+        "recitation_download",
+        "recitation_downloading",
+        "recitation_cached",
+        "recitation_missing",
+        "recitation_delete",
+        "recitation_delete_blocked",
+        "recitation_speed",
+        "recitation_repeat",
+        "recitation_auto_next",
+        "recitation_download_failed",
+        "settings_volume_preview",
+        "settings_update_check",
+        "settings_update_available",
+        "settings_update_uptodate",
+        "settings_update_download",
     ] {
         out.push(key.clone())
     }
@@ -707,6 +739,22 @@ pub fn catalog_entries(c: Catalog) -> Vec<(str, str)> {
     out.push(("cache_confirm", c.cache_confirm.clone()))
     out.push(("cache_cleared", c.cache_cleared.clone()))
     out.push(("cache_deleted", c.cache_deleted.clone()))
+    out.push(("recitation_title", c.recitation_title.clone()))
+    out.push(("recitation_download", c.recitation_download.clone()))
+    out.push(("recitation_downloading", c.recitation_downloading.clone()))
+    out.push(("recitation_cached", c.recitation_cached.clone()))
+    out.push(("recitation_missing", c.recitation_missing.clone()))
+    out.push(("recitation_delete", c.recitation_delete.clone()))
+    out.push(("recitation_delete_blocked", c.recitation_delete_blocked.clone()))
+    out.push(("recitation_speed", c.recitation_speed.clone()))
+    out.push(("recitation_repeat", c.recitation_repeat.clone()))
+    out.push(("recitation_auto_next", c.recitation_auto_next.clone()))
+    out.push(("recitation_download_failed", c.recitation_download_failed.clone()))
+    out.push(("settings_volume_preview", c.settings_volume_preview.clone()))
+    out.push(("settings_update_check", c.settings_update_check.clone()))
+    out.push(("settings_update_available", c.settings_update_available.clone()))
+    out.push(("settings_update_uptodate", c.settings_update_uptodate.clone()))
+    out.push(("settings_update_download", c.settings_update_download.clone()))
     out
 }
 
@@ -938,6 +986,22 @@ pub fn lookup(locale: Locale, key: str) -> str {
         "cache_confirm" => c.cache_confirm.clone(),
         "cache_cleared" => c.cache_cleared.clone(),
         "cache_deleted" => c.cache_deleted.clone(),
+        "recitation_title" => c.recitation_title.clone(),
+        "recitation_download" => c.recitation_download.clone(),
+        "recitation_downloading" => c.recitation_downloading.clone(),
+        "recitation_cached" => c.recitation_cached.clone(),
+        "recitation_missing" => c.recitation_missing.clone(),
+        "recitation_delete" => c.recitation_delete.clone(),
+        "recitation_delete_blocked" => c.recitation_delete_blocked.clone(),
+        "recitation_speed" => c.recitation_speed.clone(),
+        "recitation_repeat" => c.recitation_repeat.clone(),
+        "recitation_auto_next" => c.recitation_auto_next.clone(),
+        "recitation_download_failed" => c.recitation_download_failed.clone(),
+        "settings_volume_preview" => c.settings_volume_preview.clone(),
+        "settings_update_check" => c.settings_update_check.clone(),
+        "settings_update_available" => c.settings_update_available.clone(),
+        "settings_update_uptodate" => c.settings_update_uptodate.clone(),
+        "settings_update_download" => c.settings_update_download.clone(),
         _ => key.clone(),
     }
 }

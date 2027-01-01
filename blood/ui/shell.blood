@@ -213,6 +213,18 @@ pub enum Msg {
     CacheClearRequest,
     CacheClearConfirm,
     CacheClearCancel,
+    // Phase 10: recitation download/playback + settings wiring. Effects
+    // run in the `rafiq.recitation` capability layer; these messages only
+    // record intent and mirror outcomes back into pure state.
+    RecitationDownloadCurrent,
+    RecitationDownloadDone(bool),
+    RecitationDeleteCurrent,
+    RecitationSetSpeed(f64),
+    SettingsPreviewVolume,
+    SettingsCheckUpdates,
+    SettingsDownloadUpdate,
+    SettingsUpdateDone(str),
+    AutostartNote(str),
 }
 
 /// Top-level App state (P4.T1.1). `logged_mask` is the bit mask from
@@ -320,6 +332,16 @@ pub struct AppState {
     pub cache_entries: Vec<rafiq.domain.RecitationCacheEntry>,
     pub cache_status: str,
     pub cache_confirm_clear: bool,
+    // Phase 10: recitation download/playback mirror (pure values only;
+    // `recitation_active_global` is the ayah currently playing, 0 = none,
+    // and guards cache deletion for the in-use file) and settings status
+    // lines written by the capability helpers (autostart note, update
+    // status, volume preview).
+    pub recitation_downloading: bool,
+    pub recitation_status: str,
+    pub recitation_active_global: u32,
+    pub set_status: str,
+    pub set_autostart_note: str,
 }
 
 pub fn new_app() -> AppState {
@@ -414,6 +436,11 @@ pub fn new_app() -> AppState {
         cache_entries: Vec.new(),
         cache_status: "",
         cache_confirm_clear: false,
+        recitation_downloading: false,
+        recitation_status: "",
+        recitation_active_global: 0u32,
+        set_status: "",
+        set_autostart_note: "",
     }
 }
 
@@ -500,6 +527,8 @@ fn draw_screen(
             }
             let reader_vm: rafiq.ui.quran_reader.ReaderVm = rafiq.ui.quran_reader.build_vm(c.clone(), reader_inp)
             rafiq.ui.quran_reader.draw(mut v, c.clone(), reader_vm, heading_st, body_st, muted_st, primary_st, idle_st, active_st, arabic_st, field_st)
+            let rec_vm: rafiq.ui.recitation.RecitationVm = rafiq.ui.recitation.build_vm(c.clone(), s.settings.clone(), s.cache_entries.clone(), s.recitation_active_global, s.reader_surah, s.reader_ayah, s.recitation_downloading, s.recitation_status.clone(), s.follow.playing)
+            rafiq.ui.recitation.draw(mut v, c.clone(), rec_vm, body_st, muted_st, primary_st, idle_st)
         }
         Screen.QuranBookmarks => {
             let bookmarks_vm: rafiq.ui.quran_bookmarks.BookmarksVm = rafiq.ui.quran_bookmarks.build_vm(s.quran_surahs.clone(), s.notes.clone(), s.locale, s.bm_edit_surah, s.bm_edit_ayah, s.bm_note_draft.clone(), s.bm_error.clone())
@@ -1193,9 +1222,14 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.follow = rafiq.ui.follow_scroll.start_playing(s.follow.clone(), s.reader_surah, s.reader_ayah)
             let count: u64 = rafiq.ui.quran_reader.surah_ayah_count(s.quran_surahs.clone(), s.reader_surah)
             s.reader_window_start = rafiq.ui.quran_reader.window_start_for(s.reader_ayah, count, rafiq.ui.quran_reader.WINDOW_SIZE)
+            let g: u32 = rafiq.ui.recitation.global_for(s.reader_surah, s.reader_ayah)
+            s.recitation_active_global = g
+            let c: rafiq.ui.i18n.Catalog = catalog(s.clone())
+            s.recitation_status = if rafiq.ui.recitation.cache_contains(s.cache_entries.clone(), g) { c.recitation_cached.clone() } else { c.recitation_missing.clone() }
         }
         Msg.ReaderStopRecitation => {
             s.follow = rafiq.ui.follow_scroll.on_stop(s.follow.clone())
+            s.recitation_active_global = 0u32
         }
         Msg.ReaderManualScroll(ayah) => {
             let (_rs, ra): (u64, u64) = rafiq.ui.quran_reader.clamp_ref(s.quran_surahs.clone(), s.reader_surah, ayah)
@@ -1213,6 +1247,9 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.follow = rafiq.ui.follow_scroll.on_active_ayah(s.follow.clone(), rs, ra)
             s.reader_surah = rs
             s.reader_ayah = ra
+            if s.follow.playing {
+                s.recitation_active_global = rafiq.ui.recitation.global_for(rs, ra)
+            }
             // While suspended the window stays anchored where the user
             // scrolled; while following it moves with the active ayah.
             if s.follow.visible_surah == rs && s.follow.visible_ayah == ra {
@@ -1351,6 +1388,7 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             apply_settings_result(mut s, rafiq.ui.settings.with_auto_advance(s.settings.clone(), enabled))
         }
         Msg.SettingsToggleAutostart => {
+            s.set_autostart_note = ""
             apply_settings_result(mut s, rafiq.ui.settings.with_autostart(s.settings.clone(), !s.settings.autostart))
         }
         Msg.BackupTextQuery(next) => {
@@ -1399,8 +1437,22 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.bk_pending_text = ""
         }
         Msg.CacheDeleteSurah(surah) => {
-            s.cache_entries = rafiq.ui.backup.entries_after_delete_surah(s.cache_entries.clone(), surah)
-            s.cache_status = catalog(s.clone()).cache_deleted.clone()
+            let start: u32 = match rafiq.domain.surah_start_global(surah.to_u8()) {
+                Option.Some(v) => v,
+                Option.None => 0u32,
+            }
+            let count: u32 = match rafiq.domain.mushaf_surah_ayah_count(surah.to_u8()) {
+                Option.Some(v) => v.to_u32(),
+                Option.None => 0u32,
+            }
+            let g: u32 = s.recitation_active_global
+            let blocked: bool = start != 0u32 && g >= start && g < start + count && s.follow.playing
+            if blocked {
+                s.cache_status = catalog(s.clone()).recitation_delete_blocked.clone()
+            } else {
+                s.cache_entries = rafiq.ui.backup.entries_after_delete_surah(s.cache_entries.clone(), surah)
+                s.cache_status = catalog(s.clone()).cache_deleted.clone()
+            }
         }
         Msg.CacheClearRequest => {
             s.cache_confirm_clear = true
@@ -1412,6 +1464,44 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         Msg.CacheClearCancel => {
             s.cache_confirm_clear = false
+        }
+        Msg.RecitationDownloadCurrent => {
+            s.recitation_downloading = true
+            s.recitation_status = catalog(s.clone()).recitation_downloading.clone()
+        }
+        Msg.RecitationDownloadDone(ok) => {
+            s.recitation_downloading = false
+            let c: rafiq.ui.i18n.Catalog = catalog(s.clone())
+            s.recitation_status = if ok { c.recitation_cached.clone() } else { c.recitation_download_failed.clone() }
+        }
+        Msg.RecitationDeleteCurrent => {
+            let g: u32 = rafiq.ui.recitation.global_for(s.reader_surah, s.reader_ayah)
+            let c: rafiq.ui.i18n.Catalog = catalog(s.clone())
+            if g != 0u32 && s.recitation_active_global == g && s.follow.playing {
+                s.recitation_status = c.recitation_delete_blocked.clone()
+            } else {
+                s.cache_entries = rafiq.ui.recitation.entries_without_global(s.cache_entries.clone(), g)
+                s.recitation_status = c.cache_deleted.clone()
+            }
+        }
+        Msg.RecitationSetSpeed(speed) => {
+            apply_settings_result(mut s, rafiq.ui.settings.with_speed(s.settings.clone(), speed))
+        }
+        Msg.SettingsPreviewVolume => {
+            let c: rafiq.ui.i18n.Catalog = catalog(s.clone())
+            s.set_status = "${c.settings_volume_preview}: ${s.settings.volume}%"
+        }
+        Msg.SettingsCheckUpdates => {
+            s.set_status = catalog(s.clone()).settings_update_check.clone()
+        }
+        Msg.SettingsDownloadUpdate => {
+            s.set_status = catalog(s.clone()).settings_update_download.clone()
+        }
+        Msg.SettingsUpdateDone(message) => {
+            s.set_status = message.clone()
+        }
+        Msg.AutostartNote(message) => {
+            s.set_autostart_note = message.clone()
         }
         Msg.ResizeObserved(width) => {
             s.viewport_width = width

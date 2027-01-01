@@ -351,6 +351,7 @@ pub fn draw(
     // Adhan volume.
     v.text("settings_volume_heading", c.settings_volume.clone(), heading_st)
     v.field("settings_volume", c.settings_volume.clone(), volume_field_text(s.clone()), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.SettingsVolumeQuery(move next))
+    v.button_styled("settings_volume_preview", c.settings_volume_preview.clone(), idle_st, rafiq.ui.shell.Msg.SettingsPreviewVolume)
     // Recitation preferences.
     v.text("settings_recitation_heading", c.settings_recitation.clone(), heading_st)
     v.text("settings_speed_label", "${c.settings_speed}: ${settings.recitation_speed}", muted_st)
@@ -375,9 +376,26 @@ pub fn draw(
         rafiq.ui.a11y.mark_selected(mut v, surah_sel)
     })
     ui.kit.switch(mut v, "settings_auto_advance", c.settings_auto_advance.clone(), settings.auto_advance, rafiq.ui.shell.Msg.SettingsSetAutoAdvance(!settings.auto_advance), if tone_ok { .Dark } else { .Light })
-    // Launch at login: state persists; host wiring is a later phase.
+    // Launch at login: the toggle persists the preference through the
+    // pure settings policy; `rafiq.recitation.lifecycle` applies it to
+    // the OS (autostart_apply) and reports an Unsupported note here on
+    // platforms without a launch-at-login seam.
     ui.kit.switch(mut v, "settings_autostart", c.settings_autostart.clone(), settings.autostart, rafiq.ui.shell.Msg.SettingsToggleAutostart, if tone_ok { .Dark } else { .Light })
     v.text("settings_autostart_unsupported", c.settings_autostart_unsupported.clone(), muted_st)
+    if !s.set_autostart_note.is_empty() {
+        v.text("settings_autostart_note", s.set_autostart_note.clone(), muted_st)
+    }
+    // Updates: check/download go through `rafiq.recitation.lifecycle`
+    // over the platform updater core (HTTPS + SHA-256 + explicit
+    // consent); outcomes land in `set_status` via SettingsUpdateDone.
+    v.text("settings_update_heading", c.settings_update_check.clone(), heading_st)
+    v.row("settings_updates", ui.Box { gap: 8.0 }, |mut v| {
+        v.button_styled("settings_update_check", c.settings_update_check.clone(), idle_st, rafiq.ui.shell.Msg.SettingsCheckUpdates)
+        v.button_styled("settings_update_download", c.settings_update_download.clone(), idle_st, rafiq.ui.shell.Msg.SettingsDownloadUpdate)
+    })
+    if !s.set_status.is_empty() {
+        v.text("settings_status", s.set_status.clone(), muted_st)
+    }
     v.button_styled("settings_rerun_onboarding", c.onboarding_rerun.clone(), idle_st, rafiq.ui.shell.Msg.RerunOnboarding)
 }
 

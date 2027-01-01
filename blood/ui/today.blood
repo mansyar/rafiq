@@ -19,6 +19,7 @@ pub struct TodayRowVm {
 pub struct TodayVm {
     pub loading: bool,
     pub error: str,
+    pub adhan_notice: str,
     pub has_location: bool,
     pub location_line: str,
     pub method_line: str,
@@ -109,6 +110,7 @@ pub fn build_vm(
     TodayVm {
         loading: inp.loading,
         error: inp.error.clone(),
+        adhan_notice: "",
         has_location: has_location,
         location_line: if has_location { "${c.today_location}: ${inp.location_label}" } else { c.today_not_set.clone() },
         method_line: "${c.today_method}: ${rafiq.domain.calc_method_name(inp.settings.method)}",
@@ -158,6 +160,13 @@ pub fn draw(
     v.text("today_method", vm.method_line.clone(), muted_st)
     v.text("today_timezone", vm.timezone_line.clone(), muted_st)
     v.text("today_date", vm.date_line.clone(), muted_st)
+    // Non-blocking adhan failure notice: the schedule and hero below
+    // still render; Dismiss (TodayRetry) clears the notice.
+    if !vm.adhan_notice.is_empty() {
+        v.text("today_adhan_notice_title", c.today_adhan_failed_title.clone(), heading_st)
+        v.text("today_adhan_notice_message", vm.adhan_notice.clone(), body_st)
+        v.button_styled("today_adhan_dismiss", c.common_close.clone(), idle_st, rafiq.ui.shell.Msg.TodayRetry)
+    }
     if vm.has_location {
         v.text("today_hero_title", vm.hero_title.clone(), heading_st)
         v.text("today_hero_prayer", vm.hero_prayer.clone(), heading_st)

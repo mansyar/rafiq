@@ -146,3 +146,49 @@ test "settings effective zone follows fixed override" {
     assert !settings_timezone_is_valid(fixed_invalid.clone(), known.clone())
     assert effective_zone(fixed_invalid.clone(), "Asia/Jakarta", known.clone()) == "Asia/Jakarta"
 }
+
+test "settings appearance defaults and sanitizing preserves them" {
+    let s: AppSettings = default_settings()
+    assert s.dark_mode
+    assert !s.reduced_motion
+    assert appearance_setting_text(true) == "dark"
+    assert appearance_setting_text(false) == "light"
+    assert dark_mode_from_setting("dark")
+    assert !dark_mode_from_setting("light")
+    assert dark_mode_from_setting("")
+    assert dark_mode_from_setting("anything-else")
+
+    let custom: AppSettings = default_settings()
+    custom.dark_mode = false
+    custom.reduced_motion = true
+    let clean: AppSettings = sanitize_settings(custom)
+    assert !clean.dark_mode
+    assert clean.reduced_motion
+}
+
+test "settings sanitize downgrades unusable fixed timezone" {
+    let blank: AppSettings = default_settings()
+    blank.timezone = timezone_preference_fixed("   ")
+    assert sanitize_settings(blank.clone()).timezone.mode == TzPrefMode.Location
+
+    let traversal: AppSettings = default_settings()
+    traversal.timezone = timezone_preference_fixed("../etc/passwd")
+    assert sanitize_settings(traversal.clone()).timezone.mode == TzPrefMode.Location
+
+    let valid: AppSettings = default_settings()
+    valid.timezone = timezone_preference_fixed(" Asia/Jakarta ")
+    let clean: AppSettings = sanitize_settings(valid)
+    assert clean.timezone.mode == TzPrefMode.Fixed
+    assert clean.timezone.zone == "Asia/Jakarta"
+}
+
+test "fixed zone fallback offsets for no-DST zones" {
+    assert fixed_zone_fallback_offset_secs("Asia/Jakarta") == Option.Some(25200i64)
+    assert fixed_zone_fallback_offset_secs("Asia/Makassar") == Option.Some(28800i64)
+    assert fixed_zone_fallback_offset_secs("Asia/Tokyo") == Option.Some(32400i64)
+    assert fixed_zone_fallback_offset_secs("America/Phoenix") == Option.Some(-25200i64)
+    assert fixed_zone_fallback_offset_secs("UTC") == Option.Some(0i64)
+    assert fixed_zone_fallback_offset_secs("Europe/London") == Option.None
+    assert fixed_zone_fallback_offset_secs("Not/AZone") == Option.None
+    assert fixed_zone_fallback_offset_secs("") == Option.None
+}

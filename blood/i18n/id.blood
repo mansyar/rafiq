@@ -68,6 +68,7 @@ pub fn catalog() -> rafiq.ui.i18n.Catalog {
         today_loading: "Memuat jadwal salat hari ini…",
         today_error_title: "Tidak dapat memuat jadwal salat",
         today_retry: "Coba lagi",
+        today_adhan_failed_title: "Adzan tidak dapat diputar",
         today_not_set: "Belum diatur",
         today_location: "Lokasi",
         today_method: "Metode perhitungan",

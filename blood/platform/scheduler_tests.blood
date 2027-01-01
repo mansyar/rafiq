@@ -181,6 +181,19 @@ test "start due adhan opens and plays only when audible" {
     }
 }
 
+test "start due adhan applies configured volume before play" {
+    provide { Host.Fake } {
+        let due: Vec<rafiq.domain.LogPrayer> = Vec.new()
+        due.push(.Dhuhr)
+        scheduler_start_due_adhan(due.clone(), sched_settings(0u64, 35u64), "adhan.mp3")?
+        assert FakeCtrl.audio_state().state == .Playing
+        assert FakeCtrl.audio_state().volume_0_100 == 35u32
+        scheduler_stop_current_playback()?
+        scheduler_start_due_adhan(due.clone(), sched_settings(0u64, 250u64), "adhan.mp3")?
+        assert FakeCtrl.audio_state().volume_0_100 == 100u32
+    }
+}
+
 test "watermark encode decode round trips and rejects junk" {
     assert scheduler_encode_watermark(1234567i64) == "1234567"
     assert scheduler_decode_watermark("1234567") == .Some(1234567i64)

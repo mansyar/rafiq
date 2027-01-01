@@ -253,6 +253,25 @@ test "prepare and apply on restart swap sentinel exe contents safely" {
     }
 }
 
+test "deferred apply helper script moves pending over target and relaunches" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-updater-helper")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let dir_path: str = std.r#test.TempDir.path(dir)
+        let target: str = std.path.join(dir_path.clone(), "rafiq.exe")
+        assert !updater_pending_exists(target.clone())
+        std.sys.Fs.write(target.clone(), updater_test_bytes("old-exe-bytes"))?
+        std.sys.Fs.write(updater_pending_path(target.clone()), updater_test_bytes("new-exe-bytes"))?
+        assert updater_pending_exists(target.clone())
+        let script: str = updater_apply_helper_script(target.clone())
+        assert script.contains("move /y")
+        assert script.contains(updater_pending_path(target.clone()))
+        assert script.contains(target.clone())
+        assert script.contains("start")
+        assert script.contains("del")
+    }
+}
+
 test "prepare apply abort leaves target untouched when staged file is missing" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let dir = std.r#test.TempDir.with_prefix("rafiq-updater-abort")?

@@ -217,6 +217,13 @@ pub enum Msg {
     // run in the `rafiq.recitation` capability layer; these messages only
     // record intent and mirror outcomes back into pure state.
     RecitationDownloadCurrent,
+    // R1.T7: ordered download progress reports (0..100) delivered by
+    // the composition root between DownloadCurrent and DownloadDone,
+    // plus the internal work trigger the composition root queues via
+    // `Cmds.send` so the downloading state renders before any network
+    // work starts. The shell itself treats DownloadWork as a no-op.
+    RecitationDownloadProgress(u64),
+    RecitationDownloadWork,
     RecitationDownloadDone(bool),
     RecitationDeleteCurrent,
     RecitationSetSpeed(f64),
@@ -338,8 +345,13 @@ pub struct AppState {
     // lines written by the capability helpers (autostart note, update
     // status, volume preview).
     pub recitation_downloading: bool,
+    pub recitation_progress: u64,
     pub recitation_status: str,
     pub recitation_active_global: u32,
+    // R1.T4: last scheduled-adhan start failure detail (host error
+    // text), surfaced on Today instead of being silently swallowed.
+    // Empty means no failure (or the adhan started successfully).
+    pub adhan_error: str,
     pub set_status: str,
     pub set_autostart_note: str,
 }
@@ -437,8 +449,10 @@ pub fn new_app() -> AppState {
         cache_status: "",
         cache_confirm_clear: false,
         recitation_downloading: false,
+        recitation_progress: 0u64,
         recitation_status: "",
         recitation_active_global: 0u32,
+        adhan_error: "",
         set_status: "",
         set_autostart_note: "",
     }
@@ -467,6 +481,18 @@ pub fn logged_count(s: AppState) -> u64 {
 
 pub fn motion_pref(s: AppState) -> ui.MotionPref {
     rafiq.ui.theme.motion_pref(s.reduced_motion)
+}
+
+/// Hydrates the shell appearance/reduced-motion mirrors from the
+/// persisted settings (R1.T6): the composition root calls this after
+/// loading settings at startup so a saved light/reduced preference is
+/// what the first frame draws.
+pub fn sync_appearance_from_settings(s: AppState, settings: rafiq.domain.AppSettings) -> AppState {
+    let out: AppState = s.clone()
+    out.settings = rafiq.domain.sanitize_settings(settings.clone())
+    out.appearance = rafiq.ui.theme.appearance_from_dark(out.settings.dark_mode)
+    out.reduced_motion = out.settings.reduced_motion
+    out
 }
 
 /// Clamps a reader reference to the bundled Quran bounds (114 surahs,
@@ -501,6 +527,7 @@ fn draw_screen(
             let inp: rafiq.ui.today_controller.TodayInputs = today_inputs(s.clone())
             let state: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inp.clone(), s.stopped_prompt_key.clone())
             let vm: rafiq.ui.today.TodayVm = rafiq.ui.today.build_vm(c.clone(), inp, state)
+            vm.adhan_notice = s.adhan_error.clone()
             rafiq.ui.today.draw(mut v, c.clone(), vm, heading_st, body_st, muted_st, primary_st, idle_st, arabic_st)
         }
         Screen.QuranList => {
@@ -691,6 +718,10 @@ pub fn today_inputs(s: AppState) -> rafiq.ui.today_controller.TodayInputs {
         tomorrow_fajr: tomorrow_fajr,
         logged_mask: s.logged_mask,
         loading: s.today_loading,
+        // R1.T4 rework: only the fatal load error goes through
+        // `error` (which replaces the screen). A scheduled-adhan
+        // start failure is a non-blocking notice (`adhan_error`),
+        // injected into the Today view model at draw time.
         error: s.today_error.clone(),
         location_label: s.loc_label.clone(),
         timezone_label: tz_label,
@@ -978,15 +1009,19 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         Msg.SetDarkMode(dark) => {
             s.appearance = rafiq.ui.theme.appearance_from_dark(dark)
+            s.settings.dark_mode = dark
         }
         Msg.ToggleDarkMode => {
             s.appearance = rafiq.ui.theme.toggle_appearance(s.appearance)
+            s.settings.dark_mode = rafiq.ui.theme.is_dark(s.appearance)
         }
         Msg.SetReducedMotion(reduced) => {
             s.reduced_motion = reduced
+            s.settings.reduced_motion = reduced
         }
         Msg.ToggleReducedMotion => {
             s.reduced_motion = !s.reduced_motion
+            s.settings.reduced_motion = s.reduced_motion
         }
         Msg.SetSimNow(secs) => {
             s.sim_now_secs = secs
@@ -1001,6 +1036,9 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.TodayRetry => {
             s.today_loading = false
             s.today_error = ""
+            // Also dismisses the non-blocking adhan notice; a later
+            // successful adhan start clears it too (main tick).
+            s.adhan_error = ""
         }
         Msg.CalendarPrev => {
             let (y, m): (i32, u8) = rafiq.ui.calendar.shift_month(s.cal_year, s.cal_month, -1i64)
@@ -1467,7 +1505,16 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         Msg.RecitationDownloadCurrent => {
             s.recitation_downloading = true
+            s.recitation_progress = 0u64
             s.recitation_status = catalog(s.clone()).recitation_downloading.clone()
+        }
+        Msg.RecitationDownloadProgress(percent) => {
+            let clamped: u64 = if percent > 100u64 { 100u64 } else { percent }
+            s.recitation_progress = clamped
+            s.recitation_status = "${catalog(s.clone()).recitation_downloading} $clamped%"
+        }
+        Msg.RecitationDownloadWork => {
+            // Internal composition-root trigger (R1.T7); no pure effect.
         }
         Msg.RecitationDownloadDone(ok) => {
             s.recitation_downloading = false

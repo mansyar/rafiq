@@ -71,6 +71,9 @@ pub struct Msg {
 pub const WIN_ERROR_SUCCESS: u32 = 0
 pub const WIN_ERROR_FILE_NOT_FOUND: u32 = 2
 pub const WIN_ERROR_ALREADY_EXISTS: u32 = 183
+
+// WaitForSingleObject timeout result (mutex owned by another thread/process).
+pub const WIN_WAIT_TIMEOUT: u32 = 258
 pub const WIN_HKEY_CURRENT_USER: u64 = 2147483649
 pub const WIN_KEY_QUERY_VALUE: u32 = 1
 pub const WIN_KEY_SET_VALUE: u32 = 2
@@ -118,6 +121,14 @@ pub extern service WinSys {
     @target(os = "windows")
     fn create_mutex(attrs: u64, initial_owner: i32, @ptr name: [u16]) -> u64 = "CreateMutexW"
 
+    // Existence probe for the single-instance mutex (R1.T8): a
+    // non-null handle from OpenMutexW proves another instance holds
+    // the named mutex. This replaces the unreliable
+    // CreateMutexW+GetLastError == ERROR_ALREADY_EXISTS check (the
+    // extern glue clobbers last error before it can be read back).
+    @target(os = "windows")
+    fn open_mutex(access: u32, inherit_handle: i32, @ptr name: [u16]) -> u64 = "OpenMutexW"
+
     @target(os = "windows")
     fn get_last_error() -> u32 = "GetLastError"
 
@@ -127,6 +138,29 @@ pub extern service WinSys {
     // --- Window focus for second instance (user32) ---
     @target(os = "windows")
     fn find_window(class_name: u64, @ptr window_title: [u16]) -> u64 = "FindWindowW"
+
+    // Class+optional-title lookup: the ui package window class is
+    // "BloodUiWindowClass" (verified live); title-only lookup proved
+    // unreliable for the running app's window, so focus tries the
+    // class first.
+    @target(os = "windows")
+    fn find_window_class(@ptr class_name: [u16], @ptr window_title: Option<[u16]>) -> u64 = "FindWindowW"
+
+    @target(os = "windows")
+    fn wait_for_single_object(handle: u64, milliseconds: u32) -> u32 = "WaitForSingleObject"
+
+    // Full module path of the running image. argv[0] in a built exe
+    // is only the module basename, which is useless for the updater
+    // pending-file path and autostart registration.
+    @target(os = "windows")
+    fn get_module_file_name(module: u64, @ptr mut buf: [u16], size: u32) -> u32 = "GetModuleFileNameW"
+
+    // Process current directory. MCI refuses relative paths (and
+    // forward-slash paths) for `open`, live-verified: the host
+    // absolutizes every audio source before sending the command.
+    @target(os = "windows")
+    fn get_current_directory(size: u32, @ptr mut buf: [u16]) -> u32 = "GetCurrentDirectoryW"
+
 
     @target(os = "windows")
     fn show_window(hwnd: u64, cmd_show: i32) -> i32 = "ShowWindow"
@@ -223,6 +257,48 @@ pub fn win_decode_wide(units: [u16]) -> str {
         n += 1
     }
     std.utf16.utf16_to_utf8_lossy(units[0..n])
+}
+
+// Full path of the running module image ("" when the OS call fails).
+// The composition root prefers this over argv[0], which carries only
+// the module basename in a built executable.
+pub fn win_current_exe_path() -> str needs { WinSys } {
+    let buf: Vec<u16> = win_wide_buffer(1024)
+    let n: u32 = WinSys.get_module_file_name(0, mut buf, 1024u32)
+    if n == 0 {
+        return ""
+    }
+    win_decode_wide(buf.view_of())
+}
+
+// Process current directory ("" when the OS call fails).
+pub fn win_current_dir() -> str needs { WinSys } {
+    let buf: Vec<u16> = win_wide_buffer(1024)
+    let n: u32 = WinSys.get_current_directory(1024u32, mut buf)
+    if n == 0 {
+        return ""
+    }
+    win_decode_wide(buf.view_of())
+}
+
+// Absolutize an audio source for MCI: backslash separators, joined
+// onto the current directory when not already drive-absolute or UNC.
+// MCI `open` rejects relative forward-slash paths (live-verified:
+// rc=275 for "assets/audio/adhan.mp3", rc=0 for the absolute form),
+// and content_base may legitimately be "." for dev launches.
+pub fn win_mci_absolute_path(source: str, current_dir: str) -> str {
+    let src: str = source.replace("/", "\\")
+    if src.starts_with("\\\\") || src.contains(":\\") {
+        return src
+    }
+    let dir: str = current_dir.replace("/", "\\")
+    if dir.trim().is_empty() {
+        return src
+    }
+    if dir.ends_with("\\") {
+        return "${dir}${src}"
+    }
+    "${dir}\\${src}"
 }
 
 // Send one MCI command; returns the reply string. A nonzero MCI code is

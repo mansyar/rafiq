@@ -29,10 +29,91 @@ test "windows autostart exe path validation rejects unregistrable paths" {
     assert !win_autostart_exe_path_valid("C:\\Rafiq\"quoted\\rafiq.exe")
 }
 
+test "mci absolute path joins relative sources onto current dir" {
+    assert win_mci_absolute_path("assets/audio/adhan.mp3", "D:\\Projects\\muslim-companion\\blood") == "D:\\Projects\\muslim-companion\\blood\\assets\\audio\\adhan.mp3"
+    assert win_mci_absolute_path("C:/music/adhan.mp3", "D:\\x") == "C:\\music\\adhan.mp3"
+    assert win_mci_absolute_path("D:\\music\\adhan.mp3", "C:\\x") == "D:\\music\\adhan.mp3"
+    assert win_mci_absolute_path("adhan.mp3", "C:\\music\\") == "C:\\music\\adhan.mp3"
+    assert win_mci_absolute_path("adhan.mp3", "") == "adhan.mp3"
+}
+
 test "tray text truncation leaves room for the nul terminator" {
     assert win_tray_truncate("hello", 128u64) == "hello"
     assert win_tray_truncate("abcdef", 4u64) == "abc"
     assert win_tray_truncate("abcdef", 1u64) == ""
     assert win_tray_truncate("abcdef", 0u64) == ""
     assert win_tray_truncate("", 128u64) == ""
+}
+
+// R1.T4/F9 live smoke (native engine on Windows): the bundled adhan
+// MP3 must open through the real MCI host and report Playing. This
+// is the gate-visible proof that assets/audio/adhan.mp3 is present
+// and playable, not just byte-identical on disk.
+test "live host opens bundled adhan mp3 and reports playing" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, rafiq.platform.WinSys, rafiq.platform.Host.Live } {
+        // Test-process cwd varies (package dir, repo root, runner
+        // temp), so probe the bundled asset under each plausible
+        // relative root plus the dev-machine absolute fallback, and
+        // open the first candidate that exists on the real FS.
+        let profile: str = std.sys.Env.var("USERPROFILE") ?? ""
+        let candidates: Vec<str> = [
+            "assets/audio/adhan.mp3",
+            "blood/assets/audio/adhan.mp3",
+            "../assets/audio/adhan.mp3",
+            "../../assets/audio/adhan.mp3",
+            "../../../assets/audio/adhan.mp3",
+            std.path.join(profile.clone(), "Projects/muslim-companion/blood/assets/audio/adhan.mp3"),
+        ]
+        let chosen: str = "assets/audio/adhan.mp3"
+        let found: bool = false
+        for cand in candidates {
+            if !found {
+                let ex: bool = try { std.sys.Fs.exists(cand.clone())? } catch { _ => false }
+                if ex {
+                    chosen = cand.clone()
+                    found = true
+                }
+            }
+        }
+        assert found
+        let opened: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.audio_open(chosen.clone())
+        let opened_ok: bool = match opened { .Ok(_) => true, .Err(_) => false }
+        assert opened_ok
+        let played: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.audio_play()
+        let played_ok: bool = match played { .Ok(_) => true, .Err(_) => false }
+        assert played_ok
+        let snap: Result<rafiq.platform.AudioSnapshot, rafiq.platform.HostError> = try rafiq.platform.Host.audio_snapshot()
+        let is_playing: bool = match snap { .Ok(s) => s.state == rafiq.platform.AudioState.Playing, .Err(_) => false }
+        assert is_playing
+        let stopped: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.audio_stop()
+        let stopped_ok: bool = match stopped { .Ok(_) => true, .Err(_) => false }
+        assert stopped_ok
+        let closed: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.audio_close()
+        let closed_ok: bool = match closed { .Ok(_) => true, .Err(_) => false }
+        assert closed_ok
+    }
+}
+
+// R1.T9/F9 live smoke (native engine on Windows): the HKCU Run
+// autostart value must round-trip through the real registry host —
+// set registers the test-runner exe, is_enabled reads it back, and
+// clearing removes it. The startup reconcile path only reflects
+// OS state into Settings, so the toggle write is exercised here.
+test "live host autostart registers and clears HKCU Run value" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, rafiq.platform.WinSys, rafiq.platform.Host.Live } {
+        let exe: str = win_current_exe_path()
+        assert exe != ""
+        let enabled_set: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.autostart_set(true, exe.clone())
+        let set_ok: bool = match enabled_set { .Ok(_) => true, .Err(_) => false }
+        assert set_ok
+        let after_set: Result<bool, rafiq.platform.HostError> = try rafiq.platform.Host.autostart_is_enabled(exe.clone())
+        let is_on: bool = match after_set { .Ok(v) => v, .Err(_) => false }
+        assert is_on
+        let disabled_set: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.autostart_set(false, exe.clone())
+        let clear_ok: bool = match disabled_set { .Ok(_) => true, .Err(_) => false }
+        assert clear_ok
+        let after_clear: Result<bool, rafiq.platform.HostError> = try rafiq.platform.Host.autostart_is_enabled(exe.clone())
+        let is_off: bool = match after_clear { .Ok(v) => !v, .Err(_) => false }
+        assert is_off
+    }
 }

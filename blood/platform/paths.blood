@@ -28,6 +28,9 @@ pub const DATABASE_FILE_NAME: str = "rafiq-blood.db"
 // Subdirectory holding pre-restore snapshot files.
 pub const SNAPSHOTS_DIR_NAME: str = "snapshots"
 
+// Subdirectory holding user-exported backup JSON files (R1.T10).
+pub const BACKUPS_DIR_NAME: str = "backups"
+
 // The legacy Tauri database leaf name, kept only so the isolation guard
 // below can recognize and reject it.
 pub const TAURI_DATABASE_FILE_NAME: str = "rafiq.db"
@@ -126,6 +129,11 @@ pub fn database_path() -> str needs { std.sys.Env } {
 // Directory holding pre-restore snapshots inside `data_dir`.
 pub fn snapshots_dir_in(data_dir: str) -> str {
     std.path.join(data_dir, SNAPSHOTS_DIR_NAME)
+}
+
+/// Directory under `data_dir` where backup exports are written.
+pub fn backups_dir_in(data_dir: str) -> str {
+    std.path.join(data_dir, BACKUPS_DIR_NAME)
 }
 
 // True when `path` names the legacy Tauri database file (`rafiq.db`),

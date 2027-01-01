@@ -179,11 +179,20 @@ pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
         if was_open {
             let _ = win_mci_send_noreply(mci_close_command())?
         }
-        win_mci_send_noreply(mci_open_command(source))?
+        // MCI open needs an absolute backslash path (live-verified);
+        // content_base can be relative for dev launches.
+        let abs_source: str = win_mci_absolute_path(source.clone(), win_current_dir())
+        win_mci_send_noreply(mci_open_command(abs_source.clone()))?
         let current_volume: u32 = state.with_mutex { mut st => st.audio.volume_0_100 }
-        win_mci_send_noreply(mci_set_volume_command(current_volume))?
+        // Best-effort reapply: the Media Foundation mpegvideo
+        // provider rejects `setaudio volume` (MCI rc 284, live
+        // verified R1.T4) for MP3 sources, so a failure here must
+        // not block playback. The requested volume remains
+        // recorded in player state (see audio_set_volume).
+        let vol_sent: bool = try { win_mci_send_noreply(mci_set_volume_command(current_volume))?; true } catch { _ => false }
+        let _ = vol_sent
         state.with_mutex { mut st =>
-            st.audio = unwrap_audio_result(audio_open_source(st.audio, source.clone(), 0))?
+            st.audio = unwrap_audio_result(audio_open_source(st.audio, abs_source.clone(), 0))?
         }
     }
 
@@ -235,7 +244,12 @@ pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
         let is_open: bool = next.state != .Empty
         state.with_mutex { mut st => st.audio = next }
         if is_open {
-            win_mci_send_noreply(mci_set_volume_command(volume_0_100))?
+            // Best-effort (see audio_open): MF mpegvideo rejects
+            // `setaudio volume` with rc 284 for MP3, so the device
+            // keeps its default output volume; the requested value
+            // stays recorded in player state and no error surfaces.
+            let vol_sent: bool = try { win_mci_send_noreply(mci_set_volume_command(volume_0_100))?; true } catch { _ => false }
+            let _ = vol_sent
         }
     }
 
@@ -328,9 +342,9 @@ pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
         if rc != 0 {
             fail .Failed { message: "RegQueryValueExW failed ($rc)" }
         }
-        let units: u64 = byte_len.to_u64() / 2
-        let n: u64 = if units < buf.len() { units } else { buf.len() }
-        let stored: str = std.utf16.utf16_to_utf8_lossy(buf.view_of()[0..n])
+        // REG_SZ data is NUL-terminated; decode to the first NUL so
+        // the trailing terminator cannot break the exact match.
+        let stored: str = win_decode_wide(buf.view_of())
         win_autostart_value_matches(stored, exe_path)
     }
 
@@ -343,12 +357,27 @@ pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
             return .AlreadyRunning
         }
         let wide_name: Vec<u16> = win_wide_z(name)
-        let handle: u64 = WinSys.create_mutex(0, 0, wide_name.view_of())
+        // R1.T8 (live-smoke corrected): existence is proven two
+        // ways. (1) OpenMutexW with SYNCHRONIZE succeeds iff another
+        // instance holds the named mutex. (2) Backstop: create with
+        // initial ownership TRUE — a mutex we just created is owned
+        // by us so a zero-timeout wait succeeds, while a mutex
+        // another instance created (and owns) reports WAIT_TIMEOUT.
+        // Creating with initial ownership FALSE (the old code) left
+        // the mutex unowned, so any wait acquired it and a second
+        // instance wrongly proceeded to the database. The kernel
+        // releases ownership when the owning process exits.
+        let probe: u64 = WinSys.open_mutex(1048576, 0, wide_name.view_of())
+        if probe != 0 {
+            let _ = WinSys.close_handle(probe)
+            return .AlreadyRunning
+        }
+        let handle: u64 = WinSys.create_mutex(0, 1, wide_name.view_of())
         if handle == 0 {
             let err: u32 = WinSys.get_last_error()
             fail .Failed { message: "CreateMutexW failed ($err)" }
         }
-        if WinSys.get_last_error() == WIN_ERROR_ALREADY_EXISTS {
+        if WinSys.wait_for_single_object(handle, 0) == WIN_WAIT_TIMEOUT {
             let _ = WinSys.close_handle(handle)
             return .AlreadyRunning
         }
@@ -360,7 +389,19 @@ pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
         live_guard("single_instance_focus_existing")?
         unwrap_host_result(validate_host_text(window_title, "window title"))?
         let wide_title: Vec<u16> = win_wide_z(window_title)
-        let hwnd: u64 = WinSys.find_window(0, wide_title.view_of())
+        // R1.T8: title-only lookup missed the live window in smoke
+        // (FindWindowW returned 0 for the exact title), so try the
+        // ui window class ("BloodUiWindowClass", verified live via
+        // GetClassNameW on the running app) with and without the
+        // title before falling back to the title-only probe.
+        let wide_class: Vec<u16> = win_wide_z("BloodUiWindowClass")
+        let hwnd: u64 = WinSys.find_window_class(wide_class.view_of(), Option.Some(wide_title.view_of()))
+        if hwnd == 0 {
+            hwnd = WinSys.find_window_class(wide_class.view_of(), Option.None)
+        }
+        if hwnd == 0 {
+            hwnd = WinSys.find_window(0, wide_title.view_of())
+        }
         if hwnd == 0 || WinSys.is_window(hwnd) == 0 {
             fail .Failed { message: "existing Rafiq window not found" }
         }

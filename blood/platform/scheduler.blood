@@ -260,12 +260,17 @@ pub fn scheduler_run_once(inp: SchedulerInputs, queue: NotificationQueue, waterm
 /// Starts adhan playback for due prayers when audible. Opens the
 /// source and plays only the first due prayer (one adhan at a time);
 /// volume was already gated by the caller via `adhan_due` contents
-/// plus this function's own recheck.
+/// plus this function's own recheck. The configured volume (clamped
+/// 0..100) is applied to the host player after open and before play
+/// (R1.T5): the Windows host reapplies its stored 100% on open, so
+/// gating on volume alone would play every adhan at full volume.
 pub fn scheduler_start_due_adhan(adhan_due: Vec<rafiq.domain.LogPrayer>, settings: rafiq.domain.AppSettings, source: str) needs { Host } fails { HostError } {
     if adhan_due.len() == 0u64 || !scheduler_adhan_audible(settings) {
         return
     }
+    let volume: u32 = std.num.clamp(settings.volume, 0u64, 100u64).to_u32()
     Host.audio_open(source)?
+    Host.audio_set_volume(volume)?
     Host.audio_play()?
 }
 

@@ -19,10 +19,10 @@ excluded by the track spec.
 | # | Feature (Tauri source) | Blood implementation | Tests | Status |
 | --- | --- | --- | --- | --- |
 | F1 | Prayer times: 7 calculation methods, high-latitude rules (`crates/rafiq-core/src/prayer/`) | `domain/prayer.blood`, `domain/settings.blood`; driven by `ui/shell.blood today_inputs` | `domain/prayer_tests`, `domain/settings_tests`, `testdata/prayer.json` fixtures | Parity |
-| F2 | Location: bundled city search (~3,800 cities), manual coordinates, IANA timezone + fixed-offset override (`crates/rafiq-core/src/city/`, `prayer/preferences.rs`) | `domain/location.blood`, `assets/cities.json` via `content/content.blood`; onboarding + settings pickers in `ui/shell.blood` | `domain/location_tests`, `content` tests | Partial (G8) |
+| F2 | Location: bundled city search (~3,800 cities), manual coordinates, IANA timezone + fixed-offset override (`crates/rafiq-core/src/city/`, `prayer/preferences.rs`) | `domain/location.blood`, `assets/cities.json` via `content/content.blood`; onboarding + settings pickers in `ui/shell.blood`; effective-zone offset resolved in `main.blood` from bundled TZif data (`assets/tzdata`, R1.T11) | `domain/location_tests`, `content` tests, `main_tests` (F11) | Parity |
 | F3 | Today dashboard: next prayer, countdown, stop-prompt, loading/error states (`src/` Today view) | `ui/today.blood`, `ui/today_controller.blood`, shell Today screen | `ui/today_tests`, `phase10` shell tests | Parity (headless + live window) |
 | F4 | Pre-prayer + prayer-due notifications, catch-up window, persisted watermark, per-prayer toggles and lead time (`src-tauri/src/scheduler*`) | `platform/scheduler.blood` + `recitation/lifecycle.blood scheduler_tick`, driven live from `main.blood` on a 30 s `Cmds.after` heartbeat; `Host.notify` balloons on Windows | `platform/scheduler_tests`, `recitation/lifecycle_tests` | Partial (G2, G3) |
-| F5 | Adhan audio playback with volume (`crates/rafiq-core/src/recitation/`, `src/assets/audio/adhan.mp3`) | `recitation/playback.blood play_adhan` over `Host` audio (MCI `winmm`); main tries `assets/audio/adhan.mp3` under the content base | `recitation/playback_tests` (Host.Fake) | Gap (G2: asset not bundled in `blood/assets/`) |
+| F5 | Adhan audio playback with volume (`crates/rafiq-core/src/recitation/`, `src/assets/audio/adhan.mp3`) | `recitation/playback.blood play_adhan` over `Host` audio (MCI `winmm`); asset bundled byte-exact at `assets/audio/adhan.mp3` (R1.T4) with startup self-check; scheduler applies configured volume after open (R1.T5) and surfaces start failures in Today | `recitation/playback_tests`, `platform/scheduler_tests` (volume), `main_tests` (asset check), `win_tests` (live MP3 open/play) | Partial (G2: MF MCI rejects setaudio volume rc 284 — recorded, device default; G14 human-audible check pending) |
 | F6 | Quran reader: 114 surahs, Arabic text, translations (Sahih/Clear/Kemenag), parallel view, list + ayah search, jump-to-reference (`crates/rafiq-core/src/quran/`) | `domain/quran.blood`, `assets/quran/quran.json`, `ui/quran_list.blood`, `ui/quran_reader.blood`, `ui/quran_search.blood` | `domain/quran_tests`, `ui/quran_*_tests`, `testdata/quran.json` | Parity |
 | F7 | Bookmarks (+notes), surah notes, reading progress, Continue Reading (`crates/rafiq-core/src/quran_notes` storage) | `domain/notes.blood`, `store/store.blood` bookmark/progress repos, reconciled from shell mirrors in `main.blood` | `domain/notes_tests`, `store/store_tests` | Parity (minor: G12) |
 | F8 | Alafasy recitation: per-ayah MP3 download on demand, offline cache, playback with speed/repeat/auto-advance, cache management (`crates/rafiq-core/src/recitation/`) | `recitation/download.blood` (`RecitationFetch.Live` over `http.Client` → Islamic Network CDN), `recitation/playback.blood`, `ui/recitation.blood`, cache screens in `ui/backup.blood`; wired in `main.blood` | `recitation/download_tests`, `playback_tests`, `lifecycle_tests`, `ui/recitation_tests` | Partial (G14: live network/device not exercised in smoke) |
@@ -30,12 +30,12 @@ excluded by the track spec.
 | F10 | Hijri calendar: month grid, observance days, upcoming events, estimated-day flag (`crates/rafiq-core/src/hijri/`, `hijri_events/`) | `domain/hijri.blood`, `domain/events.blood`, `ui/calendar.blood`, `assets/hijri-events/` | `domain/hijri_tests`, `ui/calendar_tests` | Parity |
 | F11 | Daily ayah + hadith thematic rotation, observance-day override (`crates/rafiq-core/src/daily/`) | `domain/daily.blood daily_content_for_date`, `assets/daily/`, hydrated into shell state at startup and per tick in `main.blood` | `domain/daily_tests`, `content` tests | Parity |
 | F12 | Onboarding wizard: city search / manual coordinates / method, skip, finish (`src/` onboarding) | `ui/onboarding.blood` + shell wizard state; completion persisted by `main.blood` | `ui/onboarding_tests`, shell tests | Parity |
-| F13 | Settings: per-prayer toggles, reminder lead presets/custom, volume, method, high-latitude rule, timezone preference (location/fixed), language EN/ID, appearance, reduced motion, recitation speed/repeat/auto-advance (`prayer/preferences.rs`) | `domain/settings.blood AppSettings` (sanitize/clamp), `store` settings rows, `ui/settings.blood`, i18n catalogs `i18n/en.blood`/`id.blood` | `domain/settings_tests`, `ui/settings_tests`, `store/store_tests` | Parity (timezone offset: G8) |
-| F14 | Backup export/preview/restore with SHA-256 checksum, pre-restore snapshot (`crates/rafiq-core/src/storage/backup.rs`, `restore.rs`) | `domain/backup.blood`, `ui/backup.blood` (preview VM + capability seams), `store` snapshot dir; export fills the shell text field, restore snapshots then applies transactionally (`main.blood`) | `domain/backup_tests`, `ui/backup_tests`, `testdata/backup.json` | Partial (G7: no native save dialog) |
+| F13 | Settings: per-prayer toggles, reminder lead presets/custom, volume, method, high-latitude rule, timezone preference (location/fixed), language EN/ID, appearance, reduced motion, recitation speed/repeat/auto-advance (`prayer/preferences.rs`) | `domain/settings.blood AppSettings` (sanitize/clamp; `dark_mode`/`reduced_motion` persisted R1.T6), `store` settings rows, `ui/settings.blood`, i18n catalogs `i18n/en.blood`/`id.blood` | `domain/settings_tests`, `ui/settings_tests`, `store/store_tests`, `ui/shell_tests` (appearance rehydrate) | Parity |
+| F14 | Backup export/preview/restore with SHA-256 checksum, pre-restore snapshot (`crates/rafiq-core/src/storage/backup.rs`, `restore.rs`) | `domain/backup.blood`, `ui/backup.blood` (preview VM + capability seams), `store` snapshot dir; export writes `<data_dir>/backups/rafiq-backup-<timestamp>.json` and surfaces the path, checksum-verified on write (R1.T10); restore snapshots then applies transactionally (`main.blood`) | `domain/backup_tests`, `ui/backup_tests`, `testdata/backup.json`, `main_tests` (F10 file round-trip) | Parity (no native save dialog: G7) |
 | F15 | Tray: icon, next-prayer tooltip/countdown, Show/Hide, Stop adhan, Quit; close-to-tray with one-time explainer (`src-tauri/src/tray*`) | `platform/tray.blood` (pure menu/countdown text), `platform/win/notify_win.blood` (live icon/tip/balloon), shown at startup + tip refreshed per tick by `main.blood`; lifecycle command mapping in `recitation/lifecycle.blood` | `platform/tray_tests`, `notify_tests`, `win_tests`, `lifecycle_tests` | Partial (G3, G5, G11) |
 | F16 | Background scheduling while window is open/closed (`src-tauri/src/scheduler*`) | Scheduler tick heartbeat inside the running shell (`main.blood`); pure scheduler + watermark in `platform/scheduler.blood` | `platform/scheduler_tests`, `lifecycle_tests` | Partial (G5: tied to open window) |
-| F17 | Launch at login, off by default, idempotent (`src-tauri` autostart) | `platform/autostart.blood` over `Host.autostart_*` (HKCU `Run` on Windows); toggle intercepted in `main.blood` with typed Unsupported surfaced, never fake success; reconciled at startup | `platform/autostart_tests`, `lifecycle_tests` | Parity (Windows live layer; registry write not toggled in smoke — G14) |
-| F18 | Single instance with focus hand-off (`src-tauri` single-instance) | `startup_prepare`/mutex in `recitation/lifecycle.blood` + `platform/win/win_live.blood`; main probes for an existing `Rafiq` window first, then acquires | `lifecycle_tests` (Fake) | Partial (G4: live focus defective, suppression works) |
+| F17 | Launch at login, off by default, idempotent (`src-tauri` autostart) | `platform/autostart.blood` over `Host.autostart_*` (HKCU `Run` on Windows); toggle intercepted in `main.blood` with typed Unsupported surfaced, never fake success; reconciled at startup | `platform/autostart_tests`, `lifecycle_tests`, `win_tests` (live register/read/clear) | Parity (Windows live layer exercised in R1.T9) |
+| F18 | Single instance with focus hand-off (`src-tauri` single-instance) | `startup_prepare`/mutex in `recitation/lifecycle.blood` + `platform/win/win_live.blood`; main probes for an existing `Rafiq` window first, then acquires (before SQLite open, R1.T8) | `lifecycle_tests` (Fake) | Parity (live focus exit `0` ~250 ms verified R1.T8) |
 | F19 | Self-update: manifest check on demand, consent, SHA-256 verify, staged apply-on-restart, abort without touching the exe (`src-tauri` updater) | `platform/updater.blood` core + `Fetcher.Live` (`platform/win/updater_win.blood`); check/download intercepted in `main.blood`; legacy `Host.updater_check` stays typed Unsupported | `platform/updater_tests`, `lifecycle_tests` | Partial (G6: placeholder manifest URL; G14 live fetch not exercised) |
 | F20 | Content packs: signed `.rafiqpack` install/update/rollback for Quran/cities/daily-Hijri (`crates/rafiq-core/src/packs/`) | — (bundled `assets/` only; freshness checked at startup by `content/check_bundled_content`) | `content` tests | Out of scope (spec: no `.rafiqpack`, no migration compatibility) |
 | F21 | Accessibility + keyboard: accessible names, focus order, shortcuts overlay, palette (`src/` a11y) | `ui/a11y.blood`, `ui/harness.blood` Scene inspection, palette/shortcuts in shell | `ui/a11y_tests`, phase harness-driven shell tests | Parity (headless) |
@@ -58,7 +58,7 @@ interchangeable with Tauri backups; no `.rafiqpack` support (F20).
 | Tray icon + tooltip | Yes (live) | Typed `Unsupported` |
 | Audio (MCI/winmm) | Yes (live layer; G14) | Typed `Unsupported` |
 | Autostart (HKCU Run) | Yes (live layer; G14) | Typed `Unsupported` |
-| Single instance (named mutex) | Suppression yes; focus hand-off defective (G4) | Typed `Unsupported` (no suppression) |
+| Single instance (named mutex) | Yes — suppression + focus hand-off (R1.T8) | Typed `Unsupported` (no suppression) |
 | Updater fetch (`Fetcher.Live` over HTTPS) | Yes (layer; G6/G14) | Yes (layer is portable `http.Client`) |
 | Recitation download (`RecitationFetch.Live`) | Yes (layer; G14) | Yes (layer) |
 | External links/path reveal | `ShellExecuteW` | Typed `Unsupported` |
@@ -72,13 +72,19 @@ typed `Unsupported` instead of faking success.
 - **G1 — Content packs (F20).** Out of scope by spec: no signed
   `.rafiqpack` install/update/rollback and no Tauri DB migration
   compatibility. Bundled assets are validated at startup instead.
-- **G2 — Adhan asset missing, click delivery limited (F4/F5).**
-  `blood/assets/` contains no `adhan.mp3` (assets copied were Quran,
-  daily, Hijri events, cities, icons). The scheduler-due adhan tries
-  `<content-base>/assets/audio/adhan.mp3` and the live open fails
-  typed (currently swallowed quietly in the tick). Bundling or
-  downloading the adhan file is required for audible adhan; the
-  playback path itself is headless-tested.
+- **G2 — Adhan asset (F4/F5), resolved in R1.T4/R1.T5.**
+  `src/assets/audio/adhan.mp3` is now bundled byte-exact at
+  `blood/assets/audio/adhan.mp3` (CC0 1.0; see
+  `blood/assets/ATTRIBUTION.md`), validated at startup by
+  `content.adhan_asset_ok`. Scheduled-adhan start failures are no
+  longer swallowed: the tick records them in Today (`adhan_error`),
+  and the configured volume is applied to the host player after
+  open, before play. Live-verified in R1: `Host.Live` opens the
+  bundled MP3 (absolutized path) and reports `Playing`. One platform
+  limitation remains: the Media Foundation MCI provider rejects
+  `setaudio volume` with rc 284 for MP3, so the requested volume is
+  recorded in player state while the device keeps its default output
+  volume (best-effort, never blocking playback).
 - **G3 — Tray callback (F15).** Resolving the extern CFn for
   `rafiq_tray_wnd_proc` traps with `assertion_failed` in the built
   exe, so Phase 11 skips the `SetWindowLongPtrW` subclass step
@@ -87,15 +93,14 @@ typed `Unsupported` instead of faking success.
   notification click-to-focus do not reach Blood code yet. The
   pure activation mapping (`platform/notify.blood`,
   `lifecycle.tray_command_for_*`) is tested.
-- **G4 — Single-instance focus on the live layer (F18).** The live
-  mutex already-exists detection (GetLastError right after
-  `CreateMutexW`) and `FindWindowW` focus do not behave as expected
-  in the built exe (extern glue). Observed live: a second launch
-  opens no window and exits `2` after ~5 s (database busy fallthrough);
-  the first instance is unaffected. Suppression works; focus
-  hand-off and the clean `0` exit do not. `main.blood` probes for an
-  existing `Rafiq` window before acquiring, so a fixed live layer
-  needs no main changes.
+- **G4 — Single-instance focus on the live layer (F18), resolved in
+  R1.T8.** Existence is now proven with an `OpenMutexW` probe plus a
+  `CreateMutexW` initial-ownership check (no `GetLastError` read-back,
+  which the extern glue clobbers), the window is found by class
+  (`BloodUiWindowClass`) and title, and acquisition happens before
+  SQLite is opened (opening a second handle on the holder's database
+  blocked for ~5 s and fell through to exit `2`). Live-verified: a
+  second launch exits `0` in ~250 ms with no second window.
 - **G5 — Close-to-tray (F15/F16).** `ui.run` at 0.0.26 exposes no
   window-close interception, so closing the window quits the app
   (tray hides, audio stops, exit `0`). The close-to-tray decision
@@ -108,17 +113,24 @@ typed `Unsupported` instead of faking success.
   (headless-tested) but no production endpoint exists yet; against
   the placeholder the failure is a typed transport error, honestly
   surfaced in Settings.
-- **G7 — Backup export target (F14).** Export fills the backup text
-  field for the user to copy/save; there is no native save dialog
-  (`ui.desktop` deferred — native emit refuses its C shim at 0.0.26,
-  see README). Preview → snapshot → transactional restore is live.
-- **G8 — City timezone offsets (F2/F13).** The shell clock offset
-  comes from the OS local zone (`std.time.local` in `main.blood`),
-  not from the selected city's IANA zone: the `time` package loader
-  reads a Unix zoneinfo directory that stock Windows lacks. Fixed
-  timezone overrides persist the zone name; deriving per-city/DST
-  offsets on Windows (e.g. via the registry) remains open. Prayer
-  instants themselves are offset-independent (date + coordinates).
+- **G7 — Backup export target (F14), mostly resolved in R1.T10.**
+  Export now writes the checksum-verified envelope to
+  `<data_dir>/backups/rafiq-backup-<timestamp>.json` and shows the
+  saved path in the backup panel (the JSON text also remains in the
+  shell field). There is still no native save dialog (`ui.desktop`
+  deferred — native emit refuses its C shim at 0.0.26, see README).
+  Preview → snapshot → transactional restore is live.
+- **G8 — City timezone offsets (F2/F13), resolved in R1.T11.**
+  Effective-zone offsets are derived in `main.blood` from bundled
+  TZif data (`blood/assets/tzdata`, the 91 zones used by
+  `cities.json` plus settings defaults) via `time.load_from_dir`,
+  which is DST-correct; a deterministic no-DST fallback table
+  (`fixed_zone_fallback_offset_secs`) and finally the OS offset
+  cover load failures. The offset is recomputed whenever the
+  effective zone changes (startup, city picks, fixed-preference
+  changes), so a Fixed override is never reset by a city pick.
+  Prayer instants themselves are offset-independent (date +
+  coordinates).
 - **G9 — Remote/signed content updates.** Bundled content is
   read-only and validated; there is no remote refresh channel
   (related to G1, out of scope).
@@ -134,20 +146,23 @@ typed `Unsupported` instead of faking success.
 - **G12 — Surah-note row hygiene (F7).** Clearing a surah note
   persists an empty note row (the store has no delete-surah-note);
   behaviour on reload is equivalent, rows just accumulate.
-- **G13 — Autostart exe path (F17).** The registered Run value uses
-  `argv[0]` as launched; launching via a relative path stores that
-  relative path. Absolute-path resolution at startup is future work.
-- **G14 — Live device/network smoke limits (F8/F17/F19).** The
-  Phase 11 smoke was automated and headless-friendly: launch,
-  window title/responsiveness, >5 s scheduler-tick survival, clean
-  `WM_CLOSE` exit `0`, and second-instance suppression were verified
-  in the built exe. Audible MP3 playback, a real recitation download
-  from the CDN, tray-glyph visibility, balloon rendering, autostart
-  registry toggling and a live updater fetch were **not** exercised
-  interactively; their live layers compile and are wired, and the
-  behaviour is covered headlessly against `Host.Fake`/`Fetcher.Fake`/
-  `RecitationFetch.Fake`. Interactive-only checks must not be
-  reported as done until a human runs them (checklist in README).
+- **G13 — Autostart exe path (F17), resolved in R1.T8.** The full
+  module path is resolved via `GetModuleFileNameW`
+  (`win_current_exe_path`) and preferred over `argv[0]`, which in a
+  built exe carries only the module basename. The same absolute path
+  feeds the updater pending-file location.
+- **G14 — Live device/network smoke limits (F8/F17/F19), narrowed in
+  R1.T9.** Exercised live in R1 (native `Host.Live` tests + built-exe
+  smokes, see `verification/phase-R1.md`): bundled-MP3 open/play with
+  `Playing` snapshot, HKCU Run autostart register/read/clear,
+  second-instance focus exit `0` (~250 ms), and the deferred updater
+  apply end-to-end against a local `.pending` fixture (replaced +
+  relaunched + helper self-deleted). Still **not** exercised
+  interactively: a real recitation download from the CDN, tray-glyph
+  visibility and balloon rendering, a live HTTPS updater fetch
+  (placeholder URL, G6), and human-audible confirmation. Those must
+  not be reported as done until a human runs them (checklist in
+  README).
 
 ## Verification basis
 

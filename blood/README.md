@@ -238,13 +238,16 @@ Manual Windows smoke checklist (run `build/rafiq.exe` twice):
 
 1. First launch: a `Rafiq` window opens within ~1s and stays
    responsive; closing it exits `0`. Second launch while the first is
-   running: no second window opens and the process exits (currently
-   `2` after a few seconds — the live focus handoff has defects, see
-   PARITY.md gap G4).
-2. MP3: wire a build that calls `Host.Live` audio ops with a sample
-   MP3 — play/pause/resume/stop/volume/rate/seek audibly respond and
-   `audio_snapshot` position advances; a missing/corrupt file returns a
-   typed `Failed` with the MCI error text instead of crashing.
+   running: no second window opens, the first window is focused, and
+   the process exits `0` almost immediately (verified live in R1.T8:
+   ~250 ms; see PARITY.md gap G4, resolved).
+2. MP3: the bundled adhan opens and plays through `Host.Live`
+   (native test `live host opens bundled adhan mp3 and reports
+   playing` in `platform/win/win_tests.blood`; R1.T4). Human-audible
+   confirmation is still a manual check. Note: the Media Foundation
+   MCI provider rejects `setaudio volume` for MP3 (rc 284), so the
+   configured volume is recorded while the device keeps its default
+   output volume; rate (`set ... speed`) works.
 3. Links: `open_url("https://example.com")` opens the browser;
    `reveal_path` opens Explorer.
 4. Tray/notifications (Phase 9/11, `Host.Live` wired by `main.blood`):
@@ -254,8 +257,10 @@ Manual Windows smoke checklist (run `build/rafiq.exe` twice):
    mapping logic is unit-tested, the live callback is not. Icon must
    resolve from `assets\icons\icon.ico` relative to the working
    directory (or `blood\assets\icons\icon.ico`).
-5. Updater manual smoke (never in automated tests): point the
-   manifest URL at a test HTTPS host serving
-   `{version,url,sha256,notes}`; check → consent → download verifies
-   SHA-256 → staged file appears; restart applies it. Corrupt the
-   checksum and confirm the run aborts with the exe untouched.
+5. Updater manual smoke: the deferred apply-on-restart half is
+   covered (local `.pending` fixture: replaced, relaunched, helper
+   self-deleted — R1.T2/F9). Still manual: point the manifest URL at
+   a test HTTPS host serving `{version,url,sha256,notes}`; check →
+   consent → download verifies SHA-256 → staged file appears;
+   restart applies it. Corrupt the checksum and confirm the run
+   aborts with the exe untouched.

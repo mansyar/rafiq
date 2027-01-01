@@ -64,6 +64,38 @@ test "today shows loading and error states with retry" {
     assert rafiq.ui.harness.node_exists(h2, content_key("today_hero_title"))
 }
 
+test "adhan failure is a non-blocking notice that dismiss clears" {
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let app: rafiq.ui.shell.AppState = today_app()
+    app.adhan_error = "adhan audio unavailable: assets/audio/adhan.mp3"
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    // The notice shows, but Today is NOT replaced by the fatal
+    // error screen: header, hero and schedule still render.
+    assert rafiq.ui.harness.node_exists(h, content_key("today_adhan_notice_title"))
+    assert rafiq.ui.harness.speak(h, content_key("today_adhan_notice_title")).contains(en.today_adhan_failed_title)
+    assert rafiq.ui.harness.speak(h, content_key("today_adhan_notice_message")).contains("adhan audio unavailable")
+    assert rafiq.ui.harness.node_exists(h, content_key("today_location"))
+    assert rafiq.ui.harness.node_exists(h, content_key("today_hero_title"))
+    assert rafiq.ui.harness.node_exists(h, content_key("today_hero_countdown"))
+    assert rafiq.ui.harness.speak(h, content_key("today_fajr").child("name")).contains("Fajr")
+    // Dismiss clears the notice only; the screen stays fully rendered.
+    rafiq.ui.harness.activate(mut h, content_key("today_adhan_dismiss"))
+    assert h.app.adhan_error == ""
+    assert !rafiq.ui.harness.node_exists(h, content_key("today_adhan_notice_title"))
+    assert rafiq.ui.harness.node_exists(h, content_key("today_hero_title"))
+
+    // Indonesian title localizes the same notice.
+    let id_app: rafiq.ui.shell.AppState = today_app()
+    id_app.locale = rafiq.ui.i18n.Locale.Id
+    id_app.adhan_error = "adhan audio unavailable"
+    let id_h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(id_app, 1024.0, 700.0)
+    let _k2: ui.engine.FrameKind = rafiq.ui.harness.render(mut id_h)
+    let id: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.Id)
+    assert rafiq.ui.harness.speak(id_h, content_key("today_adhan_notice_title")).contains(id.today_adhan_failed_title)
+    assert rafiq.ui.harness.node_exists(id_h, content_key("today_hero_title"))
+}
+
 test "today without a location offers settings instead of a schedule" {
     let app: rafiq.ui.shell.AppState = today_app()
     app.loc_label = ""

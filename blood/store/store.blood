@@ -379,6 +379,8 @@ pub fn settings_to_rows(settings: rafiq.domain.AppSettings) -> Vec<rafiq.domain.
     rows.push(rafiq.domain.SettingRow { key: "auto_advance", value: if s.auto_advance { "true" } else { "false" } })
     rows.push(rafiq.domain.SettingRow { key: "autostart", value: bool_setting(s.autostart) })
     rows.push(rafiq.domain.SettingRow { key: "language", value: s.language.clone() })
+    rows.push(rafiq.domain.SettingRow { key: "appearance", value: rafiq.domain.appearance_setting_text(s.dark_mode) })
+    rows.push(rafiq.domain.SettingRow { key: "reduced_motion", value: bool_setting(s.reduced_motion) })
     rows
 }
 
@@ -431,6 +433,10 @@ pub fn settings_from_rows(rows: Vec<rafiq.domain.SettingRow>) -> rafiq.domain.Ap
     if autostart.is_some() { s.autostart = rafiq.domain.persisted_bool_true(autostart ?? "") }
     let language: Option<str> = setting_lookup(rows.clone(), "language")
     if language.is_some() { s.language = rafiq.domain.normalize_language(language ?? "") }
+    let appearance: Option<str> = setting_lookup(rows.clone(), "appearance")
+    if appearance.is_some() { s.dark_mode = rafiq.domain.dark_mode_from_setting(appearance ?? "") }
+    let reduced: Option<str> = setting_lookup(rows.clone(), "reduced_motion")
+    if reduced.is_some() { s.reduced_motion = rafiq.domain.persisted_bool_true(reduced ?? "") }
     rafiq.domain.sanitize_settings(s.clone())
 }
 

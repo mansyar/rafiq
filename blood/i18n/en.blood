@@ -67,6 +67,7 @@ pub fn catalog() -> rafiq.ui.i18n.Catalog {
         today_loading: "Loading today's prayer times…",
         today_error_title: "Could not load prayer times",
         today_retry: "Retry",
+        today_adhan_failed_title: "Adhan could not be played",
         today_not_set: "Not set yet",
         today_location: "Location",
         today_method: "Calculation method",

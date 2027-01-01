@@ -121,3 +121,238 @@ test "backup fixture checksum vector is a 64-hex digest" {
         assert fixture.seeded_example.expected_payload_sha256.len() == 64u64
     }
 }
+
+// --- Phase R1 composition-root tests --------------------------------------
+//
+// These exercise `wrap_on`/`tick` against the Fake host and a temp
+// SQLite store: palette-log persistence (F1), backup file export
+// (F10), fixed-zone effective offset (F11), adhan asset self-check
+// (F4), and the heartbeat end-of-ayah poll (F3).
+
+fn r1_wrap_state(root: str) -> WrapState {
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    WrapState {
+        app,
+        playback: rafiq.recitation.playback_new(),
+        queue: rafiq.platform.notification_queue_new(),
+        manifest: Option.None,
+        staged_path: "",
+        data_dir: root.clone(),
+        exe_path: std.path.join(root.clone(), "rafiq.exe"),
+        content_base: ".",
+        recitation_dir: std.path.join(root.clone(), "recitation"),
+        updates_dir: std.path.join(root.clone(), "updates"),
+        snapshots_dir: std.path.join(root.clone(), "snapshots"),
+        quran: Vec.new(),
+        daily_refs: Vec.new(),
+        hadiths: Vec.new(),
+        events: Vec.new(),
+        event_contents: Vec.new(),
+        content_error: "",
+        booted: false,
+        backups_dir: std.path.join(root.clone(), "backups"),
+        tzdata_dir: "assets/tzdata",
+        adhan_ok: true,
+        tz_zone_applied: "",
+        tz_applied_bucket: 0i64,
+    }
+}
+
+fn r1_seed_cached(w: WrapState, global_ayah: u32) -> str needs { sql.Db, std.sys.Fs } {
+    let relative: str = rafiq.domain.recitation_cache_path(global_ayah)
+    let file_path: str = std.path.join(w.recitation_dir.clone(), relative.clone())
+    let made: Result<(), std.sys.IoError> = try std.sys.Fs.make_dir_all(std.path.join(w.recitation_dir.clone(), "recitation"))
+    match made {
+        .Ok(()) => (),
+        .Err(_err) => (),
+    }
+    let bytes: Vec<u8> = Vec.new()
+    bytes.push(255u8)
+    bytes.push(82u8)
+    bytes.push(65u8)
+    bytes.push(81u8)
+    let written: Result<(), std.sys.IoError> = try std.sys.Fs.write(file_path.clone(), bytes)
+    match written {
+        .Ok(()) => (),
+        .Err(_err) => (),
+    }
+    let indexed: Result<(), rafiq.store.StoreError> = try rafiq.store.put_recitation_cache(rafiq.domain.RecitationCacheEntry { global_ayah: global_ayah, file_path: relative.clone(), size_bytes: 4u64, fetched_at: "2026-12-01T11:00:00Z" })
+    match indexed {
+        .Ok(()) => (),
+        .Err(_err) => (),
+    }
+    file_path
+}
+
+test "palette log prayer persists through wrap_on and rehydrates (F1)" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-r1-palette")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(root.clone(), "rafiq-blood.db")
+        provide { http.Client.Host, sql.sqlite.Open(db_path.clone(), .{}), rafiq.platform.Host.Fake, rafiq.platform.Fetcher.Live, rafiq.recitation.RecitationFetch.Live } {
+            let schema: Result<(), rafiq.store.StoreError> = try rafiq.store.initialize_schema()
+            assert schema.is_ok()
+            let w: WrapState = r1_wrap_state(root.clone())
+            // The palette command is kind 0 in msg_kind terms: only
+            // the log-change reconciliation can persist it.
+            assert msg_kind(rafiq.ui.shell.Msg.PaletteRun("log.dhuhr")) == 0u64
+            let before: Vec<rafiq.domain.LogEntry> = w.app.log_entries.clone()
+            let cmds2: ui.Cmds<rafiq.ui.shell.Msg> = wrap_on(mut w, rafiq.ui.shell.Msg.PaletteRun("log.dhuhr"), ui.Cmds.new<rafiq.ui.shell.Msg>())
+            let _ = cmds2
+            assert log_entries_changed(before, w.app.log_entries.clone())
+            assert w.app.log_entries.len() == 1u64
+            // Rehydrate a fresh state from the same store: the
+            // palette-logged Dhuhr must survive.
+            let w2: WrapState = r1_wrap_state(root.clone())
+            hydrate(mut w2)
+            assert w2.app.log_entries.len() == 1u64
+            assert w2.app.log_entries[0].prayer == rafiq.domain.LogPrayer.Dhuhr
+        }
+    }
+}
+
+test "backup export writes a checksum-verifiable file under backups (F10)" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-r1-backup")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(root.clone(), "rafiq-blood.db")
+        provide { http.Client.Host, sql.sqlite.Open(db_path.clone(), .{}), rafiq.platform.Host.Fake, rafiq.platform.Fetcher.Live, rafiq.recitation.RecitationFetch.Live } {
+            let schema: Result<(), rafiq.store.StoreError> = try rafiq.store.initialize_schema()
+            assert schema.is_ok()
+            let w: WrapState = r1_wrap_state(root.clone())
+            let cmds2: ui.Cmds<rafiq.ui.shell.Msg> = wrap_on(mut w, rafiq.ui.shell.Msg.BackupExportRequested, ui.Cmds.new<rafiq.ui.shell.Msg>())
+            let _ = cmds2
+            let path: str = w.app.bk_status.clone()
+            assert path.starts_with(w.backups_dir.clone())
+            assert std.sys.Fs.exists(path.clone())?
+            let text: str = std.sys.Fs.read_text(path.clone())?
+            let decoded: Result<rafiq.domain.BackupEnvelope, rafiq.store.StoreError> = try rafiq.store.decode_backup_envelope(text.clone())
+            assert decoded.is_ok()
+            let envelope: rafiq.domain.BackupEnvelope = decoded.value()?
+            assert envelope.format == "rafiq.backup"
+            assert !envelope.payload_sha256.is_empty()
+        }
+    }
+}
+
+test "fixed timezone preference drives the effective UTC offset (F11)" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-r1-tz")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root: str = std.r#test.TempDir.path(dir)
+        let w: WrapState = r1_wrap_state(root.clone())
+        w.app.settings.timezone = rafiq.domain.timezone_preference_fixed("Asia/Makassar")
+        apply_effective_offset(mut w, real_now_secs())
+        assert w.tz_zone_applied == "Asia/Makassar"
+        assert w.app.utc_offset_secs == 28800i64
+        // Guarded: same zone in the same hour bucket is a no-op.
+        apply_effective_offset(mut w, real_now_secs())
+        assert w.app.utc_offset_secs == 28800i64
+        w.app.settings.timezone = rafiq.domain.timezone_preference_fixed("Asia/Tokyo")
+        apply_effective_offset(mut w, real_now_secs())
+        assert w.tz_zone_applied == "Asia/Tokyo"
+        assert w.app.utc_offset_secs == 32400i64
+    }
+}
+
+test "offset refresh guard is due on zone change or hour-bucket advance (F11 rework)" {
+    assert !offset_refresh_due("Europe/London", "Europe/London", 5i64, 5i64)
+    assert offset_refresh_due("Europe/London", "Europe/London", 6i64, 5i64)
+    assert offset_refresh_due("Asia/Tokyo", "Europe/London", 5i64, 5i64)
+    // Hour buckets align to UTC hours; negative instants floor.
+    let hour_start: i64 = 1774746000i64
+    assert offset_bucket(hour_start) == offset_bucket(hour_start + 3599i64)
+    assert offset_bucket(hour_start + 3600i64) == offset_bucket(hour_start) + 1i64
+    assert offset_bucket(-1i64) == -1i64
+    assert offset_bucket(-3600i64) == -1i64
+    assert offset_bucket(-3601i64) == -2i64
+}
+
+test "fixed zone offset recomputes across a DST boundary (F11 rework)" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-r1-dst")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root: str = std.r#test.TempDir.path(dir)
+        let w: WrapState = r1_wrap_state(root.clone())
+        w.app.settings.timezone = rafiq.domain.timezone_preference_fixed("Europe/London")
+        // 2026-03-29: BST starts 01:00 UTC. 00:30 UTC is GMT (+0),
+        // 01:30 UTC is BST (+3600) — same zone, next hour bucket.
+        let day_start: i64 = rafiq.domain.days_from_civil(2026i32, 3u8, 29u8) * 86400i64
+        let before: i64 = day_start + 1800i64
+        let after: i64 = day_start + 5400i64
+        apply_effective_offset(mut w, before)
+        assert w.tz_zone_applied == "Europe/London"
+        assert w.app.utc_offset_secs == 0i64
+        // Same bucket: guard holds, offset untouched.
+        apply_effective_offset(mut w, before + 600i64)
+        assert w.app.utc_offset_secs == 0i64
+        // Next bucket (past the DST instant): recomputed.
+        apply_effective_offset(mut w, after)
+        assert w.tz_zone_applied == "Europe/London"
+        assert w.app.utc_offset_secs == 3600i64
+    }
+}
+
+test "bundled adhan asset validates and a missing tree fails (F4)" {
+    provide { std.sys.Host } {
+        assert rafiq.content.adhan_asset_ok(".")
+        let dir = std.r#test.TempDir.with_prefix("rafiq-r1-adhan")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root: str = std.r#test.TempDir.path(dir)
+        assert !rafiq.content.adhan_asset_ok(root.clone())
+    }
+}
+
+test "heartbeat poll advances finished ayah with auto-advance (F3)" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-r1-poll")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(root.clone(), "rafiq-blood.db")
+        provide { http.Client.Host, sql.sqlite.Open(db_path.clone(), .{}), rafiq.platform.Host.Fake, rafiq.platform.Fetcher.Live, rafiq.recitation.RecitationFetch.Live } {
+            let schema: Result<(), rafiq.store.StoreError> = try rafiq.store.initialize_schema()
+            assert schema.is_ok()
+            let w: WrapState = r1_wrap_state(root.clone())
+            w.app.settings.auto_advance = true
+            w.app.settings.repeat_mode = rafiq.domain.RepeatMode.Off
+            w.app.reader_surah = 1u64
+            w.app.reader_ayah = 1u64
+            let file1: str = r1_seed_cached(w.clone(), 1u32)
+            let _file2: str = r1_seed_cached(w.clone(), 2u32)
+            w.playback = rafiq.recitation.playback_start(w.playback.clone(), 1u8, 1u32, file1.clone(), 40u32, 1000u32)
+            // Fake host snapshot is not Playing (nothing opened), so
+            // the poll treats ayah 1 as finished and advances.
+            let poll_cmds: ui.Cmds<rafiq.ui.shell.Msg> = ui.Cmds.new<rafiq.ui.shell.Msg>()
+            tick(mut w, mut poll_cmds)
+            assert w.playback.global_ayah == 2u32
+            assert w.playback.status == rafiq.recitation.PlaybackStatus.Playing
+            assert w.app.reader_ayah == 2u64
+        }
+    }
+}
+
+test "heartbeat poll repeats the ayah under repeat-ayah (F3)" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-r1-repeat")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(root.clone(), "rafiq-blood.db")
+        provide { http.Client.Host, sql.sqlite.Open(db_path.clone(), .{}), rafiq.platform.Host.Fake, rafiq.platform.Fetcher.Live, rafiq.recitation.RecitationFetch.Live } {
+            let schema: Result<(), rafiq.store.StoreError> = try rafiq.store.initialize_schema()
+            assert schema.is_ok()
+            let w: WrapState = r1_wrap_state(root.clone())
+            w.app.settings.repeat_mode = rafiq.domain.RepeatMode.Ayah
+            w.app.reader_surah = 1u64
+            w.app.reader_ayah = 1u64
+            let file1: str = r1_seed_cached(w.clone(), 1u32)
+            w.playback = rafiq.recitation.playback_start(w.playback.clone(), 1u8, 1u32, file1.clone(), 40u32, 1000u32)
+            let poll_cmds: ui.Cmds<rafiq.ui.shell.Msg> = ui.Cmds.new<rafiq.ui.shell.Msg>()
+            tick(mut w, mut poll_cmds)
+            assert w.playback.global_ayah == 1u32
+            assert w.playback.status == rafiq.recitation.PlaybackStatus.Playing
+            assert w.app.reader_ayah == 1u64
+        }
+    }
+}

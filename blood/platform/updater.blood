@@ -576,3 +576,22 @@ pub fn updater_apply_pending(target_exe: str) -> Result<UpdaterOutcome, FetchErr
         }),
     }
 }
+
+/// True when `<target>.pending` exists (a verified update is staged
+/// and waiting to be applied at startup).
+pub fn updater_pending_exists(target_exe: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(updater_pending_path(target_exe.clone()))? } catch { _err => false }
+}
+
+/// Windows deferred-apply helper script (R1.T2). Renaming the pending
+/// file over the target cannot succeed while this process is the
+/// running image, so at startup the composition root writes this
+/// script, spawns it detached, and exits; after a short wait (this
+/// process gone, image unlocked) the script moves the pending file
+/// over the target and relaunches the updated executable. The move
+/// only runs on the already SHA-256-verified pending file, and a
+/// failed move leaves the pending file in place for the next start.
+pub fn updater_apply_helper_script(target_exe: str) -> str {
+    let pending: str = updater_pending_path(target_exe.clone())
+    "@echo off\nset /a n=0\n:retry\nmove /y \"${pending}\" \"${target_exe}\">nul 2>&1\nif not errorlevel 1 goto moved\nset /a n+=1\nif %n% geq 10 goto finish\ntimeout /t 1 /nobreak >nul\ngoto retry\n:moved\nstart \"\" \"${target_exe}\"\n:finish\ndel \"%~f0\"\n"
+}

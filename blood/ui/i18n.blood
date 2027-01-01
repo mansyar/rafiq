@@ -101,6 +101,7 @@ pub struct Catalog {
     pub today_loading: str,
     pub today_error_title: str,
     pub today_retry: str,
+    pub today_adhan_failed_title: str,
     pub today_not_set: str,
     pub today_location: str,
     pub today_method: str,
@@ -346,6 +347,7 @@ pub fn catalog_keys() -> Vec<str> {
         "today_loading",
         "today_error_title",
         "today_retry",
+        "today_adhan_failed_title",
         "today_not_set",
         "today_location",
         "today_method",
@@ -586,6 +588,7 @@ pub fn catalog_entries(c: Catalog) -> Vec<(str, str)> {
     out.push(("today_loading", c.today_loading.clone()))
     out.push(("today_error_title", c.today_error_title.clone()))
     out.push(("today_retry", c.today_retry.clone()))
+    out.push(("today_adhan_failed_title", c.today_adhan_failed_title.clone()))
     out.push(("today_not_set", c.today_not_set.clone()))
     out.push(("today_location", c.today_location.clone()))
     out.push(("today_method", c.today_method.clone()))
@@ -833,6 +836,7 @@ pub fn lookup(locale: Locale, key: str) -> str {
         "today_loading" => c.today_loading.clone(),
         "today_error_title" => c.today_error_title.clone(),
         "today_retry" => c.today_retry.clone(),
+        "today_adhan_failed_title" => c.today_adhan_failed_title.clone(),
         "today_not_set" => c.today_not_set.clone(),
         "today_location" => c.today_location.clone(),
         "today_method" => c.today_method.clone(),

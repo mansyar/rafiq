@@ -169,6 +169,12 @@ pub struct AppSettings {
     pub auto_advance: bool,
     pub autostart: bool,
     pub language: str,
+    // Appearance (R1.T6): persisted so the dark/light choice and the
+    // reduced-motion preference survive a restart instead of living
+    // only in transient shell state. Default dark, motion full —
+    // matching the shell's `new_app` appearance.
+    pub dark_mode: bool,
+    pub reduced_motion: bool,
 }
 
 pub fn default_settings() -> AppSettings {
@@ -185,7 +191,53 @@ pub fn default_settings() -> AppSettings {
         auto_advance: false,
         autostart: false,
         language: "en",
+        dark_mode: true,
+        reduced_motion: false,
     }
+}
+
+/// Normalizes a timezone preference during sanitizing (R1.T6/F11): a
+/// Fixed override whose zone is blank or not a syntactically valid
+/// IANA name must not silently become a working override, so it
+/// downgrades deterministically to the location preference. A valid
+/// fixed zone is kept verbatim (trimmed); membership in the caller's
+/// known-zone list is enforced by `effective_zone`.
+pub fn sanitize_timezone_preference(pref: TimezonePreference) -> TimezonePreference {
+    match pref.mode {
+        TzPrefMode.Location => timezone_preference_location(),
+        TzPrefMode.Fixed => {
+            let zone: str = pref.zone.trim()
+            if zone.is_empty() || !time.is_valid_zone_name(zone) {
+                timezone_preference_location()
+            } else {
+                timezone_preference_fixed(zone)
+            }
+        }
+    }
+}
+
+/// Deterministic UTC offset (seconds) for well-known zones that do
+/// not observe daylight saving, used when a bundled TZif file cannot
+/// be loaded (R1.T6/F11). Zones with DST rules are intentionally
+/// absent: they resolve through their bundled TZif data only, and
+/// callers fall back to the OS offset when that is unavailable.
+pub fn fixed_zone_fallback_offset_secs(zone: str) -> Option<i64> {
+    let z: str = zone.trim()
+    if z == "UTC" || z == "Etc/UTC" { return Option.Some(0i64) }
+    if z == "Asia/Jakarta" || z == "Asia/Bangkok" || z == "Asia/Ho_Chi_Minh" { return Option.Some(25200i64) }
+    if z == "Asia/Makassar" || z == "Asia/Kuala_Lumpur" || z == "Asia/Singapore" || z == "Asia/Manila" || z == "Asia/Shanghai" || z == "Asia/Taipei" || z == "Asia/Ulaanbaatar" || z == "Australia/Perth" { return Option.Some(28800i64) }
+    if z == "Asia/Jayapura" || z == "Asia/Tokyo" || z == "Asia/Seoul" { return Option.Some(32400i64) }
+    if z == "Asia/Riyadh" || z == "Africa/Nairobi" || z == "Europe/Istanbul" { return Option.Some(10800i64) }
+    if z == "Asia/Dubai" { return Option.Some(14400i64) }
+    if z == "Asia/Karachi" { return Option.Some(18000i64) }
+    if z == "Asia/Kolkata" || z == "Asia/Colombo" { return Option.Some(19800i64) }
+    if z == "Asia/Dhaka" { return Option.Some(21600i64) }
+    if z == "Australia/Brisbane" { return Option.Some(36000i64) }
+    if z == "Africa/Lagos" { return Option.Some(3600i64) }
+    if z == "Africa/Johannesburg" { return Option.Some(7200i64) }
+    if z == "America/Phoenix" { return Option.Some(-25200i64) }
+    if z == "Pacific/Honolulu" { return Option.Some(-36000i64) }
+    Option.None
 }
 
 /// Forces `version` to 1 and clamps/normalizes every field, mirroring
@@ -196,7 +248,7 @@ pub fn sanitize_settings(settings: AppSettings) -> AppSettings {
         version: 1u64,
         prayers: settings.prayers,
         volume: volume,
-        timezone: settings.timezone.clone(),
+        timezone: sanitize_timezone_preference(settings.timezone.clone()),
         high_latitude_rule: settings.high_latitude_rule,
         method: settings.method,
         reminder_lead_minutes: clamp_reminder_lead(settings.reminder_lead_minutes.to_f64()),
@@ -205,7 +257,20 @@ pub fn sanitize_settings(settings: AppSettings) -> AppSettings {
         auto_advance: settings.auto_advance,
         autostart: settings.autostart,
         language: normalize_language(settings.language),
+        dark_mode: settings.dark_mode,
+        reduced_motion: settings.reduced_motion,
     }
+}
+
+/// Persisted text for the appearance setting: "dark" or "light".
+pub fn appearance_setting_text(dark_mode: bool) -> str {
+    if dark_mode { "dark" } else { "light" }
+}
+
+/// Parses a persisted appearance value; anything other than the
+/// explicit "light" keeps the dark default (matching `new_app`).
+pub fn dark_mode_from_setting(text: str) -> bool {
+    text.trim() != "light"
 }
 
 pub fn settings_timezone_is_valid(settings: AppSettings, known_zones: Vec<str>) -> bool {

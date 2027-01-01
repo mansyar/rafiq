@@ -417,6 +417,30 @@ pub fn load_bundled_content(base_dir: str) -> BundledContent needs { std.sys.Fs 
     }
 }
 
+/// Relative path of the bundled adhan audio asset (R1.T4). The file is
+/// a byte-exact copy of `src/assets/audio/adhan.mp3` (CC0, see
+/// `assets/ATTRIBUTION.md`); it is validated separately from the JSON
+/// catalogs because it is binary, not text.
+pub const ADHAN_REL: str = "assets/audio/adhan.mp3"
+
+/// Minimum plausible size for the bundled adhan MP3: the real asset is
+/// ~2.4 MB, so anything smaller is a truncated or placeholder file and
+/// must surface as unavailable instead of failing obscurely at open.
+pub const ADHAN_MIN_BYTES: u64 = 1024u64
+
+/// True when the bundled adhan asset exists under `base_dir` and is at
+/// least `ADHAN_MIN_BYTES` long. Never fails: any IO error is simply
+/// "not ok", letting the caller surface availability in the UI.
+pub fn adhan_asset_ok(base_dir: str) -> bool needs { std.sys.Fs } {
+    let path: str = std.path.join(base_dir, ADHAN_REL)
+    let present: bool = try { std.sys.Fs.exists(path.clone())? } catch { _err => false }
+    if !present {
+        return false
+    }
+    let bytes: Vec<u8> = try { std.sys.Fs.read(path.clone())? } catch { _err => return false }
+    bytes.len() >= ADHAN_MIN_BYTES
+}
+
 /// Pure integrity check over already-loaded content: expected catalog
 /// sizes plus cross-references (daily refs and event contents resolve
 /// against the Quran and the event list). Never fails; problems are

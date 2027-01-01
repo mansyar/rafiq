@@ -210,14 +210,49 @@ test "settings toggles appearance and reduced motion" {
     assert rafiq.ui.harness.speak(h, ui.key("root").child("main").child("content").child("dark_mode").child("action")).contains("Dark mode")
     rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ToggleDarkMode)
     assert h.app.appearance == rafiq.ui.theme.Appearance.Light
+    assert !h.app.settings.dark_mode
     rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetDarkMode(true))
     assert h.app.appearance == rafiq.ui.theme.Appearance.Dark
+    assert h.app.settings.dark_mode
     assert rafiq.ui.shell.motion_pref(h.app) == ui.MotionPref.Full
     rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ToggleReducedMotion)
     assert h.app.reduced_motion
+    assert h.app.settings.reduced_motion
     assert rafiq.ui.shell.motion_pref(h.app) == ui.MotionPref.Reduced
     rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReducedMotion(false))
     assert !h.app.reduced_motion
+    assert !h.app.settings.reduced_motion
+}
+
+test "appearance persisted in settings rehydrates a fresh shell" {
+    let settings: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+    settings.dark_mode = false
+    settings.reduced_motion = true
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.sync_appearance_from_settings(rafiq.ui.shell.new_app(), settings)
+    assert app.appearance == rafiq.ui.theme.Appearance.Light
+    assert app.reduced_motion
+    assert !app.settings.dark_mode
+    assert app.settings.reduced_motion
+
+    let round_trip: rafiq.ui.shell.AppState = rafiq.ui.shell.sync_appearance_from_settings(rafiq.ui.shell.new_app(), app.settings.clone())
+    assert round_trip.appearance == rafiq.ui.theme.Appearance.Light
+    assert round_trip.reduced_motion
+}
+
+test "download progress reports land in order between start and done" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationDownloadCurrent)
+    assert h.app.recitation_downloading
+    assert h.app.recitation_progress == 0u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationDownloadProgress(40u64))
+    assert h.app.recitation_downloading
+    assert h.app.recitation_progress == 40u64
+    assert h.app.recitation_status.contains("40%")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationDownloadProgress(100u64))
+    assert h.app.recitation_progress == 100u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationDownloadDone(true))
+    assert !h.app.recitation_downloading
 }
 
 test "palette reaches onboarding from any screen" {

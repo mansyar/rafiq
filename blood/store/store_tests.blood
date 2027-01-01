@@ -86,6 +86,8 @@ test "settings and location persist with sanitizing round-trip" {
             initialize_schema()?
             let fresh: rafiq.domain.AppSettings = load_settings()?
             assert fresh.volume == 100u64
+            assert fresh.dark_mode
+            assert !fresh.reduced_motion
             assert fresh.method == rafiq.domain.CalcMethod.MuslimWorldLeague
             let custom: rafiq.domain.AppSettings = rafiq.domain.default_settings()
             custom.volume = 42u64
@@ -94,6 +96,8 @@ test "settings and location persist with sanitizing round-trip" {
             custom.recitation_speed = 1.5
             custom.repeat_mode = rafiq.domain.RepeatMode.Ayah
             custom.auto_advance = true
+            custom.dark_mode = false
+            custom.reduced_motion = true
             custom.language = "id"
             custom.timezone = rafiq.domain.timezone_preference_fixed("Asia/Jakarta")
             custom.prayers.fajr = false
@@ -105,6 +109,8 @@ test "settings and location persist with sanitizing round-trip" {
             assert loaded.recitation_speed == 1.5
             assert loaded.repeat_mode == rafiq.domain.RepeatMode.Ayah
             assert loaded.auto_advance
+            assert !loaded.dark_mode
+            assert loaded.reduced_motion
             assert loaded.language == "id"
             assert !loaded.prayers.fajr
             assert loaded.prayers.isha
@@ -122,6 +128,20 @@ test "settings and location persist with sanitizing round-trip" {
             assert (stored ?? city.clone()).timezone == "Asia/Jakarta"
         }
     }
+}
+
+test "appearance settings rows round-trip purely (backup surface)" {
+    let custom: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+    custom.dark_mode = false
+    custom.reduced_motion = true
+    let rows: Vec<rafiq.domain.SettingRow> = settings_to_rows(custom.clone())
+    let loaded: rafiq.domain.AppSettings = settings_from_rows(rows)
+    assert !loaded.dark_mode
+    assert loaded.reduced_motion
+
+    let defaults: rafiq.domain.AppSettings = settings_from_rows(Vec.new())
+    assert defaults.dark_mode
+    assert !defaults.reduced_motion
 }
 
 test "prayer log CRUD, duplicates, boundaries, and monthly analytics" {

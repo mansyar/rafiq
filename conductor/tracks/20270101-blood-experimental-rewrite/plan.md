@@ -352,16 +352,20 @@
 - **Covers:** F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11
 - **Touches:** blood/main.blood, blood/platform/scheduler.blood, blood/platform/updater.blood, blood/platform/win/**, blood/domain/settings.blood, blood/store/**, blood/ui/shell.blood, blood/ui/settings.blood, blood/ui/recitation.blood, blood/ui/backup.blood, blood/ui/i18n.blood, blood/i18n/en.blood, blood/i18n/id.blood, blood/assets/audio/**, blood/assets/ATTRIBUTION.md, blood/content/**, blood/PARITY.md, blood/README.md, blood/main_tests.blood, blood/**/*_tests.blood
 - **Verification:** cd blood && blood check && blood lint && blood test && blood build rafiq.main -o build/rafiq.exe
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **R1.T1: Persist palette-logged prayers end to end** - covers: F1
-- [ ] **R1.T2: Apply staged updater update safely on restart and invoke from startup** - covers: F2
-- [ ] **R1.T3: Trigger live recitation repeat and auto-advance from host audio end-of-ayah** - covers: F3
-- [ ] **R1.T4: Bundle attributed adhan audio, validate it, surface start failures** - covers: F4
-- [ ] **R1.T5: Apply persisted adhan volume in scheduler and test it** - covers: F5
-- [ ] **R1.T6: Persist appearance and reduced-motion settings with backup hydration and tests** - covers: F6
-- [ ] **R1.T7: Make recitation download show downloading/progress without blocking UI dispatch, with tests** - covers: F7
-- [ ] **R1.T8: Fix single-instance live detection/focus, correct README/Unsupported glue gaps** - covers: F8
-- [ ] **R1.T9: Execute and record manual/live smoke evidence addendum for interactive items** - covers: F9
-- [ ] **R1.T10: Export backup to checksum-verified file under isolated data dir with test** - covers: F10
-- [ ] **R1.T11: Apply persisted fixed IANA timezone offset to live clock/reminders/log boundaries with tests** - covers: F11
+**Result:** verified - F1-F11 resolved; gate check/lint/test (334 passed, cohort=0 env)/build green; live smoke for second-instance, updater apply, MP3, autostart; limitations documented (G3/G5/G6/G11/G14)
+**Checkpoint:** a2a283a
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-R1.md
+
+- [x] **R1.T1: Persist palette-logged prayers end to end** - covers: F1
+- [x] **R1.T2: Apply staged updater update safely on restart and invoke from startup** - covers: F2
+- [x] **R1.T3: Trigger live recitation repeat and auto-advance from host audio end-of-ayah** - covers: F3
+- [x] **R1.T4: Bundle attributed adhan audio, validate it, surface start failures** - covers: F4
+- [x] **R1.T5: Apply persisted adhan volume in scheduler and test it** - covers: F5
+- [x] **R1.T6: Persist appearance and reduced-motion settings with backup hydration and tests** - covers: F6
+- [x] **R1.T7: Make recitation download show downloading/progress without blocking UI dispatch, with tests** - covers: F7
+- [x] **R1.T8: Fix single-instance live detection/focus, correct README/Unsupported glue gaps** - covers: F8
+- [x] **R1.T9: Execute and record manual/live smoke evidence addendum for interactive items** - covers: F9
+- [x] **R1.T10: Export backup to checksum-verified file under isolated data dir with test** - covers: F10
+- [x] **R1.T11: Apply persisted fixed IANA timezone offset to live clock/reminders/log boundaries with tests** - covers: F11

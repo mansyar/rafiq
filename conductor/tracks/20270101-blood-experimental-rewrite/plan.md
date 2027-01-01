@@ -207,20 +207,24 @@
 - **Covers:** FR-8, FR-11, FR-12, FR-13, FR-18, AC-5, AC-8, AC-9
 - **Touches:** `blood/ui/log.blood`, `blood/ui/settings.blood`, `blood/ui/backup.blood`
 - **Verification:** `cd blood && blood check && blood lint && blood test`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P7.T1: Log screen and analytics view** - covers: FR-8, AC-8
-  - [ ] **P7.T1.1:** Render today's five prayers with log status controls (on-time/qada/missed per baseline), streak summary, and daily/weekly/monthly progress views.
-  - [ ] **P7.T1.2:** Add headless tests for logging, status changes, streak/analytics rendering, empty state, and timezone boundary display.
-- [ ] **P7.T2: Settings screen** - covers: FR-11, FR-18, AC-9
-  - [ ] **P7.T2.1:** Render sections for language (en/id), location/city search/manual coordinates, timezone override, calculation method, high-latitude rule, per-prayer reminder switches, pre-prayer lead (off; 5/10/15/30/custom 1-60), volume (0-100), recitation prefs (speed/repeat/auto-advance), and launch-at-login toggle (UI state; host wiring in Phase 9/10).
-  - [ ] **P7.T2.2:** Wire validation/persistence via store and add headless tests for every setting, defaults, invalid input, and re-run onboarding entry.
-- [ ] **P7.T3: Backup/restore and cache management UI** - covers: FR-12, AC-9
-  - [ ] **P7.T3.1:** Implement backup export action (file save via `ui.desktop` where available), restore preview dialog (export time, versions, row counts), single explicit confirmation, success/error states, and failure rollback messaging.
-  - [ ] **P7.T3.2:** Implement recitation cache management UI (usage summary, per-surah delete, clear-all confirmation) with host/controller wiring points.
-  - [ ] **P7.T3.3:** Add headless tests for preview/confirm/cancel, tampered/invalid backup error, successful restore, cache delete/clear confirmation states.
-- [ ] **P7.T4: Settings/log/backup integration tests** - covers: AC-5
-  - [ ] **P7.T4.1:** Add integrated headless tests in EN and ID with keyboard/accessibility checks for log, settings, backup dialog, and cache management.
+**Result:** verified
+**Checkpoint:** 5b46bad
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-7.md
+
+- [x] **P7.T1: Log screen and analytics view** - covers: FR-8, AC-8
+  - [x] **P7.T1.1:** Render today's five prayers with log status controls (on-time/qada/missed per baseline), streak summary, and daily/weekly/monthly progress views.
+  - [x] **P7.T1.2:** Add headless tests for logging, status changes, streak/analytics rendering, empty state, and timezone boundary display.
+- [x] **P7.T2: Settings screen** - covers: FR-11, FR-18, AC-9
+  - [x] **P7.T2.1:** Render sections for language (en/id), location/city search/manual coordinates, timezone override, calculation method, high-latitude rule, per-prayer reminder switches, pre-prayer lead (off; 5/10/15/30/custom 1-60), volume (0-100), recitation prefs (speed/repeat/auto-advance), and launch-at-login toggle (UI state; host wiring in Phase 9/10).
+  - [x] **P7.T2.2:** Wire validation/persistence via store and add headless tests for every setting, defaults, invalid input, and re-run onboarding entry.
+- [x] **P7.T3: Backup/restore and cache management UI** - covers: FR-12, AC-9
+  - [x] **P7.T3.1:** Implement backup export action (file save via `ui.desktop` where available), restore preview dialog (export time, versions, row counts), single explicit confirmation, success/error states, and failure rollback messaging.
+  - [x] **P7.T3.2:** Implement recitation cache management UI (usage summary, per-surah delete, clear-all confirmation) with host/controller wiring points.
+  - [x] **P7.T3.3:** Add headless tests for preview/confirm/cancel, tampered/invalid backup error, successful restore, cache delete/clear confirmation states.
+- [x] **P7.T4: Settings/log/backup integration tests** - covers: AC-5
+  - [x] **P7.T4.1:** Add integrated headless tests in EN and ID with keyboard/accessibility checks for log, settings, backup dialog, and cache management.
 
 ## Phase 8: Platform Host Seams and Core Windows Glue - Tray, Single-Instance, Links, Audio
 

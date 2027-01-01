@@ -127,7 +127,7 @@ pub fn build_vm(
         daily_hadith: inp.daily_hadith.clone(),
         observance_label: inp.observance_label.clone(),
         continue_label: "${c.today_continue_reading}: ${inp.continue_surah}:${inp.continue_ayah}",
-        show_continue: inp.continue_surah > 0u64,
+        show_continue: inp.has_continue && inp.continue_surah > 0u64,
         logged_line: rafiq.ui.i18n.count_label(rafiq.ui.palette.mask_count(inp.logged_mask), 5u64),
     }
 }
@@ -204,6 +204,6 @@ pub fn draw(
         v.text("today_observance_label", vm.observance_label.clone(), body_st)
     }
     if vm.show_continue {
-        v.button_styled("today_continue", vm.continue_label.clone(), primary_st, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.QuranReader))
+        v.button_styled("today_continue", vm.continue_label.clone(), primary_st, rafiq.ui.shell.Msg.ContinueReading)
     }
 }

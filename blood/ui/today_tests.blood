@@ -103,8 +103,11 @@ test "today shows daily card observances and continue reading" {
     app.daily_ref = "1:1"
     app.daily_hadith = "Intentions are by intentions."
     app.observance_label = "Ramadan begins"
-    app.reader_surah = 2u64
-    app.reader_ayah = 255u64
+    let with_progress: Option<rafiq.domain.QuranNotesState> = try { Option.Some(rafiq.domain.set_progress(app.notes.clone(), 2u8, 255u16, "2026-06-16T00:00:00Z")?) } catch { _ => Option.None }
+    match with_progress {
+        Option.Some(updated) => { app.notes = updated }
+        Option.None => {}
+    }
     let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
     let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
     assert rafiq.ui.harness.node_exists(h, content_key("today_daily_arabic"))

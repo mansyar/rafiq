@@ -58,6 +58,7 @@ pub struct TodayInputs {
     pub observance_label: str,
     pub continue_surah: u64,
     pub continue_ayah: u64,
+    pub has_continue: bool,
 }
 
 /// The evaluated Today state at one simulated instant.

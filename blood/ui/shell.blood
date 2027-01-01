@@ -146,6 +146,37 @@ pub enum Msg {
     OnboardingManualLng(str),
     OnboardingSetMethod(str),
     RerunOnboarding,
+    // Phase 6: Quran list + full-text search.
+    QuranListQuery(str),
+    QuranOpenSurah(u64),
+    QuranSearchQuery(str),
+    QuranSearchLimitQuery(str),
+    QuranJumpTo { surah: u64, ayah: u64 },
+    // Phase 6: reader translations, navigation, bookmarks/notes.
+    ReaderSetTranslation(rafiq.domain.QuranTranslation),
+    ReaderToggleParallel,
+    ReaderSetAyah(u64),
+    ReaderJumpQuery(str),
+    ReaderJumpGo,
+    ReaderPrevSurah,
+    ReaderNextSurah,
+    ReaderAddBookmark,
+    ReaderRemoveBookmark,
+    ReaderBookmarkNoteQuery(str),
+    ReaderSaveBookmarkNote,
+    ReaderSurahNoteQuery(str),
+    ReaderSaveSurahNote,
+    // Phase 6: recitation follow-scroll + progress resume.
+    ReaderPlay,
+    ReaderStopRecitation,
+    ReaderManualScroll(u64),
+    ReaderJumpBack,
+    RecitationAdvance { surah: u64, ayah: u64 },
+    ContinueReading,
+    // Phase 6: bookmarks screen note editing/deletion.
+    BookmarksNoteQuery { surah: u64, ayah: u64, text: str },
+    BookmarksSaveNote { surah: u64, ayah: u64 },
+    BookmarksDelete { surah: u64, ayah: u64 },
 }
 
 /// Top-level App state (P4.T1.1). `logged_mask` is the bit mask from
@@ -203,6 +234,29 @@ pub struct AppState {
     pub ob_city_label: str,
     pub ob_error: str,
     pub cities: Vec<rafiq.domain.City>,
+    // Phase 6 Quran suite state. Bundled surahs are injected by the
+    // composition root/tests; notes/progress are the pure domain state
+    // (persisted via the store capability helpers, never in apply_msg).
+    pub quran_surahs: Vec<rafiq.domain.Surah>,
+    pub quran_list_query: str,
+    pub quran_search_query: str,
+    pub quran_search_limit_text: str,
+    pub quran_search_limit: u64,
+    pub quran_search_result: rafiq.domain.AyahSearchResult,
+    pub reader_translation: rafiq.domain.QuranTranslation,
+    pub reader_parallel: bool,
+    pub reader_window_start: u64,
+    pub reader_jump_text: str,
+    pub notes: rafiq.domain.QuranNotesState,
+    pub bookmark_note_draft: str,
+    pub bookmark_note_error: str,
+    pub surah_note_draft: str,
+    pub surah_note_error: str,
+    pub bm_edit_surah: u64,
+    pub bm_edit_ayah: u64,
+    pub bm_note_draft: str,
+    pub bm_error: str,
+    pub follow: rafiq.ui.follow_scroll.FollowState,
 }
 
 pub fn new_app() -> AppState {
@@ -253,6 +307,26 @@ pub fn new_app() -> AppState {
         ob_city_label: "",
         ob_error: "",
         cities: Vec.new(),
+        quran_surahs: Vec.new(),
+        quran_list_query: "",
+        quran_search_query: "",
+        quran_search_limit_text: "50",
+        quran_search_limit: 50u64,
+        quran_search_result: rafiq.domain.AyahSearchResult { total_matches: 0u64, matches: Vec.new() },
+        reader_translation: rafiq.domain.QuranTranslation.Sahih,
+        reader_parallel: false,
+        reader_window_start: 0u64,
+        reader_jump_text: "",
+        notes: rafiq.domain.empty_notes_state(),
+        bookmark_note_draft: "",
+        bookmark_note_error: "",
+        surah_note_draft: "",
+        surah_note_error: "",
+        bm_edit_surah: 0u64,
+        bm_edit_ayah: 0u64,
+        bm_note_draft: "",
+        bm_error: "",
+        follow: rafiq.ui.follow_scroll.initial(),
     }
 }
 
@@ -316,16 +390,33 @@ fn draw_screen(
             rafiq.ui.today.draw(mut v, c.clone(), vm, heading_st, body_st, muted_st, primary_st, idle_st, arabic_st)
         }
         Screen.QuranList => {
-            v.text("list_ref", rafiq.ui.i18n.surah_ayah_ref(s.reader_surah, s.reader_ayah), muted_st)
-            v.button_styled("open_reader", c.quran_reader_title.clone(), primary_st, Msg.Navigate(Screen.QuranReader))
+            let list_vm: rafiq.ui.quran_list.ListVm = rafiq.ui.quran_list.build_vm(s.quran_surahs.clone(), s.quran_list_query.clone(), s.locale)
+            rafiq.ui.quran_list.draw(mut v, c.clone(), list_vm, s.reader_surah, heading_st, body_st, muted_st, idle_st, active_st, arabic_st, field_st)
+            let search_vm: rafiq.ui.quran_search.SearchVm = rafiq.ui.quran_search.build_vm(s.quran_search_query.clone(), s.quran_search_limit, s.quran_search_limit_text.clone(), s.quran_search_result.clone())
+            rafiq.ui.quran_search.draw(mut v, c.clone(), search_vm, heading_st, body_st, muted_st, idle_st, arabic_st, field_st)
         }
         Screen.QuranReader => {
-            v.text("reader_surah_label", "${c.reader_surah} ${s.reader_surah}", body_st)
-            v.text("reader_ayah_label", "${c.reader_ayah} ${s.reader_ayah}", body_st)
-            rafiq.ui.text.draw(mut v, "reader_arabic", "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", arabic_st)
+            let reader_inp: rafiq.ui.quran_reader.ReaderInputs = rafiq.ui.quran_reader.ReaderInputs {
+                surahs: s.quran_surahs.clone(),
+                surah: s.reader_surah,
+                ayah: s.reader_ayah,
+                window_start: s.reader_window_start,
+                translation: s.reader_translation,
+                parallel: s.reader_parallel,
+                notes: s.notes.clone(),
+                follow: s.follow.clone(),
+                note_draft: s.bookmark_note_draft.clone(),
+                surah_note_draft: s.surah_note_draft.clone(),
+                note_error: if !s.bookmark_note_error.is_empty() { s.bookmark_note_error.clone() } else { s.surah_note_error.clone() },
+                jump_text: s.reader_jump_text.clone(),
+                locale: s.locale,
+            }
+            let reader_vm: rafiq.ui.quran_reader.ReaderVm = rafiq.ui.quran_reader.build_vm(c.clone(), reader_inp)
+            rafiq.ui.quran_reader.draw(mut v, c.clone(), reader_vm, heading_st, body_st, muted_st, primary_st, idle_st, active_st, arabic_st, field_st)
         }
         Screen.QuranBookmarks => {
-            v.text("bookmarks_ref", rafiq.ui.i18n.surah_ayah_ref(s.reader_surah, s.reader_ayah), muted_st)
+            let bookmarks_vm: rafiq.ui.quran_bookmarks.BookmarksVm = rafiq.ui.quran_bookmarks.build_vm(s.quran_surahs.clone(), s.notes.clone(), s.locale, s.bm_edit_surah, s.bm_edit_ayah, s.bm_note_draft.clone(), s.bm_error.clone())
+            rafiq.ui.quran_bookmarks.draw(mut v, c.clone(), bookmarks_vm, body_st, muted_st, primary_st, idle_st, field_st)
         }
         Screen.Log => {
             for prayer in rafiq.ui.palette.all_prayers().view_of() {
@@ -490,6 +581,7 @@ pub fn today_inputs(s: AppState) -> rafiq.ui.today_controller.TodayInputs {
     let times: rafiq.domain.PrayerTimes = try { rafiq.domain.calculate_prayer_times(s.loc_lat, s.loc_lng, local, params)? } catch { _ => rafiq.domain.PrayerTimes { fajr: 0i64, sunrise: 0i64, dhuhr: 0i64, asr: 0i64, maghrib: 0i64, isha: 0i64 } }
     let tomorrow_fajr: i64 = try { rafiq.domain.calculate_prayer_times(s.loc_lat, s.loc_lng, tomorrow, params)?.fajr } catch { _ => 0i64 }
     let tz_label: str = if s.tz_label.is_empty() { offset_label(s.utc_offset_secs) } else { s.tz_label.clone() }
+    let (continue_surah, continue_ayah): (u64, u64) = latest_progress_ref(s.clone())
     rafiq.ui.today_controller.TodayInputs {
         now_secs: s.sim_now_secs,
         offset_secs: s.utc_offset_secs,
@@ -506,8 +598,9 @@ pub fn today_inputs(s: AppState) -> rafiq.ui.today_controller.TodayInputs {
         daily_ref: s.daily_ref.clone(),
         daily_hadith: s.daily_hadith.clone(),
         observance_label: s.observance_label.clone(),
-        continue_surah: s.reader_surah,
-        continue_ayah: s.reader_ayah,
+        continue_surah: continue_surah,
+        continue_ayah: continue_ayah,
+        has_continue: !s.notes.progress.is_empty(),
     }
 }
 
@@ -554,6 +647,76 @@ fn finish_onboarding(mut s: AppState) {
     s.ob_error = ""
     s.screen = Screen.Today
     s.return_focus_key = screen_key(Screen.Today)
+}
+
+/// Deterministic timestamp for progress/bookmark stamps, derived from
+/// the simulated clock (never a real clock read in message handling).
+pub fn now_stamp(s: AppState) -> str {
+    rafiq.domain.format_rfc3339_utc(s.sim_now_secs)
+}
+
+/// Persist the current reader position into the in-memory notes state
+/// via the pure domain transition (store persistence happens through
+/// the capability helpers in `quran_bookmarks` at composition roots).
+pub fn save_progress_now(mut s: AppState) {
+    let updated: Option<rafiq.domain.QuranNotesState> = try { Option.Some(rafiq.domain.set_progress(s.notes.clone(), s.reader_surah.to_u8(), s.reader_ayah.to_u16(), now_stamp(s.clone()))?) } catch { _ => Option.None }
+    match updated {
+        Option.Some(notes) => {
+            s.notes = notes
+        }
+        Option.None => {}
+    }
+}
+
+/// Seed the bookmark/surah note drafts from saved state for the current
+/// reader position, clearing stale validation feedback.
+pub fn sync_note_drafts(mut s: AppState) {
+    s.bookmark_note_draft = match rafiq.domain.get_bookmark(s.notes.clone(), s.reader_surah.to_u8(), s.reader_ayah.to_u16()) {
+        Option.Some(bookmark) => {
+            match bookmark.note {
+                Option.Some(text) => text.clone(),
+                Option.None => "",
+            }
+        }
+        Option.None => "",
+    }
+    s.surah_note_draft = match rafiq.domain.get_surah_note(s.notes.clone(), s.reader_surah.to_u8()) {
+        Option.Some(entry) => entry.note.clone(),
+        Option.None => "",
+    }
+    s.bookmark_note_error = ""
+    s.surah_note_error = ""
+}
+
+/// Explicit reader jump (list/search/bookmark/prev-next/jump field):
+/// clamp, move both follow anchors, re-window on the target, sync note
+/// drafts, and save per-surah reading progress.
+pub fn apply_reader_jump(mut s: AppState, surah: u64, ayah: u64) {
+    let (rs, ra): (u64, u64) = rafiq.ui.quran_reader.clamp_ref(s.quran_surahs.clone(), surah, ayah)
+    s.reader_surah = rs
+    s.reader_ayah = ra
+    let count: u64 = rafiq.ui.quran_reader.surah_ayah_count(s.quran_surahs.clone(), rs)
+    s.reader_window_start = rafiq.ui.quran_reader.window_start_for(ra, count, rafiq.ui.quran_reader.WINDOW_SIZE)
+    s.follow = rafiq.ui.follow_scroll.jump_to(s.follow.clone(), rs, ra)
+    sync_note_drafts(mut s)
+    save_progress_now(mut s)
+}
+
+/// Re-run the full-text search for the current query/limit.
+pub fn refresh_search(mut s: AppState) {
+    s.quran_search_result = rafiq.ui.quran_search.run_search(s.quran_surahs.clone(), s.quran_search_query.clone(), s.quran_search_limit)
+}
+
+/// Most recent progress position (reading-summary order), falling back
+/// to the current reader reference when nothing is saved yet. This is
+/// the explicit Continue-reading target.
+pub fn latest_progress_ref(s: AppState) -> (u64, u64) {
+    let ordered: Vec<rafiq.domain.QuranProgress> = rafiq.domain.reading_summary_order(s.notes.progress.clone())
+    if ordered.is_empty() {
+        (s.reader_surah, s.reader_ayah)
+    } else {
+        (ordered[0u64].surah_id.to_u64(), ordered[0u64].last_ayah.to_u64())
+    }
 }
 
 /// Message policy (shared by the free-function and trait forms). Pushes
@@ -649,8 +812,7 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                             cmds.focus(rafiq.ui.a11y.nav_id(s.return_focus_key.clone()))
                         }
                         rafiq.ui.palette.PaletteKind.SurahJump { surah, ayah } => {
-                            s.reader_surah = surah
-                            s.reader_ayah = ayah
+                            apply_reader_jump(mut s, surah, ayah)
                             s.screen = Screen.QuranReader
                             s.return_focus_key = screen_key(Screen.QuranReader)
                             s.palette_open = false
@@ -672,9 +834,7 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.logged_mask = rafiq.ui.palette.mask_add(s.logged_mask, prayer)
         }
         Msg.SetReaderRef { surah, ayah } => {
-            let (rs, ra): (u64, u64) = clamped_reader_ref(surah, ayah)
-            s.reader_surah = rs
-            s.reader_ayah = ra
+            apply_reader_jump(mut s, surah, ayah)
         }
         Msg.SetLocale(locale) => {
             s.locale = locale
@@ -789,6 +949,208 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.ob_step = 0u64
             s.screen = Screen.Onboarding
             s.return_focus_key = screen_key(Screen.Onboarding)
+        }
+        Msg.QuranListQuery(next) => {
+            s.quran_list_query = next
+            s.text_editing = true
+        }
+        Msg.QuranOpenSurah(surah) => {
+            // Open at the saved progress position for this surah when
+            // one exists, else at ayah 1.
+            let ayah: u64 = match rafiq.domain.get_progress(s.notes.clone(), surah.to_u8()) {
+                Option.Some(progress) => progress.last_ayah.to_u64(),
+                Option.None => 1u64,
+            }
+            apply_reader_jump(mut s, surah, ayah)
+            s.screen = Screen.QuranReader
+            s.return_focus_key = screen_key(Screen.QuranReader)
+            s.text_editing = false
+        }
+        Msg.QuranSearchQuery(next) => {
+            s.quran_search_query = next
+            s.text_editing = true
+            refresh_search(mut s)
+        }
+        Msg.QuranSearchLimitQuery(next) => {
+            s.quran_search_limit_text = next.clone()
+            s.quran_search_limit = rafiq.ui.quran_search.parse_limit(next)
+            s.text_editing = true
+            refresh_search(mut s)
+        }
+        Msg.QuranJumpTo { surah, ayah } => {
+            apply_reader_jump(mut s, surah, ayah)
+            s.screen = Screen.QuranReader
+            s.return_focus_key = screen_key(Screen.QuranReader)
+            s.text_editing = false
+        }
+        Msg.ReaderSetTranslation(translation) => {
+            s.reader_translation = translation
+            s.reader_parallel = false
+        }
+        Msg.ReaderToggleParallel => {
+            s.reader_parallel = !s.reader_parallel
+        }
+        Msg.ReaderSetAyah(ayah) => {
+            apply_reader_jump(mut s, s.reader_surah, ayah)
+        }
+        Msg.ReaderJumpQuery(next) => {
+            s.reader_jump_text = next
+            s.text_editing = true
+        }
+        Msg.ReaderJumpGo => {
+            match rafiq.ui.quran_reader.parse_ayah_jump(s.reader_jump_text.clone()) {
+                Option.Some(ayah) => {
+                    apply_reader_jump(mut s, s.reader_surah, ayah)
+                    s.text_editing = false
+                }
+                Option.None => {}
+            }
+        }
+        Msg.ReaderPrevSurah => {
+            let (ps, pa): (u64, u64) = rafiq.ui.quran_reader.prev_surah_ref(s.reader_surah)
+            apply_reader_jump(mut s, ps, pa)
+        }
+        Msg.ReaderNextSurah => {
+            let (ps, pa): (u64, u64) = rafiq.ui.quran_reader.next_surah_ref(s.reader_surah)
+            apply_reader_jump(mut s, ps, pa)
+        }
+        Msg.ReaderAddBookmark => {
+            let draft: str = s.bookmark_note_draft.clone()
+            if std.text.char_count(draft.trim()) > rafiq.domain.BOOKMARK_NOTE_MAX_CHARS {
+                s.bookmark_note_error = catalog(s.clone()).reader_note_too_long.clone()
+            } else {
+                let note_arg: Option<str> = if draft.trim().is_empty() { Option.None } else { Option.Some(draft.clone()) }
+                let updated: Option<rafiq.domain.QuranNotesState> = try { Option.Some(rafiq.domain.set_bookmark(s.notes.clone(), s.reader_surah.to_u8(), s.reader_ayah.to_u16(), note_arg, now_stamp(s.clone()))?) } catch { _ => Option.None }
+                match updated {
+                    Option.Some(notes) => {
+                        s.notes = notes
+                        s.bookmark_note_error = ""
+                    }
+                    Option.None => {
+                        s.bookmark_note_error = catalog(s.clone()).reader_note_too_long.clone()
+                    }
+                }
+            }
+        }
+        Msg.ReaderRemoveBookmark => {
+            s.notes = rafiq.domain.remove_bookmark(s.notes.clone(), s.reader_surah.to_u8(), s.reader_ayah.to_u16())
+            sync_note_drafts(mut s)
+        }
+        Msg.ReaderBookmarkNoteQuery(next) => {
+            s.bookmark_note_draft = next
+            s.bookmark_note_error = ""
+            s.text_editing = true
+        }
+        Msg.ReaderSaveBookmarkNote => {
+            let draft: str = s.bookmark_note_draft.clone()
+            if std.text.char_count(draft.trim()) > rafiq.domain.BOOKMARK_NOTE_MAX_CHARS {
+                s.bookmark_note_error = catalog(s.clone()).reader_note_too_long.clone()
+            } else {
+                let note_arg: Option<str> = if draft.trim().is_empty() { Option.None } else { Option.Some(draft.clone()) }
+                let updated: Option<rafiq.domain.QuranNotesState> = try { Option.Some(rafiq.domain.set_bookmark(s.notes.clone(), s.reader_surah.to_u8(), s.reader_ayah.to_u16(), note_arg, now_stamp(s.clone()))?) } catch { _ => Option.None }
+                match updated {
+                    Option.Some(notes) => {
+                        s.notes = notes
+                        s.bookmark_note_error = ""
+                    }
+                    Option.None => {
+                        s.bookmark_note_error = catalog(s.clone()).reader_note_too_long.clone()
+                    }
+                }
+            }
+        }
+        Msg.ReaderSurahNoteQuery(next) => {
+            s.surah_note_draft = next
+            s.surah_note_error = ""
+            s.text_editing = true
+        }
+        Msg.ReaderSaveSurahNote => {
+            let draft: str = s.surah_note_draft.clone()
+            if std.text.char_count(draft.trim()) > rafiq.domain.SURAH_NOTE_MAX_CHARS {
+                s.surah_note_error = catalog(s.clone()).reader_note_too_long.clone()
+            } else {
+                let updated: Option<rafiq.domain.QuranNotesState> = try { Option.Some(rafiq.domain.set_surah_note(s.notes.clone(), s.reader_surah.to_u8(), draft.clone(), now_stamp(s.clone()))?) } catch { _ => Option.None }
+                match updated {
+                    Option.Some(notes) => {
+                        s.notes = notes
+                        s.surah_note_error = ""
+                    }
+                    Option.None => {
+                        s.surah_note_error = catalog(s.clone()).reader_note_too_long.clone()
+                    }
+                }
+            }
+        }
+        Msg.ReaderPlay => {
+            s.follow = rafiq.ui.follow_scroll.start_playing(s.follow.clone(), s.reader_surah, s.reader_ayah)
+            let count: u64 = rafiq.ui.quran_reader.surah_ayah_count(s.quran_surahs.clone(), s.reader_surah)
+            s.reader_window_start = rafiq.ui.quran_reader.window_start_for(s.reader_ayah, count, rafiq.ui.quran_reader.WINDOW_SIZE)
+        }
+        Msg.ReaderStopRecitation => {
+            s.follow = rafiq.ui.follow_scroll.on_stop(s.follow.clone())
+        }
+        Msg.ReaderManualScroll(ayah) => {
+            let (_rs, ra): (u64, u64) = rafiq.ui.quran_reader.clamp_ref(s.quran_surahs.clone(), s.reader_surah, ayah)
+            s.follow = rafiq.ui.follow_scroll.on_manual_scroll(s.follow.clone(), s.reader_surah, ra)
+            let count: u64 = rafiq.ui.quran_reader.surah_ayah_count(s.quran_surahs.clone(), s.reader_surah)
+            s.reader_window_start = rafiq.ui.quran_reader.anchor_window_start(ra, count, rafiq.ui.quran_reader.WINDOW_SIZE)
+        }
+        Msg.ReaderJumpBack => {
+            s.follow = rafiq.ui.follow_scroll.on_jump_back(s.follow.clone())
+            let count: u64 = rafiq.ui.quran_reader.surah_ayah_count(s.quran_surahs.clone(), s.reader_surah)
+            s.reader_window_start = rafiq.ui.quran_reader.window_start_for(s.reader_ayah, count, rafiq.ui.quran_reader.WINDOW_SIZE)
+        }
+        Msg.RecitationAdvance { surah, ayah } => {
+            let (rs, ra): (u64, u64) = rafiq.ui.quran_reader.clamp_ref(s.quran_surahs.clone(), surah, ayah)
+            s.follow = rafiq.ui.follow_scroll.on_active_ayah(s.follow.clone(), rs, ra)
+            s.reader_surah = rs
+            s.reader_ayah = ra
+            // While suspended the window stays anchored where the user
+            // scrolled; while following it moves with the active ayah.
+            if s.follow.visible_surah == rs && s.follow.visible_ayah == ra {
+                let count: u64 = rafiq.ui.quran_reader.surah_ayah_count(s.quran_surahs.clone(), rs)
+                s.reader_window_start = rafiq.ui.quran_reader.window_start_for(ra, count, rafiq.ui.quran_reader.WINDOW_SIZE)
+            }
+            save_progress_now(mut s)
+        }
+        Msg.ContinueReading => {
+            let (ls, la): (u64, u64) = latest_progress_ref(s.clone())
+            apply_reader_jump(mut s, ls, la)
+            s.screen = Screen.QuranReader
+            s.return_focus_key = screen_key(Screen.QuranReader)
+        }
+        Msg.BookmarksNoteQuery { surah, ayah, text } => {
+            s.bm_edit_surah = surah
+            s.bm_edit_ayah = ayah
+            s.bm_note_draft = text
+            s.bm_error = ""
+            s.text_editing = true
+        }
+        Msg.BookmarksSaveNote { surah, ayah } => {
+            let draft: str = s.bm_note_draft.clone()
+            if std.text.char_count(draft.trim()) > rafiq.domain.BOOKMARK_NOTE_MAX_CHARS {
+                s.bm_error = catalog(s.clone()).reader_note_too_long.clone()
+            } else {
+                let note_arg: Option<str> = if draft.trim().is_empty() { Option.None } else { Option.Some(draft.clone()) }
+                let updated: Option<rafiq.domain.QuranNotesState> = try { Option.Some(rafiq.domain.set_bookmark_note(s.notes.clone(), surah.to_u8(), ayah.to_u16(), note_arg, now_stamp(s.clone()))?) } catch { _ => Option.None }
+                match updated {
+                    Option.Some(notes) => {
+                        s.notes = notes
+                        s.bm_error = ""
+                    }
+                    Option.None => {
+                        s.bm_error = rafiq.domain.notes_error_message(rafiq.domain.NotesError.BookmarkNotFound { surah_id: surah.to_u8(), ayah_number: ayah.to_u16() })
+                    }
+                }
+            }
+        }
+        Msg.BookmarksDelete { surah, ayah } => {
+            s.notes = rafiq.domain.remove_bookmark(s.notes.clone(), surah.to_u8(), ayah.to_u16())
+            if s.bm_edit_surah == surah && s.bm_edit_ayah == ayah {
+                s.bm_edit_surah = 0u64
+                s.bm_edit_ayah = 0u64
+                s.bm_note_draft = ""
+            }
         }
         Msg.ResizeObserved(width) => {
             s.viewport_width = width

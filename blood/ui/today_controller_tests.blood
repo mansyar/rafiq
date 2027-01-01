@@ -57,6 +57,7 @@ fn inputs_at(now_secs: i64, settings: rafiq.domain.AppSettings) -> rafiq.ui.toda
         observance_label: "",
         continue_surah: 0u64,
         continue_ayah: 0u64,
+        has_continue: false,
     }
 }
 
@@ -165,6 +166,7 @@ test "after isha the next prayer is tomorrow fajr" {
         observance_label: "",
         continue_surah: 0u64,
         continue_ayah: 0u64,
+        has_continue: false,
     }
     let crossed: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(next_day, "")
     assert !crossed.is_tomorrow

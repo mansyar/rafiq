@@ -155,6 +155,39 @@ pub struct Catalog {
     pub event_eid_al_fitr: str,
     pub event_arafah: str,
     pub event_eid_al_adha: str,
+    pub quran_search_title: str,
+    pub quran_search_placeholder: str,
+    pub quran_search_limit_label: str,
+    pub quran_search_empty: str,
+    pub quran_search_hint: str,
+    pub quran_search_results_label: str,
+    pub quran_list_search_placeholder: str,
+    pub quran_list_empty: str,
+    pub reader_translation_rowwad: str,
+    pub reader_translation_clear: str,
+    pub reader_translation_kemenag: str,
+    pub reader_parallel: str,
+    pub reader_bookmark_add: str,
+    pub reader_bookmark_remove: str,
+    pub reader_bookmarked: str,
+    pub reader_note_placeholder: str,
+    pub reader_surah_note_placeholder: str,
+    pub reader_save_note: str,
+    pub reader_save_surah_note: str,
+    pub reader_note_too_long: str,
+    pub reader_prev_surah: str,
+    pub reader_next_surah: str,
+    pub reader_jump_back: str,
+    pub reader_recitation_play: str,
+    pub reader_recitation_stop: str,
+    pub reader_recitation_playing: str,
+    pub reader_jump_placeholder: str,
+    pub bookmarks_empty: str,
+    pub bookmarks_delete: str,
+    pub bookmarks_save_note: str,
+    pub bookmarks_note_placeholder: str,
+    pub quran_last_read: str,
+    pub common_save: str,
 }
 
 pub fn catalog_for(locale: Locale) -> Catalog {
@@ -285,6 +318,39 @@ pub fn catalog_keys() -> Vec<str> {
         "event_eid_al_fitr",
         "event_arafah",
         "event_eid_al_adha",
+        "quran_search_title",
+        "quran_search_placeholder",
+        "quran_search_limit_label",
+        "quran_search_empty",
+        "quran_search_hint",
+        "quran_search_results_label",
+        "quran_list_search_placeholder",
+        "quran_list_empty",
+        "reader_translation_rowwad",
+        "reader_translation_clear",
+        "reader_translation_kemenag",
+        "reader_parallel",
+        "reader_bookmark_add",
+        "reader_bookmark_remove",
+        "reader_bookmarked",
+        "reader_note_placeholder",
+        "reader_surah_note_placeholder",
+        "reader_save_note",
+        "reader_save_surah_note",
+        "reader_note_too_long",
+        "reader_prev_surah",
+        "reader_next_surah",
+        "reader_jump_back",
+        "reader_recitation_play",
+        "reader_recitation_stop",
+        "reader_recitation_playing",
+        "reader_jump_placeholder",
+        "bookmarks_empty",
+        "bookmarks_delete",
+        "bookmarks_save_note",
+        "bookmarks_note_placeholder",
+        "quran_last_read",
+        "common_save",
     ] {
         out.push(key.clone())
     }
@@ -410,6 +476,39 @@ pub fn catalog_entries(c: Catalog) -> Vec<(str, str)> {
     out.push(("event_eid_al_fitr", c.event_eid_al_fitr.clone()))
     out.push(("event_arafah", c.event_arafah.clone()))
     out.push(("event_eid_al_adha", c.event_eid_al_adha.clone()))
+    out.push(("quran_search_title", c.quran_search_title.clone()))
+    out.push(("quran_search_placeholder", c.quran_search_placeholder.clone()))
+    out.push(("quran_search_limit_label", c.quran_search_limit_label.clone()))
+    out.push(("quran_search_empty", c.quran_search_empty.clone()))
+    out.push(("quran_search_hint", c.quran_search_hint.clone()))
+    out.push(("quran_search_results_label", c.quran_search_results_label.clone()))
+    out.push(("quran_list_search_placeholder", c.quran_list_search_placeholder.clone()))
+    out.push(("quran_list_empty", c.quran_list_empty.clone()))
+    out.push(("reader_translation_rowwad", c.reader_translation_rowwad.clone()))
+    out.push(("reader_translation_clear", c.reader_translation_clear.clone()))
+    out.push(("reader_translation_kemenag", c.reader_translation_kemenag.clone()))
+    out.push(("reader_parallel", c.reader_parallel.clone()))
+    out.push(("reader_bookmark_add", c.reader_bookmark_add.clone()))
+    out.push(("reader_bookmark_remove", c.reader_bookmark_remove.clone()))
+    out.push(("reader_bookmarked", c.reader_bookmarked.clone()))
+    out.push(("reader_note_placeholder", c.reader_note_placeholder.clone()))
+    out.push(("reader_surah_note_placeholder", c.reader_surah_note_placeholder.clone()))
+    out.push(("reader_save_note", c.reader_save_note.clone()))
+    out.push(("reader_save_surah_note", c.reader_save_surah_note.clone()))
+    out.push(("reader_note_too_long", c.reader_note_too_long.clone()))
+    out.push(("reader_prev_surah", c.reader_prev_surah.clone()))
+    out.push(("reader_next_surah", c.reader_next_surah.clone()))
+    out.push(("reader_jump_back", c.reader_jump_back.clone()))
+    out.push(("reader_recitation_play", c.reader_recitation_play.clone()))
+    out.push(("reader_recitation_stop", c.reader_recitation_stop.clone()))
+    out.push(("reader_recitation_playing", c.reader_recitation_playing.clone()))
+    out.push(("reader_jump_placeholder", c.reader_jump_placeholder.clone()))
+    out.push(("bookmarks_empty", c.bookmarks_empty.clone()))
+    out.push(("bookmarks_delete", c.bookmarks_delete.clone()))
+    out.push(("bookmarks_save_note", c.bookmarks_save_note.clone()))
+    out.push(("bookmarks_note_placeholder", c.bookmarks_note_placeholder.clone()))
+    out.push(("quran_last_read", c.quran_last_read.clone()))
+    out.push(("common_save", c.common_save.clone()))
     out
 }
 
@@ -542,6 +641,39 @@ pub fn lookup(locale: Locale, key: str) -> str {
         "event_eid_al_fitr" => c.event_eid_al_fitr.clone(),
         "event_arafah" => c.event_arafah.clone(),
         "event_eid_al_adha" => c.event_eid_al_adha.clone(),
+        "quran_search_title" => c.quran_search_title.clone(),
+        "quran_search_placeholder" => c.quran_search_placeholder.clone(),
+        "quran_search_limit_label" => c.quran_search_limit_label.clone(),
+        "quran_search_empty" => c.quran_search_empty.clone(),
+        "quran_search_hint" => c.quran_search_hint.clone(),
+        "quran_search_results_label" => c.quran_search_results_label.clone(),
+        "quran_list_search_placeholder" => c.quran_list_search_placeholder.clone(),
+        "quran_list_empty" => c.quran_list_empty.clone(),
+        "reader_translation_rowwad" => c.reader_translation_rowwad.clone(),
+        "reader_translation_clear" => c.reader_translation_clear.clone(),
+        "reader_translation_kemenag" => c.reader_translation_kemenag.clone(),
+        "reader_parallel" => c.reader_parallel.clone(),
+        "reader_bookmark_add" => c.reader_bookmark_add.clone(),
+        "reader_bookmark_remove" => c.reader_bookmark_remove.clone(),
+        "reader_bookmarked" => c.reader_bookmarked.clone(),
+        "reader_note_placeholder" => c.reader_note_placeholder.clone(),
+        "reader_surah_note_placeholder" => c.reader_surah_note_placeholder.clone(),
+        "reader_save_note" => c.reader_save_note.clone(),
+        "reader_save_surah_note" => c.reader_save_surah_note.clone(),
+        "reader_note_too_long" => c.reader_note_too_long.clone(),
+        "reader_prev_surah" => c.reader_prev_surah.clone(),
+        "reader_next_surah" => c.reader_next_surah.clone(),
+        "reader_jump_back" => c.reader_jump_back.clone(),
+        "reader_recitation_play" => c.reader_recitation_play.clone(),
+        "reader_recitation_stop" => c.reader_recitation_stop.clone(),
+        "reader_recitation_playing" => c.reader_recitation_playing.clone(),
+        "reader_jump_placeholder" => c.reader_jump_placeholder.clone(),
+        "bookmarks_empty" => c.bookmarks_empty.clone(),
+        "bookmarks_delete" => c.bookmarks_delete.clone(),
+        "bookmarks_save_note" => c.bookmarks_save_note.clone(),
+        "bookmarks_note_placeholder" => c.bookmarks_note_placeholder.clone(),
+        "quran_last_read" => c.quran_last_read.clone(),
+        "common_save" => c.common_save.clone(),
         _ => key.clone(),
     }
 }

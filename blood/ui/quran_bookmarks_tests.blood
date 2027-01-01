@@ -1,0 +1,187 @@
+namespace rafiq.ui.quran_bookmarks_tests
+
+// Bookmarks screen cases (P6.T3): sorted list, jump-to-ayah, note edit
+// with the 500 character limit, explicit-only deletion, surah notes,
+// progress shortcuts, and the temp-database persistence round-trip.
+
+fn content_key(id: str) -> ui.Id {
+    ui.key("root").child("main").child("content").child(id)
+}
+
+fn repeat_x(count: u64) -> str {
+    if count == 0u64 { "" } else { "${repeat_x(count - 1u64)}x" }
+}
+
+fn fixture_ayah(number: u16) -> rafiq.domain.Ayah {
+    rafiq.domain.Ayah {
+        number: number,
+        arabic: "بِسْمِ ٱللَّهِ ${number}",
+        sahih: "Rowwad text ${number}",
+        clear: "Clear text ${number}",
+        kemenag: "Teks kemenag ${number}",
+    }
+}
+
+fn fixture_surah(id: u8, name_en: str, name_id: str, count: u16) -> rafiq.domain.Surah {
+    let ayahs: Vec<rafiq.domain.Ayah> = Vec.new()
+    let n: u16 = 1u16
+    while n <= count {
+        ayahs.push(fixture_ayah(n))
+        n = n + 1u16
+    }
+    rafiq.domain.Surah {
+        id: id,
+        name_ar: "الفاتحة",
+        name_transliteration: name_en.clone(),
+        name_en: name_en.clone(),
+        name_id: name_id.clone(),
+        ayah_count: count,
+        revelation_type: "meccan",
+        ayahs: ayahs,
+    }
+}
+
+fn fixture_app() -> rafiq.ui.shell.AppState {
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    app.screen = rafiq.ui.shell.Screen.QuranBookmarks
+    app.onboarded = true
+    let surahs: Vec<rafiq.domain.Surah> = Vec.new()
+    surahs.push(fixture_surah(1u8, "Al-Fatiha", "Al-Fatihah", 7u16))
+    surahs.push(fixture_surah(2u8, "The Cow", "Sapi Betina", 286u16))
+    app.quran_surahs = surahs
+    app
+}
+
+fn must_bookmark(state: rafiq.domain.QuranNotesState, surah_id: u8, ayah: u16) -> rafiq.domain.QuranNotesState {
+    let updated: Option<rafiq.domain.QuranNotesState> = try { Option.Some(rafiq.domain.set_bookmark(state.clone(), surah_id, ayah, Option.None, "2026-06-16T00:00:00Z")?) } catch { _ => Option.None }
+    match updated {
+        Option.Some(next) => next,
+        Option.None => state,
+    }
+}
+
+test "sorted bookmarks follow mushaf order" {
+    let state: rafiq.domain.QuranNotesState = must_bookmark(must_bookmark(rafiq.domain.empty_notes_state(), 2u8, 255u16), 1u8, 1u16)
+    let sorted: Vec<rafiq.domain.QuranBookmark> = rafiq.ui.quran_bookmarks.sorted_bookmarks(state.clone())
+    assert sorted.len() == 2u64
+    assert sorted[0].surah_id == 1u8
+    assert sorted[1].surah_id == 2u8
+    assert rafiq.domain.is_bookmarked(state, 2u8, 255u16)
+}
+
+test "empty bookmarks state renders the empty message" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    assert rafiq.ui.harness.node_exists(h, content_key("bookmarks_empty"))
+    assert rafiq.ui.harness.speak(h, content_key("bookmarks_empty")).contains(en.bookmarks_empty.clone())
+    assert !rafiq.ui.harness.node_exists(h, content_key("bookmark_2_255"))
+}
+
+test "bookmark rows jump edit and delete only explicitly" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 255u64 })
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderAddBookmark)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.QuranBookmarks))
+    assert rafiq.ui.harness.node_exists(h, content_key("bookmark_2_255").child("open"))
+    assert rafiq.ui.harness.speak(h, content_key("bookmark_2_255").child("open")).contains("2:255")
+    // Navigating and rendering never delete: only the delete control does.
+    assert rafiq.domain.is_bookmarked(h.app.notes.clone(), 2u8, 255u16)
+    rafiq.ui.harness.activate(mut h, content_key("bookmark_2_255").child("open"))
+    assert h.app.screen == rafiq.ui.shell.Screen.QuranReader
+    assert h.app.reader_ayah == 255u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.QuranBookmarks))
+    rafiq.ui.harness.activate(mut h, content_key("bookmark_2_255").child("bookmark_actions_2_255").child("delete"))
+    assert !rafiq.domain.is_bookmarked(h.app.notes.clone(), 2u8, 255u16)
+    assert !rafiq.ui.harness.node_exists(h, content_key("bookmark_2_255"))
+    assert rafiq.ui.harness.node_exists(h, content_key("bookmarks_empty"))
+}
+
+test "bookmark note edit saves within limit and rejects over limit" {
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 255u64 })
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderAddBookmark)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.QuranBookmarks))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.BookmarksNoteQuery { surah: 2u64, ayah: 255u64, text: "new note" })
+    assert h.app.text_editing
+    rafiq.ui.harness.activate(mut h, content_key("bookmark_2_255").child("bookmark_actions_2_255").child("save_note"))
+    let saved: Option<rafiq.domain.QuranBookmark> = rafiq.domain.get_bookmark(h.app.notes.clone(), 2u8, 255u16)
+    assert saved.is_some()
+    match saved.clone() {
+        Option.Some(entry) => { assert entry.note == Option.Some("new note") }
+        Option.None => { assert false }
+    }
+    assert rafiq.ui.harness.speak(h, content_key("bookmark_2_255").child("saved_note")).contains("new note")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.BookmarksNoteQuery { surah: 2u64, ayah: 255u64, text: repeat_x(501u64) })
+    rafiq.ui.harness.activate(mut h, content_key("bookmark_2_255").child("bookmark_actions_2_255").child("save_note"))
+    assert h.app.bm_error == en.reader_note_too_long
+    assert rafiq.ui.harness.speak(h, content_key("bookmarks_error")).contains(en.reader_note_too_long.clone())
+    let kept: Option<rafiq.domain.QuranBookmark> = rafiq.domain.get_bookmark(h.app.notes.clone(), 2u8, 255u16)
+    match kept {
+        Option.Some(entry) => { assert entry.note == Option.Some("new note") }
+        Option.None => { assert false }
+    }
+}
+
+test "surah notes section lists notes and opens the surah" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 255u64 })
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSurahNoteQuery("reflection on the cow"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSaveSurahNote)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.QuranBookmarks))
+    assert rafiq.ui.harness.node_exists(h, content_key("surah_note_2").child("open"))
+    assert rafiq.ui.harness.speak(h, content_key("surah_note_2").child("note")).contains("reflection on the cow")
+    rafiq.ui.harness.activate(mut h, content_key("surah_note_2").child("open"))
+    assert h.app.screen == rafiq.ui.shell.Screen.QuranReader
+    assert h.app.reader_surah == 2u64
+}
+
+test "progress shortcuts resume the last read ayah" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 255u64 })
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.QuranBookmarks))
+    assert rafiq.ui.harness.node_exists(h, content_key("progress_2_255"))
+    assert rafiq.ui.harness.speak(h, content_key("progress_2_255")).contains("2:255")
+    rafiq.ui.harness.activate(mut h, content_key("progress_2_255"))
+    assert h.app.screen == rafiq.ui.shell.Screen.QuranReader
+    assert h.app.reader_surah == 2u64
+    assert h.app.reader_ayah == 255u64
+}
+
+test "persistence helpers round trip through a temp database" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-quran-persist")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}) } {
+            rafiq.store.initialize_schema()?
+            let saved: rafiq.domain.QuranBookmark = rafiq.ui.quran_bookmarks.save_bookmark(2u8, 255u16, Option.Some("persisted note"), "2026-06-16T01:00:00Z")?
+            assert saved.surah_id == 2u8
+            assert saved.ayah_number == 255u16
+            let noted: rafiq.domain.QuranBookmark = rafiq.ui.quran_bookmarks.save_bookmark_note(2u8, 255u16, Option.Some("updated note"), "2026-06-16T02:00:00Z")?
+            assert noted.note == Option.Some("updated note")
+            let surah_note: Option<rafiq.domain.QuranSurahNote> = rafiq.ui.quran_bookmarks.save_surah_note(2u8, "surah reflection", "2026-06-16T03:00:00Z")?
+            assert surah_note.is_some()
+            let progress: rafiq.domain.QuranProgress = rafiq.ui.quran_bookmarks.save_progress(2u8, 255u16, "2026-06-16T04:00:00Z")?
+            assert progress.last_ayah == 255u16
+            let loaded: rafiq.domain.QuranNotesState = rafiq.ui.quran_bookmarks.load_notes_state()?
+            assert loaded.bookmarks.len() == 1u64
+            assert loaded.surah_notes.len() == 1u64
+            assert loaded.progress.len() == 1u64
+            assert loaded.progress[0].last_ayah == 255u16
+            let missing_tag: str = try { rafiq.ui.quran_bookmarks.save_bookmark_note(9u8, 9u16, Option.Some("x"), "2026-06-16T05:00:00Z")?; "ok" } catch {
+                err => rafiq.store.store_error_message(err),
+            }
+            assert missing_tag.contains("no bookmark")
+            assert rafiq.ui.quran_bookmarks.delete_bookmark(2u8, 255u16)?
+            let reloaded: rafiq.domain.QuranNotesState = rafiq.ui.quran_bookmarks.load_notes_state()?
+            assert reloaded.bookmarks.is_empty()
+            assert reloaded.surah_notes.len() == 1u64
+        }
+    }
+}

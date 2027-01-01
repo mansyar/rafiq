@@ -1,0 +1,87 @@
+namespace rafiq.ui.follow_scroll_tests
+
+// Pure follow-scroll transitions (P6.T4): following a reciting ayah,
+// manual-scroll suspension with jump-back, resume, and stable stop.
+
+test "initial state is idle with no jump back" {
+    let state: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.initial()
+    assert !state.playing
+    assert !state.following
+    assert !rafiq.ui.follow_scroll.show_jump_back(state)
+    assert !rafiq.ui.follow_scroll.differs(state)
+}
+
+test "playing follows the advancing active ayah" {
+    let playing: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.start_playing(rafiq.ui.follow_scroll.initial(), 2u64, 100u64)
+    assert playing.playing
+    assert playing.following
+    assert playing.active_ayah == 100u64
+    assert playing.visible_ayah == 100u64
+    let advanced: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_active_ayah(playing, 2u64, 101u64)
+    assert advanced.active_ayah == 101u64
+    assert advanced.visible_ayah == 101u64
+    assert !rafiq.ui.follow_scroll.show_jump_back(advanced)
+}
+
+test "manual scroll suspends following and shows jump back" {
+    let playing: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.start_playing(rafiq.ui.follow_scroll.initial(), 2u64, 100u64)
+    let scrolled: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_manual_scroll(playing, 2u64, 40u64)
+    assert !scrolled.following
+    assert scrolled.playing
+    assert scrolled.active_ayah == 100u64
+    assert scrolled.visible_ayah == 40u64
+    assert rafiq.ui.follow_scroll.show_jump_back(scrolled)
+}
+
+test "active ayah advances without moving a suspended window" {
+    let playing: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.start_playing(rafiq.ui.follow_scroll.initial(), 2u64, 100u64)
+    let scrolled: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_manual_scroll(playing, 2u64, 40u64)
+    let advanced: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_active_ayah(scrolled, 2u64, 105u64)
+    assert advanced.active_ayah == 105u64
+    assert advanced.visible_ayah == 40u64
+    assert rafiq.ui.follow_scroll.show_jump_back(advanced)
+}
+
+test "jump back resumes following at the current active ayah" {
+    let playing: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.start_playing(rafiq.ui.follow_scroll.initial(), 2u64, 100u64)
+    let scrolled: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_manual_scroll(playing, 2u64, 40u64)
+    let advanced: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_active_ayah(scrolled, 2u64, 105u64)
+    let resumed: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_jump_back(advanced)
+    assert resumed.following
+    assert resumed.visible_ayah == 105u64
+    assert !rafiq.ui.follow_scroll.show_jump_back(resumed)
+    let next: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_active_ayah(resumed, 2u64, 106u64)
+    assert next.visible_ayah == 106u64
+}
+
+test "stopping playback leaves the visible position stable" {
+    let playing: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.start_playing(rafiq.ui.follow_scroll.initial(), 2u64, 100u64)
+    let scrolled: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_manual_scroll(playing, 2u64, 40u64)
+    let stopped: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_stop(scrolled)
+    assert !stopped.playing
+    assert stopped.visible_ayah == 40u64
+    assert stopped.active_ayah == 100u64
+    assert !rafiq.ui.follow_scroll.show_jump_back(stopped)
+    let later: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_active_ayah(stopped, 2u64, 140u64)
+    assert later.visible_ayah == 40u64
+}
+
+test "no jump back while stopped even when positions differ" {
+    let playing: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.start_playing(rafiq.ui.follow_scroll.initial(), 2u64, 100u64)
+    let stopped: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_stop(playing)
+    let scrolled: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_manual_scroll(stopped, 2u64, 12u64)
+    assert rafiq.ui.follow_scroll.differs(scrolled)
+    assert !rafiq.ui.follow_scroll.show_jump_back(scrolled)
+}
+
+test "explicit jump lands both anchors on the target" {
+    let playing: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.start_playing(rafiq.ui.follow_scroll.initial(), 2u64, 100u64)
+    let scrolled: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.on_manual_scroll(playing, 2u64, 40u64)
+    let jumped: rafiq.ui.follow_scroll.FollowState = rafiq.ui.follow_scroll.jump_to(scrolled, 4u64, 12u64)
+    assert jumped.active_surah == 4u64
+    assert jumped.visible_surah == 4u64
+    assert jumped.active_ayah == 12u64
+    assert jumped.visible_ayah == 12u64
+    assert jumped.following
+    assert !rafiq.ui.follow_scroll.show_jump_back(jumped)
+}

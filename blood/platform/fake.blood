@@ -1,0 +1,344 @@
+namespace rafiq.platform;
+
+// Deterministic recording fake host (P8.T1.2, FR-20).
+//
+// `Host.Fake` implements the full `Host` service in memory: it validates
+// inputs with the same pure validators the Live host uses, applies the
+// shared audio state machine from `audio_host.blood`, tracks tray /
+// autostart / single-instance state, and records every call so tests can
+// assert on them through the paired `FakeCtrl` inspection service.
+// Validation runs before recording; a queued one-shot error (set via
+// `FakeCtrl.set_next_error`) fails the next operation exactly once.
+
+struct FakeState {
+    opened_urls: Vec<str> = Vec.new()
+    revealed_paths: Vec<str> = Vec.new()
+    notifications: Vec<Notification> = Vec.new()
+    tray_visible: bool = false
+    tray_tip: str = ""
+    tray_show_count: u64 = 0
+    audio: AudioPlayerState = audio_player_new()
+    audio_duration_ms: u64 = 0
+    autostart_enabled: bool = false
+    autostart_exe_path: str = ""
+    single_acquired: bool = false
+    focus_calls: Vec<str> = Vec.new()
+    updater_version: str = "1.0.0-fake"
+    data_dir_value: str = "fake-data-dir"
+    next_error: Option<HostError> = .None
+}
+
+fn empty_fake_state() -> FakeState {
+    FakeState {
+        opened_urls: Vec.new(),
+        revealed_paths: Vec.new(),
+        notifications: Vec.new(),
+        tray_visible: false,
+        tray_tip: "",
+        tray_show_count: 0,
+        audio: audio_player_new(),
+        audio_duration_ms: 0,
+        autostart_enabled: false,
+        autostart_exe_path: "",
+        single_acquired: false,
+        focus_calls: Vec.new(),
+        updater_version: "1.0.0-fake",
+        data_dir_value: "fake-data-dir",
+        next_error: .None,
+    }
+}
+
+fn take_next_error(mut st: FakeState) fails { HostError } {
+    let taken: Option<HostError> = st.next_error.clone()
+    st.next_error = .None
+    match taken {
+        .Some(e) => fail e.clone(),
+        .None => {}
+    }
+}
+
+// Inspection/control surface paired with `Host.Fake`. Tests provide both
+// layers (`provide { Host.Fake }`) and then drive `Host` for behavior and
+// `FakeCtrl` for recorded state.
+pub service FakeCtrl {
+    fn opened_urls() -> Vec<str>
+    fn revealed_paths() -> Vec<str>
+    fn notifications() -> Vec<Notification>
+    fn tray_visible() -> bool
+    fn tray_tip() -> str
+    fn tray_show_count() -> u64
+    fn audio_state() -> AudioSnapshot
+    fn audio_source() -> str
+    fn autostart_enabled() -> bool
+    fn autostart_exe_path() -> str
+    fn single_acquired() -> bool
+    fn focus_calls() -> Vec<str>
+    fn updater_version() -> str
+    fn data_dir_value() -> str
+    fn reset()
+    fn set_next_error(err: HostError)
+    fn set_audio_duration_ms(ms: u64)
+    fn set_updater_version(version: str)
+    fn set_data_dir_value(value: str)
+}
+
+pub layer Host.Fake: Host, FakeCtrl {
+    let state: Shared<Mutex<FakeState>> = Shared.new_mutex(empty_fake_state())
+
+    // --- Tray ---
+    fn tray_show(tip: str) fails { HostError } {
+        unwrap_host_result(validate_host_text(tip, "tray tip"))?
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.tray_visible = true
+            st.tray_tip = tip.clone()
+            st.tray_show_count += 1
+        }
+    }
+
+    fn tray_update_tip(tip: str) fails { HostError } {
+        unwrap_host_result(validate_host_text(tip, "tray tip"))?
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.tray_tip = tip.clone()
+        }
+    }
+
+    fn tray_hide() fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.tray_visible = false
+        }
+    }
+
+    // --- Notifications ---
+    fn notify(note: Notification) fails { HostError } {
+        unwrap_host_result(validate_host_text(note.title, "notification title"))?
+        unwrap_host_result(validate_host_text(note.body, "notification body"))?
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.notifications.push(note.clone())
+        }
+    }
+
+    // --- Audio ---
+    fn audio_open(source: str) fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.audio = unwrap_audio_result(audio_open_source(st.audio, source.clone(), st.audio_duration_ms))?
+        }
+    }
+
+    fn audio_play() fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.audio = unwrap_audio_result(audio_play_state(st.audio))?
+        }
+    }
+
+    fn audio_pause() fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.audio = unwrap_audio_result(audio_pause_state(st.audio))?
+        }
+    }
+
+    fn audio_resume() fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.audio = unwrap_audio_result(audio_play_state(st.audio))?
+        }
+    }
+
+    fn audio_stop() fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.audio = unwrap_audio_result(audio_stop_state(st.audio))?
+        }
+    }
+
+    fn audio_close() fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.audio = unwrap_audio_result(audio_close_state(st.audio))?
+        }
+    }
+
+    fn audio_set_volume(volume_0_100: u32) fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.audio = unwrap_audio_result(audio_set_volume_state(st.audio, volume_0_100))?
+        }
+    }
+
+    fn audio_set_rate(rate_x1000: u32) fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.audio = unwrap_audio_result(audio_set_rate_state(st.audio, rate_x1000))?
+        }
+    }
+
+    fn audio_seek(position_ms: u64) fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.audio = unwrap_audio_result(audio_seek_state(st.audio, position_ms))?
+        }
+    }
+
+    fn audio_snapshot() -> AudioSnapshot fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            audio_snapshot_of(st.audio)
+        }
+    }
+
+    // --- Autostart ---
+    fn autostart_set(enabled: bool, exe_path: str) fails { HostError } {
+        if enabled {
+            unwrap_host_result(validate_local_path(exe_path))?
+        }
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.autostart_enabled = enabled
+            st.autostart_exe_path = exe_path.clone()
+        }
+    }
+
+    fn autostart_is_enabled(exe_path: str) -> bool fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.autostart_enabled && st.autostart_exe_path == exe_path
+        }
+    }
+
+    // --- Single instance ---
+    fn single_instance_acquire(name: str) -> SingleInstanceResult fails { HostError } {
+        unwrap_host_result(validate_host_text(name, "single-instance name"))?
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            if st.single_acquired {
+                .AlreadyRunning
+            } else {
+                st.single_acquired = true
+                .Acquired
+            }
+        }
+    }
+
+    fn single_instance_focus_existing(window_title: str) fails { HostError } {
+        unwrap_host_result(validate_host_text(window_title, "window title"))?
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.focus_calls.push(window_title.clone())
+        }
+    }
+
+    // --- Links ---
+    fn open_url(url: str) fails { HostError } {
+        unwrap_host_result(validate_external_url(url))?
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.opened_urls.push(url.clone())
+        }
+    }
+
+    fn reveal_path(path: str) fails { HostError } {
+        unwrap_host_result(validate_local_path(path))?
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.revealed_paths.push(path.clone())
+        }
+    }
+
+    // --- Updater / paths ---
+    fn updater_check() -> str fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.updater_version.clone()
+        }
+    }
+
+    fn data_dir() -> str fails { HostError } {
+        state.with_mutex { mut st =>
+            take_next_error(mut st)?
+            st.data_dir_value.clone()
+        }
+    }
+
+    // --- FakeCtrl inspection ---
+    fn opened_urls() -> Vec<str> {
+        state.with_mutex { mut st => st.opened_urls.clone() }
+    }
+
+    fn revealed_paths() -> Vec<str> {
+        state.with_mutex { mut st => st.revealed_paths.clone() }
+    }
+
+    fn notifications() -> Vec<Notification> {
+        state.with_mutex { mut st => st.notifications.clone() }
+    }
+
+    fn tray_visible() -> bool {
+        state.with_mutex { mut st => st.tray_visible }
+    }
+
+    fn tray_tip() -> str {
+        state.with_mutex { mut st => st.tray_tip.clone() }
+    }
+
+    fn tray_show_count() -> u64 {
+        state.with_mutex { mut st => st.tray_show_count }
+    }
+
+    fn audio_state() -> AudioSnapshot {
+        state.with_mutex { mut st => audio_snapshot_of(st.audio) }
+    }
+
+    fn audio_source() -> str {
+        state.with_mutex { mut st => st.audio.source.clone() }
+    }
+
+    fn autostart_enabled() -> bool {
+        state.with_mutex { mut st => st.autostart_enabled }
+    }
+
+    fn autostart_exe_path() -> str {
+        state.with_mutex { mut st => st.autostart_exe_path.clone() }
+    }
+
+    fn single_acquired() -> bool {
+        state.with_mutex { mut st => st.single_acquired }
+    }
+
+    fn focus_calls() -> Vec<str> {
+        state.with_mutex { mut st => st.focus_calls.clone() }
+    }
+
+    fn updater_version() -> str {
+        state.with_mutex { mut st => st.updater_version.clone() }
+    }
+
+    fn data_dir_value() -> str {
+        state.with_mutex { mut st => st.data_dir_value.clone() }
+    }
+
+    fn reset() {
+        state.with_mutex { mut st => st = empty_fake_state() }
+    }
+
+    fn set_next_error(err: HostError) {
+        state.with_mutex { mut st => st.next_error = .Some(err.clone()) }
+    }
+
+    fn set_audio_duration_ms(ms: u64) {
+        state.with_mutex { mut st => st.audio_duration_ms = ms }
+    }
+
+    fn set_updater_version(version: str) {
+        state.with_mutex { mut st => st.updater_version = version.clone() }
+    }
+
+    fn set_data_dir_value(value: str) {
+        state.with_mutex { mut st => st.data_dir_value = value.clone() }
+    }
+}

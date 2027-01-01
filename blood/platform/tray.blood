@@ -1,0 +1,153 @@
+namespace rafiq.platform;
+
+// Tray menu model, countdown formatting, action dispatch, and
+// close-to-tray decisions (P8.T4, FR-15). Everything here is pure and
+// headlessly testable: the Windows layer (`win/win_live.blood`) renders
+// `tray_menu(...)` into a native menu when a host window/message loop
+// exists, and routes native callbacks back through `tray_action_for_id`.
+//
+// Menu (in order):
+//   1. Next-prayer countdown label (informational, non-clickable)
+//   2. Show / Hide window
+//   3. Stop adhan (only while adhan audio is playing)
+//   4. Separator
+//   5. Quit
+//
+// The countdown and Stop-adhan entries are placeholders in the sense
+// that they reflect live app state supplied by the caller; formatting
+// and routing are fully implemented and tested here.
+
+// What a tray menu click asks the app to do.
+@derive(Eq, Show, Copy)
+pub enum TrayAction {
+    ShowWindow,
+    HideWindow,
+    StopAdhan,
+    Quit,
+}
+
+// Stable wire ids for native-menu callbacks. `tray_action_for_id` is the
+// inverse; unknown ids return `None` and are ignored by dispatch.
+pub fn tray_action_id(action: TrayAction) -> str {
+    match action {
+        .ShowWindow => "show",
+        .HideWindow => "hide",
+        .StopAdhan => "stop_adhan",
+        .Quit => "quit",
+    }
+}
+
+pub fn tray_action_for_id(id: str) -> Option<TrayAction> {
+    match id {
+        "show" => .Some(.ShowWindow),
+        "hide" => .Some(.HideWindow),
+        "stop_adhan" => .Some(.StopAdhan),
+        "quit" => .Some(.Quit),
+        _ => .None,
+    }
+}
+
+// One rendered menu row. `action: None` rows are labels/separators.
+@derive(Eq, Show)
+pub struct TrayMenuItem {
+    pub label: str = ""
+    pub action: Option<TrayAction> = .None
+    pub enabled: bool = true
+    pub separator: bool = false
+}
+
+fn pad2(mut b: std.text.Builder, n: u64) {
+    if n < 10 { b.push_str("0") }
+    b.push_u64(n)
+}
+
+// "12:34" clock formatting for a remaining duration, clamped at zero.
+// Hours fold into minutes (e.g. 90 minutes -> "90:00") so the tray
+// tooltip stays one line.
+pub fn countdown_clock(remaining_seconds: u64) -> str {
+    let minutes: u64 = remaining_seconds / 60
+    let seconds: u64 = remaining_seconds % 60
+    let b: std.text.Builder = std.text.Builder.new()
+    pad2(mut b, minutes)
+    b.push_str(":")
+    pad2(mut b, seconds)
+    b.finish()
+}
+
+// Next-prayer tray label, e.g. "Maghrib in 12:34". A blank prayer name
+// renders as just the countdown.
+pub fn next_prayer_label(prayer_name: str, remaining_seconds: u64) -> str {
+    let clock: str = countdown_clock(remaining_seconds)
+    if prayer_name.trim().is_empty() { return clock }
+    let b: std.text.Builder = std.text.Builder.new()
+    b.push_str(prayer_name.trim())
+    b.push_str(" in ")
+    b.push_str(clock)
+    b.finish()
+}
+
+// Tray tooltip shown on hover: app name plus the next-prayer countdown.
+pub fn tray_tooltip(prayer_name: str, remaining_seconds: u64) -> str {
+    let b: std.text.Builder = std.text.Builder.new()
+    b.push_str("Rafiq — ")
+    b.push_str(next_prayer_label(prayer_name, remaining_seconds))
+    b.finish()
+}
+
+// Build the full tray menu for the given live state.
+pub fn tray_menu(prayer_name: str, remaining_seconds: u64, adhan_playing: bool, window_visible: bool) -> Vec<TrayMenuItem> {
+    let items: Vec<TrayMenuItem> = Vec.new()
+    items.push(TrayMenuItem { label: next_prayer_label(prayer_name, remaining_seconds), action: .None, enabled: false, separator: false })
+    if window_visible {
+        items.push(TrayMenuItem { label: "Hide", action: .Some(.HideWindow), enabled: true, separator: false })
+    } else {
+        items.push(TrayMenuItem { label: "Show Rafiq", action: .Some(.ShowWindow), enabled: true, separator: false })
+    }
+    items.push(TrayMenuItem { label: "Stop adhan", action: .Some(.StopAdhan), enabled: adhan_playing, separator: false })
+    items.push(TrayMenuItem { label: "", action: .None, enabled: false, separator: true })
+    items.push(TrayMenuItem { label: "Quit", action: .Some(.Quit), enabled: true, separator: false })
+    items
+}
+
+// What happens when the user closes the main window while tray support
+// exists.
+@derive(Eq, Show, Copy)
+pub enum CloseDecision {
+    // Really quit the app.
+    Quit,
+    // Hide to tray silently (explainer already shown in a past run).
+    MinimizeToTray,
+    // Hide to tray and show the one-time explainer first.
+    MinimizeToTrayWithExplainer,
+}
+
+// Stateful close-to-tray gate: remembers whether the one-time
+// "Rafiq keeps running in the tray" explainer has been shown, so it is
+// shown exactly once per install/profile.
+@derive(Eq, Show, Copy)
+pub struct CloseToTrayGate {
+    pub tray_available: bool = false
+    pub explainer_seen: bool = false
+}
+
+pub fn close_to_tray_gate_new(tray_available: bool) -> CloseToTrayGate {
+    CloseToTrayGate { tray_available, explainer_seen: false }
+}
+
+// Decide a close request. Pure and total: closing with tray disabled,
+// tray unavailable, or an explicit quit request always quits. The
+// explainer is surfaced only on the first minimize-to-tray.
+pub fn decide_close(gate: CloseToTrayGate, minimize_to_tray_enabled: bool) -> (CloseDecision, CloseToTrayGate) {
+    if !minimize_to_tray_enabled || !gate.tray_available {
+        return (.Quit, gate)
+    }
+    if gate.explainer_seen {
+        return (.MinimizeToTray, gate)
+    }
+    (.MinimizeToTrayWithExplainer, CloseToTrayGate { tray_available: gate.tray_available, explainer_seen: true })
+}
+
+// The explainer copy shown the first time the window closes to tray.
+pub fn close_to_tray_explainer() -> str {
+    "Rafiq is still running in the system tray. Right-click the tray icon to show the window or quit."
+}

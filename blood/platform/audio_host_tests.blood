@@ -1,0 +1,146 @@
+namespace rafiq.platform;
+
+// Phase 8 audio host tests (P8.T3, FR-17, AC-11): fake-host playback
+// state (play/pause/resume/stop/volume/rate/seek with invalid inputs
+// rejected), the pure AudioPlayerState transitions, exact MCI command
+// strings and reply parsing, plus Blood `audio` package WAV/level
+// helpers (the audio package itself is DSP-only; playback goes through
+// the Windows MCI host implemented in `win/win_live.blood`).
+
+test "fake audio play pause resume volume rate seek stop and close" {
+    provide { Host.Fake } {
+        FakeCtrl.set_audio_duration_ms(60000)
+        Host.audio_open("C:\\music\\adhan.mp3")?
+        let s0: AudioSnapshot = Host.audio_snapshot()?
+        assert s0.state == .Stopped
+        assert s0.duration_ms == 60000u64
+        assert s0.volume_0_100 == 100u32
+        assert s0.rate_x1000 == 1000u32
+        assert FakeCtrl.audio_source() == "C:\\music\\adhan.mp3"
+
+        Host.audio_play()?
+        assert Host.audio_snapshot()?.state == .Playing
+        Host.audio_pause()?
+        assert Host.audio_snapshot()?.state == .Paused
+        Host.audio_resume()?
+        assert Host.audio_snapshot()?.state == .Playing
+
+        Host.audio_set_volume(40)?
+        assert Host.audio_snapshot()?.volume_0_100 == 40u32
+        Host.audio_set_rate(1500)?
+        assert Host.audio_snapshot()?.rate_x1000 == 1500u32
+        Host.audio_seek(5000)?
+        assert Host.audio_snapshot()?.position_ms == 5000u64
+
+        Host.audio_stop()?
+        let s1: AudioSnapshot = Host.audio_snapshot()?
+        assert s1.state == .Stopped
+        assert s1.position_ms == 0u64
+
+        Host.audio_close()?
+        let s2: AudioSnapshot = Host.audio_snapshot()?
+        assert s2.state == .Empty
+        assert FakeCtrl.audio_source() == ""
+    }
+}
+
+test "fake audio rejects invalid operations" {
+    provide { Host.Fake } {
+        let e1: str = try { Host.audio_play()?; "ok" } catch { HostError.Failed { message } => message, _ => "other" }
+        assert e1.contains("audio play requires")
+        let e2: str = try { Host.audio_seek(10)?; "ok" } catch { HostError.Failed { message } => message, _ => "other" }
+        assert e2.contains("audio seek requires")
+        let e3: str = try { Host.audio_open("bad\"name.mp3")?; "ok" } catch { HostError.InvalidInput { message } => message, _ => "other" }
+        assert e3 == "audio source contains a double quote"
+        let e4: str = try { Host.audio_open("  ")?; "ok" } catch { HostError.InvalidInput { message } => message, _ => "other" }
+        assert e4 == "path is blank"
+        Host.audio_open("adhan.mp3")?
+        let e5: str = try { Host.audio_pause()?; "ok" } catch { HostError.Failed { message } => message, _ => "other" }
+        assert e5.contains("audio pause requires")
+    }
+}
+
+test "pure audio state machine transitions and guards" {
+    let fresh: AudioPlayerState = audio_player_new()
+    assert fresh.state == .Empty
+    assert fresh.volume_0_100 == 100u32
+    assert fresh.rate_x1000 == 1000u32
+
+    let opened: AudioPlayerState = unwrap_audio_result(audio_open_source(fresh, "adhan.mp3", 120000))?
+    assert opened.state == .Stopped
+    assert opened.source == "adhan.mp3"
+    assert opened.duration_ms == 120000u64
+
+    let playing: AudioPlayerState = unwrap_audio_result(audio_play_state(opened))?
+    assert playing.state == .Playing
+    let paused: AudioPlayerState = unwrap_audio_result(audio_pause_state(playing))?
+    assert paused.state == .Paused
+    let resumed: AudioPlayerState = unwrap_audio_result(audio_play_state(paused))?
+    assert resumed.state == .Playing
+    let seeked: AudioPlayerState = unwrap_audio_result(audio_seek_state(resumed, 42000))?
+    assert seeked.position_ms == 42000u64
+    assert seeked.state == .Playing
+    let stopped: AudioPlayerState = unwrap_audio_result(audio_stop_state(seeked))?
+    assert stopped.state == .Stopped
+    assert stopped.position_ms == 0u64
+    let closed: AudioPlayerState = unwrap_audio_result(audio_close_state(stopped))?
+    assert closed.state == .Empty
+    assert closed.source == ""
+    assert closed.duration_ms == 0u64
+
+    let vol: AudioPlayerState = unwrap_audio_result(audio_set_volume_state(opened.clone(), 0))?
+    assert vol.volume_0_100 == 0u32
+    let snap: AudioSnapshot = audio_snapshot_of(opened)
+    assert snap.state == .Stopped
+    assert snap.duration_ms == 120000u64
+}
+
+test "mci command strings are exact" {
+    assert mci_open_command("C:\\music\\adhan test.mp3") == "open \"C:\\music\\adhan test.mp3\" type mpegvideo alias rafiq_audio"
+    assert mci_play_command() == "play rafiq_audio"
+    assert mci_pause_command() == "pause rafiq_audio"
+    assert mci_stop_command() == "stop rafiq_audio"
+    assert mci_close_command() == "close rafiq_audio"
+    assert mci_set_volume_command(40) == "setaudio rafiq_audio volume 400"
+    assert mci_set_volume_command(0) == "setaudio rafiq_audio volume 0"
+    assert mci_set_volume_command(100) == "setaudio rafiq_audio volume 1000"
+    assert mci_set_speed_command(1500) == "set rafiq_audio speed 1500"
+    assert mci_seek_command(5000) == "seek rafiq_audio to 5000"
+    assert mci_status_command("position") == "status rafiq_audio position"
+    assert volume_0_100_to_mci(55) == 550u32
+}
+
+test "mci reply parsing" {
+    assert parse_mci_u64("12345") == .Some(12345u64)
+    assert parse_mci_u64("  678 ") == .Some(678u64)
+    assert parse_mci_u64("0") == .Some(0u64)
+    assert parse_mci_u64("") == .None
+    assert parse_mci_u64("playing") == .None
+    assert parse_mci_mode("playing", .Stopped) == .Playing
+    assert parse_mci_mode("paused", .Playing) == .Paused
+    assert parse_mci_mode("stopped", .Playing) == .Stopped
+    assert parse_mci_mode("open", .Paused) == .Paused
+}
+
+test "blood audio wav and level helpers on silent and tone buffers" {
+    let silent: audio.Buffer = audio.Buffer.silent(48000u32, 480u64)
+    assert silent.frames() == 480u64
+
+    let tone: Vec<f32> = Vec.new()
+    let idx: u64 = 0
+    while idx < 480u64 {
+        if idx % 2u64 == 0u64 { tone.push(0.5f32) } else { tone.push(-0.5f32) }
+        idx += 1u64
+    }
+    let zeros: Vec<f32> = Vec.filled(960u64, 0.0f32)
+    let silent_level: f32 = audio.level_db(zeros.view_of())
+    let tone_level: f32 = audio.level_db(tone.view_of())
+    assert tone_level > silent_level
+    assert tone_level > -20.0f32
+
+    let wav: Vec<u8> = audio.encode_wav_mono_f32(tone.view_of(), 48000u32)?
+    assert wav.len() > 44u64
+    let decoded_ok: bool = try { let _c = audio.decode_wav_mono(wav.view_of())?; true } catch { audio.Error { .. } => false }
+    assert decoded_ok
+    let _ = audio.measure_chunk(tone.view_of())
+}

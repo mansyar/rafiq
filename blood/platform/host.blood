@@ -1,0 +1,197 @@
+namespace rafiq.platform;
+
+// Portable platform-host interface (P8.T1, FR-20).
+//
+// This file is the pure-Blood boundary between the app and the operating
+// system: tray, notifications, audio playback, autostart, single-instance,
+// external links, updater checks, and app-data paths. It declares only
+// services, records, and errors — no Windows symbols, no `std.Unsafe`, and
+// nothing that changes shape between targets, so every layer (fake, stub,
+// Windows FFI) can be checked and tested headlessly.
+//
+// Implementations:
+// - `Host.Fake` (`fake.blood`): deterministic recording host for tests.
+// - `Host.Stub` (`stub.blood`): every operation fails with typed
+//   `HostError.Unsupported`; it never panics. This is the safe fallback
+//   selected on non-Windows targets.
+// - `Host.Live` (`win/win_live.blood`): real Win32 FFI implementation,
+//   confined to `blood/platform/win/**`.
+//
+// Selection rule (used by the app shell when wiring the host): provide
+// `Host.Live` only when `std.os.target_os() == 2` (Windows); provide
+// `Host.Stub` everywhere else. The Live layer additionally guards every
+// operation with `std.os.target() is .Windows` so non-Windows compilation
+// never reaches a Win32 symbol.
+
+// Typed failure for every host operation. `Unsupported` is the result the
+// stub (and any not-yet-implemented Live piece) returns instead of
+// panicking, so callers can always degrade gracefully.
+@derive(Eq, Show)
+pub enum HostError {
+    Unsupported { op: str },
+    InvalidInput { message: str },
+    Failed { message: str },
+}
+
+// A toast/notification payload. `identifier` optionally groups a
+// notification so a later one can replace it.
+@derive(Eq, Show)
+pub struct Notification {
+    pub title: str = ""
+    pub body: str = ""
+    pub identifier: Option<str> = .None
+}
+
+// Result of trying to become the single running instance.
+@derive(Eq, Show, Copy)
+pub enum SingleInstanceResult {
+    Acquired,
+    AlreadyRunning,
+}
+
+// --- Pure validators (shared by fake and Live so behavior matches) ---
+
+// Reject embedded NUL and over-long free text. NUL cannot cross into any
+// OS string API, so it is an input error everywhere.
+pub fn validate_host_text(value: str, what: str) -> Result<(), HostError> {
+    if value.contains("\0") {
+        return .Err(.InvalidInput { message: "$what contains a NUL byte" })
+    }
+    if value.len() > 512 {
+        return .Err(.InvalidInput { message: "$what is too long" })
+    }
+    .Ok(())
+}
+
+// An external URL worth handing to the OS must carry an explicit safe
+// scheme. Plain http/https/mailto only — no `file:` shell-outs, no
+// scheme-less strings that ShellExecute would reinterpret.
+pub fn validate_external_url(url: str) -> Result<(), HostError> {
+    match validate_host_text(url, "url") {
+        .Err(e) => return .Err(e),
+        .Ok(()) => {}
+    }
+    if url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:") {
+        return .Ok(())
+    }
+    .Err(.InvalidInput { message: "url must start with https://, http://, or mailto:" })
+}
+
+// A local path to reveal/open: non-empty, no NUL, not absurdly long.
+pub fn validate_local_path(path: str) -> Result<(), HostError> {
+    match validate_host_text(path, "path") {
+        .Err(e) => return .Err(e),
+        .Ok(()) => {}
+    }
+    if path.trim().is_empty() {
+        return .Err(.InvalidInput { message: "path is blank" })
+    }
+    .Ok(())
+}
+
+// Playback volume is a percentage: 0..=100.
+pub fn validate_volume(volume_0_100: u32) -> Result<(), HostError> {
+    if volume_0_100 > 100 {
+        return .Err(.InvalidInput { message: "volume must be between 0 and 100" })
+    }
+    .Ok(())
+}
+
+// Playback rate is expressed in thousandths of normal speed
+// (1000 = 1.0x). MCI accepts a generous range; we clamp the app contract
+// to 0.25x..=4.0x so adhan/recitation speed controls stay sane.
+pub fn validate_rate(rate_x1000: u32) -> Result<(), HostError> {
+    if rate_x1000 < 250 || rate_x1000 > 4000 {
+        return .Err(.InvalidInput { message: "rate must be between 250 and 4000 (thousandths)" })
+    }
+    .Ok(())
+}
+
+// Unwrap a validator `Result` inside a `fails { HostError }` operation.
+pub fn unwrap_host_result(r: Result<(), HostError>) fails { HostError } {
+    match r {
+        .Ok(()) => {}
+        .Err(e) => fail e.clone(),
+    }
+}
+
+// Unwrap an audio state-machine `Result` inside a host operation.
+pub fn unwrap_audio_result(r: Result<AudioPlayerState, HostError>) -> AudioPlayerState fails { HostError } {
+    match r {
+        .Ok(s) => s.clone(),
+        .Err(e) => fail e.clone(),
+    }
+}
+
+// The platform host service. Every operation returns typed results
+// (`fails { HostError }`); nothing here may panic on a missing capability
+// — unsupported platforms answer `Unsupported` instead.
+pub service Host {
+    // --- Tray (see tray.blood for menu/labels and close-to-tray) ---
+    fn tray_show(tip: str) fails { HostError }
+    fn tray_update_tip(tip: str) fails { HostError }
+    fn tray_hide() fails { HostError }
+
+    // --- Notifications ---
+    fn notify(note: Notification) fails { HostError }
+
+    // --- Audio playback (see audio_host.blood for the state machine) ---
+    fn audio_open(source: str) fails { HostError }
+    fn audio_play() fails { HostError }
+    fn audio_pause() fails { HostError }
+    fn audio_resume() fails { HostError }
+    fn audio_stop() fails { HostError }
+    fn audio_close() fails { HostError }
+    fn audio_set_volume(volume_0_100: u32) fails { HostError }
+    fn audio_set_rate(rate_x1000: u32) fails { HostError }
+    fn audio_seek(position_ms: u64) fails { HostError }
+    fn audio_snapshot() -> AudioSnapshot fails { HostError }
+
+    // --- Autostart (launch at login) ---
+    fn autostart_set(enabled: bool, exe_path: str) fails { HostError }
+    fn autostart_is_enabled(exe_path: str) -> bool fails { HostError }
+
+    // --- Single instance ---
+    fn single_instance_acquire(name: str) -> SingleInstanceResult fails { HostError }
+    fn single_instance_focus_existing(window_title: str) fails { HostError }
+
+    // --- External links / reveal ---
+    fn open_url(url: str) fails { HostError }
+    fn reveal_path(path: str) fails { HostError }
+
+    // --- Updater (wired in a later phase; typed Unsupported until then) ---
+    fn updater_check() -> str fails { HostError }
+
+    // --- App paths ---
+    // The resolved Blood data directory. On Live this is the existing
+    // portable resolver from paths.blood; on Fake it is the configured
+    // test value; on Stub it is Unsupported (paths.blood remains usable
+    // directly by callers that only need paths).
+    fn data_dir() -> str fails { HostError }
+}
+
+// --- Convenience wrappers (app-facing, same pattern as upstream Host) ---
+
+pub fn tray_show(tip: str) needs { Host } fails { HostError } {
+    Host.tray_show(tip)?
+}
+
+pub fn tray_hide() needs { Host } fails { HostError } {
+    Host.tray_hide()?
+}
+
+pub fn notify(note: Notification) needs { Host } fails { HostError } {
+    Host.notify(note)?
+}
+
+pub fn open_external_url(url: str) needs { Host } fails { HostError } {
+    Host.open_url(url)?
+}
+
+pub fn reveal(path: str) needs { Host } fails { HostError } {
+    Host.reveal_path(path)?
+}
+
+pub fn app_data_dir() -> str needs { Host } fails { HostError } {
+    Host.data_dir()?
+}

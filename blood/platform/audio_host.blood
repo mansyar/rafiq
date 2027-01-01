@@ -1,0 +1,227 @@
+namespace rafiq.platform;
+
+// Pure audio-playback state machine plus Windows MCI command builders
+// (P8.T3, FR-17).
+//
+// Windows feasibility (spike result): the Blood `audio` package is DSP
+// only (buffers/WAV/levels) — it has no speaker or MP3 backend. The OS
+// media API chosen for local MP3 playback is MCI (`mciSendStringW` in
+// winmm), which opens MP3 files with device type `mpegvideo`, and
+// supports play/pause/resume/stop/seek/volume/speed/position/length via
+// string commands. That keeps the whole Windows audio host to one small
+// FFI surface (see `win/win_sys.blood`) with no third-party code.
+//
+// This file stays pure: `AudioPlayerState` models every transition the
+// fake host and the Live host share, and the `mci_*_command` builders
+// produce the exact strings sent over FFI, so both are testable without
+// a sound device. The Blood `audio` package is exercised in tests via
+// WAV encode/decode + level measurement helpers (see
+// `audio_host_tests.blood`).
+
+// MCI device alias used for all playback commands.
+pub const MCI_ALIAS: str = "rafiq_audio"
+
+// Playback state of the (single) host audio player.
+@derive(Eq, Show, Copy)
+pub enum AudioState {
+    Empty,
+    Stopped,
+    Playing,
+    Paused,
+}
+
+// Point-in-time view returned by `Host.audio_snapshot`.
+@derive(Eq, Show, Copy)
+pub struct AudioSnapshot {
+    pub state: AudioState = .Empty
+    pub volume_0_100: u32 = 100
+    pub rate_x1000: u32 = 1000
+    pub position_ms: u64 = 0
+    pub duration_ms: u64 = 0
+}
+
+// Mutable player state shared (by construction) between fake and Live.
+@derive(Eq, Show)
+pub struct AudioPlayerState {
+    pub source: str = ""
+    pub state: AudioState = .Empty
+    pub volume_0_100: u32 = 100
+    pub rate_x1000: u32 = 1000
+    pub position_ms: u64 = 0
+    pub duration_ms: u64 = 0
+}
+
+pub fn audio_player_new() -> AudioPlayerState {
+    AudioPlayerState { source: "", state: .Empty, volume_0_100: 100, rate_x1000: 1000, position_ms: 0, duration_ms: 0 }
+}
+
+pub fn audio_snapshot_of(s: AudioPlayerState) -> AudioSnapshot {
+    AudioSnapshot { state: s.state, volume_0_100: s.volume_0_100, rate_x1000: s.rate_x1000, position_ms: s.position_ms, duration_ms: s.duration_ms }
+}
+
+fn audio_no_source(op: str) -> HostError {
+    .Failed { message: "audio $op requires an open source" }
+}
+
+fn audio_next(s: AudioPlayerState, state: AudioState, position_ms: u64) -> AudioPlayerState {
+    AudioPlayerState { source: s.source.clone(), state, volume_0_100: s.volume_0_100, rate_x1000: s.rate_x1000, position_ms, duration_ms: s.duration_ms }
+}
+
+// Open (or replace) the current source. `duration_ms` is what the host
+// knows/polls; 0 means unknown. A source containing a double quote is
+// rejected because MCI commands quote the path.
+pub fn audio_open_source(s: AudioPlayerState, source: str, duration_ms: u64) -> Result<AudioPlayerState, HostError> {
+    match validate_local_path(source) {
+        .Err(e) => return .Err(e),
+        .Ok(()) => {}
+    }
+    if source.contains("\"") {
+        return .Err(.InvalidInput { message: "audio source contains a double quote" })
+    }
+    .Ok(AudioPlayerState { source: source.clone(), state: .Stopped, volume_0_100: s.volume_0_100, rate_x1000: s.rate_x1000, position_ms: 0, duration_ms })
+}
+
+pub fn audio_play_state(s: AudioPlayerState) -> Result<AudioPlayerState, HostError> {
+    match s.state {
+        .Empty => .Err(audio_no_source("play")),
+        _ => .Ok(audio_next(s, .Playing, s.position_ms)),
+    }
+}
+
+pub fn audio_pause_state(s: AudioPlayerState) -> Result<AudioPlayerState, HostError> {
+    match s.state {
+        .Playing => .Ok(audio_next(s, .Paused, s.position_ms)),
+        _ => .Err(audio_no_source("pause")),
+    }
+}
+
+pub fn audio_stop_state(s: AudioPlayerState) -> Result<AudioPlayerState, HostError> {
+    match s.state {
+        .Empty => .Err(audio_no_source("stop")),
+        _ => .Ok(audio_next(s, .Stopped, 0)),
+    }
+}
+
+pub fn audio_close_state(s: AudioPlayerState) -> Result<AudioPlayerState, HostError> {
+    match s.state {
+        .Empty => .Err(audio_no_source("close")),
+        _ => .Ok(AudioPlayerState { source: "", state: .Empty, volume_0_100: s.volume_0_100, rate_x1000: s.rate_x1000, position_ms: 0, duration_ms: 0 }),
+    }
+}
+
+pub fn audio_set_volume_state(s: AudioPlayerState, volume_0_100: u32) -> Result<AudioPlayerState, HostError> {
+    match validate_volume(volume_0_100) {
+        .Err(e) => return .Err(e),
+        .Ok(()) => {}
+    }
+    .Ok(AudioPlayerState { source: s.source.clone(), state: s.state, volume_0_100, rate_x1000: s.rate_x1000, position_ms: s.position_ms, duration_ms: s.duration_ms })
+}
+
+pub fn audio_set_rate_state(s: AudioPlayerState, rate_x1000: u32) -> Result<AudioPlayerState, HostError> {
+    match validate_rate(rate_x1000) {
+        .Err(e) => return .Err(e),
+        .Ok(()) => {}
+    }
+    .Ok(AudioPlayerState { source: s.source.clone(), state: s.state, volume_0_100: s.volume_0_100, rate_x1000, position_ms: s.position_ms, duration_ms: s.duration_ms })
+}
+
+pub fn audio_seek_state(s: AudioPlayerState, position_ms: u64) -> Result<AudioPlayerState, HostError> {
+    match s.state {
+        .Empty => return .Err(audio_no_source("seek")),
+        _ => {}
+    }
+    .Ok(audio_next(s, s.state, position_ms))
+}
+
+// --- MCI command strings (sent via mciSendStringW on Windows) ---
+
+pub fn mci_open_command(source: str) -> str {
+    // open "<source>" type mpegvideo alias rafiq_audio
+    let b: std.text.Builder = std.text.Builder.new()
+    b.push_str("open \"")
+    b.push_str(source)
+    b.push_str("\" type mpegvideo alias ")
+    b.push_str(MCI_ALIAS)
+    b.finish()
+}
+
+pub fn mci_play_command() -> str {
+    std.text.concat("play ", MCI_ALIAS)
+}
+
+pub fn mci_pause_command() -> str {
+    std.text.concat("pause ", MCI_ALIAS)
+}
+
+pub fn mci_stop_command() -> str {
+    std.text.concat("stop ", MCI_ALIAS)
+}
+
+pub fn mci_close_command() -> str {
+    std.text.concat("close ", MCI_ALIAS)
+}
+
+// MCI volume is 0..=1000; the app contract is 0..=100 percent.
+pub fn volume_0_100_to_mci(volume_0_100: u32) -> u32 {
+    volume_0_100 * 10
+}
+
+pub fn mci_set_volume_command(volume_0_100: u32) -> str {
+    let b: std.text.Builder = std.text.Builder.new()
+    b.push_str("setaudio ")
+    b.push_str(MCI_ALIAS)
+    b.push_str(" volume ")
+    b.push_u64(volume_0_100_to_mci(volume_0_100).to_u64())
+    b.finish()
+}
+
+// MCI `set <alias> speed <n>` takes thousandths of normal speed, which
+// is exactly the app's rate_x1000 representation.
+pub fn mci_set_speed_command(rate_x1000: u32) -> str {
+    let b: std.text.Builder = std.text.Builder.new()
+    b.push_str("set ")
+    b.push_str(MCI_ALIAS)
+    b.push_str(" speed ")
+    b.push_u64(rate_x1000.to_u64())
+    b.finish()
+}
+
+pub fn mci_seek_command(position_ms: u64) -> str {
+    let b: std.text.Builder = std.text.Builder.new()
+    b.push_str("seek ")
+    b.push_str(MCI_ALIAS)
+    b.push_str(" to ")
+    b.push_u64(position_ms)
+    b.finish()
+}
+
+pub fn mci_status_command(what: str) -> str {
+    let b: std.text.Builder = std.text.Builder.new()
+    b.push_str("status ")
+    b.push_str(MCI_ALIAS)
+    b.push_str(" ")
+    b.push_str(what)
+    b.finish()
+}
+
+// Parse an MCI numeric reply ("status ... position"/"length"). Replies
+// may carry trailing whitespace/NULs already stripped by the caller.
+pub fn parse_mci_u64(reply: str) -> Option<u64> {
+    let trimmed: str = reply.trim()
+    if trimmed.is_empty() { return .None }
+    try { .Some(std.text.parse_u64(trimmed)?) } catch {
+        std.Malformed { .. } => .None,
+        std.Overflow { .. } => .None,
+    }
+}
+
+// Map an MCI mode reply ("playing"/"paused"/"stopped") to AudioState.
+// Unknown modes keep the caller's previous state.
+pub fn parse_mci_mode(reply: str, previous: AudioState) -> AudioState {
+    match reply.trim() {
+        "playing" => .Playing,
+        "paused" => .Paused,
+        "stopped" => .Stopped,
+        _ => previous,
+    }
+}

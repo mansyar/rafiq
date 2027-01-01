@@ -1,0 +1,95 @@
+namespace rafiq.platform;
+
+// Phase 8 tray tests (P8.T4, FR-15, AC-11): countdown/tooltip
+// formatting, menu construction (countdown placeholder, Show/Hide,
+// Stop adhan placeholder, Quit), action-id dispatch, and the
+// close-to-tray decision with its one-time explainer.
+
+test "countdown clock formats minutes and seconds" {
+    assert countdown_clock(0) == "00:00"
+    assert countdown_clock(9) == "00:09"
+    assert countdown_clock(59) == "00:59"
+    assert countdown_clock(60) == "01:00"
+    assert countdown_clock(754) == "12:34"
+    assert countdown_clock(5400) == "90:00"
+}
+
+test "next prayer label and tray tooltip format" {
+    assert next_prayer_label("Maghrib", 754) == "Maghrib in 12:34"
+    assert next_prayer_label("Fajr", 0) == "Fajr in 00:00"
+    assert next_prayer_label("", 754) == "12:34"
+    assert next_prayer_label("  ", 754) == "12:34"
+    assert tray_tooltip("Maghrib", 754) == "Rafiq — Maghrib in 12:34"
+}
+
+test "tray menu has countdown show stop-adhan separator and quit" {
+    let menu: Vec<TrayMenuItem> = tray_menu("Maghrib", 754, true, false)
+    assert menu.len() == 5u64
+    let head: TrayMenuItem = menu.view_of()[0u64].clone()
+    assert head.label == "Maghrib in 12:34"
+    assert head.action == .None
+    assert !head.enabled
+    let show: TrayMenuItem = menu.view_of()[1u64].clone()
+    assert show.label == "Show Rafiq"
+    assert show.action == .Some(.ShowWindow)
+    assert show.enabled
+    let stop: TrayMenuItem = menu.view_of()[2u64].clone()
+    assert stop.label == "Stop adhan"
+    assert stop.action == .Some(.StopAdhan)
+    assert stop.enabled
+    let sep: TrayMenuItem = menu.view_of()[3u64].clone()
+    assert sep.separator
+    let quit: TrayMenuItem = menu.view_of()[4u64].clone()
+    assert quit.label == "Quit"
+    assert quit.action == .Some(.Quit)
+    assert quit.enabled
+}
+
+test "tray menu hides window entry and disables stop-adhan when silent" {
+    let menu: Vec<TrayMenuItem> = tray_menu("Fajr", 60, false, true)
+    assert menu.len() == 5u64
+    let second: TrayMenuItem = menu.view_of()[1u64].clone()
+    assert second.label == "Hide"
+    assert second.action == .Some(.HideWindow)
+    let stop: TrayMenuItem = menu.view_of()[2u64].clone()
+    assert !stop.enabled
+}
+
+test "tray action ids round-trip and unknown ids are ignored" {
+    assert tray_action_id(.ShowWindow) == "show"
+    assert tray_action_id(.HideWindow) == "hide"
+    assert tray_action_id(.StopAdhan) == "stop_adhan"
+    assert tray_action_id(.Quit) == "quit"
+    assert tray_action_for_id("show") == .Some(.ShowWindow)
+    assert tray_action_for_id("hide") == .Some(.HideWindow)
+    assert tray_action_for_id("stop_adhan") == .Some(.StopAdhan)
+    assert tray_action_for_id("quit") == .Some(.Quit)
+    assert tray_action_for_id("bogus") == .None
+    assert tray_action_for_id("") == .None
+}
+
+test "close to tray decision shows the explainer exactly once" {
+    let gate0: CloseToTrayGate = close_to_tray_gate_new(true)
+    assert gate0.tray_available
+    assert !gate0.explainer_seen
+
+    let (d1, gate1): (CloseDecision, CloseToTrayGate) = decide_close(gate0, true)
+    assert d1 == .MinimizeToTrayWithExplainer
+    assert gate1.explainer_seen
+    assert gate1.tray_available
+
+    let (d2, gate2): (CloseDecision, CloseToTrayGate) = decide_close(gate1, true)
+    assert d2 == .MinimizeToTray
+    assert gate2.explainer_seen
+
+    let (d3, gate3): (CloseDecision, CloseToTrayGate) = decide_close(gate2, false)
+    assert d3 == .Quit
+    assert gate3.explainer_seen
+
+    let no_tray: CloseToTrayGate = close_to_tray_gate_new(false)
+    let (d4, gate4): (CloseDecision, CloseToTrayGate) = decide_close(no_tray, true)
+    assert d4 == .Quit
+    assert !gate4.explainer_seen
+
+    assert close_to_tray_explainer().contains("tray")
+}

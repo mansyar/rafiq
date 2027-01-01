@@ -1,0 +1,175 @@
+namespace rafiq.platform;
+
+// Phase 8 host tests (P8.T1/P8.T4, FR-20, AC-11, AC-12): the stub
+// answers typed Unsupported for every operation and never panics, the
+// fake records calls and validates like the Live host, and the pure
+// validators guard the FS/URL/volume/rate contracts.
+
+fn host_err_tag(tag: str) -> str {
+    tag.clone()
+}
+
+test "stub tray notify links and misc ops return typed unsupported" {
+    provide { Host.Stub } {
+        let t1: str = try { Host.tray_show("Rafiq")?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert t1 == "tray_show"
+        let t2: str = try { Host.tray_update_tip("Rafiq")?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert t2 == "tray_update_tip"
+        let t3: str = try { Host.tray_hide()?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert t3 == "tray_hide"
+        let note: Notification = Notification { title: "Fajr", body: "It is time", identifier: .Some("fajr") }
+        let t4: str = try { Host.notify(note)?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert t4 == "notify"
+        let t5: str = try { Host.open_url("https://example.com")?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert t5 == "open_url"
+        let t6: str = try { Host.reveal_path("C:\\rafiq")?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert t6 == "reveal_path"
+        let t7: str = try { Host.updater_check()?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert t7 == "updater_check"
+        let t8: str = try { Host.data_dir()?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert t8 == "data_dir"
+    }
+}
+
+test "stub audio ops return typed unsupported" {
+    provide { Host.Stub } {
+        let a1: str = try { Host.audio_open("adhan.mp3")?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert a1 == "audio_open"
+        let a2: str = try { Host.audio_play()?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert a2 == "audio_play"
+        let a3: str = try { Host.audio_pause()?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert a3 == "audio_pause"
+        let a4: str = try { Host.audio_resume()?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert a4 == "audio_resume"
+        let a5: str = try { Host.audio_stop()?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert a5 == "audio_stop"
+        let a6: str = try { Host.audio_close()?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert a6 == "audio_close"
+        let a7: str = try { Host.audio_set_volume(50)?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert a7 == "audio_set_volume"
+        let a8: str = try { Host.audio_set_rate(1000)?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert a8 == "audio_set_rate"
+        let a9: str = try { Host.audio_seek(100)?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert a9 == "audio_seek"
+        let a10: str = try { let _ = Host.audio_snapshot()?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert a10 == "audio_snapshot"
+    }
+}
+
+test "stub autostart and single instance return typed unsupported" {
+    provide { Host.Stub } {
+        let s1: str = try { Host.autostart_set(true, "rafiq.exe")?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert s1 == "autostart_set"
+        let s2: str = try { Host.autostart_is_enabled("rafiq.exe")?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert s2 == "autostart_is_enabled"
+        let s3: str = try { Host.single_instance_acquire("RafiqBlood")?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert s3 == "single_instance_acquire"
+        let s4: str = try { Host.single_instance_focus_existing("Rafiq")?; "ok" } catch { HostError.Unsupported { op } => host_err_tag(op), _ => "other" }
+        assert s4 == "single_instance_focus_existing"
+    }
+}
+
+test "fake records tray notify autostart single instance links updater and paths" {
+    provide { Host.Fake } {
+        Host.tray_show("Rafiq")?
+        assert FakeCtrl.tray_visible()
+        assert FakeCtrl.tray_tip() == "Rafiq"
+        assert FakeCtrl.tray_show_count() == 1u64
+        Host.tray_update_tip("Maghrib in 12:34")?
+        assert FakeCtrl.tray_tip() == "Maghrib in 12:34"
+        Host.tray_hide()?
+        assert !FakeCtrl.tray_visible()
+
+        let note: Notification = Notification { title: "Fajr", body: "It is time", identifier: .None }
+        Host.notify(note)?
+        assert FakeCtrl.notifications().len() == 1u64
+        assert FakeCtrl.notifications().view_of()[0u64].title == "Fajr"
+
+        Host.autostart_set(true, "C:\\Rafiq\\rafiq.exe")?
+        assert Host.autostart_is_enabled("C:\\Rafiq\\rafiq.exe")?
+        assert FakeCtrl.autostart_enabled()
+        assert FakeCtrl.autostart_exe_path() == "C:\\Rafiq\\rafiq.exe"
+        Host.autostart_set(false, "C:\\Rafiq\\rafiq.exe")?
+        assert !Host.autostart_is_enabled("C:\\Rafiq\\rafiq.exe")?
+
+        let first: SingleInstanceResult = Host.single_instance_acquire("RafiqBlood")?
+        assert first == .Acquired
+        let second: SingleInstanceResult = Host.single_instance_acquire("RafiqBlood")?
+        assert second == .AlreadyRunning
+        assert FakeCtrl.single_acquired()
+        Host.single_instance_focus_existing("Rafiq")?
+        assert FakeCtrl.focus_calls().len() == 1u64
+
+        Host.open_url("https://example.com/quran")?
+        assert FakeCtrl.opened_urls().len() == 1u64
+        assert FakeCtrl.opened_urls().view_of()[0u64] == "https://example.com/quran"
+        Host.reveal_path("C:\\Rafiq\\data")?
+        assert FakeCtrl.revealed_paths().view_of()[0u64] == "C:\\Rafiq\\data"
+
+        assert Host.updater_check()? == "1.0.0-fake"
+        assert Host.data_dir()? == "fake-data-dir"
+        assert app_data_dir()? == "fake-data-dir"
+
+        FakeCtrl.reset()
+        assert FakeCtrl.opened_urls().is_empty()
+        assert !FakeCtrl.tray_visible()
+        assert !FakeCtrl.single_acquired()
+    }
+}
+
+test "fake rejects invalid url volume and rate without recording" {
+    provide { Host.Fake } {
+        let e1: str = try { Host.open_url("ftp://example.com")?; "ok" } catch { HostError.InvalidInput { message } => host_err_tag(message), _ => "other" }
+        assert e1 == "url must start with https://, http://, or mailto:"
+        assert FakeCtrl.opened_urls().is_empty()
+
+        let e2: str = try { Host.audio_set_volume(101)?; "ok" } catch { HostError.InvalidInput { message } => host_err_tag(message), _ => "other" }
+        assert e2 == "volume must be between 0 and 100"
+
+        let e3: str = try { Host.audio_set_rate(100)?; "ok" } catch { HostError.InvalidInput { message } => host_err_tag(message), _ => "other" }
+        assert e3 == "rate must be between 250 and 4000 (thousandths)"
+
+        let e4: str = try { Host.audio_set_rate(5000)?; "ok" } catch { HostError.InvalidInput { message } => host_err_tag(message), _ => "other" }
+        assert e4 == "rate must be between 250 and 4000 (thousandths)"
+    }
+}
+
+test "fake next error fails exactly one operation" {
+    provide { Host.Fake } {
+        FakeCtrl.set_next_error(.Failed { message: "boom" })
+        let tag: str = try { Host.open_url("https://example.com")?; "ok" } catch { HostError.Failed { message } => host_err_tag(message), _ => "other" }
+        assert tag == "boom"
+        assert FakeCtrl.opened_urls().is_empty()
+        Host.open_url("https://example.com")?
+        assert FakeCtrl.opened_urls().len() == 1u64
+    }
+}
+
+test "host validators enforce url volume and rate contracts" {
+    let u1: bool = match validate_external_url("https://example.com") { .Ok(()) => true, .Err(_) => false }
+    assert u1
+    let u2: bool = match validate_external_url("mailto:a@b.com") { .Ok(()) => true, .Err(_) => false }
+    assert u2
+    let u3: bool = match validate_external_url("example.com") { .Ok(()) => true, .Err(_) => false }
+    assert !u3
+    let u4: bool = match validate_external_url("file:///C:/x") { .Ok(()) => true, .Err(_) => false }
+    assert !u4
+    let v1: bool = match validate_volume(0) { .Ok(()) => true, .Err(_) => false }
+    assert v1
+    let v2: bool = match validate_volume(100) { .Ok(()) => true, .Err(_) => false }
+    assert v2
+    let v3: bool = match validate_volume(101) { .Ok(()) => true, .Err(_) => false }
+    assert !v3
+    let r1: bool = match validate_rate(250) { .Ok(()) => true, .Err(_) => false }
+    assert r1
+    let r2: bool = match validate_rate(1000) { .Ok(()) => true, .Err(_) => false }
+    assert r2
+    let r3: bool = match validate_rate(4000) { .Ok(()) => true, .Err(_) => false }
+    assert r3
+    let r4: bool = match validate_rate(249) { .Ok(()) => true, .Err(_) => false }
+    assert !r4
+    let p1: bool = match validate_local_path("C:\\music\\adhan.mp3") { .Ok(()) => true, .Err(_) => false }
+    assert p1
+    let p2: bool = match validate_local_path("  ") { .Ok(()) => true, .Err(_) => false }
+    assert !p2
+}

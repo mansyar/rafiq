@@ -17,6 +17,32 @@ Package {
         Dep { name: "motion", source: .Blood },
         Dep { name: "zip", source: .Blood },
     ]
+    ffi: Ffi {
+        symbols: [
+            "mciSendStringW",
+            "mciGetErrorStringW",
+            "ShellExecuteW",
+            "CreateMutexW",
+            "GetLastError",
+            "CloseHandle",
+            "FindWindowW",
+            "ShowWindow",
+            "IsWindow",
+            "SetForegroundWindow",
+            "BringWindowToTop",
+            "RegOpenKeyExW",
+            "RegSetValueExW",
+            "RegQueryValueExW",
+            "RegDeleteValueW",
+            "RegCloseKey",
+            "LoadImageW",
+            "DestroyIcon",
+            "Shell_NotifyIconW",
+        ]
+        windows: Link {
+            libs: ["winmm", "shell32", "user32", "kernel32", "advapi32"]
+        }
+    }
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] },
         Grant { via: ["http", "tls"], caps: [.Fs] },

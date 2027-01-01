@@ -137,3 +137,70 @@ checksum/schema checks), writes a snapshot of the live database, then
 applies all tables in one transaction: a failed restore leaves the
 live database unchanged, and tampered or newer-schema backups are
 rejected before any write.
+
+## Platform host seam and Windows glue (Phase 8)
+
+All OS interaction goes through one portable `Host` service
+(`platform/host.blood`, namespace `rafiq.platform`): tray show/tip/hide,
+notifications, MP3 audio (open/play/pause/resume/stop/close, volume
+0–100, rate in thousandths 250–4000, seek, snapshot), launch-at-login,
+single-instance acquire/focus, `open_url`/`reveal_path`, updater check,
+and `data_dir`. Every operation returns typed results (`HostError`:
+`Unsupported { op }`, `InvalidInput { message }`, `Failed { message }`)
+— nothing panics.
+
+Three layers implement it:
+
+| Layer | Where | Behaviour |
+| --- | --- | --- |
+| `Host.Live` | `platform/win/win_live.blood` | Real Win32 FFI on Windows; typed `Unsupported` for tray/notifications/updater (see gap below). |
+| `Host.Fake` | `platform/fake.blood` | Recording fake + `FakeCtrl` inspection service; validation identical to Live; one-shot error injection. |
+| `Host.Stub` | `platform/stub.blood` | Every op fails typed `Unsupported`. Selected automatically on non-Windows targets. |
+
+FFI rules: Win32 symbols and `std.Unsafe`-class handling exist **only**
+under `platform/win/**` (`win_sys.blood` declares the `@target(os =
+"windows")` extern service; its header comment records the ABI choices —
+`@ptr` flat pointers for `W` APIs, `u64` handles, `mut` scalar
+out-params, `@repr(C)` `NOTIFYICONDATAW`). `package.blood` lists every
+symbol in `ffi.symbols` and links only Windows system libraries via
+`Ffi.windows` (`winmm`, `shell32`, `user32`, `kernel32`, `advapi32`) —
+no C sources, no third-party libraries (AC-10). Non-Windows builds prune
+every `@target(os = "windows")` binding and use `Host.Stub`, so no
+Windows symbol is reachable (AC-12).
+
+What Live does today: MP3 playback via MCI (`mciSendStringW`, alias
+`rafiq_audio`, status polling for position/duration/mode; OS error text
+via `mciGetErrorStringW`); external links and path reveal via
+`ShellExecuteW`; single-instance via a named mutex (`CreateMutexW`,
+`ERROR_ALREADY_EXISTS` → already-running) with `FindWindowW` +
+restore/foreground focus for the second launch; launch-at-login via
+`HKCU\...\Run` (`RafiqBlood` value); `data_dir` delegates to the
+portable resolver in `platform/paths.blood`.
+
+**Known gap (recorded, not faked):** the interactive tray icon and
+toast notifications are **not** live yet. `Shell_NotifyIconW` /
+`LoadImageW` bindings are declared and compile-checked, but a working
+tray needs a host `HWND` with a message loop and callback dispatch,
+which belong to the future `ui.desktop` shell phase (unavailable in
+Blood 0.0.26 on this host — see "Toolchain gotchas"). Until then
+`Host.Live.tray_*` and `Host.notify` return typed `Unsupported`, while
+the pure tray logic is complete and tested: menu formatting with
+next-prayer countdown, Show/Hide, Stop-adhan and Quit entries
+(`platform/tray.blood`, icon: `assets/icons/tray.png`), and the
+close-to-tray decision with its one-time explainer. Updater checks are
+a later phase; the host operation already exists with fake/stub/Live
+behaviour.
+
+Manual Windows smoke checklist (run `build/rafiq.exe` twice):
+
+1. First launch runs; second launch reports already-running (mutex) and
+   would focus the first window by title once a windowed shell exists.
+2. MP3: wire a build that calls `Host.Live` audio ops with a sample
+   MP3 — play/pause/resume/stop/volume/rate/seek audibly respond and
+   `audio_snapshot` position advances; a missing/corrupt file returns a
+   typed `Failed` with the MCI error text instead of crashing.
+3. Links: `open_url("https://example.com")` opens the browser;
+   `reveal_path` opens Explorer.
+4. Tray/close-to-tray/notifications/updater: currently typed
+   `Unsupported` on Live (gap above) — verify the app degrades
+   gracefully and shows no tray icon until the shell phase lands.

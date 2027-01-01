@@ -1,0 +1,209 @@
+// Today screen (Phase 5, P5.T1): header summary (location, method,
+// timezone, date), next-prayer hero with countdown, today's schedule,
+// the prompt banner with Stop (P5.T2 state comes from the pure
+// controller), daily reflection card, upcoming observances strip, and
+// Continue-reading. All content arrives as the controller's evaluated
+// state at a simulated instant — this module never reads a clock.
+
+namespace rafiq.ui.today
+
+/// One localized schedule row for the view model.
+pub struct TodayRowVm {
+    pub key: str,
+    pub label: str,
+    pub time_label: str,
+    pub marker: str,
+}
+
+/// Everything the Today screen draws, pre-localized by `build_vm`.
+pub struct TodayVm {
+    pub loading: bool,
+    pub error: str,
+    pub has_location: bool,
+    pub location_line: str,
+    pub method_line: str,
+    pub timezone_line: str,
+    pub date_line: str,
+    pub hero_title: str,
+    pub hero_prayer: str,
+    pub hero_countdown: str,
+    pub prompt_title: str,
+    pub prompt_hint: str,
+    pub prompt_playing: bool,
+    pub rows: Vec<TodayRowVm>,
+    pub daily_arabic: str,
+    pub daily_translation: str,
+    pub daily_ref: str,
+    pub daily_hadith: str,
+    pub observance_label: str,
+    pub continue_label: str,
+    pub show_continue: bool,
+    pub logged_line: str,
+}
+
+/// Build the view model from the pure controller inputs + evaluated
+/// state. Pure: same inputs always produce the same view model.
+pub fn build_vm(
+    c: rafiq.ui.i18n.Catalog,
+    inp: rafiq.ui.today_controller.TodayInputs,
+    state: rafiq.ui.today_controller.TodayState,
+) -> TodayVm {
+    let has_location: bool = !inp.location_label.is_empty()
+    // Hero.
+    let hero_title: str = c.today_next_prayer.clone()
+    let hero_prayer: str = rafiq.ui.i18n.prayer_name(c.clone(), state.next_kind)
+    if state.is_tomorrow {
+        hero_title = c.today_all_done.clone()
+        hero_prayer = "${rafiq.ui.i18n.prayer_name(c.clone(), rafiq.domain.LogPrayer.Fajr)} ${c.today_tomorrow}"
+    }
+    let countdown: str = "${c.today_countdown_in} ${rafiq.ui.today_controller.format_countdown(state.countdown_secs)}"
+    if state.is_tomorrow {
+        countdown = "${countdown} (${c.today_tomorrow})"
+    }
+    // Prompt banner copy (state itself comes from the controller).
+    let prompt_title: str = ""
+    match state.prompt_kind {
+        rafiq.ui.today_controller.PromptKind.Adhan => prompt_title = c.today_adhan_playing.clone(),
+        rafiq.ui.today_controller.PromptKind.Reminder => prompt_title = c.today_reminder_playing.clone(),
+        rafiq.ui.today_controller.PromptKind.Idle => {}
+    }
+    // Schedule rows.
+    let rows: Vec<TodayRowVm> = Vec.new()
+    for row in state.rows.view_of() {
+        let marker: str = ""
+        match row.state {
+            rafiq.ui.today_controller.RowState.Next => marker = c.today_next_marker.clone(),
+            rafiq.ui.today_controller.RowState.Done => marker = c.today_done_marker.clone(),
+            rafiq.ui.today_controller.RowState.Upcoming => {}
+        }
+        if rafiq.ui.palette.mask_has(inp.logged_mask, row.kind) {
+            if marker.is_empty() {
+                marker = c.prayer_logged.clone()
+            } else {
+                marker = "${marker} · ${c.prayer_logged}"
+            }
+        }
+        if row.kind == state.next_kind && state.next_reminder_off {
+            if marker.is_empty() {
+                marker = c.today_reminder_off.clone()
+            } else {
+                marker = "${marker} · ${c.today_reminder_off}"
+            }
+        }
+        rows.push(TodayRowVm {
+            key: rafiq.domain.log_prayer_name(row.kind),
+            label: rafiq.ui.i18n.prayer_name(c, row.kind),
+            time_label: rafiq.ui.today_controller.format_clock(row.instant, inp.offset_secs),
+            marker: marker,
+        })
+        if row.kind == rafiq.domain.LogPrayer.Fajr {
+            // Sunrise is display-only (never logged, never prompted).
+            rows.push(TodayRowVm {
+                key: "sunrise",
+                label: c.prayer_sunrise.clone(),
+                time_label: rafiq.ui.today_controller.format_clock(inp.times_today.sunrise, inp.offset_secs),
+                marker: "",
+            })
+        }
+    }
+    TodayVm {
+        loading: inp.loading,
+        error: inp.error.clone(),
+        has_location: has_location,
+        location_line: if has_location { "${c.today_location}: ${inp.location_label}" } else { c.today_not_set.clone() },
+        method_line: "${c.today_method}: ${rafiq.domain.calc_method_name(inp.settings.method)}",
+        timezone_line: "${c.today_timezone}: ${inp.timezone_label}",
+        date_line: rafiq.domain.format_civil_date(state.local_date),
+        hero_title: hero_title,
+        hero_prayer: hero_prayer,
+        hero_countdown: countdown,
+        prompt_title: prompt_title,
+        prompt_hint: if state.prompt_playing { c.today_stop_hint.clone() } else { "" },
+        prompt_playing: state.prompt_playing,
+        rows: rows,
+        daily_arabic: inp.daily_arabic.clone(),
+        daily_translation: inp.daily_translation.clone(),
+        daily_ref: inp.daily_ref.clone(),
+        daily_hadith: inp.daily_hadith.clone(),
+        observance_label: inp.observance_label.clone(),
+        continue_label: "${c.today_continue_reading}: ${inp.continue_surah}:${inp.continue_ayah}",
+        show_continue: inp.continue_surah > 0u64,
+        logged_line: rafiq.ui.i18n.count_label(rafiq.ui.palette.mask_count(inp.logged_mask), 5u64),
+    }
+}
+
+/// Render the Today screen from its view model.
+pub fn draw(
+    mut v: ui.View<rafiq.ui.shell.Msg>,
+    c: rafiq.ui.i18n.Catalog,
+    vm: TodayVm,
+    heading_st: ui.StyleId,
+    body_st: ui.StyleId,
+    muted_st: ui.StyleId,
+    primary_st: ui.StyleId,
+    idle_st: ui.StyleId,
+    arabic_st: ui.StyleId,
+) {
+    if vm.loading {
+        v.text("today_loading", c.today_loading.clone(), muted_st)
+        return
+    }
+    if !vm.error.is_empty() {
+        v.text("today_error_title", c.today_error_title.clone(), heading_st)
+        v.text("today_error_message", vm.error.clone(), body_st)
+        v.button_styled("today_retry", c.today_retry.clone(), idle_st, rafiq.ui.shell.Msg.TodayRetry)
+        return
+    }
+    v.text("today_location", vm.location_line.clone(), body_st)
+    v.text("today_method", vm.method_line.clone(), muted_st)
+    v.text("today_timezone", vm.timezone_line.clone(), muted_st)
+    v.text("today_date", vm.date_line.clone(), muted_st)
+    if vm.has_location {
+        v.text("today_hero_title", vm.hero_title.clone(), heading_st)
+        v.text("today_hero_prayer", vm.hero_prayer.clone(), heading_st)
+        v.text("today_hero_countdown", vm.hero_countdown.clone(), body_st)
+        if vm.prompt_playing {
+            v.text("today_prompt_title", vm.prompt_title.clone(), heading_st)
+            v.text("today_prompt_hint", vm.prompt_hint.clone(), muted_st)
+            v.button_styled("today_stop", c.today_stop.clone(), primary_st, rafiq.ui.shell.Msg.TodayStop)
+        }
+        v.text("today_schedule_title", c.today_schedule.clone(), heading_st)
+        v.text("today_count", vm.logged_line.clone(), muted_st)
+        for row in vm.rows.view_of() {
+            let key: str = row.key.clone()
+            let label: str = row.label.clone()
+            let time_label: str = row.time_label.clone()
+            let marker: str = row.marker.clone()
+            v.row("today_${key}", ui.Box { gap: 8.0 }, |mut v| {
+                v.text("name", label.clone(), body_st)
+                v.text("time", time_label.clone(), muted_st)
+                if !marker.is_empty() {
+                    v.text("state", marker.clone(), muted_st)
+                }
+            })
+        }
+    } else {
+        v.button_styled("today_open_settings", c.settings_title.clone(), idle_st, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.Settings))
+    }
+    if !vm.daily_arabic.is_empty() {
+        v.text("today_daily_title", c.today_daily_title.clone(), heading_st)
+        rafiq.ui.text.draw(mut v, "today_daily_arabic", vm.daily_arabic.clone(), arabic_st)
+        if !vm.daily_translation.is_empty() {
+            v.text("today_daily_translation", vm.daily_translation.clone(), body_st)
+        }
+        if !vm.daily_ref.is_empty() {
+            v.text("today_daily_ref", vm.daily_ref.clone(), muted_st)
+        }
+    }
+    if !vm.daily_hadith.is_empty() {
+        v.text("today_daily_hadith_title", c.today_daily_hadith.clone(), heading_st)
+        v.text("today_daily_hadith", vm.daily_hadith.clone(), body_st)
+    }
+    if !vm.observance_label.is_empty() {
+        v.text("today_observances_title", c.today_observances.clone(), heading_st)
+        v.text("today_observance_label", vm.observance_label.clone(), body_st)
+    }
+    if vm.show_continue {
+        v.button_styled("today_continue", vm.continue_label.clone(), primary_st, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.QuranReader))
+    }
+}

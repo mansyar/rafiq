@@ -1,0 +1,243 @@
+// Calendar screen (Phase 5, P5.T3): Hijri month grid rendered beside its
+// Gregorian equivalents, today marker, observance markers, prev/next/today
+// navigation, and selected-day details. Conversions and month arithmetic
+// are the pure domain seams (`rafiq.domain`); this module only fills the
+// observance fields the domain grid leaves blank and renders.
+
+namespace rafiq.ui.calendar
+
+/// Shift a Hijri (year, month) cursor by `delta` months, carrying the
+/// year at both ends (month 0 -> previous year month 12, month 13 ->
+/// next year month 1).
+pub fn shift_month(year: i32, month: u8, delta: i64) -> (i32, u8) {
+    let total: i64 = year.to_i64() * 12i64 + month.to_i64() - 1i64 + delta
+    let y: i64 = rafiq.domain.civil_floor_div(total, 12i64)
+    let m: i64 = total - y * 12i64 + 1i64
+    (y.to_i32(), m.to_u8())
+}
+
+/// The Hijri cursor for a Gregorian "today" (simulated: the caller passes
+/// the date in, nothing here reads a clock).
+pub fn today_cursor(today: rafiq.domain.CivilDate) -> (i32, u8) fails { rafiq.domain.HijriError } {
+    let h: rafiq.domain.HijriDate = rafiq.domain.gregorian_to_hijri(today.year, today.month, today.day)?
+    (h.year, h.month)
+}
+
+/// Month grid for a Hijri month with observance markers filled in from
+/// the domain event definitions (the domain grid leaves them blank).
+pub fn filled_grid(year: i32, month: u8, today: rafiq.domain.CivilDate) -> rafiq.domain.MonthGrid fails { rafiq.domain.HijriError } {
+    let grid: rafiq.domain.MonthGrid = rafiq.domain.hijri_month_grid(year, month, today)?
+    let events: Vec<rafiq.domain.HijriEventDef> = rafiq.domain.default_hijri_events()
+    let days: Vec<rafiq.domain.GridDay> = Vec.new()
+    for day in grid.days.view_of() {
+        let date: rafiq.domain.CivilDate = rafiq.domain.CivilDate { year: day.gregorian_year, month: day.gregorian_month, day: day.gregorian_day }
+        let def: Option<rafiq.domain.HijriEventDef> = rafiq.domain.event_def_for_date(events, date)
+        let event_id: Option<str> = match def.clone() {
+            Option.Some(d) => Option.Some(d.id.clone()),
+            Option.None => Option.None,
+        }
+        let estimated: bool = match def {
+            Option.Some(d) => d.estimated,
+            Option.None => false,
+        }
+        days.push(rafiq.domain.GridDay {
+            hijri_day: day.hijri_day,
+            gregorian_year: day.gregorian_year,
+            gregorian_month: day.gregorian_month,
+            gregorian_day: day.gregorian_day,
+            weekday: day.weekday,
+            is_today: day.is_today,
+            event_id: event_id,
+            event_estimated: estimated,
+        })
+    }
+    rafiq.domain.MonthGrid { hijri_year: grid.hijri_year, hijri_month: grid.hijri_month, day_count: grid.day_count, days: days }
+}
+
+/// Localized observance label for a grid day ("" when no observance).
+pub fn day_event_label(c: rafiq.ui.i18n.Catalog, day: rafiq.domain.GridDay) -> str {
+    match day.event_id {
+        Option.Some(id) => {
+            let name: str = rafiq.ui.i18n.event_name(c, id)
+            if day.event_estimated {
+                "${name} (${c.calendar_estimated})"
+            } else {
+                name
+            }
+        }
+        Option.None => "",
+    }
+}
+
+/// The grid day with the given Hijri day-of-month, if present.
+pub fn selected_day(grid: rafiq.domain.MonthGrid, hijri_day: u8) -> Option<rafiq.domain.GridDay> {
+    for day in grid.days.view_of() {
+        if day.hijri_day == hijri_day {
+            return Option.Some(day.clone())
+        }
+    }
+    Option.None
+}
+
+/// Hijri month name in the UI locale.
+pub fn hijri_month_name(locale: rafiq.ui.i18n.Locale, month: u8) -> str {
+    let name: str = match locale {
+        rafiq.ui.i18n.Locale.En => match month {
+            1u8 => "Muharram",
+            2u8 => "Safar",
+            3u8 => "Rabi' al-awwal",
+            4u8 => "Rabi' al-thani",
+            5u8 => "Jumada al-awwal",
+            6u8 => "Jumada al-thani",
+            7u8 => "Rajab",
+            8u8 => "Sha'ban",
+            9u8 => "Ramadan",
+            10u8 => "Shawwal",
+            11u8 => "Dhu al-Qa'dah",
+            _ => "Dhu al-Hijjah",
+        },
+        rafiq.ui.i18n.Locale.Id => match month {
+            1u8 => "Muharram",
+            2u8 => "Safar",
+            3u8 => "Rabiulawal",
+            4u8 => "Rabiutsani",
+            5u8 => "Jumadilawal",
+            6u8 => "Jumadilakhir",
+            7u8 => "Rajab",
+            8u8 => "Syakban",
+            9u8 => "Ramadan",
+            10u8 => "Syawal",
+            11u8 => "Zulkaidah",
+            _ => "Zulhijah",
+        },
+    }
+    name.clone()
+}
+
+/// Short weekday header (0 = Sunday .. 6 = Saturday).
+pub fn weekday_short(locale: rafiq.ui.i18n.Locale, weekday: u8) -> str {
+    let name: str = match locale {
+        rafiq.ui.i18n.Locale.En => match weekday {
+            0u8 => "Sun",
+            1u8 => "Mon",
+            2u8 => "Tue",
+            3u8 => "Wed",
+            4u8 => "Thu",
+            5u8 => "Fri",
+            _ => "Sat",
+        },
+        rafiq.ui.i18n.Locale.Id => match weekday {
+            0u8 => "Min",
+            1u8 => "Sen",
+            2u8 => "Sel",
+            3u8 => "Rab",
+            4u8 => "Kam",
+            5u8 => "Jum",
+            _ => "Sab",
+        },
+    }
+    name.clone()
+}
+
+/// Selected-day detail line: Hijri date, Gregorian equivalent, and the
+/// observance name when the day carries one.
+pub fn selected_detail(c: rafiq.ui.i18n.Catalog, locale: rafiq.ui.i18n.Locale, hijri_month: u8, day: rafiq.domain.GridDay) -> str {
+    let greg: rafiq.domain.CivilDate = rafiq.domain.CivilDate { year: day.gregorian_year, month: day.gregorian_month, day: day.gregorian_day }
+    let base: str = "${c.calendar_selected}: ${day.hijri_day} ${hijri_month_name(locale, hijri_month)} — ${c.calendar_gregorian} ${rafiq.domain.format_civil_date(greg)}"
+    let event_label: str = day_event_label(c.clone(), day.clone())
+    if event_label.is_empty() {
+        base
+    } else {
+        "${base} · ${c.calendar_observance}: ${event_label}"
+    }
+}
+
+/// Render the calendar screen. Navigation messages are the shell's;
+/// `selected` is the selected Hijri day-of-month (0 = none).
+pub fn draw(
+    mut v: ui.View<rafiq.ui.shell.Msg>,
+    c: rafiq.ui.i18n.Catalog,
+    locale: rafiq.ui.i18n.Locale,
+    grid: rafiq.domain.MonthGrid,
+    selected: u8,
+    loading: bool,
+    error: str,
+    heading_st: ui.StyleId,
+    body_st: ui.StyleId,
+    muted_st: ui.StyleId,
+    idle_st: ui.StyleId,
+    active_st: ui.StyleId,
+) {
+    if loading {
+        v.text("calendar_loading", c.calendar_loading.clone(), muted_st)
+        return
+    }
+    if !error.is_empty() {
+        v.text("calendar_error_title", c.calendar_error.clone(), heading_st)
+        v.text("calendar_error_message", error.clone(), body_st)
+        v.button_styled("calendar_retry", c.calendar_retry.clone(), idle_st, rafiq.ui.shell.Msg.CalendarRetry)
+        return
+    }
+    v.row("calendar_nav", ui.Box { gap: 8.0 }, |mut v| {
+        v.button_styled("calendar_prev", c.calendar_prev.clone(), idle_st, rafiq.ui.shell.Msg.CalendarPrev)
+        v.button_styled("calendar_today", c.calendar_today.clone(), idle_st, rafiq.ui.shell.Msg.CalendarToday)
+        v.button_styled("calendar_next", c.calendar_next.clone(), idle_st, rafiq.ui.shell.Msg.CalendarNext)
+    })
+    v.text("calendar_month_title", "${hijri_month_name(locale, grid.hijri_month)} ${grid.hijri_year} ${c.calendar_hijri_label}", heading_st)
+    v.row("calendar_weekdays", ui.Box { gap: 4.0 }, |mut v| {
+        let wd: u8 = 0u8
+        while wd < 7u8 {
+            v.text("calendar_wd_${wd}", weekday_short(locale, wd), muted_st)
+            wd = wd + 1u8
+        }
+    })
+    // Month grid: rows of seven cells, leading blanks offset by the
+    // first day's weekday.
+    let total: u64 = grid.days.len()
+    let first_weekday: u64 = if total > 0u64 { grid.days[0u64].weekday.to_u64() } else { 0u64 }
+    let cells: u64 = first_weekday + total
+    let rows: u64 = (cells + 6u64) / 7u64
+    let mut_row: u64 = 0u64
+    while mut_row < rows {
+        let row_ix: u64 = mut_row
+        v.row("calendar_row_${row_ix}", ui.Box { gap: 4.0 }, |mut v| {
+            let col: u64 = 0u64
+            while col < 7u64 {
+                let cell_ix: u64 = row_ix * 7u64 + col
+                if cell_ix < first_weekday || cell_ix >= cells {
+                    v.text("calendar_blank_${cell_ix}", " ", muted_st)
+                } else {
+                    let day: rafiq.domain.GridDay = grid.days[cell_ix - first_weekday].clone()
+                    let is_selected: bool = day.hijri_day == selected
+                    let st: ui.StyleId = if is_selected { active_st } else { idle_st }
+                    let d: u8 = day.hijri_day
+                    v.col("calendar_cell_${d}", ui.Box { gap: 2.0 }, |mut v| {
+                        v.button_styled("calendar_day_${d}", "${d}", st, rafiq.ui.shell.Msg.CalendarSelectDay(d))
+                        rafiq.ui.a11y.mark_selected(mut v, is_selected)
+                        v.text("calendar_day_${d}_gregorian", "${day.gregorian_day}/${day.gregorian_month}", muted_st)
+                        if day.is_today {
+                            v.text("calendar_day_${d}_today", c.calendar_today_marker.clone(), muted_st)
+                        }
+                        let event_label: str = day_event_label(c.clone(), day.clone())
+                        if !event_label.is_empty() {
+                            v.text("calendar_day_${d}_event", event_label.clone(), muted_st)
+                        }
+                    })
+                }
+                col = col + 1u64
+            }
+        })
+        mut_row = mut_row + 1u64
+    }
+    match selected_day(grid.clone(), selected) {
+        Option.Some(day) => {
+            v.text("calendar_selected_detail", selected_detail(c.clone(), locale, grid.hijri_month, day.clone()), body_st)
+            if day.is_today {
+                v.text("calendar_selected_today", c.calendar_today_marker.clone(), muted_st)
+            }
+        }
+        Option.None => {
+            v.text("calendar_selected_none", c.calendar_selected.clone(), muted_st)
+        }
+    }
+}

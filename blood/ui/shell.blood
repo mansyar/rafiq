@@ -125,6 +125,27 @@ pub enum Msg {
     SetReducedMotion(bool),
     ToggleReducedMotion,
     ResizeObserved(f32),
+    // Phase 5: Today simulated clock + prompt stop + retry.
+    SetSimNow(i64),
+    TodayStop,
+    TodayRetry,
+    // Phase 5: Calendar navigation/selection.
+    CalendarPrev,
+    CalendarNext,
+    CalendarToday,
+    CalendarSelectDay(u8),
+    CalendarRetry,
+    // Phase 5: Onboarding wizard.
+    OnboardingNext,
+    OnboardingBack,
+    OnboardingSkip,
+    OnboardingFinish,
+    OnboardingSearch(str),
+    OnboardingPickCity(str),
+    OnboardingManualLat(str),
+    OnboardingManualLng(str),
+    OnboardingSetMethod(str),
+    RerunOnboarding,
 }
 
 /// Top-level App state (P4.T1.1). `logged_mask` is the bit mask from
@@ -147,6 +168,41 @@ pub struct AppState {
     pub reader_ayah: u64,
     pub viewport_width: f32,
     pub return_focus_key: str,
+    // Phase 5 simulated clock + Today prompt state. `sim_now_secs` is a
+    // caller-supplied Unix timestamp (never read from a real clock here);
+    // tests advance it across prayer/pre-prayer/midnight boundaries.
+    pub sim_now_secs: i64,
+    pub utc_offset_secs: i64,
+    pub settings: rafiq.domain.AppSettings,
+    pub stopped_prompt_key: str,
+    pub today_loading: bool,
+    pub today_error: str,
+    pub loc_set: bool,
+    pub loc_lat: f64,
+    pub loc_lng: f64,
+    pub loc_label: str,
+    pub tz_label: str,
+    pub daily_arabic: str,
+    pub daily_translation: str,
+    pub daily_ref: str,
+    pub daily_hadith: str,
+    pub observance_label: str,
+    // Phase 5 calendar cursor (Hijri year/month + selected day).
+    pub cal_year: i32,
+    pub cal_month: u8,
+    pub cal_selected_day: u8,
+    pub cal_loading: bool,
+    pub cal_error: str,
+    // Phase 5 onboarding draft.
+    pub ob_step: u64,
+    pub ob_search: str,
+    pub ob_manual_lat: str,
+    pub ob_manual_lng: str,
+    pub ob_method: str,
+    pub ob_city_id: str,
+    pub ob_city_label: str,
+    pub ob_error: str,
+    pub cities: Vec<rafiq.domain.City>,
 }
 
 pub fn new_app() -> AppState {
@@ -167,6 +223,36 @@ pub fn new_app() -> AppState {
         reader_ayah: 1u64,
         viewport_width: 1024.0,
         return_focus_key: "onboarding",
+        sim_now_secs: rafiq.domain.days_from_civil(2026i32, 6u8, 16u8) * 86400i64,
+        utc_offset_secs: 25200i64,
+        settings: rafiq.domain.default_settings(),
+        stopped_prompt_key: "",
+        today_loading: false,
+        today_error: "",
+        loc_set: false,
+        loc_lat: 0.0,
+        loc_lng: 0.0,
+        loc_label: "",
+        tz_label: "",
+        daily_arabic: "",
+        daily_translation: "",
+        daily_ref: "",
+        daily_hadith: "",
+        observance_label: "",
+        cal_year: 1448i32,
+        cal_month: 1u8,
+        cal_selected_day: 0u8,
+        cal_loading: false,
+        cal_error: "",
+        ob_step: 0u64,
+        ob_search: "",
+        ob_manual_lat: "",
+        ob_manual_lng: "",
+        ob_method: "muslim_world_league",
+        ob_city_id: "",
+        ob_city_label: "",
+        ob_error: "",
+        cities: Vec.new(),
     }
 }
 
@@ -205,13 +291,8 @@ pub fn clamped_reader_ref(surah: u64, ayah: u64) -> (u64, u64) {
 
 fn draw_screen(
     mut v: ui.View<Msg>,
-    screen: Screen,
+    s: AppState,
     c: rafiq.ui.i18n.Catalog,
-    logged_mask: u64,
-    reader_surah: u64,
-    reader_ayah: u64,
-    appearance: rafiq.ui.theme.Appearance,
-    reduced_motion: bool,
     heading_st: ui.StyleId,
     body_st: ui.StyleId,
     muted_st: ui.StyleId,
@@ -219,48 +300,37 @@ fn draw_screen(
     idle_st: ui.StyleId,
     active_st: ui.StyleId,
     arabic_st: ui.StyleId,
+    field_st: ui.StyleId,
 ) {
-    v.text("screen_title", screen_title(c, screen), heading_st)
+    v.text("screen_title", screen_title(c.clone(), s.screen), heading_st)
     v.describe_heading()
-    v.text("screen_body", screen_body(c, screen), body_st)
-    match screen {
+    v.text("screen_body", screen_body(c.clone(), s.screen), body_st)
+    match s.screen {
         Screen.Onboarding => {
-            v.text("onboarding_language", c.settings_language.clone(), body_st)
-            v.row("onboarding_locales", ui.Box { gap: 8.0 }, |mut v| {
-                v.button_styled("locale_en", "English", idle_st, Msg.SetLocale(rafiq.ui.i18n.Locale.En))
-                v.button_styled("locale_id", "Bahasa Indonesia", idle_st, Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
-            })
-            v.button_styled("onboarding_begin", c.onboarding_begin.clone(), primary_st, Msg.BeginOnboarding)
+            rafiq.ui.onboarding.draw(mut v, s.clone(), c.clone(), heading_st, body_st, muted_st, primary_st, idle_st, active_st, field_st)
         }
         Screen.Today => {
-            v.text("today_count", rafiq.ui.i18n.count_label(rafiq.ui.palette.mask_count(logged_mask), 5u64), muted_st)
-            let logged_text: str = c.prayer_logged.clone()
-            for prayer in rafiq.ui.palette.all_prayers().view_of() {
-                let name: str = rafiq.domain.log_prayer_name(prayer)
-                let logged: bool = rafiq.ui.palette.mask_has(logged_mask, prayer)
-                let prayer_label: str = rafiq.ui.i18n.prayer_name(c, prayer)
-                v.row("today_${name}", ui.Box { gap: 8.0 }, |mut v| {
-                    v.text("name", prayer_label.clone(), body_st)
-                    if logged { v.text("state", logged_text.clone(), muted_st) }
-                })
-            }
+            let inp: rafiq.ui.today_controller.TodayInputs = today_inputs(s.clone())
+            let state: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inp.clone(), s.stopped_prompt_key.clone())
+            let vm: rafiq.ui.today.TodayVm = rafiq.ui.today.build_vm(c.clone(), inp, state)
+            rafiq.ui.today.draw(mut v, c.clone(), vm, heading_st, body_st, muted_st, primary_st, idle_st, arabic_st)
         }
         Screen.QuranList => {
-            v.text("list_ref", rafiq.ui.i18n.surah_ayah_ref(reader_surah, reader_ayah), muted_st)
+            v.text("list_ref", rafiq.ui.i18n.surah_ayah_ref(s.reader_surah, s.reader_ayah), muted_st)
             v.button_styled("open_reader", c.quran_reader_title.clone(), primary_st, Msg.Navigate(Screen.QuranReader))
         }
         Screen.QuranReader => {
-            v.text("reader_surah_label", "${c.reader_surah} ${reader_surah}", body_st)
-            v.text("reader_ayah_label", "${c.reader_ayah} ${reader_ayah}", body_st)
+            v.text("reader_surah_label", "${c.reader_surah} ${s.reader_surah}", body_st)
+            v.text("reader_ayah_label", "${c.reader_ayah} ${s.reader_ayah}", body_st)
             rafiq.ui.text.draw(mut v, "reader_arabic", "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", arabic_st)
         }
         Screen.QuranBookmarks => {
-            v.text("bookmarks_ref", rafiq.ui.i18n.surah_ayah_ref(reader_surah, reader_ayah), muted_st)
+            v.text("bookmarks_ref", rafiq.ui.i18n.surah_ayah_ref(s.reader_surah, s.reader_ayah), muted_st)
         }
         Screen.Log => {
             for prayer in rafiq.ui.palette.all_prayers().view_of() {
                 let name: str = rafiq.domain.log_prayer_name(prayer)
-                let logged: bool = rafiq.ui.palette.mask_has(logged_mask, prayer)
+                let logged: bool = rafiq.ui.palette.mask_has(s.logged_mask, prayer)
                 let prayer_label: str = rafiq.ui.i18n.prayer_name(c, prayer)
                 let label: str = if logged {
                     "${prayer_label}: ${c.prayer_logged}"
@@ -273,7 +343,12 @@ fn draw_screen(
             }
         }
         Screen.Calendar => {
-            v.text("calendar_count", rafiq.ui.i18n.count_label(rafiq.ui.palette.mask_count(logged_mask), 5u64), muted_st)
+            let grid_result: Option<rafiq.domain.MonthGrid> = try { Option.Some(rafiq.ui.calendar.filled_grid(s.cal_year, s.cal_month, today_local_date(s.clone()))?) } catch { rafiq.domain.HijriError.InvalidHijri { .. } => Option.None, rafiq.domain.HijriError.InvalidGregorian { .. } => Option.None, rafiq.domain.HijriError.InvalidMonth { .. } => Option.None }
+            let (grid, cal_error): (rafiq.domain.MonthGrid, str) = match grid_result {
+                Option.Some(g) => (g, s.cal_error.clone()),
+                Option.None => (rafiq.domain.MonthGrid { hijri_year: s.cal_year, hijri_month: s.cal_month, day_count: 0u8, days: Vec.new() }, "calendar unavailable"),
+            }
+            rafiq.ui.calendar.draw(mut v, c.clone(), s.locale, grid, s.cal_selected_day, s.cal_loading, cal_error, heading_st, body_st, muted_st, idle_st, active_st)
         }
         Screen.Settings => {
             v.text("settings_language_label", c.settings_language.clone(), body_st)
@@ -281,8 +356,9 @@ fn draw_screen(
                 v.button_styled("locale_en", "English", idle_st, Msg.SetLocale(rafiq.ui.i18n.Locale.En))
                 v.button_styled("locale_id", "Bahasa Indonesia", idle_st, Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
             })
-            ui.kit.switch(mut v, "dark_mode", c.settings_dark_mode.clone(), rafiq.ui.theme.is_dark(appearance), Msg.ToggleDarkMode, if rafiq.ui.theme.is_dark(appearance) { .Dark } else { .Light })
-            ui.kit.switch(mut v, "reduced_motion", c.settings_reduced_motion.clone(), reduced_motion, Msg.ToggleReducedMotion, if rafiq.ui.theme.is_dark(appearance) { .Dark } else { .Light })
+            ui.kit.switch(mut v, "dark_mode", c.settings_dark_mode.clone(), rafiq.ui.theme.is_dark(s.appearance), Msg.ToggleDarkMode, if rafiq.ui.theme.is_dark(s.appearance) { .Dark } else { .Light })
+            ui.kit.switch(mut v, "reduced_motion", c.settings_reduced_motion.clone(), s.reduced_motion, Msg.ToggleReducedMotion, if rafiq.ui.theme.is_dark(s.appearance) { .Dark } else { .Light })
+            v.button_styled("settings_rerun_onboarding", c.onboarding_rerun.clone(), idle_st, Msg.RerunOnboarding)
         }
     }
 }
@@ -332,7 +408,7 @@ pub fn draw_app(s: AppState, mut v: ui.View<Msg>) {
                     v.button("open_shortcuts", c.shortcuts_title.clone(), Msg.ToggleShortcuts)
                 })
                 v.col("content", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill, style: panel_st, gap: 10.0 }, |mut v| {
-                    draw_screen(mut v, s.screen, c.clone(), s.logged_mask, s.reader_surah, s.reader_ayah, s.appearance, s.reduced_motion, heading_st, body_st, muted_st, primary_st, nav_idle_st, nav_active_st, arabic_st)
+                    draw_screen(mut v, s.clone(), c.clone(), heading_st, body_st, muted_st, primary_st, nav_idle_st, nav_active_st, arabic_st, field_st)
                 })
             })
         } else {
@@ -347,7 +423,7 @@ pub fn draw_app(s: AppState, mut v: ui.View<Msg>) {
                     }
                 })
                 v.col("content", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill, style: panel_st, gap: 10.0 }, |mut v| {
-                    draw_screen(mut v, s.screen, c.clone(), s.logged_mask, s.reader_surah, s.reader_ayah, s.appearance, s.reduced_motion, heading_st, body_st, muted_st, primary_st, nav_idle_st, nav_active_st, arabic_st)
+                    draw_screen(mut v, s.clone(), c.clone(), heading_st, body_st, muted_st, primary_st, nav_idle_st, nav_active_st, arabic_st, field_st)
                 })
             })
         }
@@ -385,6 +461,99 @@ pub fn draw_app(s: AppState, mut v: ui.View<Msg>) {
             })
         }
     })
+}
+
+/// Fixed-offset label such as "UTC+07:00" for an offset in seconds.
+pub fn offset_label(offset_secs: i64) -> str {
+    let sign: str = if offset_secs < 0i64 { "-" } else { "+" }
+    let abs_secs: i64 = if offset_secs < 0i64 { -offset_secs } else { offset_secs }
+    let hours: i64 = abs_secs / 3600i64
+    let minutes: i64 = (abs_secs % 3600i64) / 60i64
+    let hh: str = if hours < 10i64 { "0${hours}" } else { "${hours}" }
+    let mm: str = if minutes < 10i64 { "0${minutes}" } else { "${minutes}" }
+    "UTC${sign}${hh}:${mm}"
+}
+
+/// The local calendar date at the simulated instant.
+pub fn today_local_date(s: AppState) -> rafiq.domain.CivilDate {
+    rafiq.domain.local_date_at_offset(s.sim_now_secs, s.utc_offset_secs)
+}
+
+/// Assemble the pure controller inputs from shell state. Prayer times
+/// are calculated for the state's location at its simulated date;
+/// calculation failures degrade to zero times (the controller then
+/// reports tomorrow's Fajr path) rather than failing the draw.
+pub fn today_inputs(s: AppState) -> rafiq.ui.today_controller.TodayInputs {
+    let local: rafiq.domain.CivilDate = today_local_date(s.clone())
+    let tomorrow: rafiq.domain.CivilDate = rafiq.domain.date_add_days(local, 1i64)
+    let params: rafiq.domain.PrayerParams = rafiq.domain.PrayerParams { method: s.settings.method, high_latitude_rule: s.settings.high_latitude_rule, asr: rafiq.domain.AsrMethod.Standard }
+    let times: rafiq.domain.PrayerTimes = try { rafiq.domain.calculate_prayer_times(s.loc_lat, s.loc_lng, local, params)? } catch { _ => rafiq.domain.PrayerTimes { fajr: 0i64, sunrise: 0i64, dhuhr: 0i64, asr: 0i64, maghrib: 0i64, isha: 0i64 } }
+    let tomorrow_fajr: i64 = try { rafiq.domain.calculate_prayer_times(s.loc_lat, s.loc_lng, tomorrow, params)?.fajr } catch { _ => 0i64 }
+    let tz_label: str = if s.tz_label.is_empty() { offset_label(s.utc_offset_secs) } else { s.tz_label.clone() }
+    rafiq.ui.today_controller.TodayInputs {
+        now_secs: s.sim_now_secs,
+        offset_secs: s.utc_offset_secs,
+        settings: s.settings.clone(),
+        times_today: times,
+        tomorrow_fajr: tomorrow_fajr,
+        logged_mask: s.logged_mask,
+        loading: s.today_loading,
+        error: s.today_error.clone(),
+        location_label: s.loc_label.clone(),
+        timezone_label: tz_label,
+        daily_arabic: s.daily_arabic.clone(),
+        daily_translation: s.daily_translation.clone(),
+        daily_ref: s.daily_ref.clone(),
+        daily_hadith: s.daily_hadith.clone(),
+        observance_label: s.observance_label.clone(),
+        continue_surah: s.reader_surah,
+        continue_ayah: s.reader_ayah,
+    }
+}
+
+fn onboarding_draft(s: AppState) -> rafiq.ui.onboarding.Draft {
+    let language: str = match s.locale {
+        rafiq.ui.i18n.Locale.En => "en",
+        rafiq.ui.i18n.Locale.Id => "id",
+    }
+    rafiq.ui.onboarding.Draft {
+        language: language,
+        city_id: s.ob_city_id.clone(),
+        city_label: s.ob_city_label.clone(),
+        manual_lat: s.ob_manual_lat.clone(),
+        manual_lng: s.ob_manual_lng.clone(),
+        method_code: s.ob_method.clone(),
+    }
+}
+
+/// Apply a finished or skipped wizard: fold the draft into settings,
+/// resolve the location (picked city, manual coordinates, or the
+/// Jakarta default), and enter Today.
+fn finish_onboarding(mut s: AppState) {
+    let draft: rafiq.ui.onboarding.Draft = onboarding_draft(s.clone())
+    s.settings = rafiq.ui.onboarding.settings_from_draft(s.settings.clone(), draft.clone())
+    if !s.ob_city_label.is_empty() {
+        s.loc_label = s.ob_city_label.clone()
+    } else {
+        match rafiq.ui.onboarding.manual_coords(draft.clone()) {
+            Option.Some((lat, lng)) => {
+                s.loc_lat = lat
+                s.loc_lng = lng
+                s.loc_label = "${s.ob_manual_lat}, ${s.ob_manual_lng}"
+            }
+            Option.None => {
+                s.loc_label = rafiq.ui.onboarding.DEFAULT_CITY_LABEL.clone()
+                s.loc_lat = rafiq.ui.onboarding.DEFAULT_LATITUDE
+                s.loc_lng = rafiq.ui.onboarding.DEFAULT_LONGITUDE
+            }
+        }
+    }
+    s.loc_set = true
+    s.tz_label = offset_label(s.utc_offset_secs)
+    s.onboarded = true
+    s.ob_error = ""
+    s.screen = Screen.Today
+    s.return_focus_key = screen_key(Screen.Today)
 }
 
 /// Message policy (shared by the free-function and trait forms). Pushes
@@ -521,6 +690,105 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         Msg.ToggleReducedMotion => {
             s.reduced_motion = !s.reduced_motion
+        }
+        Msg.SetSimNow(secs) => {
+            s.sim_now_secs = secs
+        }
+        Msg.TodayStop => {
+            // Stop silences only the currently sounding prompt: the
+            // controller re-evaluates with this prompt key muted and the
+            // stop never touches the log or future reminders.
+            let st: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(today_inputs(s.clone()), s.stopped_prompt_key.clone())
+            s.stopped_prompt_key = rafiq.ui.today_controller.stop_key(st)
+        }
+        Msg.TodayRetry => {
+            s.today_loading = false
+            s.today_error = ""
+        }
+        Msg.CalendarPrev => {
+            let (y, m): (i32, u8) = rafiq.ui.calendar.shift_month(s.cal_year, s.cal_month, -1i64)
+            s.cal_year = y
+            s.cal_month = m
+            s.cal_selected_day = 0u8
+        }
+        Msg.CalendarNext => {
+            let (y, m): (i32, u8) = rafiq.ui.calendar.shift_month(s.cal_year, s.cal_month, 1i64)
+            s.cal_year = y
+            s.cal_month = m
+            s.cal_selected_day = 0u8
+        }
+        Msg.CalendarToday => {
+            let d: rafiq.domain.CivilDate = today_local_date(s.clone())
+            let hd: Option<rafiq.domain.HijriDate> = try { Option.Some(rafiq.domain.gregorian_to_hijri(d.year, d.month, d.day)?) } catch { _ => Option.None }
+            match hd {
+                Option.Some(h) => {
+                    s.cal_year = h.year
+                    s.cal_month = h.month
+                    s.cal_selected_day = h.day
+                }
+                Option.None => {}
+            }
+        }
+        Msg.CalendarSelectDay(day) => {
+            s.cal_selected_day = day
+        }
+        Msg.CalendarRetry => {
+            s.cal_loading = false
+            s.cal_error = ""
+        }
+        Msg.OnboardingNext => {
+            if s.ob_step == 2u64 && !rafiq.ui.onboarding.manual_valid(onboarding_draft(s.clone())) {
+                s.ob_error = "invalid"
+            } else {
+                s.ob_error = ""
+                if s.ob_step < 4u64 {
+                    s.ob_step = s.ob_step + 1u64
+                }
+            }
+        }
+        Msg.OnboardingBack => {
+            if s.ob_step > 0u64 {
+                s.ob_step = s.ob_step - 1u64
+            }
+            s.ob_error = ""
+        }
+        Msg.OnboardingSkip => {
+            finish_onboarding(mut s)
+        }
+        Msg.OnboardingFinish => {
+            if !rafiq.ui.onboarding.manual_valid(onboarding_draft(s.clone())) {
+                s.ob_error = "invalid"
+                s.ob_step = 2u64
+            } else {
+                finish_onboarding(mut s)
+            }
+        }
+        Msg.OnboardingSearch(text) => {
+            s.ob_search = text
+        }
+        Msg.OnboardingPickCity(id) => {
+            s.ob_city_id = id.clone()
+            for city in s.cities.view_of() {
+                if city.id == id {
+                    s.ob_city_label = "${city.name}, ${city.country}"
+                    s.loc_lat = city.latitude
+                    s.loc_lng = city.longitude
+                }
+            }
+        }
+        Msg.OnboardingManualLat(text) => {
+            s.ob_manual_lat = text
+        }
+        Msg.OnboardingManualLng(text) => {
+            s.ob_manual_lng = text
+        }
+        Msg.OnboardingSetMethod(code) => {
+            s.ob_method = code
+        }
+        Msg.RerunOnboarding => {
+            s.ob_step = 0u64
+            s.screen = Screen.Onboarding
+            s.return_focus_key = screen_key(Screen.Onboarding)
         }
         Msg.ResizeObserved(width) => {
             s.viewport_width = width

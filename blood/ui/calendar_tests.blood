@@ -1,0 +1,134 @@
+namespace rafiq.ui.calendar_tests
+
+// Calendar cases (P5.T3, AC-5/AC-8): month navigation with year carry,
+// Hijri conversion anchors, observance filling, today marker, selected
+// day details, EN and ID rendering.
+
+fn content_key(id: str) -> ui.Id {
+    ui.key("root").child("main").child("content").child(id)
+}
+
+fn today_date() -> rafiq.domain.CivilDate {
+    rafiq.domain.CivilDate { year: 2026, month: 6u8, day: 16u8 }
+}
+
+fn grid_of(year: i32, month: u8) -> Option<rafiq.domain.MonthGrid> {
+    try { Option.Some(rafiq.ui.calendar.filled_grid(year, month, today_date())?) } catch { _ => Option.None }
+}
+
+test "shift month carries across year boundaries" {
+    assert rafiq.ui.calendar.shift_month(1448, 1u8, -1i64) == (1447, 12u8)
+    assert rafiq.ui.calendar.shift_month(1448, 12u8, 1i64) == (1449, 1u8)
+    assert rafiq.ui.calendar.shift_month(1448, 6u8, 1i64) == (1448, 7u8)
+    assert rafiq.ui.calendar.shift_month(1448, 6u8, -1i64) == (1448, 5u8)
+}
+
+test "filled grid converts the anchor month and marks today" {
+    match grid_of(1448, 1u8) {
+        Option.Some(grid) => {
+            assert grid.hijri_year == 1448
+            assert grid.hijri_month == 1u8
+            assert grid.day_count > 28u8
+            match rafiq.ui.calendar.selected_day(grid.clone(), 1u8) {
+                Option.Some(day) => {
+                    assert day.is_today
+                    assert day.gregorian_year == 2026
+                    assert day.gregorian_month == 6u8
+                    assert day.gregorian_day == 16u8
+                }
+                Option.None => assert false,
+            }
+        }
+        Option.None => assert false,
+    }
+}
+
+test "observances are filled with estimated flags" {
+    match grid_of(1448, 1u8) {
+        Option.Some(grid) => {
+            match rafiq.ui.calendar.selected_day(grid.clone(), 1u8) {
+                Option.Some(day) => {
+                    match day.event_id {
+                        Option.Some(id) => assert id == "islamic_new_year",
+                        Option.None => assert false,
+                    }
+                    assert !day.event_estimated
+                }
+                Option.None => assert false,
+            }
+        }
+        Option.None => assert false,
+    }
+    match grid_of(1448, 9u8) {
+        Option.Some(grid) => {
+            match rafiq.ui.calendar.selected_day(grid.clone(), 27u8) {
+                Option.Some(day) => {
+                    match day.event_id {
+                        Option.Some(id) => assert id == "laylat_al_qadr",
+                        Option.None => assert false,
+                    }
+                    assert day.event_estimated
+                }
+                Option.None => assert false,
+            }
+        }
+        Option.None => assert false,
+    }
+}
+
+test "today cursor converts the gregorian today" {
+    let cursor: Option<(i32, u8)> = try { Option.Some(rafiq.ui.calendar.today_cursor(today_date())?) } catch { _ => Option.None }
+    match cursor {
+        Option.Some((y, m)) => {
+            assert y == 1448
+            assert m == 1u8
+        }
+        Option.None => assert false,
+    }
+}
+
+fn calendar_app() -> rafiq.ui.shell.AppState {
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    app.screen = rafiq.ui.shell.Screen.Calendar
+    app
+}
+
+test "calendar renders grid today marker and selected day in english" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(calendar_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, content_key("calendar_month_title"))
+    assert rafiq.ui.harness.speak(h, content_key("calendar_month_title")).contains("Muharram")
+    let cell1: ui.Id = content_key("calendar_row_0").child("calendar_cell_1")
+    assert rafiq.ui.harness.node_exists(h, cell1.child("calendar_day_1"))
+    assert rafiq.ui.harness.node_exists(h, cell1.child("calendar_day_1_today"))
+    assert rafiq.ui.harness.node_exists(h, cell1.child("calendar_day_1_event"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.CalendarSelectDay(10u8))
+    assert h.app.cal_selected_day == 10u8
+    assert rafiq.ui.harness.node_exists(h, content_key("calendar_selected_detail"))
+}
+
+test "calendar navigation wraps months and today button returns" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(calendar_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.CalendarPrev)
+    assert h.app.cal_year == 1447
+    assert h.app.cal_month == 12u8
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.CalendarNext)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.CalendarNext)
+    assert h.app.cal_year == 1448
+    assert h.app.cal_month == 2u8
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.CalendarToday)
+    assert h.app.cal_year == 1448
+    assert h.app.cal_month == 1u8
+    assert h.app.cal_selected_day == 1u8
+}
+
+test "calendar renders in indonesian" {
+    let app: rafiq.ui.shell.AppState = calendar_app()
+    app.locale = rafiq.ui.i18n.Locale.Id
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    let month_name: str = rafiq.ui.calendar.hijri_month_name(rafiq.ui.i18n.Locale.Id, 1u8)
+    assert rafiq.ui.harness.speak(h, content_key("calendar_month_title")).contains(month_name)
+    assert rafiq.ui.harness.node_exists(h, content_key("calendar_row_0").child("calendar_cell_1").child("calendar_day_1"))
+}

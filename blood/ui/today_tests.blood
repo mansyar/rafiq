@@ -1,0 +1,117 @@
+namespace rafiq.ui.today_tests
+
+// Headless Today cases (P5.T1/P5.T2, AC-2/AC-5/AC-6): summary header,
+// hero countdown, schedule rows, prompt banner with Stop, daily card,
+// observances, Continue-reading, empty/loading/error states, EN and ID.
+
+fn content_key(id: str) -> ui.Id {
+    ui.key("root").child("main").child("content").child(id)
+}
+
+fn today_app() -> rafiq.ui.shell.AppState {
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    app.screen = rafiq.ui.shell.Screen.Today
+    app.onboarded = true
+    app.loc_label = "Jakarta, Indonesia"
+    app.loc_lat = -6.2088
+    app.loc_lng = 106.8456
+    app
+}
+
+test "today renders summary hero and schedule in english" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(today_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, content_key("today_location"))
+    assert rafiq.ui.harness.speak(h, content_key("today_location")).contains("Jakarta, Indonesia")
+    assert rafiq.ui.harness.speak(h, content_key("today_method")).contains("muslim_world_league")
+    assert rafiq.ui.harness.speak(h, content_key("today_timezone")).contains("UTC+07:00")
+    assert rafiq.ui.harness.node_exists(h, content_key("today_hero_title"))
+    assert rafiq.ui.harness.node_exists(h, content_key("today_hero_countdown"))
+    assert rafiq.ui.harness.speak(h, content_key("today_fajr").child("name")).contains("Fajr")
+    assert rafiq.ui.harness.speak(h, content_key("today_sunrise").child("name")).contains("Sunrise")
+    assert rafiq.ui.harness.speak(h, content_key("today_isha").child("name")).contains("Isha")
+    assert rafiq.ui.harness.node_exists(h, content_key("today_count"))
+}
+
+test "today renders in indonesian with localized prayer names" {
+    let app: rafiq.ui.shell.AppState = today_app()
+    app.locale = rafiq.ui.i18n.Locale.Id
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    let c_id: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.Id)
+    assert rafiq.ui.harness.speak(h, content_key("today_hero_title")).contains(c_id.today_next_prayer)
+    assert rafiq.ui.harness.speak(h, content_key("today_dhuhr").child("name")).contains("Dzuhur")
+    assert rafiq.ui.harness.speak(h, content_key("today_sunrise").child("name")).contains("Terbit")
+}
+
+test "today shows loading and error states with retry" {
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let loading_app: rafiq.ui.shell.AppState = today_app()
+    loading_app.today_loading = true
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(loading_app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, content_key("today_loading"))
+    assert rafiq.ui.harness.speak(h, content_key("today_loading")).contains("prayer times")
+
+    let error_app: rafiq.ui.shell.AppState = today_app()
+    error_app.today_error = "bundle missing"
+    let h2: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(error_app, 1024.0, 700.0)
+    let _k2: ui.engine.FrameKind = rafiq.ui.harness.render(mut h2)
+    assert rafiq.ui.harness.speak(h2, content_key("today_error_title")).contains(en.today_error_title)
+    assert rafiq.ui.harness.speak(h2, content_key("today_error_message")).contains("bundle missing")
+    rafiq.ui.harness.dispatch(mut h2, rafiq.ui.shell.Msg.TodayRetry)
+    assert h2.app.today_error == ""
+    assert rafiq.ui.harness.node_exists(h2, content_key("today_hero_title"))
+}
+
+test "today without a location offers settings instead of a schedule" {
+    let app: rafiq.ui.shell.AppState = today_app()
+    app.loc_label = ""
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, content_key("today_open_settings"))
+    assert !rafiq.ui.harness.node_exists(h, content_key("today_hero_title"))
+    rafiq.ui.harness.activate(mut h, content_key("today_open_settings"))
+    assert h.app.screen == rafiq.ui.shell.Screen.Settings
+}
+
+test "prompt banner stop silences only the current prompt" {
+    let app: rafiq.ui.shell.AppState = today_app()
+    app.settings.reminder_lead_minutes = 15u64
+    let fajr: i64 = rafiq.ui.shell.today_inputs(app.clone()).times_today.fajr
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    // Ten minutes before Fajr the reminder banner is up with Stop.
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetSimNow(fajr - 600i64))
+    assert rafiq.ui.harness.node_exists(h, content_key("today_stop"))
+    assert rafiq.ui.harness.speak(h, ui.key("root").child("main").child("content").child("today_prompt_hint")).contains("never cancels")
+    rafiq.ui.harness.activate(mut h, content_key("today_stop"))
+    assert !h.app.stopped_prompt_key.is_empty()
+    assert !rafiq.ui.harness.node_exists(h, content_key("today_stop"))
+    // Stop never logs a prayer.
+    assert h.app.logged_mask == 0u64
+    // The next prayer's reminder still fires.
+    let dhuhr: i64 = rafiq.ui.shell.today_inputs(h.app.clone()).times_today.dhuhr
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetSimNow(dhuhr - 600i64))
+    assert rafiq.ui.harness.node_exists(h, content_key("today_stop"))
+}
+
+test "today shows daily card observances and continue reading" {
+    let app: rafiq.ui.shell.AppState = today_app()
+    app.daily_arabic = "بِسْمِ ٱللَّهِ"
+    app.daily_translation = "In the name of Allah"
+    app.daily_ref = "1:1"
+    app.daily_hadith = "Intentions are by intentions."
+    app.observance_label = "Ramadan begins"
+    app.reader_surah = 2u64
+    app.reader_ayah = 255u64
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, content_key("today_daily_arabic"))
+    assert rafiq.ui.harness.speak(h, content_key("today_daily_translation")).contains("In the name of Allah")
+    assert rafiq.ui.harness.speak(h, content_key("today_daily_hadith")).contains("Intentions")
+    assert rafiq.ui.harness.speak(h, content_key("today_observance_label")).contains("Ramadan begins")
+    assert rafiq.ui.harness.speak(h, content_key("today_continue")).contains("2:255")
+    rafiq.ui.harness.activate(mut h, content_key("today_continue"))
+    assert h.app.screen == rafiq.ui.shell.Screen.QuranReader
+}

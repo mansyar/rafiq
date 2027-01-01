@@ -87,3 +87,14 @@ warnings in new files were fixed in code.
   self-check, redundant `CivilDate` copies, last-use clones in tests).
 - Final state: `blood check` ok, `blood lint` exit 0 (advice only, matching
   the pre-existing domain baseline), `blood test` 85 passed / 0 failed.
+
+## Primary verification
+
+- **Primary verified:** 2027-01-01
+- **Command:** `cd blood && blood check && blood lint && blood test`
+- **Exit code:** 0
+- **Result:** `ok: check`; lint exit 0 (advice-only, pre-existing domain baseline + new-file advice); `ok listed=0 picked=85 executed=21 passed=85 failed=0 skipped=0 refused=0 cached=64`
+- **Working tree:** clean apart from this evidence file
+- **Diff vs base:** 8 files: `blood/content/**`, `blood/store/**`, `blood/platform/paths.blood`, plus accepted deviation `blood/README.md` (storage/privacy section). No state or secret violations.
+- **Squash:** allowed (`can_squash: true`), 5 reported commits squashed into the phase checkpoint.
+- **Acceptance:** P3.T1-P3.T4 accepted; content counts, schema, CRUD, backup/tamper/atomic restore tests passing.

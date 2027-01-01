@@ -85,23 +85,27 @@
 - **Covers:** FR-2, FR-3, FR-12, NFR-2, NFR-5, AC-3, AC-4
 - **Touches:** `blood/content/**`, `blood/store/**`, `blood/platform/paths.blood`
 - **Verification:** `cd blood && blood check && blood lint && blood test`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P3.T1: Content loader and validation** - covers: FR-3, AC-3
-  - [ ] **P3.T1.1:** Implement JSON decoding into domain types for quran, cities, daily, and hijri-events content from `blood/assets/`.
-  - [ ] **P3.T1.2:** Implement graceful errors for missing/corrupt assets (typed errors, no panic) and a content integrity/self-check entry usable by UI.
-  - [ ] **P3.T1.3:** Add tests loading the real bundled assets and verifying counts (114 surahs/6236 ayahs, 3 translations) and failure paths.
-- [ ] **P3.T2: Isolated storage bootstrap and fresh schema** - covers: FR-2, NFR-2
-  - [ ] **P3.T2.1:** Define a Blood-specific app data directory path resolution (e.g. under the user's local app data) with an override for tests; ensure no read/write of the Tauri app's database path.
-  - [ ] **P3.T2.2:** Create fresh SQLite schema using Blood `sql`/`sql.sqlite`/`bsqlite`: settings, prayer_log, quran_bookmarks, quran_surah_notes, quran_progress, recitation_state, recitation_cache, meta.
-  - [ ] **P3.T2.3:** Add schema open/create/migration-version and read/write smoke tests on temp databases.
-- [ ] **P3.T3: Repositories for all persistence** - covers: FR-2, AC-4
-  - [ ] **P3.T3.1:** Implement settings/location repository, prayer-log repository (with analytics queries/boundaries), bookmarks/notes/progress repositories, recitation state/cache-index repository.
-  - [ ] **P3.T3.2:** Add CRUD round-trip and edge-case tests (limits, missing rows, transactional writes, special characters/Arabic text).
-- [ ] **P3.T4: Backup export, snapshots, and atomic restore** - covers: FR-12, AC-4
-  - [ ] **P3.T4.1:** Implement backup JSON export (all tables + settings) with SHA-256 payload checksum and summary metadata.
-  - [ ] **P3.T4.2:** Implement restore preview, validation, snapshot-before-restore, and atomic restore so failures leave the live database unchanged; handle newer schema/tampered checksum.
-  - [ ] **P3.T4.3:** Add tests for export/import round-trip, tamper rejection, failed-restore rollback, and snapshot retention; document storage-dir/privacy behavior in `blood/README.md`.
+**Result:** verified
+**Checkpoint:** 5754b4e
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-3.md
+
+- [x] **P3.T1: Content loader and validation** - covers: FR-3, AC-3
+  - [x] **P3.T1.1:** Implement JSON decoding into domain types for quran, cities, daily, and hijri-events content from `blood/assets/`.
+  - [x] **P3.T1.2:** Implement graceful errors for missing/corrupt assets (typed errors, no panic) and a content integrity/self-check entry usable by UI.
+  - [x] **P3.T1.3:** Add tests loading the real bundled assets and verifying counts (114 surahs/6236 ayahs, 3 translations) and failure paths.
+- [x] **P3.T2: Isolated storage bootstrap and fresh schema** - covers: FR-2, NFR-2
+  - [x] **P3.T2.1:** Define a Blood-specific app data directory path resolution (e.g. under the user's local app data) with an override for tests; ensure no read/write of the Tauri app's database path.
+  - [x] **P3.T2.2:** Create fresh SQLite schema using Blood `sql`/`sql.sqlite`/`bsqlite`: settings, prayer_log, quran_bookmarks, quran_surah_notes, quran_progress, recitation_state, recitation_cache, meta.
+  - [x] **P3.T2.3:** Add schema open/create/migration-version and read/write smoke tests on temp databases.
+- [x] **P3.T3: Repositories for all persistence** - covers: FR-2, AC-4
+  - [x] **P3.T3.1:** Implement settings/location repository, prayer-log repository (with analytics queries/boundaries), bookmarks/notes/progress repositories, recitation state/cache-index repository.
+  - [x] **P3.T3.2:** Add CRUD round-trip and edge-case tests (limits, missing rows, transactional writes, special characters/Arabic text).
+- [x] **P3.T4: Backup export, snapshots, and atomic restore** - covers: FR-12, AC-4
+  - [x] **P3.T4.1:** Implement backup JSON export (all tables + settings) with SHA-256 payload checksum and summary metadata.
+  - [x] **P3.T4.2:** Implement restore preview, validation, snapshot-before-restore, and atomic restore so failures leave the live database unchanged; handle newer schema/tampered checksum.
+  - [x] **P3.T4.3:** Add tests for export/import round-trip, tamper rejection, failed-restore rollback, and snapshot retention; document storage-dir/privacy behavior in `blood/README.md`.
 
 ## Phase 4: UI Foundation - Shell, Theme, i18n, Navigation, Command Palette, Accessibility
 

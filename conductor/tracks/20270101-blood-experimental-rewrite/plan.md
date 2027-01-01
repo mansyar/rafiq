@@ -369,3 +369,23 @@
 - [x] **R1.T9: Execute and record manual/live smoke evidence addendum for interactive items** - covers: F9
 - [x] **R1.T10: Export backup to checksum-verified file under isolated data dir with test** - covers: F10
 - [x] **R1.T11: Apply persisted fixed IANA timezone offset to live clock/reminders/log boundaries with tests** - covers: F11
+
+## Phase R2: Review Fixes (Delta Round 2)
+
+- **Goal:** Resolve delta-review findings N1-N10 (N1 High: failed deferred updater apply must not brick startup; N2 natural end-of-playback stop state; N3 single bounded heartbeat chain; N4 cheap per-message timezone refresh; N5 opt-in live OS tests; N6 honest/observable download progress; N7 verified focus/suppression claims; N8 backup filename uniqueness; N9 localized status strings; N10 evidence/test gaps) and align metadata bookkeeping for review phases (N11).
+- **Depends on:** Phase R1
+- **Covers:** N1, N2, N3, N4, N5, N6, N7, N8, N9, N10
+- **Touches:** blood/main.blood, blood/main_tests.blood, blood/platform/updater.blood, blood/platform/updater_tests.blood, blood/platform/scheduler.blood, blood/platform/win/**, blood/domain/**, blood/ui/**, blood/i18n/**, blood/PARITY.md, blood/README.md, blood/package.blood (only if a minimal FFI symbol is genuinely required, no new deps/caps/libs), blood/**/*_tests.blood
+- **Verification:** cd blood && blood check && blood lint && blood test && blood build rafiq.main -o build/rafiq.exe
+- **Status:** pending
+
+- [ ] **R2.T1: Safe deferred updater apply failure handling (N1)** - covers: N1
+- [ ] **R2.T2: Stop recitation cleanly at natural end of playback/surah 114 (N2)** - covers: N2
+- [ ] **R2.T3: Single tokenized heartbeat chain with 2s playing / 30s idle cadence (N3)** - covers: N3
+- [ ] **R2.T4: Cache known zones/location/effective zone so per-message timezone refresh is cheap (N4)** - covers: N4
+- [ ] **R2.T5: Gate live OS tests behind opt-in env and use a distinct test registry value (N5)** - covers: N5
+- [ ] **R2.T6: Make recitation download progress observable or document bounded synchronous limit accurately (N6)** - covers: N6
+- [ ] **R2.T7: Verify single-instance focus live and correct README/PARITY claims (N7)** - covers: N7
+- [ ] **R2.T8: Make backup export filenames unique within a second (N8)** - covers: N8
+- [ ] **R2.T9: Localize new backup/adhan status messages with EN/ID parity (N9)** - covers: N9
+- [ ] **R2.T10: Close evidence/test gaps for updater failure, adhan tick failure, tzdata coverage, and asset root (N10)** - covers: N10

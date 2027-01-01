@@ -263,24 +263,28 @@
 - **Covers:** FR-16, FR-18, FR-19, AC-11
 - **Touches:** `blood/platform/notify.blood`, `blood/platform/scheduler.blood`, `blood/platform/autostart.blood`, `blood/platform/updater.blood`, `blood/platform/win/notify_win.blood`, `blood/platform/win/autostart_win.blood`, `blood/platform/win/updater_win.blood`
 - **Verification:** `cd blood && blood check && blood lint && blood test && blood build rafiq.main -o build/rafiq.exe`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P9.T1: Windows notification service and activation** - covers: FR-16, AC-11
-  - [ ] **P9.T1.1:** Implement OS notification host on Windows using the supported tray/notification API in pure Blood FFI (or fallback to tray balloon if toast API is unreachable), with title/body and activation click focusing the app.
-  - [ ] **P9.T1.2:** Add a notification queue/coalescing policy and error handling when notifications are unavailable/disabled.
-- [ ] **P9.T2: Reminder scheduler and pre-prayer/adhan orchestration** - covers: FR-16, AC-11
-  - [ ] **P9.T2.1:** Compute upcoming prayer/pre-prayer events from settings/location/clock, deduplicate reminder watermarks across restarts (baseline-style persist), and dispatch notifications/audio through host services.
-  - [ ] **P9.T2.2:** Ensure Stop/Dismiss/Escape/tray stop only current playback, never cancel future reminders or mutate logs; handle clock changes/sleep-resume defensively.
-  - [ ] **P9.T2.3:** Add fake-host scheduler tests across prayer/pre-prayer/midnight boundaries, per-prayer switches, lead options, and stop behavior.
-- [ ] **P9.T3: Launch-at-login (autostart)** - covers: FR-18, AC-11
-  - [ ] **P9.T3.1:** Implement Windows registration/unregistration in the per-user Run key (or equivalent) for the current executable, idempotent enable/disable/status query, default off.
-  - [ ] **P9.T3.2:** Add fake-host/registry-adapter tests for enable/disable/idempotence and Settings state reflection.
-- [ ] **P9.T4: HTTPS updater with SHA-256 verification** - covers: FR-19, AC-11
-  - [ ] **P9.T4.1:** Implement manifest fetch over `http`/`http.tls` to a configurable URL, version comparison, download/staging, SHA-256 verification, and apply-on-restart via safe executable replacement; abort without replacement on any failure.
-  - [ ] **P9.T4.2:** Implement explicit user-consent update UI state model (check, available, download progress, verify, stage, error, up-to-date) and version manifest parsing tests; add local fake-host tests for checksum mismatch/HTTP error/read-only target/offline.
-- [ ] **P9.T5: Platform glue tests and documentation** - covers: AC-11
-  - [ ] **P9.T5.1:** Add fake-host end-to-end tests for scheduler + notifications + autostart + updater flows.
-  - [ ] **P9.T5.2:** Document Windows glue capabilities, limitations, FFI system libraries, and manual smoke checklist in `blood/README.md` and platform docs.
+**Result:** verified (live tray/balloon implemented; icon path and shell updater/scheduler composition residuals recorded in evidence)
+**Checkpoint:** e516865
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-9.md
+
+- [x] **P9.T1: Windows notification service and activation** - covers: FR-16, AC-11
+  - [x] **P9.T1.1:** Implement OS notification host on Windows using the supported tray/notification API in pure Blood FFI (or fallback to tray balloon if toast API is unreachable), with title/body and activation click focusing the app.
+  - [x] **P9.T1.2:** Add a notification queue/coalescing policy and error handling when notifications are unavailable/disabled.
+- [x] **P9.T2: Reminder scheduler and pre-prayer/adhan orchestration** - covers: FR-16, AC-11
+  - [x] **P9.T2.1:** Compute upcoming prayer/pre-prayer events from settings/location/clock, deduplicate reminder watermarks across restarts (baseline-style persist), and dispatch notifications/audio through host services.
+  - [x] **P9.T2.2:** Ensure Stop/Dismiss/Escape/tray stop only current playback, never cancel future reminders or mutate logs; handle clock changes/sleep-resume defensively.
+  - [x] **P9.T2.3:** Add fake-host scheduler tests across prayer/pre-prayer/midnight boundaries, per-prayer switches, lead options, and stop behavior.
+- [x] **P9.T3: Launch-at-login (autostart)** - covers: FR-18, AC-11
+  - [x] **P9.T3.1:** Implement Windows registration/unregistration in the per-user Run key (or equivalent) for the current executable, idempotent enable/disable/status query, default off.
+  - [x] **P9.T3.2:** Add fake-host/registry-adapter tests for enable/disable/idempotence and Settings state reflection.
+- [x] **P9.T4: HTTPS updater with SHA-256 verification** - covers: FR-19, AC-11
+  - [x] **P9.T4.1:** Implement manifest fetch over `http`/`http.tls` to a configurable URL, version comparison, download/staging, SHA-256 verification, and apply-on-restart via safe executable replacement; abort without replacement on any failure.
+  - [x] **P9.T4.2:** Implement explicit user-consent update UI state model (check, available, download progress, verify, stage, error, up-to-date) and version manifest parsing tests; add local fake-host tests for checksum mismatch/HTTP error/read-only target/offline.
+- [x] **P9.T5: Platform glue tests and documentation** - covers: AC-11
+  - [x] **P9.T5.1:** Add fake-host end-to-end tests for scheduler + notifications + autostart + updater flows.
+  - [x] **P9.T5.2:** Document Windows glue capabilities, limitations, FFI system libraries, and manual smoke checklist in `blood/README.md` and platform docs.
 
 ## Phase 10: Recitation Controller and App/Platform Integration
 

@@ -54,4 +54,4 @@
 - [~] **Track: Ship v1.8.0 "Pre-Prayer Reminder and Adhan Controls" release** - [20261216-release-180](./archive/20261216-release-180/index.md) - chore - medium
 - [x] **Track: Quran full-text search** - [20261218-quran-full-text-search](./archive/20261218-quran-full-text-search/index.md) - feature - medium
 - [x] **Track: Persist Pre-Prayer Reminder Watermark** - [20261218-persist-pre-prayer-reminder-watermark](./archive/20261218-persist-pre-prayer-reminder-watermark/index.md) - bugfix - medium
-
+- [ ] **Track: Experimental Blood rewrite of Rafiq** — [20270101-blood-experimental-rewrite](./tracks/20270101-blood-experimental-rewrite/index.md) — refactor — high

@@ -1,0 +1,123 @@
+/// Parity fixture sanity checks (Phase 1, P1.T3).
+///
+/// Every fixture under testdata/ must be parseable JSON with the expected
+/// top-level shape. The vectors themselves are transcribed from the Rust
+/// core tests (crates/rafiq-core/src) and become the conformance targets
+/// for the Blood ports in later phases.
+namespace rafiq
+
+@derive(std.Json, Copy)
+priv struct DailyCounts {
+    ayahs: u64,
+    hadiths: u64,
+}
+
+@derive(std.Json, Copy)
+priv struct DailyFixture {
+    counts: DailyCounts,
+}
+
+@derive(std.Json, Copy)
+priv struct QuranFixture {
+    surah_count: u64,
+    total_ayahs: u64,
+    al_fatiha_ayah_count: u64,
+}
+
+@derive(std.Json)
+priv struct SeededBackup {
+    expected_payload_sha256: str,
+}
+
+@derive(std.Json)
+priv struct BackupFixture {
+    format: str,
+    format_version: u64,
+    seeded_example: SeededBackup,
+}
+
+@derive(std.Json)
+priv struct PrayerFixture {
+    methods: Vec<str>,
+    default_method: str,
+}
+
+@derive(std.Json)
+priv struct HijriAnchor {
+    gregorian: str,
+}
+
+@derive(std.Json)
+priv struct HijriFixture {
+    anchors: Vec<HijriAnchor>,
+}
+
+@derive(std.Json)
+priv struct LogFixture {
+    prayers: Vec<str>,
+}
+
+priv fn read_fixture(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_text(std.path.join("testdata", name))?
+}
+
+test "every parity fixture parses as JSON" {
+    provide { std.sys.Host } {
+        let names = ["prayer.json", "hijri.json", "daily.json", "quran.json", "log.json", "backup.json"]
+        for name in names {
+            let text = read_fixture(name)?
+            assert std.json.format_pretty(text)?.len() > 0u64
+        }
+    }
+}
+
+test "prayer fixture lists the seven methods with MWL default" {
+    provide { std.sys.Host } {
+        let fixture: PrayerFixture = std.json.decode(read_fixture("prayer.json")?)?
+        assert fixture.methods.len() == 7u64
+        assert fixture.default_method == "muslim_world_league"
+    }
+}
+
+test "hijri fixture has the three anchor dates" {
+    provide { std.sys.Host } {
+        let fixture: HijriFixture = std.json.decode(read_fixture("hijri.json")?)?
+        assert fixture.anchors.len() == 3u64
+        assert fixture.anchors[0].gregorian == "2026-06-16"
+        assert fixture.anchors[2].gregorian == "2026-05-27"
+    }
+}
+
+test "daily fixture counts match the bundled content" {
+    provide { std.sys.Host } {
+        let fixture: DailyFixture = std.json.decode(read_fixture("daily.json")?)?
+        assert fixture.counts.ayahs == 365u64
+        assert fixture.counts.hadiths == 40u64
+    }
+}
+
+test "quran fixture counts match the dataset invariants" {
+    provide { std.sys.Host } {
+        let fixture: QuranFixture = std.json.decode(read_fixture("quran.json")?)?
+        assert fixture.surah_count == 114u64
+        assert fixture.total_ayahs == 6236u64
+        assert fixture.al_fatiha_ayah_count == 7u64
+    }
+}
+
+test "log fixture names the five prayers" {
+    provide { std.sys.Host } {
+        let fixture: LogFixture = std.json.decode(read_fixture("log.json")?)?
+        assert fixture.prayers.len() == 5u64
+        assert fixture.prayers[0] == "fajr"
+    }
+}
+
+test "backup fixture checksum vector is a 64-hex digest" {
+    provide { std.sys.Host } {
+        let fixture: BackupFixture = std.json.decode(read_fixture("backup.json")?)?
+        assert fixture.format == "rafiq.backup"
+        assert fixture.format_version == 1u64
+        assert fixture.seeded_example.expected_payload_sha256.len() == 64u64
+    }
+}

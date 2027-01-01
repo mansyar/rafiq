@@ -1,0 +1,53 @@
+{
+  "source": "crates/rafiq-core/src/hijri/mod.rs (tests); Umm al-Qura calendar via ICU4X in the Rust app",
+  "anchors": [
+    {
+      "gregorian": "2026-06-16",
+      "hijri": { "year": 1448, "month": 1, "day": 1 },
+      "note": "1 Muharram 1448 AH (Islamic New Year), a Tuesday"
+    },
+    {
+      "gregorian": "2026-06-18",
+      "hijri": { "year": 1448, "month": 1, "day": 3 }
+    },
+    {
+      "gregorian": "2026-05-27",
+      "hijri": { "year": 1447, "month": 12, "day": 10 },
+      "weekday_index": 3,
+      "note": "10 Dhu al-Hijjah 1447 = Eid al-Adha 2026, a Wednesday"
+    }
+  ],
+  "round_trip": {
+    "hijri_range": {
+      "years": [1444, 1450],
+      "months": [1, 12],
+      "days": [1, 30],
+      "skip_invalid_days": true
+    },
+    "gregorian_range": { "from": "2022-01-01", "to": "2029-12-31", "step_days": 3 },
+    "expectation": "gregorian -> hijri -> gregorian and hijri -> gregorian -> hijri return the original date"
+  },
+  "month_lengths": {
+    "years": [1440, 1460],
+    "expectation": "every Hijri month has 29 or 30 days"
+  },
+  "month_grid": {
+    "first_day": {
+      "hijri": { "year": 1448, "month": 1 },
+      "first_gregorian": "2026-06-16",
+      "first_weekday_index": 2,
+      "note": "weekday index 2 = Tuesday (Monday=0)"
+    },
+    "contiguity": "last day of month M + 1 day = first day of month M+1, checked for (1447,12)->(1448,1), (1448,1)->(1448,2), (1448,2)->(1448,3)",
+    "today_marking": "grid for 1448-01 with reference date 2026-06-18 marks exactly one today (day 3); reference date 2027-01-01 marks none"
+  },
+  "invalid_inputs": [
+    { "gregorian": [2026, 13, 1] },
+    { "gregorian": [2026, 2, 30] },
+    { "hijri": [1448, 13, 1] },
+    { "hijri": [1448, 1, 31] },
+    { "hijri_month_length_month": 0 },
+    { "hijri_month_length_month": 13 }
+  ],
+  "far_future_ok": [{ "gregorian": [2200, 1, 1] }, { "hijri": [1500, 1, 1] }]
+}

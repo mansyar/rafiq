@@ -293,26 +293,30 @@
 - **Covers:** FR-5, FR-6, FR-7, FR-11, FR-15, FR-16, FR-17, FR-18, FR-19, AC-6, AC-7, AC-9, AC-11
 - **Touches:** `blood/recitation/**`, `blood/ui/recitation.blood`, `blood/ui/quran_reader.blood`, `blood/ui/today.blood`, `blood/ui/settings.blood`, `blood/ui/today_controller.blood`, `blood/main.blood`
 - **Verification:** `cd blood && blood check && blood lint && blood test && blood build rafiq.main -o build/rafiq.exe`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P10.T1: Recitation download/cache controller** - covers: FR-7, AC-7
-  - [ ] **P10.T1.1:** Implement Alafasy per-ayah download-on-demand over `http`/`http.tls` to the local cache directory with progress reporting, retry/error states, partial-file safety, and permanent offline reuse.
-  - [ ] **P10.T1.2:** Implement cache index/usage computation, per-surah delete, clear-all (with confirmation), and safe behavior if deleting while playing.
-  - [ ] **P10.T1.3:** Add tests with fake HTTP/cache paths for hits/misses/progress/interruption/offline/deletion.
-- [ ] **P10.T2: Playback controller/state machine and audio integration** - covers: FR-7, FR-17, AC-7
-  - [ ] **P10.T2.1:** Implement recitation playback controller (play ayah, per-surah last position, speed 0.75x-2x presets, repeat ayah/surah, auto-advance to next surah, stop) and adhan playback controller (volume 0-100, preview, stop) on the host audio service.
-  - [ ] **P10.T2.2:** Use `audio` package helpers where meaningful (WAV/buffer/level tests) and add fake-host unit tests for all playback transitions.
-- [ ] **P10.T3: Reader recitation controls and follow-scroll integration** - covers: FR-6, FR-7, AC-7
-  - [ ] **P10.T3.1:** Wire recitation controls into the reader (play/pause, ayah highlight, speed, repeat, auto-advance, follow-scroll suspend/jump-back) and persist last-played per surah.
-  - [ ] **P10.T3.2:** Add integrated headless tests for recitation UI with a fake audio host.
-- [ ] **P10.T4: Today prompts, tray/notification actions, and global stop wiring** - covers: FR-5, FR-15, FR-16, AC-6
-  - [ ] **P10.T4.1:** Connect scheduler/notifications at app startup, wire tray Show/Stop/Quit and notification activation to App state/focus, and ensure pre-prayer/prayer prompts and adhan stop update both Today UI and tray.
-  - [ ] **P10.T4.2:** Add integrated tests with fake clock/host for prayer time arrival -> notification/adhan -> Stop; ensure later prayers continue and log unchanged.
-- [ ] **P10.T5: Settings wiring for autostart, updater, cache, volume** - covers: FR-11, FR-18, FR-19, AC-9
-  - [ ] **P10.T5.1:** Wire launch-at-login toggle, updater check/consent/status UI, cache management, and volume preview to platform host/controller services with Unsupported states on non-Windows.
-  - [ ] **P10.T5.2:** Add tests for toggle persistence/status, unsupported state rendering, updater states, and cache deletion confirmations.
-- [ ] **P10.T6: Integrated headless/fake-host scenario tests** - covers: AC-6, AC-7, AC-9, AC-11
-  - [ ] **P10.T6.1:** Add end-to-end headless scenarios combining onboarding/settings, Today countdown/reminders, Quran reading/recitation/bookmark, backup/restore, and platform fake-host actions in EN/ID.
+**Result:** verified (controllers, lifecycle helpers, and pure-state UI wiring headlessly tested; live composition root and manual device/network smoke deferred to Phase 11)
+**Checkpoint:** 8540a8a
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-10.md
+
+- [x] **P10.T1: Recitation download/cache controller** - covers: FR-7, AC-7
+  - [x] **P10.T1.1:** Implement Alafasy per-ayah download-on-demand over `http`/`http.tls` to the local cache directory with progress reporting, retry/error states, partial-file safety, and permanent offline reuse.
+  - [x] **P10.T1.2:** Implement cache index/usage computation, per-surah delete, clear-all (with confirmation), and safe behavior if deleting while playing.
+  - [x] **P10.T1.3:** Add tests with fake HTTP/cache paths for hits/misses/progress/interruption/offline/deletion.
+- [x] **P10.T2: Playback controller/state machine and audio integration** - covers: FR-7, FR-17, AC-7
+  - [x] **P10.T2.1:** Implement recitation playback controller (play ayah, per-surah last position, speed 0.75x-2x presets, repeat ayah/surah, auto-advance to next surah, stop) and adhan playback controller (volume 0-100, preview, stop) on the host audio service.
+  - [x] **P10.T2.2:** Use `audio` package helpers where meaningful (WAV/buffer/level tests) and add fake-host unit tests for all playback transitions.
+- [x] **P10.T3: Reader recitation controls and follow-scroll integration** - covers: FR-6, FR-7, AC-7
+  - [x] **P10.T3.1:** Wire recitation controls into the reader (play/pause, ayah highlight, speed, repeat, auto-advance, follow-scroll suspend/jump-back) and persist last-played per surah.
+  - [x] **P10.T3.2:** Add integrated headless tests for recitation UI with a fake audio host.
+- [x] **P10.T4: Today prompts, tray/notification actions, and global stop wiring** - covers: FR-5, FR-15, FR-16, AC-6
+  - [x] **P10.T4.1:** Connect scheduler/notifications at app startup, wire tray Show/Stop/Quit and notification activation to App state/focus, and ensure pre-prayer/prayer prompts and adhan stop update both Today UI and tray.
+  - [x] **P10.T4.2:** Add integrated tests with fake clock/host for prayer time arrival -> notification/adhan -> Stop; ensure later prayers continue and log unchanged.
+- [x] **P10.T5: Settings wiring for autostart, updater, cache, volume** - covers: FR-11, FR-18, FR-19, AC-9
+  - [x] **P10.T5.1:** Wire launch-at-login toggle, updater check/consent/status UI, cache management, and volume preview to platform host/controller services with Unsupported states on non-Windows.
+  - [x] **P10.T5.2:** Add tests for toggle persistence/status, unsupported state rendering, updater states, and cache deletion confirmations.
+- [x] **P10.T6: Integrated headless/fake-host scenario tests** - covers: AC-6, AC-7, AC-9, AC-11
+  - [x] **P10.T6.1:** Add end-to-end headless scenarios combining onboarding/settings, Today countdown/reminders, Quran reading/recitation/bookmark, backup/restore, and platform fake-host actions in EN/ID.
 
 ## Phase 11: Final Assembly, Windows Build, Manual Smoke Evidence, and Parity Documentation
 

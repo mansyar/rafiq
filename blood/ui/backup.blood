@@ -1,0 +1,310 @@
+namespace rafiq.ui.backup
+
+// Backup/restore and recitation-cache management (P7.T3).
+//
+// Export is a pure capability here: `export_backup_text` produces the
+// encoded backup string from the store. Writing it to a file needs a
+// host file dialog that is not wired yet (Phase 10), so the UI Export
+// action surfaces the typed `HostUnavailable` state instead of
+// pretending. Restore preview is pure (`preview_from_text` over the
+// store's `preview_backup`); confirming in the UI records the pending
+// envelope, and the composition root applies it through
+// `restore_backup_text`, whose failures keep the database untouched
+// (the store rolls back and snapshots first). Cache operations mirror
+// the same split: pure list filtering for the UI state, capability
+// helpers for the index rows.
+
+pub enum BackupUiError {
+    HostUnavailable { detail: str },
+    StoreFailed { detail: str },
+}
+
+pub fn backup_ui_error_message(error: BackupUiError) -> str {
+    match error {
+        BackupUiError.HostUnavailable { detail } => "unsupported (host unavailable): $detail",
+        BackupUiError.StoreFailed { detail } => detail.clone(),
+    }
+}
+
+fn zero_counts() -> rafiq.domain.BackupCounts {
+    rafiq.domain.BackupCounts { meta: 0u64, prayer_log: 0u64, quran_bookmarks: 0u64, quran_progress: 0u64, quran_surah_notes: 0u64, recitation: 0u64, settings: 0u64 }
+}
+
+/// Parses and previews backup text. Undecodable text previews as not-ok
+/// with the store's error message as the single problem.
+pub fn preview_from_text(text: str) -> rafiq.store.BackupPreview {
+    let decoded: Option<rafiq.domain.BackupEnvelope> = try { Option.Some(rafiq.store.decode_backup_envelope(text.clone())?) } catch { _ => Option.None }
+    match decoded {
+        Option.Some(envelope) => rafiq.store.preview_backup(envelope),
+        Option.None => {
+            let message: str = try { rafiq.store.decode_backup_envelope(text.clone())?; "" } catch { e => rafiq.store.store_error_message(e) }
+            let problems: Vec<str> = Vec.new()
+            problems.push(message)
+            rafiq.store.BackupPreview {
+                ok: false,
+                problems,
+                counts: zero_counts(),
+                recitation_state_count: 0u64,
+                schema_version: 0u64,
+                format_version: 0u64,
+                app_version: "",
+                exported_at: "",
+            }
+        }
+    }
+}
+
+// --- Cache pure helpers ---
+
+pub fn surah_range(surah_id: u64) -> Option<(u32, u32)> {
+    if surah_id == 0u64 || surah_id > 114u64 { return Option.None }
+    let start: u32 = rafiq.domain.surah_start_global(surah_id.to_u8())?
+    let count: u32 = (rafiq.domain.mushaf_surah_ayah_count(surah_id.to_u8())?).to_u32()
+    Option.Some((start, start + count - 1u32))
+}
+
+pub fn surah_of_global(global_ayah: u32) -> u64 {
+    let found: u64 = loop (surah: u64 = 1u64) {
+        if surah > 114u64 { break 0u64 }
+        match surah_range(surah) {
+            Option.Some((first, last)) => {
+                if global_ayah >= first && global_ayah <= last { break surah }
+            }
+            Option.None => {}
+        }
+        continue(surah + 1u64)
+    }
+    found
+}
+
+pub fn cache_total_bytes(entries: Vec<rafiq.domain.RecitationCacheEntry>) -> u64 {
+    let total: u64 = 0u64
+    for entry in entries.view_of() {
+        total = total + entry.size_bytes
+    }
+    total
+}
+
+pub fn surah_ids_present(entries: Vec<rafiq.domain.RecitationCacheEntry>) -> Vec<u64> {
+    let out: Vec<u64> = Vec.new()
+    for entry in entries.view_of() {
+        let surah: u64 = surah_of_global(entry.global_ayah)
+        if surah != 0u64 && !out.contains(surah) { out.push(surah) }
+    }
+    out
+}
+
+pub fn entries_for_surah(entries: Vec<rafiq.domain.RecitationCacheEntry>, surah_id: u64) -> Vec<rafiq.domain.RecitationCacheEntry> {
+    let out: Vec<rafiq.domain.RecitationCacheEntry> = Vec.new()
+    match surah_range(surah_id) {
+        Option.Some((first, last)) => {
+            for entry in entries.view_of() {
+                if entry.global_ayah >= first && entry.global_ayah <= last { out.push(entry.clone()) }
+            }
+        }
+        Option.None => {}
+    }
+    out
+}
+
+pub fn entries_after_delete_surah(entries: Vec<rafiq.domain.RecitationCacheEntry>, surah_id: u64) -> Vec<rafiq.domain.RecitationCacheEntry> {
+    let out: Vec<rafiq.domain.RecitationCacheEntry> = Vec.new()
+    match surah_range(surah_id) {
+        Option.Some((first, last)) => {
+            for entry in entries.view_of() {
+                if !(entry.global_ayah >= first && entry.global_ayah <= last) { out.push(entry.clone()) }
+            }
+        }
+        Option.None => {
+            for entry in entries.view_of() { out.push(entry.clone()) }
+        }
+    }
+    out
+}
+
+// --- View model ---
+
+pub struct CacheRowVm {
+    pub surah_id: u64,
+    pub title: str,
+    pub bytes: u64,
+    pub count: u64,
+}
+
+pub struct BackupVm {
+    pub backup_text: str,
+    pub status: str,
+    pub dialog_open: bool,
+    pub preview_present: bool,
+    pub preview_ok: bool,
+    pub problems: Vec<str>,
+    pub exported_at: str,
+    pub app_version: str,
+    pub schema_version: u64,
+    pub format_version: u64,
+    pub counts_prayer_log: u64,
+    pub counts_settings: u64,
+    pub counts_recitation: u64,
+    pub counts_total: u64,
+    pub cache_rows: Vec<CacheRowVm>,
+    pub cache_total_bytes: u64,
+    pub cache_count: u64,
+    pub cache_status: str,
+    pub confirm_clear: bool,
+}
+
+pub fn build_vm(s: rafiq.ui.shell.AppState) -> BackupVm {
+    let rows: Vec<CacheRowVm> = Vec.new()
+    for surah_id in surah_ids_present(s.cache_entries.clone()).view_of() {
+        let entries: Vec<rafiq.domain.RecitationCacheEntry> = entries_for_surah(s.cache_entries, surah_id)
+        rows.push(CacheRowVm {
+            surah_id,
+            title: "${surah_id}",
+            bytes: cache_total_bytes(entries.clone()),
+            count: entries.len(),
+        })
+    }
+    let counts: rafiq.domain.BackupCounts = s.bk_counts
+    BackupVm {
+        backup_text: s.bk_text.clone(),
+        status: s.bk_status.clone(),
+        dialog_open: s.bk_dialog_open,
+        preview_present: s.bk_preview_present,
+        preview_ok: s.bk_preview_ok,
+        problems: s.bk_problems.clone(),
+        exported_at: s.bk_exported_at.clone(),
+        app_version: s.bk_app_version.clone(),
+        schema_version: s.bk_schema_version,
+        format_version: s.bk_format_version,
+        counts_prayer_log: counts.prayer_log,
+        counts_settings: counts.settings,
+        counts_recitation: counts.recitation,
+        counts_total: counts.meta + counts.prayer_log + counts.quran_bookmarks + counts.quran_progress + counts.quran_surah_notes + counts.recitation + counts.settings,
+        cache_rows: rows,
+        cache_total_bytes: cache_total_bytes(s.cache_entries.clone()),
+        cache_count: s.cache_entries.len(),
+        cache_status: s.cache_status.clone(),
+        confirm_clear: s.cache_confirm_clear,
+    }
+}
+
+pub fn draw(
+    mut v: ui.View<rafiq.ui.shell.Msg>,
+    c: rafiq.ui.i18n.Catalog,
+    vm: BackupVm,
+    heading_st: ui.StyleId,
+    body_st: ui.StyleId,
+    muted_st: ui.StyleId,
+    primary_st: ui.StyleId,
+    idle_st: ui.StyleId,
+    field_st: ui.StyleId,
+) {
+    v.text("backup_heading", c.backup_title.clone(), heading_st)
+    v.field("backup_text", c.backup_paste_placeholder.clone(), vm.backup_text.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.BackupTextQuery(move next))
+    v.row("backup_actions", ui.Box { gap: 8.0 }, |mut v| {
+        v.button_styled("backup_export", c.backup_export.clone(), idle_st, rafiq.ui.shell.Msg.BackupExportRequested)
+        v.button_styled("backup_preview", c.backup_preview.clone(), idle_st, rafiq.ui.shell.Msg.BackupPreviewRequested)
+    })
+    if !vm.status.is_empty() {
+        v.text("backup_status", vm.status.clone(), body_st)
+    }
+    if vm.dialog_open {
+        v.col("backup_dialog", ui.Box { gap: 6.0 }, |mut v| {
+            v.text("backup_dialog_title", c.backup_dialog_title.clone(), heading_st)
+            if vm.preview_present {
+                v.text("backup_exported_at", "${c.backup_exported_at}: ${vm.exported_at}", body_st)
+                v.text("backup_app_version", "${c.backup_app_version}: ${vm.app_version}", body_st)
+                v.text("backup_schema_version", "${c.backup_schema_version}: ${vm.schema_version}", body_st)
+                v.text("backup_format_version", "${c.backup_format_version}: ${vm.format_version}", body_st)
+                v.text("backup_counts_line", "${c.backup_counts_label}: prayer_log=${vm.counts_prayer_log} settings=${vm.counts_settings} recitation=${vm.counts_recitation} total=${vm.counts_total}", muted_st)
+            }
+            let index: u64 = 0u64
+            for problem in vm.problems.view_of() {
+                v.text("backup_problem_${index}", "${c.backup_problem}: ${problem}", body_st)
+                index = index + 1u64
+            }
+            v.row("backup_dialog_actions", ui.Box { gap: 8.0 }, |mut v| {
+                if vm.preview_ok {
+                    v.button_styled("backup_confirm_restore", c.backup_confirm.clone(), primary_st, rafiq.ui.shell.Msg.BackupConfirmRestore)
+                }
+                v.button_styled("backup_cancel_restore", c.backup_cancel.clone(), idle_st, rafiq.ui.shell.Msg.BackupCancelRestore)
+            })
+        })
+    }
+    // Recitation cache management.
+    v.text("cache_heading", c.cache_title.clone(), heading_st)
+    v.text("cache_summary_line", "${c.cache_summary}: ${vm.cache_count} · ${vm.cache_total_bytes}", body_st)
+    if vm.cache_rows.is_empty() {
+        v.text("cache_empty", c.cache_empty.clone(), muted_st)
+    }
+    for row in vm.cache_rows.view_of() {
+        v.row("cache_row_${row.surah_id}", ui.Box { gap: 8.0 }, |mut v| {
+            v.text("cache_surah_${row.surah_id}", "${row.title}: ${row.count} · ${row.bytes}", body_st)
+            v.button_styled("cache_delete_${row.surah_id}", c.cache_delete_surah.clone(), idle_st, rafiq.ui.shell.Msg.CacheDeleteSurah(row.surah_id))
+        })
+    }
+    v.button_styled("cache_clear_all", c.cache_clear_all.clone(), idle_st, rafiq.ui.shell.Msg.CacheClearRequest)
+    if vm.confirm_clear {
+        v.col("cache_confirm_dialog", ui.Box { gap: 6.0 }, |mut v| {
+            v.text("cache_clear_confirm", c.cache_clear_confirm.clone(), body_st)
+            v.row("cache_confirm_actions", ui.Box { gap: 8.0 }, |mut v| {
+                v.button_styled("cache_clear_confirm_yes", c.cache_confirm.clone(), primary_st, rafiq.ui.shell.Msg.CacheClearConfirm)
+                v.button_styled("cache_clear_cancel", c.backup_cancel.clone(), idle_st, rafiq.ui.shell.Msg.CacheClearCancel)
+            })
+        })
+    }
+    if !vm.cache_status.is_empty() {
+        v.text("cache_status", vm.cache_status.clone(), body_st)
+    }
+}
+
+// --- Capability seam (composition root provides `sql.Db` / `std.sys.Fs`) ---
+
+/// The encoded backup string a host file dialog will write. Store
+/// failures surface as typed `StoreFailed` details.
+pub fn export_backup_text(app_version: str, exported_at: str) -> str needs { sql.Db } fails { BackupUiError } {
+    try { rafiq.store.encode_backup_envelope(rafiq.store.export_backup(app_version.clone(), exported_at.clone())?) } catch { e => fail BackupUiError.StoreFailed { detail: rafiq.store.store_error_message(e) } }
+}
+
+/// Applies a confirmed restore: decode, snapshot, replace atomically.
+/// Any failure leaves the database untouched (see the store).
+pub fn restore_backup_text(text: str, snapshot_dir: str, snapshot_name: str) -> () needs { sql.Db, std.sys.Fs } fails { BackupUiError } {
+    try {
+        let envelope: rafiq.domain.BackupEnvelope = rafiq.store.decode_backup_envelope(text.clone())?
+        rafiq.store.restore_backup(envelope, snapshot_dir.clone(), snapshot_name.clone())?
+    } catch { e => fail BackupUiError.StoreFailed { detail: rafiq.store.store_error_message(e) } }
+}
+
+pub fn load_cache_entries() -> Vec<rafiq.domain.RecitationCacheEntry> needs { sql.Db } fails { BackupUiError } {
+    try { rafiq.store.all_recitation_cache_entries()? } catch { e => fail BackupUiError.StoreFailed { detail: rafiq.store.store_error_message(e) } }
+}
+
+/// Deletes every cache-index row of one surah; returns the row count.
+pub fn delete_surah_cache(surah_id: u64) -> u64 needs { sql.Db } fails { BackupUiError } {
+    try {
+        let deleted: u64 = 0u64
+        match surah_range(surah_id) {
+            Option.Some((first, last)) => {
+                let at: u32 = first
+                loop {
+                    if at > last { break deleted }
+                    if rafiq.store.delete_recitation_cache(at)? { deleted = deleted + 1u64 }
+                    at = at + 1u32
+                }
+            }
+            Option.None => deleted,
+        }
+    } catch { e => fail BackupUiError.StoreFailed { detail: rafiq.store.store_error_message(e) } }
+}
+
+/// Deletes every cache-index row; returns the row count.
+pub fn clear_all_cache() -> u64 needs { sql.Db } fails { BackupUiError } {
+    try {
+        let entries: Vec<rafiq.domain.RecitationCacheEntry> = rafiq.store.all_recitation_cache_entries()?
+        let deleted: u64 = 0u64
+        for entry in entries.view_of() {
+            if rafiq.store.delete_recitation_cache(entry.global_ayah)? { deleted = deleted + 1u64 }
+        }
+        deleted
+    } catch { e => fail BackupUiError.StoreFailed { detail: rafiq.store.store_error_message(e) } }
+}

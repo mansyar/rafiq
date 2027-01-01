@@ -177,6 +177,42 @@ pub enum Msg {
     BookmarksNoteQuery { surah: u64, ayah: u64, text: str },
     BookmarksSaveNote { surah: u64, ayah: u64 },
     BookmarksDelete { surah: u64, ayah: u64 },
+    // Phase 7: prayer log status changes.
+    LogSetStatus { prayer: rafiq.domain.LogPrayer, status: rafiq.domain.LogStatus },
+    LogRemove(rafiq.domain.LogPrayer),
+    // Phase 7: settings drafts and direct setters.
+    SettingsSearchQuery(str),
+    SettingsPickCity(str),
+    SettingsManualLat(str),
+    SettingsManualLng(str),
+    SettingsUseCoordinates,
+    SettingsSetMethod(str),
+    SettingsSetHighLat(str),
+    SettingsSetPrayerToggle { prayer: rafiq.domain.LogPrayer, enabled: bool },
+    SettingsSetLead(u64),
+    SettingsLeadCustomQuery(str),
+    SettingsLeadCustomApply,
+    SettingsVolumeQuery(str),
+    SettingsSetTimezoneLocation,
+    SettingsOpenFixedTimezone,
+    SettingsTimezoneZoneQuery(str),
+    SettingsApplyTimezoneFixed,
+    SettingsSetSpeed(f64),
+    SettingsSetRepeat(rafiq.domain.RepeatMode),
+    SettingsSetAutoAdvance(bool),
+    SettingsToggleAutostart,
+    // Phase 7: backup/restore preview-confirm flow.
+    BackupTextQuery(str),
+    BackupExportRequested,
+    BackupPreviewRequested,
+    BackupConfirmRestore,
+    BackupCancelRestore,
+    BackupRestoreDone(bool),
+    // Phase 7: recitation cache management.
+    CacheDeleteSurah(u64),
+    CacheClearRequest,
+    CacheClearConfirm,
+    CacheClearCancel,
 }
 
 /// Top-level App state (P4.T1.1). `logged_mask` is the bit mask from
@@ -257,6 +293,33 @@ pub struct AppState {
     pub bm_note_draft: str,
     pub bm_error: str,
     pub follow: rafiq.ui.follow_scroll.FollowState,
+    // Phase 7: prayer-log entries (pure mirror; persisted via the
+    // `rafiq.ui.log` capability helpers) and settings drafts.
+    pub log_entries: Vec<rafiq.domain.LogEntry>,
+    pub set_search: str,
+    pub set_manual_lat: str,
+    pub set_manual_lng: str,
+    pub set_error: str,
+    pub set_lead_custom: str,
+    pub set_volume_text: str,
+    pub set_tz_zone: str,
+    // Phase 7: backup/restore preview state and cache mirror.
+    pub bk_text: str,
+    pub bk_status: str,
+    pub bk_dialog_open: bool,
+    pub bk_preview_present: bool,
+    pub bk_preview_ok: bool,
+    pub bk_problems: Vec<str>,
+    pub bk_exported_at: str,
+    pub bk_app_version: str,
+    pub bk_schema_version: u64,
+    pub bk_format_version: u64,
+    pub bk_counts: rafiq.domain.BackupCounts,
+    pub bk_pending_text: str,
+    pub bk_confirmed: bool,
+    pub cache_entries: Vec<rafiq.domain.RecitationCacheEntry>,
+    pub cache_status: str,
+    pub cache_confirm_clear: bool,
 }
 
 pub fn new_app() -> AppState {
@@ -327,6 +390,30 @@ pub fn new_app() -> AppState {
         bm_note_draft: "",
         bm_error: "",
         follow: rafiq.ui.follow_scroll.initial(),
+        log_entries: Vec.new(),
+        set_search: "",
+        set_manual_lat: "",
+        set_manual_lng: "",
+        set_error: "",
+        set_lead_custom: "",
+        set_volume_text: "",
+        set_tz_zone: "",
+        bk_text: "",
+        bk_status: "",
+        bk_dialog_open: false,
+        bk_preview_present: false,
+        bk_preview_ok: false,
+        bk_problems: Vec.new(),
+        bk_exported_at: "",
+        bk_app_version: "",
+        bk_schema_version: 0u64,
+        bk_format_version: 0u64,
+        bk_counts: rafiq.domain.BackupCounts { meta: 0u64, prayer_log: 0u64, quran_bookmarks: 0u64, quran_progress: 0u64, quran_surah_notes: 0u64, recitation: 0u64, settings: 0u64 },
+        bk_pending_text: "",
+        bk_confirmed: false,
+        cache_entries: Vec.new(),
+        cache_status: "",
+        cache_confirm_clear: false,
     }
 }
 
@@ -419,19 +506,8 @@ fn draw_screen(
             rafiq.ui.quran_bookmarks.draw(mut v, c.clone(), bookmarks_vm, body_st, muted_st, primary_st, idle_st, field_st)
         }
         Screen.Log => {
-            for prayer in rafiq.ui.palette.all_prayers().view_of() {
-                let name: str = rafiq.domain.log_prayer_name(prayer)
-                let logged: bool = rafiq.ui.palette.mask_has(s.logged_mask, prayer)
-                let prayer_label: str = rafiq.ui.i18n.prayer_name(c, prayer)
-                let label: str = if logged {
-                    "${prayer_label}: ${c.prayer_logged}"
-                } else {
-                    rafiq.ui.i18n.log_prayer_label(c, prayer)
-                }
-                let st: ui.StyleId = if logged { active_st } else { idle_st }
-                v.button_box("log_${name}", label, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 34.0 }, st, Msg.LogPrayer(prayer))
-                rafiq.ui.a11y.mark_selected(mut v, logged)
-            }
+            let log_vm: rafiq.ui.log.LogVm = rafiq.ui.log.build_vm(c.clone(), s.log_entries.clone(), today_local_date(s.clone()), s.utc_offset_secs)
+            rafiq.ui.log.draw(mut v, c.clone(), log_vm, body_st, muted_st, primary_st, idle_st, active_st)
         }
         Screen.Calendar => {
             let grid_result: Option<rafiq.domain.MonthGrid> = try { Option.Some(rafiq.ui.calendar.filled_grid(s.cal_year, s.cal_month, today_local_date(s.clone()))?) } catch { rafiq.domain.HijriError.InvalidHijri { .. } => Option.None, rafiq.domain.HijriError.InvalidGregorian { .. } => Option.None, rafiq.domain.HijriError.InvalidMonth { .. } => Option.None }
@@ -442,14 +518,10 @@ fn draw_screen(
             rafiq.ui.calendar.draw(mut v, c.clone(), s.locale, grid, s.cal_selected_day, s.cal_loading, cal_error, heading_st, body_st, muted_st, idle_st, active_st)
         }
         Screen.Settings => {
-            v.text("settings_language_label", c.settings_language.clone(), body_st)
-            v.row("settings_locales", ui.Box { gap: 8.0 }, |mut v| {
-                v.button_styled("locale_en", "English", idle_st, Msg.SetLocale(rafiq.ui.i18n.Locale.En))
-                v.button_styled("locale_id", "Bahasa Indonesia", idle_st, Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
-            })
-            ui.kit.switch(mut v, "dark_mode", c.settings_dark_mode.clone(), rafiq.ui.theme.is_dark(s.appearance), Msg.ToggleDarkMode, if rafiq.ui.theme.is_dark(s.appearance) { .Dark } else { .Light })
-            ui.kit.switch(mut v, "reduced_motion", c.settings_reduced_motion.clone(), s.reduced_motion, Msg.ToggleReducedMotion, if rafiq.ui.theme.is_dark(s.appearance) { .Dark } else { .Light })
-            v.button_styled("settings_rerun_onboarding", c.onboarding_rerun.clone(), idle_st, Msg.RerunOnboarding)
+            let settings_vm: rafiq.ui.settings.SettingsVm = rafiq.ui.settings.build_vm(c.clone(), s.clone())
+            rafiq.ui.settings.draw(mut v, s.clone(), settings_vm, c.clone(), heading_st, body_st, muted_st, primary_st, idle_st, active_st, field_st, rafiq.ui.theme.is_dark(s.appearance))
+            let backup_vm: rafiq.ui.backup.BackupVm = rafiq.ui.backup.build_vm(s.clone())
+            rafiq.ui.backup.draw(mut v, c.clone(), backup_vm, heading_st, body_st, muted_st, primary_st, idle_st, field_st)
         }
     }
 }
@@ -649,6 +721,13 @@ fn finish_onboarding(mut s: AppState) {
     s.return_focus_key = screen_key(Screen.Today)
 }
 
+/// Today's prayer windows at the resolved location, for classifying
+/// log entries on-time vs qada.
+pub fn log_windows(s: AppState) -> rafiq.domain.DayWindows {
+    let inp: rafiq.ui.today_controller.TodayInputs = today_inputs(s)
+    rafiq.domain.windows_from_times(inp.times_today, inp.tomorrow_fajr)
+}
+
 /// Deterministic timestamp for progress/bookmark stamps, derived from
 /// the simulated clock (never a real clock read in message handling).
 pub fn now_stamp(s: AppState) -> str {
@@ -721,6 +800,13 @@ pub fn latest_progress_ref(s: AppState) -> (u64, u64) {
 
 /// Message policy (shared by the free-function and trait forms). Pushes
 /// effects into `cmds`; `mut s`/`mut cmds` are in-out parameters.
+/// Folds a settings transition result into the shell: sanitized
+/// settings plus the localized error line (empty when valid).
+fn apply_settings_result(mut s: AppState, result: (rafiq.domain.AppSettings, str)) {
+    s.settings = result.0.clone()
+    s.set_error = if result.1.is_empty() { "" } else { rafiq.ui.i18n.lookup(s.locale, result.1.clone()) }
+}
+
 pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         Msg.Navigate(screen) => {
@@ -764,7 +850,13 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             }
         }
         Msg.CloseTransient => {
-            if s.palette_open {
+            if s.bk_dialog_open {
+                s.bk_dialog_open = false
+                s.bk_pending_text = ""
+                s.bk_confirmed = false
+            } else if s.cache_confirm_clear {
+                s.cache_confirm_clear = false
+            } else if s.palette_open {
                 s.palette_open = false
                 s.text_editing = false
                 cmds.focus(rafiq.ui.a11y.nav_id(s.return_focus_key.clone()))
@@ -806,7 +898,9 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                             cmds.focus(rafiq.ui.a11y.nav_id(s.return_focus_key.clone()))
                         }
                         rafiq.ui.palette.PaletteKind.LogPrayer(prayer) => {
-                            s.logged_mask = rafiq.ui.palette.mask_add(s.logged_mask, prayer)
+                            let today: rafiq.domain.CivilDate = today_local_date(s.clone())
+                            s.log_entries = rafiq.ui.log.apply_log_now(s.log_entries.clone(), today, log_windows(s.clone()), prayer, s.sim_now_secs)
+                            s.logged_mask = rafiq.ui.log.today_mask(s.log_entries.clone(), today)
                             s.palette_open = false
                             s.text_editing = false
                             cmds.focus(rafiq.ui.a11y.nav_id(s.return_focus_key.clone()))
@@ -831,13 +925,27 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             }
         }
         Msg.LogPrayer(prayer) => {
-            s.logged_mask = rafiq.ui.palette.mask_add(s.logged_mask, prayer)
+            let today: rafiq.domain.CivilDate = today_local_date(s.clone())
+            s.log_entries = rafiq.ui.log.apply_log_now(s.log_entries.clone(), today, log_windows(s.clone()), prayer, s.sim_now_secs)
+            s.logged_mask = rafiq.ui.log.today_mask(s.log_entries.clone(), today)
+        }
+        Msg.LogSetStatus { prayer, status } => {
+            let today: rafiq.domain.CivilDate = today_local_date(s.clone())
+            s.log_entries = rafiq.ui.log.apply_set_status(s.log_entries.clone(), today, prayer, status, s.sim_now_secs)
+            s.logged_mask = rafiq.ui.log.today_mask(s.log_entries.clone(), today)
+        }
+        Msg.LogRemove(prayer) => {
+            let today: rafiq.domain.CivilDate = today_local_date(s.clone())
+            s.log_entries = rafiq.ui.log.apply_remove(s.log_entries.clone(), today, prayer)
+            s.logged_mask = rafiq.ui.log.today_mask(s.log_entries.clone(), today)
         }
         Msg.SetReaderRef { surah, ayah } => {
             apply_reader_jump(mut s, surah, ayah)
         }
         Msg.SetLocale(locale) => {
             s.locale = locale
+            s.settings.language = rafiq.ui.i18n.locale_code(locale)
+            s.settings = rafiq.domain.sanitize_settings(s.settings.clone())
         }
         Msg.SetDarkMode(dark) => {
             s.appearance = rafiq.ui.theme.appearance_from_dark(dark)
@@ -1151,6 +1259,159 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 s.bm_edit_ayah = 0u64
                 s.bm_note_draft = ""
             }
+        }
+        Msg.SettingsSearchQuery(next) => {
+            s.set_search = next
+            s.text_editing = true
+        }
+        Msg.SettingsPickCity(id) => {
+            match rafiq.domain.find_city_by_id(s.cities.clone(), id.clone()) {
+                Option.Some(city) => {
+                    s.loc_label = "${city.name}, ${city.country}"
+                    s.loc_lat = city.latitude
+                    s.loc_lng = city.longitude
+                    s.loc_set = true
+                    s.tz_label = offset_label(s.utc_offset_secs)
+                    s.set_error = ""
+                }
+                Option.None => {}
+            }
+            s.text_editing = false
+        }
+        Msg.SettingsManualLat(next) => {
+            s.set_manual_lat = next
+            s.text_editing = true
+        }
+        Msg.SettingsManualLng(next) => {
+            s.set_manual_lng = next
+            s.text_editing = true
+        }
+        Msg.SettingsUseCoordinates => {
+            match rafiq.ui.settings.manual_coords(s.set_manual_lat.clone(), s.set_manual_lng.clone()) {
+                Option.Some((lat, lng)) => {
+                    s.loc_lat = lat
+                    s.loc_lng = lng
+                    s.loc_label = "${s.set_manual_lat}, ${s.set_manual_lng}"
+                    s.loc_set = true
+                    s.tz_label = offset_label(s.utc_offset_secs)
+                    s.set_error = ""
+                }
+                Option.None => {
+                    s.set_error = catalog(s.clone()).onboarding_invalid_coords.clone()
+                }
+            }
+            s.text_editing = false
+        }
+        Msg.SettingsSetMethod(code) => {
+            apply_settings_result(mut s, rafiq.ui.settings.with_method(s.settings.clone(), code))
+        }
+        Msg.SettingsSetHighLat(code) => {
+            apply_settings_result(mut s, rafiq.ui.settings.with_high_lat(s.settings.clone(), code))
+        }
+        Msg.SettingsSetPrayerToggle { prayer, enabled } => {
+            apply_settings_result(mut s, rafiq.ui.settings.with_prayer_toggle(s.settings.clone(), prayer, enabled))
+        }
+        Msg.SettingsSetLead(minutes) => {
+            apply_settings_result(mut s, rafiq.ui.settings.with_lead_preset(s.settings.clone(), minutes))
+        }
+        Msg.SettingsLeadCustomQuery(next) => {
+            s.set_lead_custom = next
+            s.text_editing = true
+        }
+        Msg.SettingsLeadCustomApply => {
+            apply_settings_result(mut s, rafiq.ui.settings.with_lead_custom(s.settings.clone(), s.set_lead_custom.clone()))
+        }
+        Msg.SettingsVolumeQuery(next) => {
+            s.set_volume_text = next.clone()
+            s.text_editing = true
+            if !next.trim().is_empty() {
+                apply_settings_result(mut s, rafiq.ui.settings.with_volume_text(s.settings.clone(), next))
+            }
+        }
+        Msg.SettingsSetTimezoneLocation => {
+            apply_settings_result(mut s, rafiq.ui.settings.with_timezone_location(s.settings.clone()))
+        }
+        Msg.SettingsOpenFixedTimezone => {
+            s.text_editing = true
+        }
+        Msg.SettingsTimezoneZoneQuery(next) => {
+            s.set_tz_zone = next
+            s.text_editing = true
+        }
+        Msg.SettingsApplyTimezoneFixed => {
+            apply_settings_result(mut s, rafiq.ui.settings.with_timezone_fixed(s.settings.clone(), s.set_tz_zone.clone(), rafiq.ui.settings.known_zones(s.cities.clone())))
+        }
+        Msg.SettingsSetSpeed(speed) => {
+            apply_settings_result(mut s, rafiq.ui.settings.with_speed(s.settings.clone(), speed))
+        }
+        Msg.SettingsSetRepeat(mode) => {
+            apply_settings_result(mut s, rafiq.ui.settings.with_repeat(s.settings.clone(), mode))
+        }
+        Msg.SettingsSetAutoAdvance(enabled) => {
+            apply_settings_result(mut s, rafiq.ui.settings.with_auto_advance(s.settings.clone(), enabled))
+        }
+        Msg.SettingsToggleAutostart => {
+            apply_settings_result(mut s, rafiq.ui.settings.with_autostart(s.settings.clone(), !s.settings.autostart))
+        }
+        Msg.BackupTextQuery(next) => {
+            s.bk_text = next
+            s.bk_status = ""
+            s.text_editing = true
+        }
+        Msg.BackupExportRequested => {
+            s.bk_status = catalog(s.clone()).backup_export_unsupported.clone()
+            s.text_editing = false
+        }
+        Msg.BackupPreviewRequested => {
+            let preview: rafiq.store.BackupPreview = rafiq.ui.backup.preview_from_text(s.bk_text.clone())
+            s.bk_preview_present = true
+            s.bk_preview_ok = preview.ok
+            s.bk_problems = preview.problems.clone()
+            s.bk_counts = preview.counts
+            s.bk_exported_at = preview.exported_at.clone()
+            s.bk_app_version = preview.app_version.clone()
+            s.bk_schema_version = preview.schema_version
+            s.bk_format_version = preview.format_version
+            s.bk_dialog_open = true
+            s.bk_confirmed = false
+            s.bk_pending_text = ""
+            s.bk_status = if preview.ok { "" } else { catalog(s.clone()).backup_invalid.clone() }
+            s.text_editing = false
+        }
+        Msg.BackupConfirmRestore => {
+            if s.bk_preview_present && s.bk_preview_ok {
+                s.bk_pending_text = s.bk_text.clone()
+                s.bk_confirmed = true
+                s.bk_status = catalog(s.clone()).backup_restore_confirmed.clone()
+            }
+            s.bk_dialog_open = false
+        }
+        Msg.BackupCancelRestore => {
+            s.bk_dialog_open = false
+            s.bk_pending_text = ""
+            s.bk_confirmed = false
+            s.bk_status = ""
+        }
+        Msg.BackupRestoreDone(ok) => {
+            let c: rafiq.ui.i18n.Catalog = catalog(s.clone())
+            s.bk_status = if ok { c.backup_restore_success.clone() } else { c.backup_restore_failed.clone() }
+            s.bk_confirmed = false
+            s.bk_pending_text = ""
+        }
+        Msg.CacheDeleteSurah(surah) => {
+            s.cache_entries = rafiq.ui.backup.entries_after_delete_surah(s.cache_entries.clone(), surah)
+            s.cache_status = catalog(s.clone()).cache_deleted.clone()
+        }
+        Msg.CacheClearRequest => {
+            s.cache_confirm_clear = true
+        }
+        Msg.CacheClearConfirm => {
+            s.cache_entries = Vec.new()
+            s.cache_confirm_clear = false
+            s.cache_status = catalog(s.clone()).cache_cleared.clone()
+        }
+        Msg.CacheClearCancel => {
+            s.cache_confirm_clear = false
         }
         Msg.ResizeObserved(width) => {
             s.viewport_width = width

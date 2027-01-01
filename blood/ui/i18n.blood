@@ -188,6 +188,72 @@ pub struct Catalog {
     pub bookmarks_note_placeholder: str,
     pub quran_last_read: str,
     pub common_save: str,
+    pub backup_cancel: str,
+    pub log_status_on_time: str,
+    pub log_status_qada: str,
+    pub log_status_missed: str,
+    pub log_remove: str,
+    pub log_set_on_time: str,
+    pub log_set_qada: str,
+    pub log_empty: str,
+    pub log_streak_current: str,
+    pub log_streak_best: str,
+    pub log_today_progress: str,
+    pub log_weekly_progress: str,
+    pub log_monthly_progress: str,
+    pub log_complete_days: str,
+    pub settings_use_coordinates: str,
+    pub settings_timezone_location: str,
+    pub settings_timezone_fixed: str,
+    pub settings_timezone_zone_placeholder: str,
+    pub settings_apply: str,
+    pub settings_invalid_timezone: str,
+    pub settings_invalid_number: str,
+    pub settings_invalid_lead: str,
+    pub settings_reminders: str,
+    pub settings_reminder_lead: str,
+    pub settings_lead_off: str,
+    pub settings_lead_custom_placeholder: str,
+    pub settings_volume: str,
+    pub settings_high_latitude: str,
+    pub settings_hlr_middle: str,
+    pub settings_hlr_seventh: str,
+    pub settings_hlr_twilight: str,
+    pub settings_recitation: str,
+    pub settings_speed: str,
+    pub settings_repeat: str,
+    pub settings_repeat_off: str,
+    pub settings_repeat_ayah: str,
+    pub settings_repeat_surah: str,
+    pub settings_auto_advance: str,
+    pub settings_autostart: str,
+    pub settings_autostart_unsupported: str,
+    pub backup_title: str,
+    pub backup_export: str,
+    pub backup_export_unsupported: str,
+    pub backup_paste_placeholder: str,
+    pub backup_preview: str,
+    pub backup_dialog_title: str,
+    pub backup_confirm: str,
+    pub backup_exported_at: str,
+    pub backup_app_version: str,
+    pub backup_schema_version: str,
+    pub backup_format_version: str,
+    pub backup_counts_label: str,
+    pub backup_problem: str,
+    pub backup_restore_success: str,
+    pub backup_restore_failed: str,
+    pub backup_restore_confirmed: str,
+    pub backup_invalid: str,
+    pub cache_title: str,
+    pub cache_summary: str,
+    pub cache_empty: str,
+    pub cache_delete_surah: str,
+    pub cache_clear_all: str,
+    pub cache_clear_confirm: str,
+    pub cache_confirm: str,
+    pub cache_cleared: str,
+    pub cache_deleted: str,
 }
 
 pub fn catalog_for(locale: Locale) -> Catalog {
@@ -351,6 +417,72 @@ pub fn catalog_keys() -> Vec<str> {
         "bookmarks_note_placeholder",
         "quran_last_read",
         "common_save",
+        "backup_cancel",
+        "log_status_on_time",
+        "log_status_qada",
+        "log_status_missed",
+        "log_remove",
+        "log_set_on_time",
+        "log_set_qada",
+        "log_empty",
+        "log_streak_current",
+        "log_streak_best",
+        "log_today_progress",
+        "log_weekly_progress",
+        "log_monthly_progress",
+        "log_complete_days",
+        "settings_use_coordinates",
+        "settings_timezone_location",
+        "settings_timezone_fixed",
+        "settings_timezone_zone_placeholder",
+        "settings_apply",
+        "settings_invalid_timezone",
+        "settings_invalid_number",
+        "settings_invalid_lead",
+        "settings_reminders",
+        "settings_reminder_lead",
+        "settings_lead_off",
+        "settings_lead_custom_placeholder",
+        "settings_volume",
+        "settings_high_latitude",
+        "settings_hlr_middle",
+        "settings_hlr_seventh",
+        "settings_hlr_twilight",
+        "settings_recitation",
+        "settings_speed",
+        "settings_repeat",
+        "settings_repeat_off",
+        "settings_repeat_ayah",
+        "settings_repeat_surah",
+        "settings_auto_advance",
+        "settings_autostart",
+        "settings_autostart_unsupported",
+        "backup_title",
+        "backup_export",
+        "backup_export_unsupported",
+        "backup_paste_placeholder",
+        "backup_preview",
+        "backup_dialog_title",
+        "backup_confirm",
+        "backup_exported_at",
+        "backup_app_version",
+        "backup_schema_version",
+        "backup_format_version",
+        "backup_counts_label",
+        "backup_problem",
+        "backup_restore_success",
+        "backup_restore_failed",
+        "backup_restore_confirmed",
+        "backup_invalid",
+        "cache_title",
+        "cache_summary",
+        "cache_empty",
+        "cache_delete_surah",
+        "cache_clear_all",
+        "cache_clear_confirm",
+        "cache_confirm",
+        "cache_cleared",
+        "cache_deleted",
     ] {
         out.push(key.clone())
     }
@@ -509,6 +641,72 @@ pub fn catalog_entries(c: Catalog) -> Vec<(str, str)> {
     out.push(("bookmarks_note_placeholder", c.bookmarks_note_placeholder.clone()))
     out.push(("quran_last_read", c.quran_last_read.clone()))
     out.push(("common_save", c.common_save.clone()))
+    out.push(("backup_cancel", c.backup_cancel.clone()))
+    out.push(("log_status_on_time", c.log_status_on_time.clone()))
+    out.push(("log_status_qada", c.log_status_qada.clone()))
+    out.push(("log_status_missed", c.log_status_missed.clone()))
+    out.push(("log_remove", c.log_remove.clone()))
+    out.push(("log_set_on_time", c.log_set_on_time.clone()))
+    out.push(("log_set_qada", c.log_set_qada.clone()))
+    out.push(("log_empty", c.log_empty.clone()))
+    out.push(("log_streak_current", c.log_streak_current.clone()))
+    out.push(("log_streak_best", c.log_streak_best.clone()))
+    out.push(("log_today_progress", c.log_today_progress.clone()))
+    out.push(("log_weekly_progress", c.log_weekly_progress.clone()))
+    out.push(("log_monthly_progress", c.log_monthly_progress.clone()))
+    out.push(("log_complete_days", c.log_complete_days.clone()))
+    out.push(("settings_use_coordinates", c.settings_use_coordinates.clone()))
+    out.push(("settings_timezone_location", c.settings_timezone_location.clone()))
+    out.push(("settings_timezone_fixed", c.settings_timezone_fixed.clone()))
+    out.push(("settings_timezone_zone_placeholder", c.settings_timezone_zone_placeholder.clone()))
+    out.push(("settings_apply", c.settings_apply.clone()))
+    out.push(("settings_invalid_timezone", c.settings_invalid_timezone.clone()))
+    out.push(("settings_invalid_number", c.settings_invalid_number.clone()))
+    out.push(("settings_invalid_lead", c.settings_invalid_lead.clone()))
+    out.push(("settings_reminders", c.settings_reminders.clone()))
+    out.push(("settings_reminder_lead", c.settings_reminder_lead.clone()))
+    out.push(("settings_lead_off", c.settings_lead_off.clone()))
+    out.push(("settings_lead_custom_placeholder", c.settings_lead_custom_placeholder.clone()))
+    out.push(("settings_volume", c.settings_volume.clone()))
+    out.push(("settings_high_latitude", c.settings_high_latitude.clone()))
+    out.push(("settings_hlr_middle", c.settings_hlr_middle.clone()))
+    out.push(("settings_hlr_seventh", c.settings_hlr_seventh.clone()))
+    out.push(("settings_hlr_twilight", c.settings_hlr_twilight.clone()))
+    out.push(("settings_recitation", c.settings_recitation.clone()))
+    out.push(("settings_speed", c.settings_speed.clone()))
+    out.push(("settings_repeat", c.settings_repeat.clone()))
+    out.push(("settings_repeat_off", c.settings_repeat_off.clone()))
+    out.push(("settings_repeat_ayah", c.settings_repeat_ayah.clone()))
+    out.push(("settings_repeat_surah", c.settings_repeat_surah.clone()))
+    out.push(("settings_auto_advance", c.settings_auto_advance.clone()))
+    out.push(("settings_autostart", c.settings_autostart.clone()))
+    out.push(("settings_autostart_unsupported", c.settings_autostart_unsupported.clone()))
+    out.push(("backup_title", c.backup_title.clone()))
+    out.push(("backup_export", c.backup_export.clone()))
+    out.push(("backup_export_unsupported", c.backup_export_unsupported.clone()))
+    out.push(("backup_paste_placeholder", c.backup_paste_placeholder.clone()))
+    out.push(("backup_preview", c.backup_preview.clone()))
+    out.push(("backup_dialog_title", c.backup_dialog_title.clone()))
+    out.push(("backup_confirm", c.backup_confirm.clone()))
+    out.push(("backup_exported_at", c.backup_exported_at.clone()))
+    out.push(("backup_app_version", c.backup_app_version.clone()))
+    out.push(("backup_schema_version", c.backup_schema_version.clone()))
+    out.push(("backup_format_version", c.backup_format_version.clone()))
+    out.push(("backup_counts_label", c.backup_counts_label.clone()))
+    out.push(("backup_problem", c.backup_problem.clone()))
+    out.push(("backup_restore_success", c.backup_restore_success.clone()))
+    out.push(("backup_restore_failed", c.backup_restore_failed.clone()))
+    out.push(("backup_restore_confirmed", c.backup_restore_confirmed.clone()))
+    out.push(("backup_invalid", c.backup_invalid.clone()))
+    out.push(("cache_title", c.cache_title.clone()))
+    out.push(("cache_summary", c.cache_summary.clone()))
+    out.push(("cache_empty", c.cache_empty.clone()))
+    out.push(("cache_delete_surah", c.cache_delete_surah.clone()))
+    out.push(("cache_clear_all", c.cache_clear_all.clone()))
+    out.push(("cache_clear_confirm", c.cache_clear_confirm.clone()))
+    out.push(("cache_confirm", c.cache_confirm.clone()))
+    out.push(("cache_cleared", c.cache_cleared.clone()))
+    out.push(("cache_deleted", c.cache_deleted.clone()))
     out
 }
 
@@ -674,6 +872,72 @@ pub fn lookup(locale: Locale, key: str) -> str {
         "bookmarks_note_placeholder" => c.bookmarks_note_placeholder.clone(),
         "quran_last_read" => c.quran_last_read.clone(),
         "common_save" => c.common_save.clone(),
+        "backup_cancel" => c.backup_cancel.clone(),
+        "log_status_on_time" => c.log_status_on_time.clone(),
+        "log_status_qada" => c.log_status_qada.clone(),
+        "log_status_missed" => c.log_status_missed.clone(),
+        "log_remove" => c.log_remove.clone(),
+        "log_set_on_time" => c.log_set_on_time.clone(),
+        "log_set_qada" => c.log_set_qada.clone(),
+        "log_empty" => c.log_empty.clone(),
+        "log_streak_current" => c.log_streak_current.clone(),
+        "log_streak_best" => c.log_streak_best.clone(),
+        "log_today_progress" => c.log_today_progress.clone(),
+        "log_weekly_progress" => c.log_weekly_progress.clone(),
+        "log_monthly_progress" => c.log_monthly_progress.clone(),
+        "log_complete_days" => c.log_complete_days.clone(),
+        "settings_use_coordinates" => c.settings_use_coordinates.clone(),
+        "settings_timezone_location" => c.settings_timezone_location.clone(),
+        "settings_timezone_fixed" => c.settings_timezone_fixed.clone(),
+        "settings_timezone_zone_placeholder" => c.settings_timezone_zone_placeholder.clone(),
+        "settings_apply" => c.settings_apply.clone(),
+        "settings_invalid_timezone" => c.settings_invalid_timezone.clone(),
+        "settings_invalid_number" => c.settings_invalid_number.clone(),
+        "settings_invalid_lead" => c.settings_invalid_lead.clone(),
+        "settings_reminders" => c.settings_reminders.clone(),
+        "settings_reminder_lead" => c.settings_reminder_lead.clone(),
+        "settings_lead_off" => c.settings_lead_off.clone(),
+        "settings_lead_custom_placeholder" => c.settings_lead_custom_placeholder.clone(),
+        "settings_volume" => c.settings_volume.clone(),
+        "settings_high_latitude" => c.settings_high_latitude.clone(),
+        "settings_hlr_middle" => c.settings_hlr_middle.clone(),
+        "settings_hlr_seventh" => c.settings_hlr_seventh.clone(),
+        "settings_hlr_twilight" => c.settings_hlr_twilight.clone(),
+        "settings_recitation" => c.settings_recitation.clone(),
+        "settings_speed" => c.settings_speed.clone(),
+        "settings_repeat" => c.settings_repeat.clone(),
+        "settings_repeat_off" => c.settings_repeat_off.clone(),
+        "settings_repeat_ayah" => c.settings_repeat_ayah.clone(),
+        "settings_repeat_surah" => c.settings_repeat_surah.clone(),
+        "settings_auto_advance" => c.settings_auto_advance.clone(),
+        "settings_autostart" => c.settings_autostart.clone(),
+        "settings_autostart_unsupported" => c.settings_autostart_unsupported.clone(),
+        "backup_title" => c.backup_title.clone(),
+        "backup_export" => c.backup_export.clone(),
+        "backup_export_unsupported" => c.backup_export_unsupported.clone(),
+        "backup_paste_placeholder" => c.backup_paste_placeholder.clone(),
+        "backup_preview" => c.backup_preview.clone(),
+        "backup_dialog_title" => c.backup_dialog_title.clone(),
+        "backup_confirm" => c.backup_confirm.clone(),
+        "backup_exported_at" => c.backup_exported_at.clone(),
+        "backup_app_version" => c.backup_app_version.clone(),
+        "backup_schema_version" => c.backup_schema_version.clone(),
+        "backup_format_version" => c.backup_format_version.clone(),
+        "backup_counts_label" => c.backup_counts_label.clone(),
+        "backup_problem" => c.backup_problem.clone(),
+        "backup_restore_success" => c.backup_restore_success.clone(),
+        "backup_restore_failed" => c.backup_restore_failed.clone(),
+        "backup_restore_confirmed" => c.backup_restore_confirmed.clone(),
+        "backup_invalid" => c.backup_invalid.clone(),
+        "cache_title" => c.cache_title.clone(),
+        "cache_summary" => c.cache_summary.clone(),
+        "cache_empty" => c.cache_empty.clone(),
+        "cache_delete_surah" => c.cache_delete_surah.clone(),
+        "cache_clear_all" => c.cache_clear_all.clone(),
+        "cache_clear_confirm" => c.cache_clear_confirm.clone(),
+        "cache_confirm" => c.cache_confirm.clone(),
+        "cache_cleared" => c.cache_cleared.clone(),
+        "cache_deleted" => c.cache_deleted.clone(),
         _ => key.clone(),
     }
 }

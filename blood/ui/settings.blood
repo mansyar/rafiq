@@ -1,0 +1,392 @@
+namespace rafiq.ui.settings
+
+// Full Settings screen (P7.T2): language, location (city search and
+// manual coordinates), timezone override, calculation method,
+// high-latitude rule, per-prayer reminder switches, pre-prayer lead
+// (off, 5/10/15/30 presets, or custom 1-60), adhan volume, recitation
+// preferences, and launch-at-login (UI state here; host autostart
+// wiring lands in later phases and is shown as typed Unsupported).
+//
+// Every transition is a pure helper returning the updated settings
+// plus an error catalog key (`""` when valid, settings unchanged on
+// error). Persistence goes through the `needs { sql.Db }` seam at the
+// bottom, exactly like onboarding/bookmarks.
+
+fn ok(settings: rafiq.domain.AppSettings) -> (rafiq.domain.AppSettings, str) {
+    (rafiq.domain.sanitize_settings(settings), "")
+}
+
+fn err(settings: rafiq.domain.AppSettings, key: str) -> (rafiq.domain.AppSettings, str) {
+    (settings.clone(), key.clone())
+}
+
+pub fn with_language(settings: rafiq.domain.AppSettings, code: str) -> (rafiq.domain.AppSettings, str) {
+    let out: rafiq.domain.AppSettings = settings.clone()
+    out.language = rafiq.domain.normalize_language(code)
+    ok(out)
+}
+
+pub fn with_method(settings: rafiq.domain.AppSettings, code: str) -> (rafiq.domain.AppSettings, str) {
+    let out: rafiq.domain.AppSettings = settings.clone()
+    out.method = rafiq.domain.parse_calc_method(code)
+    ok(out)
+}
+
+pub fn with_high_lat(settings: rafiq.domain.AppSettings, code: str) -> (rafiq.domain.AppSettings, str) {
+    let out: rafiq.domain.AppSettings = settings.clone()
+    out.high_latitude_rule = rafiq.domain.parse_high_lat_rule(code)
+    ok(out)
+}
+
+pub fn with_prayer_toggle(settings: rafiq.domain.AppSettings, prayer: rafiq.domain.LogPrayer, enabled: bool) -> (rafiq.domain.AppSettings, str) {
+    let out: rafiq.domain.AppSettings = settings.clone()
+    out.prayers = rafiq.domain.set_toggle(out.prayers, prayer, enabled)
+    ok(out)
+}
+
+pub fn with_lead_preset(settings: rafiq.domain.AppSettings, minutes: u64) -> (rafiq.domain.AppSettings, str) {
+    if minutes == 0u64 || rafiq.domain.is_reminder_lead_preset(minutes) {
+        let out: rafiq.domain.AppSettings = settings.clone()
+        out.reminder_lead_minutes = minutes
+        ok(out)
+    } else {
+        err(settings, "settings_invalid_lead")
+    }
+}
+
+/// Custom lead: a strict whole number in 0..60 (0 = off). Non-numeric or
+/// out-of-range input is rejected with settings unchanged.
+pub fn with_lead_custom(settings: rafiq.domain.AppSettings, text: str) -> (rafiq.domain.AppSettings, str) {
+    let parsed: Option<i64> = try { Option.Some(std.num.parse_i64(text.trim())?) } catch { _ => Option.None }
+    match parsed {
+        Option.Some(value) => {
+            if value < 0i64 || value > 60i64 {
+                err(settings, "settings_invalid_lead")
+            } else {
+                let out: rafiq.domain.AppSettings = settings.clone()
+                out.reminder_lead_minutes = value.to_u64()
+                ok(out)
+            }
+        }
+        Option.None => err(settings, "settings_invalid_lead"),
+    }
+}
+
+pub fn with_volume_text(settings: rafiq.domain.AppSettings, text: str) -> (rafiq.domain.AppSettings, str) {
+    let parsed: Option<f64> = try { Option.Some(std.num.parse_f64(text.trim())?) } catch { _ => Option.None }
+    match parsed {
+        Option.Some(value) => {
+            let out: rafiq.domain.AppSettings = settings.clone()
+            out.volume = rafiq.domain.parse_volume_value(value)
+            ok(out)
+        }
+        Option.None => err(settings, "settings_invalid_number"),
+    }
+}
+
+pub fn with_timezone_location(settings: rafiq.domain.AppSettings) -> (rafiq.domain.AppSettings, str) {
+    let out: rafiq.domain.AppSettings = settings.clone()
+    out.timezone = rafiq.domain.timezone_preference_location()
+    ok(out)
+}
+
+pub fn with_timezone_fixed(settings: rafiq.domain.AppSettings, zone: str, known_zones: Vec<str>) -> (rafiq.domain.AppSettings, str) {
+    if rafiq.domain.zone_is_known(known_zones, zone.clone()) {
+        let out: rafiq.domain.AppSettings = settings.clone()
+        out.timezone = rafiq.domain.timezone_preference_fixed(zone)
+        ok(out)
+    } else {
+        err(settings, "settings_invalid_timezone")
+    }
+}
+
+pub fn with_speed(settings: rafiq.domain.AppSettings, speed: f64) -> (rafiq.domain.AppSettings, str) {
+    let out: rafiq.domain.AppSettings = settings.clone()
+    out.recitation_speed = rafiq.domain.normalize_recitation_speed(speed)
+    ok(out)
+}
+
+pub fn with_repeat(settings: rafiq.domain.AppSettings, mode: rafiq.domain.RepeatMode) -> (rafiq.domain.AppSettings, str) {
+    let out: rafiq.domain.AppSettings = settings.clone()
+    out.repeat_mode = mode
+    ok(out)
+}
+
+pub fn with_auto_advance(settings: rafiq.domain.AppSettings, enabled: bool) -> (rafiq.domain.AppSettings, str) {
+    let out: rafiq.domain.AppSettings = settings.clone()
+    out.auto_advance = enabled
+    ok(out)
+}
+
+pub fn with_autostart(settings: rafiq.domain.AppSettings, enabled: bool) -> (rafiq.domain.AppSettings, str) {
+    let out: rafiq.domain.AppSettings = settings.clone()
+    out.autostart = enabled
+    ok(out)
+}
+
+/// Known IANA zones for override validation: bundled defaults plus every
+/// timezone carried by the known cities.
+pub fn known_zones(cities: Vec<rafiq.domain.City>) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let defaults: Vec<str> = Vec.new()
+    defaults.push("Asia/Jakarta")
+    defaults.push("Asia/Makassar")
+    defaults.push("Asia/Jayapura")
+    defaults.push("Asia/Kuala_Lumpur")
+    defaults.push("Asia/Singapore")
+    defaults.push("Asia/Tokyo")
+    defaults.push("Asia/Riyadh")
+    defaults.push("Africa/Cairo")
+    defaults.push("Europe/London")
+    defaults.push("America/New_York")
+    defaults.push("Australia/Sydney")
+    defaults.push("UTC")
+    for zone in defaults.view_of() {
+        if !out.contains(zone.clone()) { out.push(zone.clone()) }
+    }
+    for city in cities.view_of() {
+        if !city.timezone.trim().is_empty() && !out.contains(city.timezone.clone()) {
+            out.push(city.timezone.clone())
+        }
+    }
+    out
+}
+
+pub fn search_results(cities: Vec<rafiq.domain.City>, query: str) -> Vec<rafiq.domain.City> {
+    rafiq.domain.search_cities(cities, query, 5u64)
+}
+
+/// Manual coordinates from the settings fields; None when either field
+/// is empty, unparsable, or out of range.
+pub fn manual_coords(lat_text: str, lng_text: str) -> Option<(f64, f64)> {
+    let draft: rafiq.ui.onboarding.Draft = rafiq.ui.onboarding.Draft {
+        language: "",
+        city_id: "",
+        city_label: "",
+        manual_lat: lat_text.clone(),
+        manual_lng: lng_text.clone(),
+        method_code: "",
+    }
+    if lat_text.trim().is_empty() || lng_text.trim().is_empty() { return Option.None }
+    if !rafiq.ui.onboarding.manual_valid(draft.clone()) { return Option.None }
+    rafiq.ui.onboarding.manual_coords(draft)
+}
+
+/// The text shown in the volume field: the draft while editing, else the
+/// persisted volume.
+pub fn volume_field_text(s: rafiq.ui.shell.AppState) -> str {
+    if s.set_volume_text.trim().is_empty() { "${s.settings.volume}" } else { s.set_volume_text.clone() }
+}
+
+pub struct SettingsVm {
+    pub settings: rafiq.domain.AppSettings,
+    pub city_results: Vec<rafiq.domain.City>,
+    pub error_text: str,
+    pub timezone_current: str,
+}
+
+pub fn build_vm(c: rafiq.ui.i18n.Catalog, s: rafiq.ui.shell.AppState) -> SettingsVm {
+    let tz_current: str = match s.settings.timezone.mode {
+        rafiq.domain.TzPrefMode.Location => c.settings_timezone_location.clone(),
+        rafiq.domain.TzPrefMode.Fixed => "${c.settings_timezone_fixed}: ${s.settings.timezone.zone}",
+    }
+    SettingsVm {
+        settings: s.settings.clone(),
+        city_results: search_results(s.cities.clone(), s.set_search.clone()),
+        error_text: s.set_error.clone(),
+        timezone_current: tz_current,
+    }
+}
+
+fn hlr_label(c: rafiq.ui.i18n.Catalog, rule: rafiq.domain.HighLatRule) -> str {
+    match rule {
+        rafiq.domain.HighLatRule.MiddleOfTheNight => c.settings_hlr_middle.clone(),
+        rafiq.domain.HighLatRule.SeventhOfTheNight => c.settings_hlr_seventh.clone(),
+        rafiq.domain.HighLatRule.TwilightAngle => c.settings_hlr_twilight.clone(),
+    }
+}
+
+fn speed_id(speed: f64) -> str {
+    if speed == 0.75 {
+        "settings_speed_075"
+    } else if speed == 1.25 {
+        "settings_speed_125"
+    } else if speed == 1.5 {
+        "settings_speed_150"
+    } else if speed == 2.0 {
+        "settings_speed_200"
+    } else {
+        "settings_speed_100"
+    }
+}
+
+fn speed_label(speed: f64) -> str {
+    if speed == 0.75 {
+        "0.75"
+    } else if speed == 1.25 {
+        "1.25"
+    } else if speed == 1.5 {
+        "1.5"
+    } else if speed == 2.0 {
+        "2"
+    } else {
+        "1"
+    }
+}
+
+pub fn draw(
+    mut v: ui.View<rafiq.ui.shell.Msg>,
+    s: rafiq.ui.shell.AppState,
+    vm: SettingsVm,
+    c: rafiq.ui.i18n.Catalog,
+    heading_st: ui.StyleId,
+    body_st: ui.StyleId,
+    muted_st: ui.StyleId,
+    primary_st: ui.StyleId,
+    idle_st: ui.StyleId,
+    active_st: ui.StyleId,
+    field_st: ui.StyleId,
+    dark: bool,
+) {
+    let tone_ok: bool = dark
+    let settings: rafiq.domain.AppSettings = vm.settings.clone()
+    // Language + appearance (ids preserved from the original screen).
+    v.text("settings_language_label", c.settings_language.clone(), body_st)
+    v.row("settings_locales", ui.Box { gap: 8.0 }, |mut v| {
+        v.button_styled("locale_en", "English", idle_st, rafiq.ui.shell.Msg.SetLocale(rafiq.ui.i18n.Locale.En))
+        v.button_styled("locale_id", "Bahasa Indonesia", idle_st, rafiq.ui.shell.Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
+    })
+    ui.kit.switch(mut v, "dark_mode", c.settings_dark_mode.clone(), rafiq.ui.theme.is_dark(s.appearance), rafiq.ui.shell.Msg.ToggleDarkMode, if tone_ok { .Dark } else { .Light })
+    ui.kit.switch(mut v, "reduced_motion", c.settings_reduced_motion.clone(), s.reduced_motion, rafiq.ui.shell.Msg.ToggleReducedMotion, if tone_ok { .Dark } else { .Light })
+    if !vm.error_text.is_empty() {
+        v.text("settings_error", vm.error_text.clone(), body_st)
+    }
+    // Location: city search + manual coordinates.
+    v.text("settings_location_heading", c.today_location.clone(), heading_st)
+    if s.loc_set {
+        v.text("settings_current_location", "${c.today_location}: ${s.loc_label} ${s.tz_label}", muted_st)
+    }
+    v.field("settings_city_search", c.onboarding_search_placeholder.clone(), s.set_search.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.SettingsSearchQuery(move next))
+    v.col("settings_city_results", ui.Box { gap: 4.0 }, |mut v| {
+        for city in vm.city_results.view_of() {
+            let label: str = "${city.name}, ${city.country}"
+            v.button_styled("settings_city_${city.id}", label, idle_st, rafiq.ui.shell.Msg.SettingsPickCity(city.id.clone()))
+        }
+    })
+    v.field("settings_manual_lat", c.onboarding_manual_lat.clone(), s.set_manual_lat.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.SettingsManualLat(move next))
+    v.field("settings_manual_lng", c.onboarding_manual_lng.clone(), s.set_manual_lng.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.SettingsManualLng(move next))
+    v.button_styled("settings_use_coordinates", c.settings_use_coordinates.clone(), idle_st, rafiq.ui.shell.Msg.SettingsUseCoordinates)
+    // Timezone override.
+    v.text("settings_timezone_heading", c.today_timezone.clone(), heading_st)
+    v.text("settings_tz_current", vm.timezone_current.clone(), muted_st)
+    v.row("settings_tz_modes", ui.Box { gap: 8.0 }, |mut v| {
+        let loc_st: ui.StyleId = if settings.timezone.mode == rafiq.domain.TzPrefMode.Location { active_st } else { idle_st }
+        v.button_styled("settings_tz_location", c.settings_timezone_location.clone(), loc_st, rafiq.ui.shell.Msg.SettingsSetTimezoneLocation)
+        rafiq.ui.a11y.mark_selected(mut v, settings.timezone.mode == rafiq.domain.TzPrefMode.Location)
+        let fixed_st: ui.StyleId = if settings.timezone.mode == rafiq.domain.TzPrefMode.Fixed { active_st } else { idle_st }
+        v.button_styled("settings_tz_fixed", c.settings_timezone_fixed.clone(), fixed_st, rafiq.ui.shell.Msg.SettingsOpenFixedTimezone)
+        rafiq.ui.a11y.mark_selected(mut v, settings.timezone.mode == rafiq.domain.TzPrefMode.Fixed)
+    })
+    v.field("settings_tz_zone", c.settings_timezone_zone_placeholder.clone(), s.set_tz_zone.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.SettingsTimezoneZoneQuery(move next))
+    v.button_styled("settings_tz_apply", c.settings_apply.clone(), idle_st, rafiq.ui.shell.Msg.SettingsApplyTimezoneFixed)
+    // Calculation method.
+    v.text("settings_method_heading", c.today_method.clone(), heading_st)
+    v.col("settings_methods", ui.Box { gap: 6.0 }, |mut v| {
+        for code in rafiq.domain.calc_method_names().view_of() {
+            let selected: bool = rafiq.domain.calc_method_name(settings.method) == code
+            let st: ui.StyleId = if selected { active_st } else { idle_st }
+            v.button_styled("settings_method_${code}", code.clone(), st, rafiq.ui.shell.Msg.SettingsSetMethod(code.clone()))
+            rafiq.ui.a11y.mark_selected(mut v, selected)
+        }
+    })
+    // High-latitude rule.
+    v.text("settings_hlr_heading", c.settings_high_latitude.clone(), heading_st)
+    v.row("settings_hlrs", ui.Box { gap: 8.0 }, |mut v| {
+        let rules: Vec<rafiq.domain.HighLatRule> = Vec.new()
+        rules.push(rafiq.domain.HighLatRule.MiddleOfTheNight)
+        rules.push(rafiq.domain.HighLatRule.SeventhOfTheNight)
+        rules.push(rafiq.domain.HighLatRule.TwilightAngle)
+        for rule in rules.view_of() {
+            let code: str = rafiq.domain.high_lat_rule_name(rule)
+            let selected: bool = settings.high_latitude_rule == rule
+            let st: ui.StyleId = if selected { active_st } else { idle_st }
+            v.button_styled("settings_hlr_${code}", hlr_label(c.clone(), rule), st, rafiq.ui.shell.Msg.SettingsSetHighLat(code.clone()))
+            rafiq.ui.a11y.mark_selected(mut v, selected)
+        }
+    })
+    // Per-prayer reminder switches.
+    v.text("settings_reminders_heading", c.settings_reminders.clone(), heading_st)
+    let prayer_rows: Vec<(rafiq.domain.LogPrayer, str)> = Vec.new()
+    prayer_rows.push((rafiq.domain.LogPrayer.Fajr, rafiq.ui.i18n.prayer_name(c.clone(), rafiq.domain.LogPrayer.Fajr)))
+    prayer_rows.push((rafiq.domain.LogPrayer.Dhuhr, rafiq.ui.i18n.prayer_name(c.clone(), rafiq.domain.LogPrayer.Dhuhr)))
+    prayer_rows.push((rafiq.domain.LogPrayer.Asr, rafiq.ui.i18n.prayer_name(c.clone(), rafiq.domain.LogPrayer.Asr)))
+    prayer_rows.push((rafiq.domain.LogPrayer.Maghrib, rafiq.ui.i18n.prayer_name(c.clone(), rafiq.domain.LogPrayer.Maghrib)))
+    prayer_rows.push((rafiq.domain.LogPrayer.Isha, rafiq.ui.i18n.prayer_name(c.clone(), rafiq.domain.LogPrayer.Isha)))
+    for (prayer, label) in prayer_rows.view_of() {
+        let name: str = rafiq.domain.log_prayer_name(prayer)
+        let on: bool = rafiq.domain.toggle_for(settings.prayers, prayer)
+        ui.kit.switch(mut v, "settings_reminder_${name}", label.clone(), on, rafiq.ui.shell.Msg.SettingsSetPrayerToggle { prayer, enabled: !on }, if tone_ok { .Dark } else { .Light })
+    }
+    // Pre-prayer lead: off / presets / custom.
+    v.text("settings_lead_heading", c.settings_reminder_lead.clone(), heading_st)
+    let lead_now: str = if settings.reminder_lead_minutes == 0u64 { c.settings_lead_off.clone() } else { "${settings.reminder_lead_minutes}" }
+    v.text("settings_lead_current", "${c.settings_reminder_lead}: ${lead_now}", muted_st)
+    v.row("settings_leads", ui.Box { gap: 8.0 }, |mut v| {
+        let presets: Vec<u64> = Vec.new()
+        presets.push(0u64)
+        presets.push(5u64)
+        presets.push(10u64)
+        presets.push(15u64)
+        presets.push(30u64)
+        for minutes in presets.view_of() {
+            let selected: bool = settings.reminder_lead_minutes == minutes
+            let st: ui.StyleId = if selected { active_st } else { idle_st }
+            let label: str = if minutes == 0u64 { c.settings_lead_off.clone() } else { "${minutes}" }
+            v.button_styled("settings_lead_${minutes}", label, st, rafiq.ui.shell.Msg.SettingsSetLead(minutes))
+            rafiq.ui.a11y.mark_selected(mut v, selected)
+        }
+    })
+    v.field("settings_lead_custom", c.settings_lead_custom_placeholder.clone(), s.set_lead_custom.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.SettingsLeadCustomQuery(move next))
+    v.button_styled("settings_lead_custom_apply", c.settings_apply.clone(), idle_st, rafiq.ui.shell.Msg.SettingsLeadCustomApply)
+    // Adhan volume.
+    v.text("settings_volume_heading", c.settings_volume.clone(), heading_st)
+    v.field("settings_volume", c.settings_volume.clone(), volume_field_text(s.clone()), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.SettingsVolumeQuery(move next))
+    // Recitation preferences.
+    v.text("settings_recitation_heading", c.settings_recitation.clone(), heading_st)
+    v.text("settings_speed_label", "${c.settings_speed}: ${settings.recitation_speed}", muted_st)
+    v.row("settings_speeds", ui.Box { gap: 8.0 }, |mut v| {
+        for speed in rafiq.domain.recitation_speed_presets().view_of() {
+            let selected: bool = settings.recitation_speed == speed
+            let st: ui.StyleId = if selected { active_st } else { idle_st }
+            v.button_styled(speed_id(speed), speed_label(speed), st, rafiq.ui.shell.Msg.SettingsSetSpeed(speed))
+            rafiq.ui.a11y.mark_selected(mut v, selected)
+        }
+    })
+    v.text("settings_repeat_label", c.settings_repeat.clone(), muted_st)
+    v.row("settings_repeats", ui.Box { gap: 8.0 }, |mut v| {
+        let off_sel: bool = settings.repeat_mode == rafiq.domain.RepeatMode.Off
+        v.button_styled("settings_repeat_off", c.settings_repeat_off.clone(), if off_sel { active_st } else { idle_st }, rafiq.ui.shell.Msg.SettingsSetRepeat(rafiq.domain.RepeatMode.Off))
+        rafiq.ui.a11y.mark_selected(mut v, off_sel)
+        let ayah_sel: bool = settings.repeat_mode == rafiq.domain.RepeatMode.Ayah
+        v.button_styled("settings_repeat_ayah", c.settings_repeat_ayah.clone(), if ayah_sel { active_st } else { idle_st }, rafiq.ui.shell.Msg.SettingsSetRepeat(rafiq.domain.RepeatMode.Ayah))
+        rafiq.ui.a11y.mark_selected(mut v, ayah_sel)
+        let surah_sel: bool = settings.repeat_mode == rafiq.domain.RepeatMode.Surah
+        v.button_styled("settings_repeat_surah", c.settings_repeat_surah.clone(), if surah_sel { active_st } else { idle_st }, rafiq.ui.shell.Msg.SettingsSetRepeat(rafiq.domain.RepeatMode.Surah))
+        rafiq.ui.a11y.mark_selected(mut v, surah_sel)
+    })
+    ui.kit.switch(mut v, "settings_auto_advance", c.settings_auto_advance.clone(), settings.auto_advance, rafiq.ui.shell.Msg.SettingsSetAutoAdvance(!settings.auto_advance), if tone_ok { .Dark } else { .Light })
+    // Launch at login: state persists; host wiring is a later phase.
+    ui.kit.switch(mut v, "settings_autostart", c.settings_autostart.clone(), settings.autostart, rafiq.ui.shell.Msg.SettingsToggleAutostart, if tone_ok { .Dark } else { .Light })
+    v.text("settings_autostart_unsupported", c.settings_autostart_unsupported.clone(), muted_st)
+    v.button_styled("settings_rerun_onboarding", c.onboarding_rerun.clone(), idle_st, rafiq.ui.shell.Msg.RerunOnboarding)
+}
+
+// --- Persistence seam (composition root provides `sql.Db`) ---
+
+pub fn persist_settings(settings: rafiq.domain.AppSettings) -> rafiq.domain.AppSettings needs { sql.Db } fails { rafiq.store.StoreError } {
+    rafiq.store.save_settings(settings)?
+}
+
+pub fn load_store_settings() -> rafiq.domain.AppSettings needs { sql.Db } fails { rafiq.store.StoreError } {
+    rafiq.store.load_settings()?
+}

@@ -111,6 +111,35 @@ test "live host opens bundled adhan mp3 and reports playing" {
     }
 }
 
+// R3/Q5: raw snapshot of the production `RafiqBlood` HKCU Run
+// value (present string, or None when absent/unreadable). Read-only:
+// the live autostart test compares snapshots before/after and
+// never writes the production value.
+fn production_autostart_raw_value() -> Option<str> needs { WinSys } {
+    let subkey: Vec<u16> = win_wide_z(WIN_RUN_KEY_PATH)
+    let key: u64 = 0
+    let rc_open: i32 = WinSys.reg_open_key_ex(WIN_HKEY_CURRENT_USER, subkey.view_of(), 0, WIN_KEY_QUERY_VALUE, mut key)
+    if rc_open != 0 || key == 0 {
+        return Option.None
+    }
+    defer WinSys.reg_close_key(key)
+    let name: Vec<u16> = win_wide_z(WIN_AUTOSTART_VALUE_NAME)
+    let buf: Vec<u16> = win_wide_buffer(1024)
+    let ty: u32 = 0
+    let byte_len: u32 = 2048
+    let rc: i32 = WinSys.reg_query_value_ex(key, name.view_of(), 0, mut ty, mut buf, mut byte_len)
+    if rc != 0 {
+        return Option.None
+    }
+    Option.Some(win_decode_wide(buf.view_of()))
+}
+
+// Best-effort clear of the distinct test value only (R3/Q5 defer
+// cleanup); never touches the production `RafiqBlood` value.
+fn clear_test_autostart_value_quiet(exe: str) -> bool needs { WinSys } {
+    try { win_test_autostart_set(false, exe.clone())?; true } catch { _err => false }
+}
+
 // R1.T9/F9 live smoke (native engine on Windows): the HKCU Run
 // autostart value must round-trip through the real registry host —
 // set registers the test-runner exe, is_enabled reads it back, and
@@ -125,27 +154,39 @@ test "live host autostart registers and clears HKCU Run value" {
         assert exe != ""
         assert WIN_TEST_AUTOSTART_VALUE_NAME == "RafiqBloodTest"
         assert WIN_TEST_AUTOSTART_VALUE_NAME != WIN_AUTOSTART_VALUE_NAME
+        // R3/Q5: snapshot the production RafiqBlood raw value
+        // BEFORE touching the test value. The production value is
+        // never written by this test; the final snapshot must be
+        // unchanged (present+equal, or absent both times) — a
+        // legitimately-present production autostart is fine.
+        let prod_before: Option<str> = production_autostart_raw_value()
         // Reliable cleanup: clear any leftover test value first,
-        // and clear again at the end, so the production RafiqBlood
-        // registration is never created or modified by this test.
+        // defer a best-effort clear, and clear again at the end,
+        // so the production RafiqBlood registration is never
+        // created or modified by this test.
         let pre_clear: Result<(), rafiq.platform.HostError> = try win_test_autostart_set(false, exe.clone())
         assert match pre_clear { .Ok(_) => true, .Err(_) => false }
+        defer clear_test_autostart_value_quiet(exe.clone())
         let enabled_set: Result<(), rafiq.platform.HostError> = try win_test_autostart_set(true, exe.clone())
         let set_ok: bool = match enabled_set { .Ok(_) => true, .Err(_) => false }
         assert set_ok
         let after_set: Result<bool, rafiq.platform.HostError> = try win_test_autostart_is_enabled(exe.clone())
         let is_on: bool = match after_set { .Ok(v) => v, .Err(_) => false }
         assert is_on
-        // The production value must still read as unset: the test
-        // wrote only its own distinct value.
-        let prod_set: Result<bool, rafiq.platform.HostError> = try rafiq.platform.Host.autostart_is_enabled(exe.clone())
-        let prod_on: bool = match prod_set { .Ok(v) => v, .Err(_) => false }
-        assert !prod_on
         let disabled_set: Result<(), rafiq.platform.HostError> = try win_test_autostart_set(false, exe.clone())
         let clear_ok: bool = match disabled_set { .Ok(_) => true, .Err(_) => false }
         assert clear_ok
         let after_clear: Result<bool, rafiq.platform.HostError> = try win_test_autostart_is_enabled(exe.clone())
         let is_off: bool = match after_clear { .Ok(v) => !v, .Err(_) => false }
         assert is_off
+        // R3/Q5: the production RafiqBlood value must be exactly
+        // as found — present+equal, or absent both times. The test
+        // wrote only its own distinct RafiqBloodTest value.
+        let prod_after: Option<str> = production_autostart_raw_value()
+        let prod_unchanged: bool = match prod_before {
+            .None => match prod_after { .None => true, .Some(_) => false },
+            .Some(v) => match prod_after { .None => false, .Some(w) => v == w },
+        }
+        assert prod_unchanged
     }
 }

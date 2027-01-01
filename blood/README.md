@@ -42,6 +42,10 @@ startup/window-open failure. User data lands in `RAFIQ_BLOOD_DATA_DIR`
 or the per-OS data directory above; point the env var at a scratch
 directory for isolated runs. There is no blocking network at startup:
 the updater and recitation downloads only run on explicit user action.
+Known bounded behaviour: a recitation download performs its
+whole-body fetch on the UI thread, so no progress renders during the
+transfer — only the downloading indicator is visible, and progress
+arrives only after the fetch completes (0 to 100).
 
 `blood check` and `blood test` auto-sync the package cache from disk.
 
@@ -59,7 +63,9 @@ $env:RAFIQ_LIVE_OS_TESTS="1"; blood test 'rafiq.platform.live host autostart reg
 The MP3 test resolves the bundled asset relative to the cwd or the
 executable directory (no hard-coded user path). The autostart test
 uses the distinct HKCU `Run` value `RafiqBloodTest` — never the
-production `RafiqBlood` — and clears it before and after. After the
+production `RafiqBlood` — clears it before and after (plus a deferred
+best-effort clear), and asserts the production value is unchanged
+across the test (present+equal, or absent both times). After the
 R2 live run, both `RafiqBloodTest` and `RafiqBlood` were verified
 absent from `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`,
 so the test left no residue and never touched the production value.
@@ -250,8 +256,10 @@ verifies SHA-256 before staging a `.part` download, and applies on
 restart via a pending sibling rename; every failure aborts without
 touching the running executable. **Phase 11** composes all of it in
 `main.blood`: `Fetcher.Live` + `RecitationFetch.Live` over
-`http.Client`, the scheduler driven by a 30-second `Cmds.after`
-heartbeat (`Msg.SetSimNow` interception), tray show at startup with a
+`http.Client`, the scheduler driven by a single tokenized
+`InternalHeartbeat` chain (`Cmds.after`, 2 s while recitation plays
+and 30 s idle, generation bumped on play/stop) that refreshes
+`sim_now_secs` from the live wall clock on every tick, tray show at startup with a
 countdown tip refreshed per tick, and clean shutdown (audio stop +
 tray hide). See `PARITY.md` for the full matrix and honest gaps.
 

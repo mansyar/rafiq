@@ -11,11 +11,13 @@ namespace rafiq
 // check/download, autostart apply, backup export/restore, cache
 // deletion, playback control), runs those effects against the
 // provided services, then delegates to `rafiq.ui.shell.apply_msg` and
-// mirrors outcomes back into the plain AppState fields. A synthetic
-// `SetSimNow` heartbeat (scheduled with `Cmds.after`) drives the
-// scheduler tick + tray countdown every 30 seconds; no network work
-// happens at startup — downloads/updater run only on explicit
-// user action. Exit codes: 0 clean shutdown (including a second
+// mirrors outcomes back into the plain AppState fields. A single
+// tokenized `InternalHeartbeat` chain (scheduled with `Cmds.after`,
+// 2 s while recitation plays and 30 s idle, generation bumped on
+// play/stop) drives the scheduler tick + tray countdown and
+// refreshes `sim_now_secs` from the live wall clock on every tick;
+// no network work happens at startup — downloads/updater run only
+// on explicit user action. Exit codes: 0 clean shutdown (including a second
 // instance that focused the first), 2 when the window cannot open
 // or startup preparation fails.
 
@@ -77,6 +79,16 @@ pub fn greet() -> str {
 
 fn real_now_secs() -> i64 needs { std.sys.Clock } {
     std.time.wall_ns() / 1000000000i64
+}
+
+/// Refresh the shell's simulated clock from an injected wall-clock
+/// reading (Phase R3/Q1). The live heartbeat passes
+/// `real_now_secs()` so scheduler/prayer-time inputs keep advancing
+/// with real time instead of freezing at the startup value seeded
+/// in `main`; the deterministic `SetSimNow` path (kind 1) does not
+/// use this helper and stays fully manual for tests/harnesses.
+fn apply_live_clock(mut w: WrapState, now_secs: i64) {
+    w.app.sim_now_secs = now_secs
 }
 
 /// UTC offset (seconds) of the OS local zone right now, used only to
@@ -1055,11 +1067,18 @@ fn wrap_on(mut w: WrapState, move msg: rafiq.ui.shell.Msg, move cmds: ui.Cmds<ra
     // above) and schedule the replacement tick; only a heartbeat
     // carrying the CURRENT generation ticks and reschedules itself
     // (2s while recitation plays so the end-of-ayah poll in `tick`
-    // advances promptly, R1.T3; 30s idle). Stale generations are
-    // dropped without ticking or rescheduling, so repeated play
-    // presses can never accumulate parallel chains.
+    // advances promptly, R1.T3; 30s idle). A current-generation tick
+    // first refreshes `sim_now_secs` from the live wall clock
+    // (R3/Q1). Stale generations are dropped without ticking or
+    // rescheduling, so repeated play presses can never accumulate
+    // parallel chains.
     if kind == 27u64 {
         if heartbeat_value == w.heartbeat_seq {
+            // R3/Q1: refresh the simulated clock from the live wall
+            // clock before ticking, so scheduler inputs advance with
+            // real time instead of freezing at the startup value.
+            // Stale generations never reach here.
+            apply_live_clock(mut w, real_now_secs())
             tick(mut w, mut cmds)
             let interval: i64 = if w.playback.status == rafiq.recitation.PlaybackStatus.Playing { 2i64 } else { 30i64 }
             let next_seq: u64 = w.heartbeat_seq
@@ -1116,6 +1135,18 @@ fn spawn_update_apply_helper(w: WrapState) -> bool needs { std.sys.Fs, std.sys.E
 /// before hydrate and always rendered in English).
 fn set_apply_failed_notice(mut w: WrapState) {
     w.app.set_status = rafiq.ui.i18n.lookup(w.app.locale, "settings_update_apply_failed")
+}
+
+/// Set the retained-pending notice for a previously-failed startup
+/// update action (Phase R3/Q6). `run_app` calls this only AFTER
+/// `hydrate`, so the text renders in the persisted (hydrated)
+/// locale; every other startup action leaves the status untouched.
+fn apply_startup_action_notice(mut w: WrapState, action: rafiq.platform.UpdaterStartupAction) {
+    match action {
+        rafiq.platform.UpdaterStartupAction.PreviouslyFailed => set_apply_failed_notice(mut w),
+        rafiq.platform.UpdaterStartupAction.ApplyViaHelper => {}
+        rafiq.platform.UpdaterStartupAction.None => {}
+    }
 }
 
 /// Diagnostic note written when a second instance fails to focus the
@@ -1195,7 +1226,6 @@ fn run_app(mut w: WrapState, preacquired: bool) -> u8 needs { rafiq.platform.Hos
     // status. The marker clears on the next successful update
     // prepare, which re-arms the retry.
     let startup_action: rafiq.platform.UpdaterStartupAction = rafiq.platform.updater_startup_action(rafiq.platform.updater_pending_exists(w.exe_path.clone()), rafiq.platform.updater_apply_failure_marker_exists(w.exe_path.clone()))
-    let apply_failed: bool = false
     match startup_action {
         rafiq.platform.UpdaterStartupAction.ApplyViaHelper => {
             if std.os.windows() {
@@ -1208,7 +1238,8 @@ fn run_app(mut w: WrapState, preacquired: bool) -> u8 needs { rafiq.platform.Hos
             }
         }
         rafiq.platform.UpdaterStartupAction.PreviouslyFailed => {
-            apply_failed = true
+            // No spawn-and-exit this launch; the localized notice is
+            // applied after hydrate via apply_startup_action_notice.
         }
         rafiq.platform.UpdaterStartupAction.None => {}
     }
@@ -1224,9 +1255,9 @@ fn run_app(mut w: WrapState, preacquired: bool) -> u8 needs { rafiq.platform.Hos
     // rework): hydrate loads the persisted language into
     // w.app.locale, so an Indonesian user gets the Indonesian text.
     // Setting it before hydrate used the default English locale.
-    if apply_failed {
-        set_apply_failed_notice(mut w)
-    }
+    // R3/Q6: the post-hydrate ordering lives in the testable
+    // apply_startup_action_notice helper.
+    apply_startup_action_notice(mut w, startup_action)
     let reconciled: rafiq.recitation.AutostartApplyOutcome = rafiq.recitation.reconcile_autostart(w.app.settings.clone(), w.exe_path.clone())
     w.app.settings = reconciled.settings.clone()
     if !reconciled.supported && !reconciled.note_key.is_empty() {

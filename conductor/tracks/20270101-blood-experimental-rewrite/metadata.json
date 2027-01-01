@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2027-01-01T13:41:52+11:00",
-  "updated_at": "2027-01-01T14:49:33.0356045+11:00",
+  "updated_at": "2027-01-01T14:58:26.35593+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "refactor/20270101-blood-experimental-rewrite",
@@ -14,11 +14,11 @@
   "base_sha": "12005e0d1ce08e082eafdc1a5100fe13ebe1d137",
   "progress": {
     "phases_total": 11,
-    "phases_verified": 5,
+    "phases_verified": 6,
     "tasks_total": 184,
-    "tasks_done": 91
+    "tasks_done": 109
   },
-  "last_checkpoint": "5a3f987",
+  "last_checkpoint": "4a6e6f9",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

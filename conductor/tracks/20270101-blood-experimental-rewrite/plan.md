@@ -175,26 +175,30 @@
 - **Covers:** FR-6, AC-3, AC-5
 - **Touches:** `blood/ui/quran_list.blood`, `blood/ui/quran_reader.blood`, `blood/ui/quran_bookmarks.blood`, `blood/ui/quran_search.blood`, `blood/ui/follow_scroll.blood`
 - **Verification:** `cd blood && blood check && blood lint && blood test`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P6.T1: Quran list and search UI** - covers: FR-6, AC-3
-  - [ ] **P6.T1.1:** Implement surah list (number, names, revelation place, ayah count, progress indicator) with Continue-reading entry.
-  - [ ] **P6.T1.2:** Implement search input, Arabic/translation result list with highlighted excerpts, result count/clamp messaging, and jump-to-ayah activation.
-  - [ ] **P6.T1.3:** Add headless tests for list rendering, search cases, highlighting, and navigation.
-- [ ] **P6.T2: Quran reader** - covers: FR-6, AC-5
-  - [ ] **P6.T2.1:** Implement reader layout with surah header/navigation, ayah rows (Arabic Uthmani + selected translation; Rowwad/Clear Quran/Kemenag switcher; optional parallel view), and bookmark/note actions.
-  - [ ] **P6.T2.2:** Implement ayah-level scroll/jump targeting, current-ayah tracking, long-list virtualization/performance behavior, and RTL metadata for Arabic.
-  - [ ] **P6.T2.3:** Add headless tests for translation switching, parallel view, surah/ayah navigation, RTL labeling, and EN/ID strings.
-- [ ] **P6.T3: Bookmarks and surah notes** - covers: FR-6, AC-3
-  - [ ] **P6.T3.1:** Implement bookmark create/remove with optional note editing (<=500 chars, validation feedback) and bookmark list screen with jump-to-ayah and delete.
-  - [ ] **P6.T3.2:** Implement one surah note per surah (<=2000 chars) editing/empty/removal with persistence.
-  - [ ] **P6.T3.3:** Add headless/controller tests for limits, uniqueness, persistence round-trip, and empty states.
-- [ ] **P6.T4: Reading progress and follow-scroll controller** - covers: FR-6, AC-7
-  - [ ] **P6.T4.1:** Persist reading progress per surah (last ayah/scroll position) and wire explicit Continue reading to resume.
-  - [ ] **P6.T4.2:** Implement pure follow-scroll controller: follow active ayah during recitation, suspend on manual scroll, show jump-back-to-current control, resume on jump-back.
-  - [ ] **P6.T4.3:** Add unit/headless tests for progress persistence, follow/suspend/jump-back state transitions, and reader integration points.
-- [ ] **P6.T5: Quran suite integration tests** - covers: AC-5
-  - [ ] **P6.T5.1:** Add integrated headless tests covering list -> reader -> bookmark/note -> search -> jump flows in EN and ID with keyboard and accessibility checks.
+**Result:** verified
+**Checkpoint:** 4a6e6f9
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-6.md
+
+- [x] **P6.T1: Quran list and search UI** - covers: FR-6, AC-3
+  - [x] **P6.T1.1:** Implement surah list (number, names, revelation place, ayah count, progress indicator) with Continue-reading entry.
+  - [x] **P6.T1.2:** Implement search input, Arabic/translation result list with highlighted excerpts, result count/clamp messaging, and jump-to-ayah activation.
+  - [x] **P6.T1.3:** Add headless tests for list rendering, search cases, highlighting, and navigation.
+- [x] **P6.T2: Quran reader** - covers: FR-6, AC-5
+  - [x] **P6.T2.1:** Implement reader layout with surah header/navigation, ayah rows (Arabic Uthmani + selected translation; Rowwad/Clear Quran/Kemenag switcher; optional parallel view), and bookmark/note actions.
+  - [x] **P6.T2.2:** Implement ayah-level scroll/jump targeting, current-ayah tracking, long-list virtualization/performance behavior, and RTL metadata for Arabic.
+  - [x] **P6.T2.3:** Add headless tests for translation switching, parallel view, surah/ayah navigation, RTL labeling, and EN/ID strings.
+- [x] **P6.T3: Bookmarks and surah notes** - covers: FR-6, AC-3
+  - [x] **P6.T3.1:** Implement bookmark create/remove with optional note editing (<=500 chars, validation feedback) and bookmark list screen with jump-to-ayah and delete.
+  - [x] **P6.T3.2:** Implement one surah note per surah (<=2000 chars) editing/empty/removal with persistence.
+  - [x] **P6.T3.3:** Add headless/controller tests for limits, uniqueness, persistence round-trip, and empty states.
+- [x] **P6.T4: Reading progress and follow-scroll controller** - covers: FR-6, AC-7
+  - [x] **P6.T4.1:** Persist reading progress per surah (last ayah/scroll position) and wire explicit Continue reading to resume.
+  - [x] **P6.T4.2:** Implement pure follow-scroll controller: follow active ayah during recitation, suspend on manual scroll, show jump-back-to-current control, resume on jump-back.
+  - [x] **P6.T4.3:** Add unit/headless tests for progress persistence, follow/suspend/jump-back state transitions, and reader integration points.
+- [x] **P6.T5: Quran suite integration tests** - covers: AC-5
+  - [x] **P6.T5.1:** Add integrated headless tests covering list -> reader -> bookmark/note -> search -> jump flows in EN and ID with keyboard and accessibility checks.
 
 ## Phase 7: Log, Settings, Backup/Restore UI, and Cache Management
 

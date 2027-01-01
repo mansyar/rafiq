@@ -50,3 +50,14 @@ Result: **exit 0**
   (domain library is intentionally unwired until later UI phases) and
   `silent_catch` (test error-message helper pattern). All other lint
   warnings were fixed in code.
+
+## Primary verification
+
+- **Primary verified:** 2027-01-01
+- **Command:** `cd blood && blood check && blood lint && blood test`
+- **Exit code:** 0
+- **Result:** `ok: check`; lint advice-only (exit 0, no warnings); `ok listed=0 picked=68 executed=7 passed=68 failed=0 skipped=0 refused=0 cached=61`
+- **Working tree:** clean apart from this evidence file
+- **Diff vs base:** 22 files, all under `blood/domain/` except accepted deviation `blood/blood-lint.json` (allows `unwired_export` and `silent_catch` only). No state or secret violations.
+- **Squash:** allowed (`can_squash: true`), 10 reported commits squashed into the phase checkpoint.
+- **Acceptance:** P2.T1-P2.T7 accepted; fixture vectors and Rust-baseline semantics covered by 68 passing tests.

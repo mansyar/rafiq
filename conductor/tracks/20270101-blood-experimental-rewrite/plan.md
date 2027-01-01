@@ -43,36 +43,40 @@
 - **Covers:** FR-1, FR-5, FR-8, FR-9, FR-10, FR-12, AC-2, AC-3, AC-4, AC-8
 - **Touches:** `blood/domain/**`
 - **Verification:** `cd blood && blood check && blood lint && blood test`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P2.T1: Prayer-time calculator** - covers: FR-1, AC-2
-  - [ ] **P2.T1.1:** Implement the 7 calculation methods (MWL default, ISNA, Egypt, Umm al-Qura, Karachi, Tehran, Jafari) with their Fajr/Isha angles and Maghrib/Asr parameters.
-  - [ ] **P2.T1.2:** Implement high-latitude rules (middle of night default, seventh of night, twilight angle) and Asr juristic method (standard/earlier baseline).
-  - [ ] **P2.T1.3:** Implement date calculation, Qibla/direction helpers if present in the baseline, and timezone-aware prayer times for a local date and coordinates.
-  - [ ] **P2.T1.4:** Add fixture tests covering all methods, latitude rules, polar edge cases, and timezone/DST day boundaries.
-- [ ] **P2.T2: Location, city search, and timezone resolution** - covers: FR-1, AC-2
-  - [ ] **P2.T2.1:** Model location (city id/name/country/lat/lng/timezone) and implement case/diacritic-insensitive city search over fixture/embedded cities.
-  - [ ] **P2.T2.2:** Implement manual coordinate validation and IANA timezone override using Blood `time` package TZif data, with fixed offset fallback.
-  - [ ] **P2.T2.3:** Add tests for search ranking/no-match, invalid coordinates/timezone, DST transitions, and day-boundary effects on reminders and logs.
-- [ ] **P2.T3: Hijri Umm al-Qura calendar and observances** - covers: FR-1, FR-9, AC-2
-  - [ ] **P2.T3.1:** Implement Gregorian <-> Umm al-Qura Hijri conversion and month-length/month-grid generation.
-  - [ ] **P2.T3.2:** Implement observance lookup/upcoming list from the Hijri events catalog (fixed + computed events per baseline).
-  - [ ] **P2.T3.3:** Add anchor/round-trip/month-grid tests.
-- [ ] **P2.T4: Daily content selector** - covers: FR-1, FR-10, AC-2
-  - [ ] **P2.T4.1:** Implement deterministic daily ayah/hadith selection keyed by local date and content catalog.
-  - [ ] **P2.T4.2:** Implement thematic selection on observance days using the bundled daily-hijri catalog behavior.
-  - [ ] **P2.T4.3:** Add determinism and observance-day tests.
-- [ ] **P2.T5: Quran model and full-text search index** - covers: FR-1, FR-6, AC-3
-  - [ ] **P2.T5.1:** Model surahs (114), ayahs (6236), Arabic Uthmani text, and Rowwad/Clear Quran/Kemenag translations; parse/validate `quran.json` fixture.
-  - [ ] **P2.T5.2:** Build the search index supporting token-AND matching across Arabic and the three translations, Mushaf ordering, excerpt/highlight spans, and result clamp 1-50.
-  - [ ] **P2.T5.3:** Model bookmarks/notes/progress/recitation state and validation rules (bookmark note <=500 chars, one surah note <=2000 chars); add tests for Quran counts, search cases, and rule limits.
-- [ ] **P2.T6: Prayer log analytics and settings validation** - covers: FR-1, FR-8, AC-8
-  - [ ] **P2.T6.1:** Implement prayer status logging model, streak calculation, and daily/weekly/monthly aggregates respecting the effective timezone day boundary.
-  - [ ] **P2.T6.2:** Implement settings/preferences model and validation (methods, high-latitude rule, timezone, per-prayer reminder switches default on, pre-prayer lead default off with 5/10/15/30 presets + 1-60 custom, volume 0-100, recitation speed/repeat/auto-advance, autostart default off, language en/id).
-  - [ ] **P2.T6.3:** Add tests for streaks, aggregates, day boundaries, defaults, and invalid setting values.
-- [ ] **P2.T7: Backup envelope domain logic** - covers: FR-1, FR-12, AC-4
-  - [ ] **P2.T7.1:** Define backup JSON envelope types, schema/version fields, payload summary/counts, and canonical payload hashing using `std.crypto.sha256`.
-  - [ ] **P2.T7.2:** Implement checksum verify/tamper detection and compatibility-version checks with tests.
+**Result:** verified
+**Checkpoint:** 9457747
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-2.md
+
+- [x] **P2.T1: Prayer-time calculator** - covers: FR-1, AC-2
+  - [x] **P2.T1.1:** Implement the 7 calculation methods (MWL default, ISNA, Egypt, Umm al-Qura, Karachi, Tehran, Jafari) with their Fajr/Isha angles and Maghrib/Asr parameters.
+  - [x] **P2.T1.2:** Implement high-latitude rules (middle of night default, seventh of night, twilight angle) and Asr juristic method (standard/earlier baseline).
+  - [x] **P2.T1.3:** Implement date calculation, Qibla/direction helpers if present in the baseline, and timezone-aware prayer times for a local date and coordinates.
+  - [x] **P2.T1.4:** Add fixture tests covering all methods, latitude rules, polar edge cases, and timezone/DST day boundaries.
+- [x] **P2.T2: Location, city search, and timezone resolution** - covers: FR-1, AC-2
+  - [x] **P2.T2.1:** Model location (city id/name/country/lat/lng/timezone) and implement case/diacritic-insensitive city search over fixture/embedded cities.
+  - [x] **P2.T2.2:** Implement manual coordinate validation and IANA timezone override using Blood `time` package TZif data, with fixed offset fallback.
+  - [x] **P2.T2.3:** Add tests for search ranking/no-match, invalid coordinates/timezone, DST transitions, and day-boundary effects on reminders and logs.
+- [x] **P2.T3: Hijri Umm al-Qura calendar and observances** - covers: FR-1, FR-9, AC-2
+  - [x] **P2.T3.1:** Implement Gregorian <-> Umm al-Qura Hijri conversion and month-length/month-grid generation.
+  - [x] **P2.T3.2:** Implement observance lookup/upcoming list from the Hijri events catalog (fixed + computed events per baseline).
+  - [x] **P2.T3.3:** Add anchor/round-trip/month-grid tests.
+- [x] **P2.T4: Daily content selector** - covers: FR-1, FR-10, AC-2
+  - [x] **P2.T4.1:** Implement deterministic daily ayah/hadith selection keyed by local date and content catalog.
+  - [x] **P2.T4.2:** Implement thematic selection on observance days using the bundled daily-hijri catalog behavior.
+  - [x] **P2.T4.3:** Add determinism and observance-day tests.
+- [x] **P2.T5: Quran model and full-text search index** - covers: FR-1, FR-6, AC-3
+  - [x] **P2.T5.1:** Model surahs (114), ayahs (6236), Arabic Uthmani text, and Rowwad/Clear Quran/Kemenag translations; parse/validate `quran.json` fixture.
+  - [x] **P2.T5.2:** Build the search index supporting token-AND matching across Arabic and the three translations, Mushaf ordering, excerpt/highlight spans, and result clamp 1-50.
+  - [x] **P2.T5.3:** Model bookmarks/notes/progress/recitation state and validation rules (bookmark note <=500 chars, one surah note <=2000 chars); add tests for Quran counts, search cases, and rule limits.
+- [x] **P2.T6: Prayer log analytics and settings validation** - covers: FR-1, FR-8, AC-8
+  - [x] **P2.T6.1:** Implement prayer status logging model, streak calculation, and daily/weekly/monthly aggregates respecting the effective timezone day boundary.
+  - [x] **P2.T6.2:** Implement settings/preferences model and validation (methods, high-latitude rule, timezone, per-prayer reminder switches default on, pre-prayer lead default off with 5/10/15/30 presets + 1-60 custom, volume 0-100, recitation speed/repeat/auto-advance, autostart default off, language en/id).
+  - [x] **P2.T6.3:** Add tests for streaks, aggregates, day boundaries, defaults, and invalid setting values.
+- [x] **P2.T7: Backup envelope domain logic** - covers: FR-1, FR-12, AC-4
+  - [x] **P2.T7.1:** Define backup JSON envelope types, schema/version fields, payload summary/counts, and canonical payload hashing using `std.crypto.sha256`.
+  - [x] **P2.T7.2:** Implement checksum verify/tamper detection and compatibility-version checks with tests.
 
 ## Phase 3: Content Loader, SQLite Storage, and Atomic Backup/Restore
 

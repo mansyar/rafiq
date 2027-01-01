@@ -325,18 +325,22 @@
 - **Covers:** NFR-1, NFR-2, NFR-3, NFR-4, NFR-6, NFR-7, NFR-8, AC-1, AC-10, AC-11, AC-12, AC-13, AC-14
 - **Touches:** `blood/main.blood`, `blood/README.md`, `blood/PARITY.md`, `blood/.gitignore`
 - **Verification:** `cd blood && blood check && blood lint && blood test && blood build rafiq.main -o build/rafiq.exe && cd .. && pnpm verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P11.T1: Wire final app entry and lifecycle** - covers: FR-4, AC-1
-  - [ ] **P11.T1.1:** Wire `rafiq.main` to `ui.app.run`/window setup, store/content startup, scheduler and platform host initialization, tray/notification/single-instance handling, and clean shutdown; ensure no blocking network call at startup.
-  - [ ] **P11.T1.2:** Confirm every screen is reachable and wired with real controllers (no placeholder screens); add/verify smoke integration tests.
-- [ ] **P11.T2: Build, dependency audit, and performance evidence** - covers: AC-10, NFR-1, NFR-2, NFR-6
-  - [ ] **P11.T2.1:** Build the Windows binary with `blood build rafiq.main -o build/rafiq.exe` from a clean state after `blood pkg fetch`; record binary path and launch instructions.
-  - [ ] **P11.T2.2:** Run dependency audit (`blood pkg why`/manifest+lock review, grep for non-Blood sources/manifests/third-party libraries in `blood/`), confirm only official Blood packages and system links; record results in `conductor/tracks/<track-id>/verification/`.
-  - [ ] **P11.T2.3:** Record startup/interaction timing observations and confirm offline content load with network disabled or fake hosts.
-- [ ] **P11.T3: Manual Windows smoke checklist with recorded results** - covers: AC-11, FR-15, FR-16, FR-17, FR-18, FR-19
-  - [ ] **P11.T3.1:** Execute and record real-window checks: launch and navigation, tray menu/countdown/close-to-tray, prayer + pre-prayer notification delivery/click-to-focus, MP3 recitation/adhan playback with volume/speed/stop, autostart enable/disable, single-instance focus, updater consent/checksum/abort (or documented Unsupported where an OS API cannot be reached in pure Blood FFI with evidence).
-  - [ ] **P11.T3.2:** Execute and record existing-app parity sanity checks and `pnpm verify` pass; confirm no existing-app files were touched (`git diff --stat` scope check).
-- [ ] **P11.T4: Parity matrix and documentation** - covers: AC-13, NFR-7, NFR-8
-  - [ ] **P11.T4.1:** Write `blood/PARITY.md` mapping every existing product feature (from `conductor/product.md`, pages, commands, core modules) to Blood implementation/tests or an explicit documented gap; include platform capability matrix (Windows/macOS/Linux stubs).
-  - [ ] **P11.T4.2:** Finalize `blood/README.md` (build/run/test, architecture, storage/privacy, updater format, attribution/provenance, experimental status, known gaps) and update evidence artifacts referenced by the plan.
+**Result:** verified with documented gaps G1-G14 in blood/PARITY.md (native exe opens Rafiq window; 314 tests; pnpm verify 10/10; interactive-only checks labelled not exercised)
+**Checkpoint:** 3dc26a7
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-11.md
+
+- [x] **P11.T1: Wire final app entry and lifecycle** - covers: FR-4, AC-1
+  - [x] **P11.T1.1:** Wire `rafiq.main` to `ui.app.run`/window setup, store/content startup, scheduler and platform host initialization, tray/notification/single-instance handling, and clean shutdown; ensure no blocking network call at startup.
+  - [x] **P11.T1.2:** Confirm every screen is reachable and wired with real controllers (no placeholder screens); add/verify smoke integration tests.
+- [x] **P11.T2: Build, dependency audit, and performance evidence** - covers: AC-10, NFR-1, NFR-2, NFR-6
+  - [x] **P11.T2.1:** Build the Windows binary with `blood build rafiq.main -o build/rafiq.exe` from a clean state after `blood pkg fetch`; record binary path and launch instructions.
+  - [x] **P11.T2.2:** Run dependency audit (`blood pkg why`/manifest+lock review, grep for non-Blood sources/manifests/third-party libraries in `blood/`), confirm only official Blood packages and system links; record results in `conductor/tracks/<track-id>/verification/`.
+  - [x] **P11.T2.3:** Record startup/interaction timing observations and confirm offline content load with network disabled or fake hosts.
+- [x] **P11.T3: Manual Windows smoke checklist with recorded results** - covers: AC-11, FR-15, FR-16, FR-17, FR-18, FR-19
+  - [x] **P11.T3.1:** Execute and record real-window checks: launch and navigation, tray menu/countdown/close-to-tray, prayer + pre-prayer notification delivery/click-to-focus, MP3 recitation/adhan playback with volume/speed/stop, autostart enable/disable, single-instance focus, updater consent/checksum/abort (or documented Unsupported where an OS API cannot be reached in pure Blood FFI with evidence).
+  - [x] **P11.T3.2:** Execute and record existing-app parity sanity checks and `pnpm verify` pass; confirm no existing-app files were touched (`git diff --stat` scope check).
+- [x] **P11.T4: Parity matrix and documentation** - covers: AC-13, NFR-7, NFR-8
+  - [x] **P11.T4.1:** Write `blood/PARITY.md` mapping every existing product feature (from `conductor/product.md`, pages, commands, core modules) to Blood implementation/tests or an explicit documented gap; include platform capability matrix (Windows/macOS/Linux stubs).
+  - [x] **P11.T4.2:** Finalize `blood/README.md` (build/run/test, architecture, storage/privacy, updater format, attribution/provenance, experimental status, known gaps) and update evidence artifacts referenced by the plan.

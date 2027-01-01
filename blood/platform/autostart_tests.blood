@@ -1,0 +1,76 @@
+namespace rafiq.platform;
+
+// Phase 9 autostart tests (P9.T3, FR-18): pure decide table plus the
+// Host.Fake apply/reconcile/toggle paths. The fake never writes a real
+// registry; the Windows Run-key mechanism is covered by win tests.
+
+fn autostart_test_exe() -> str {
+    "C:\\Rafiq\\rafiq.exe"
+}
+
+test "autostart decide table is idempotent" {
+    assert autostart_decide(true, false) == .Enable
+    assert autostart_decide(true, true) == .NoOp
+    assert autostart_decide(false, true) == .Disable
+    assert autostart_decide(false, false) == .NoOp
+}
+
+test "autostart defaults off in fresh settings" {
+    let settings: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+    assert !settings.autostart
+}
+
+test "autostart apply enables then no-ops then disables via fake host" {
+    provide { Host.Fake } {
+        let exe: str = autostart_test_exe()
+        let first: AutostartOutcome = autostart_apply(true, exe.clone())?
+        assert first.action == .Enable
+        assert first.enabled_after
+        assert FakeCtrl.autostart_enabled()
+        assert FakeCtrl.autostart_exe_path() == exe
+        let second: AutostartOutcome = autostart_apply(true, exe.clone())?
+        assert second.action == .NoOp
+        assert second.enabled_after
+        let third: AutostartOutcome = autostart_apply(false, exe.clone())?
+        assert third.action == .Disable
+        assert !third.enabled_after
+        assert !FakeCtrl.autostart_enabled()
+        let fourth: AutostartOutcome = autostart_apply(false, exe.clone())?
+        assert fourth.action == .NoOp
+        assert !fourth.enabled_after
+    }
+}
+
+test "autostart toggle from settings flips field and host together" {
+    provide { Host.Fake } {
+        let exe: str = autostart_test_exe()
+        let settings: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+        let updated: rafiq.domain.AppSettings = autostart_set_from_settings(settings.clone(), exe.clone())?
+        assert updated.autostart
+        assert FakeCtrl.autostart_enabled()
+        let updated2: rafiq.domain.AppSettings = autostart_set_from_settings(updated.clone(), exe.clone())?
+        assert !updated2.autostart
+        assert !FakeCtrl.autostart_enabled()
+    }
+}
+
+test "autostart reconcile reflects host state into settings" {
+    provide { Host.Fake } {
+        let exe: str = autostart_test_exe()
+        let settings: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+        Host.autostart_set(true, exe.clone())?
+        let on: rafiq.domain.AppSettings = autostart_reconcile_settings(settings.clone(), exe.clone())?
+        assert on.autostart
+        Host.autostart_set(false, exe.clone())?
+        let off: rafiq.domain.AppSettings = autostart_reconcile_settings(on.clone(), exe.clone())?
+        assert !off.autostart
+    }
+}
+
+test "autostart apply propagates typed host failure" {
+    provide { Host.Fake } {
+        FakeCtrl.set_next_error(.Failed { message: "registry unavailable" })
+        let tag: str = try { let _outcome = autostart_apply(true, autostart_test_exe())?; "ok" } catch { HostError.Failed { message } => message, _ => "other" }
+        assert tag == "registry unavailable"
+    }
+}

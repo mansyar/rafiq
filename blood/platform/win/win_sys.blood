@@ -1,0 +1,329 @@
+namespace rafiq.platform;
+
+// Windows FFI boundary (P8.T2, FR-20, NFR-5).
+//
+// This file and `win_live.blood` are the ONLY files allowed to mention
+// Win32 symbols or cross the FFI boundary. Everything is confined to
+// `blood/platform/win/**`; portable code (`host.blood`, `fake.blood`,
+// `stub.blood`, `tray.blood`, `audio_host.blood`) never references
+// anything declared here, so non-Windows builds cannot reach a Windows
+// symbol: every extern op below is `@target(os = "windows")` and every
+// Blood helper guards on `std.os.target() is .Windows` directly before
+// calling it (the prune-safe pattern the toolchain requires).
+//
+// ABI notes (Blood 0.0.26, `blood guide ffi`):
+// - Direct Win32 C APIs take single pointers, so wide-string buffers are
+//   declared `@ptr buf: [u16]` (flat `T*`) rather than `[u16]` (ptr+len,
+//   which would shift every later argument).
+// - Handles (HWND/HKEY/HANDLE/HICON) cross as plain `u64` (0 = NULL /
+//   invalid, checked in Blood), matching upstream Win32 examples.
+// - Scalar out-params use the `mut x: T` form (stack copy lent to C and
+//   written back): `mut out_key: u64`, `mut data_len: u32`.
+// - `NOTIFYICONDATAW` is a flat `@repr(C)` struct passed by pointer
+//   (`mut data: NotifyIconDataW` crosses as `NOTIFYICONDATAW*`), exactly
+//   as the field layout in winuser.h (cbSize, hWnd, uID, uFlags,
+//   uCallbackMessage, hIcon, szTip[128], dwState, dwStateMask,
+//   szInfo[256], uVersion, szInfoTitle[64], dwInfoFlags, guid,
+//   hBalloonIcon). The interactive tray (P9) uses a hidden STATIC
+//   message window subclassed with a Blood `@c_fn` WndProc (see
+//   `notify_win.blood`); `MSG` below is the `winuser.h` message record
+//   filled by `PeekMessageW` and consumed by `DispatchMessageW`.
+//
+// Manifest side (`blood/package.blood`): `ffi.symbols` lists every
+// symbol bound here, and `Ffi.windows` links only Windows system
+// libraries (winmm, shell32, user32, kernel32, advapi32). No
+// third-party libraries, no C sources — bindings go straight to Win32.
+
+@repr(C)
+pub struct NotifyIconDataW {
+    pub cb_size: u32
+    pub hwnd: u64
+    pub uid: u32
+    pub flags: u32
+    pub callback_message: u32
+    pub icon: u64
+    pub tip: [u16; 128]
+    pub state: u32
+    pub state_mask: u32
+    pub info: [u16; 256]
+    pub version: u32
+    pub info_title: [u16; 64]
+    pub info_flags: u32
+    pub guid: [u8; 16]
+    pub balloon_icon: u64
+}
+
+/// `winuser.h` MSG record as filled by `PeekMessageW`.
+@repr(C)
+pub struct Msg {
+    pub hwnd: u64
+    pub message: u32
+    pub pad: u32
+    pub wparam: u64
+    pub lparam: i64
+    pub time: u32
+    pub pt_x: i32
+    pub pt_y: i32
+    pub l_private: u32
+}
+
+// Win32 constants used by the Live host.
+pub const WIN_ERROR_SUCCESS: u32 = 0
+pub const WIN_ERROR_FILE_NOT_FOUND: u32 = 2
+pub const WIN_ERROR_ALREADY_EXISTS: u32 = 183
+
+// WaitForSingleObject timeout result (mutex owned by another thread/process).
+pub const WIN_WAIT_TIMEOUT: u32 = 258
+pub const WIN_HKEY_CURRENT_USER: u64 = 2147483649
+pub const WIN_KEY_QUERY_VALUE: u32 = 1
+pub const WIN_KEY_SET_VALUE: u32 = 2
+pub const WIN_REG_SZ: u32 = 1
+pub const WIN_SW_SHOW: i32 = 5
+pub const WIN_SW_RESTORE: i32 = 9
+pub const WIN_SW_SHOWNORMAL: i32 = 1
+// Tray icon (Shell_NotifyIconW ops/flags, shellapi.h).
+pub const WIN_NIM_ADD: u32 = 0
+pub const WIN_NIM_MODIFY: u32 = 1
+pub const WIN_NIM_DELETE: u32 = 2
+pub const WIN_NIF_MESSAGE: u32 = 1
+pub const WIN_NIF_ICON: u32 = 2
+pub const WIN_NIF_TIP: u32 = 4
+pub const WIN_NIF_INFO: u32 = 16
+pub const WIN_NIIF_INFO: u32 = 1
+pub const WIN_IMAGE_ICON: u32 = 1
+pub const WIN_LR_LOADFROMFILE: u32 = 16
+// Hidden message window + subclassed WndProc (user32).
+pub const WIN_HWND_MESSAGE: u64 = 18446744073709551613
+pub const WIN_GWLP_WNDPROC: i32 = -4
+pub const WIN_PM_REMOVE: u32 = 1
+pub const WIN_WM_DESTROY: u32 = 2
+/// Callback message Shell_NotifyIconW posts to the tray window
+/// (WM_USER + 0x11).
+pub const WIN_TRAY_CALLBACK_MESSAGE: u32 = 1041
+/// Title of the hidden tray message window.
+pub const WIN_TRAY_WINDOW_TITLE: str = "RafiqBloodTray"
+/// Title the activation path looks up to focus the main window.
+pub const WIN_MAIN_WINDOW_TITLE: str = "Rafiq"
+
+pub extern service WinSys {
+    // --- MCI audio (winmm) ---
+    @target(os = "windows")
+    fn mci_send_string(@ptr command: [u16], @ptr mut reply: [u16], reply_len: u32, hwnd: u64) -> u32 = "mciSendStringW"
+
+    @target(os = "windows")
+    fn mci_get_error_string(code: u32, @ptr mut buf: [u16], buf_len: u32) -> i32 = "mciGetErrorStringW"
+
+    // --- ShellExecute (shell32): open URL / reveal path ---
+    @target(os = "windows")
+    fn shell_execute(hwnd: u64, @ptr verb: [u16], @ptr file: [u16], @ptr params: Option<[u16]>, @ptr dir: Option<[u16]>, show: i32) -> u64 = "ShellExecuteW"
+
+    // --- Single instance (kernel32) ---
+    @target(os = "windows")
+    fn create_mutex(attrs: u64, initial_owner: i32, @ptr name: [u16]) -> u64 = "CreateMutexW"
+
+    // Existence probe for the single-instance mutex (R1.T8): a
+    // non-null handle from OpenMutexW proves another instance holds
+    // the named mutex. This replaces the unreliable
+    // CreateMutexW+GetLastError == ERROR_ALREADY_EXISTS check (the
+    // extern glue clobbers last error before it can be read back).
+    @target(os = "windows")
+    fn open_mutex(access: u32, inherit_handle: i32, @ptr name: [u16]) -> u64 = "OpenMutexW"
+
+    @target(os = "windows")
+    fn get_last_error() -> u32 = "GetLastError"
+
+    @target(os = "windows")
+    fn close_handle(handle: u64) -> i32 = "CloseHandle"
+
+    // --- Window focus for second instance (user32) ---
+    @target(os = "windows")
+    fn find_window(class_name: u64, @ptr window_title: [u16]) -> u64 = "FindWindowW"
+
+    // Class+optional-title lookup: the ui package window class is
+    // "BloodUiWindowClass" (verified live); title-only lookup proved
+    // unreliable for the running app's window, so focus tries the
+    // class first.
+    @target(os = "windows")
+    fn find_window_class(@ptr class_name: [u16], @ptr window_title: Option<[u16]>) -> u64 = "FindWindowW"
+
+    @target(os = "windows")
+    fn wait_for_single_object(handle: u64, milliseconds: u32) -> u32 = "WaitForSingleObject"
+
+    // Full module path of the running image. argv[0] in a built exe
+    // is only the module basename, which is useless for the updater
+    // pending-file path and autostart registration.
+    @target(os = "windows")
+    fn get_module_file_name(module: u64, @ptr mut buf: [u16], size: u32) -> u32 = "GetModuleFileNameW"
+
+    // Process current directory. MCI refuses relative paths (and
+    // forward-slash paths) for `open`, live-verified: the host
+    // absolutizes every audio source before sending the command.
+    @target(os = "windows")
+    fn get_current_directory(size: u32, @ptr mut buf: [u16]) -> u32 = "GetCurrentDirectoryW"
+
+
+    @target(os = "windows")
+    fn show_window(hwnd: u64, cmd_show: i32) -> i32 = "ShowWindow"
+
+    @target(os = "windows")
+    fn is_window(hwnd: u64) -> i32 = "IsWindow"
+
+    @target(os = "windows")
+    fn set_foreground_window(hwnd: u64) -> i32 = "SetForegroundWindow"
+
+    @target(os = "windows")
+    fn bring_window_to_top(hwnd: u64) -> i32 = "BringWindowToTop"
+
+    // --- Autostart registry (advapi32) ---
+    @target(os = "windows")
+    fn reg_open_key_ex(hkey: u64, @ptr subkey: [u16], options: u32, access: u32, mut out_key: u64) -> i32 = "RegOpenKeyExW"
+
+    @target(os = "windows")
+    fn reg_set_value_ex(hkey: u64, @ptr name: [u16], reserved: u32, ty: u32, @ptr data: [u16], data_len_bytes: u32) -> i32 = "RegSetValueExW"
+
+    @target(os = "windows")
+    fn reg_query_value_ex(hkey: u64, @ptr name: [u16], reserved: u64, mut ty: u32, @ptr mut data: [u16], mut data_len_bytes: u32) -> i32 = "RegQueryValueExW"
+
+    @target(os = "windows")
+    fn reg_delete_value(hkey: u64, @ptr name: [u16]) -> i32 = "RegDeleteValueW"
+
+    @target(os = "windows")
+    fn reg_close_key(hkey: u64) -> i32 = "RegCloseKey"
+
+    // --- Tray icon bindings (user32/shell32; see gap note) ---
+    @target(os = "windows")
+    fn load_image(instance: u64, @ptr path: [u16], ty: u32, cx: i32, cy: i32, flags: u32) -> u64 = "LoadImageW"
+
+    @target(os = "windows")
+    fn destroy_icon(icon: u64) -> i32 = "DestroyIcon"
+
+    @target(os = "windows")
+    fn shell_notify_icon(op: u32, mut data: NotifyIconDataW) -> i32 = "Shell_NotifyIconW"
+
+    // --- Hidden tray message window + WndProc subclass (user32) ---
+    @target(os = "windows")
+    fn get_module_handle(@ptr name: Option<[u16]>) -> u64 = "GetModuleHandleW"
+
+    @target(os = "windows")
+    fn create_window_ex(ex_style: u32, @ptr class_name: [u16], @ptr window_name: Option<[u16]>, style: u32, x: i32, y: i32, w: i32, h: i32, parent: u64, menu: u64, instance: u64, param: u64) -> u64 = "CreateWindowExW"
+
+    @target(os = "windows")
+    fn set_window_long_ptr(hwnd: u64, index: i32, value: i64) -> i64 = "SetWindowLongPtrW"
+
+    @target(os = "windows")
+    fn def_window_proc(hwnd: u64, message: u32, wparam: u64, lparam: i64) -> i64 = "DefWindowProcW"
+
+    @target(os = "windows")
+    fn peek_message(mut msg: Msg, hwnd: u64, first: u32, last: u32, remove: u32) -> i32 = "PeekMessageW"
+
+    @target(os = "windows")
+    fn translate_message(mut msg: Msg) -> i32 = "TranslateMessage"
+
+    @target(os = "windows")
+    fn dispatch_message(mut msg: Msg) -> i64 = "DispatchMessageW"
+
+    @target(os = "windows")
+    fn destroy_window(hwnd: u64) -> i32 = "DestroyWindow"
+
+    // Address of the Blood `@c_fn` WndProc (cfn.blood `CFn`): the symbol
+    // name is the exported C name of `rafiq_tray_wnd_proc` in
+    // notify_win.blood. The returned `CFn` crosses as one pointer word.
+    @target(os = "windows")
+    fn tray_wnd_proc_addr() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64> = "rafiq_tray_wnd_proc"
+}
+
+// --- Wide-string helpers (pure except the guarded sends below) ---
+
+// UTF-8 -> NUL-terminated UTF-16 buffer for Win32 W APIs.
+pub fn win_wide_z(s: str) -> Vec<u16> {
+    let units: Vec<u16> = std.utf16.utf8_to_utf16(s)
+    units.push(0)
+    units
+}
+
+// Zero-filled UTF-16 buffer of `count` code units (reply buffers).
+pub fn win_wide_buffer(count: u64) -> Vec<u16> {
+    let buf: Vec<u16> = Vec.new()
+    buf.reserve(count)
+    while buf.len() < count { buf.push(0) }
+    buf
+}
+
+// Decode a wide buffer up to the first NUL.
+pub fn win_decode_wide(units: [u16]) -> str {
+    let n: u64 = 0
+    while n < units.len() {
+        if units[n] == 0 { break }
+        n += 1
+    }
+    std.utf16.utf16_to_utf8_lossy(units[0..n])
+}
+
+// Full path of the running module image ("" when the OS call fails).
+// The composition root prefers this over argv[0], which carries only
+// the module basename in a built executable.
+pub fn win_current_exe_path() -> str needs { WinSys } {
+    let buf: Vec<u16> = win_wide_buffer(1024)
+    let n: u32 = WinSys.get_module_file_name(0, mut buf, 1024u32)
+    if n == 0 {
+        return ""
+    }
+    win_decode_wide(buf.view_of())
+}
+
+// Process current directory ("" when the OS call fails).
+pub fn win_current_dir() -> str needs { WinSys } {
+    let buf: Vec<u16> = win_wide_buffer(1024)
+    let n: u32 = WinSys.get_current_directory(1024u32, mut buf)
+    if n == 0 {
+        return ""
+    }
+    win_decode_wide(buf.view_of())
+}
+
+// Absolutize an audio source for MCI: backslash separators, joined
+// onto the current directory when not already drive-absolute or UNC.
+// MCI `open` rejects relative forward-slash paths (live-verified:
+// rc=275 for "assets/audio/adhan.mp3", rc=0 for the absolute form),
+// and content_base may legitimately be "." for dev launches.
+pub fn win_mci_absolute_path(source: str, current_dir: str) -> str {
+    let src: str = source.replace("/", "\\")
+    if src.starts_with("\\\\") || src.contains(":\\") {
+        return src
+    }
+    let dir: str = current_dir.replace("/", "\\")
+    if dir.trim().is_empty() {
+        return src
+    }
+    if dir.ends_with("\\") {
+        return "${dir}${src}"
+    }
+    "${dir}\\${src}"
+}
+
+// Send one MCI command; returns the reply string. A nonzero MCI code is
+// turned into a typed `Failed` carrying the OS error text from
+// `mciGetErrorStringW` (covers no-device / unsupported-codec cases).
+pub fn win_mci_send(command: str) -> str needs { WinSys } fails { HostError } {
+    if !(std.os.target() is .Windows) { fail .Unsupported { op: "mci_send" } }
+    let cmd: Vec<u16> = win_wide_z(command)
+    let reply: Vec<u16> = win_wide_buffer(256)
+    let rc: u32 = WinSys.mci_send_string(cmd.view_of(), mut reply, 256, 0)
+    if rc != 0 {
+        let errbuf: Vec<u16> = win_wide_buffer(256)
+        let ok: i32 = WinSys.mci_get_error_string(rc, mut errbuf, 256)
+        if ok != 0 {
+            let detail: str = win_decode_wide(errbuf.view_of())
+            if !detail.trim().is_empty() {
+                fail .Failed { message: detail }
+            }
+        }
+        fail .Failed { message: "MCI command failed ($rc)" }
+    }
+    win_decode_wide(reply.view_of())
+}
+
+pub fn win_mci_send_noreply(command: str) needs { WinSys } fails { HostError } {
+    if !(std.os.target() is .Windows) { fail .Unsupported { op: "mci_send" } }
+    let _ = win_mci_send(command)?
+}

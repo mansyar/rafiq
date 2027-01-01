@@ -1,0 +1,522 @@
+namespace rafiq.content;
+
+// Bundled-content loader (P3.T1): decodes the read-only assets under
+/// `assets/` into the Phase 2 domain types, validates them, and reports
+/// integrity problems as typed errors — never a panic/trap on bad input.
+///
+/// Asset layout (relative to the package root, passed to
+/// `load_bundled_content` as `base_dir`):
+///   assets/quran/quran.json            (114 surahs, 6236 ayahs, 3 translations)
+///   assets/cities.json                 (bundled city catalog)
+///   assets/daily/ayahs.json            (365 daily ayah refs)
+///   assets/daily/hadiths.json          (40 hadiths)
+///   assets/hijri-events/events.json    (8 Hijri observances)
+///   assets/hijri-events/content.json   (thematic content per observance)
+///
+/// Decode mirrors (the `*Json` structs) exist only because domain types
+/// carry no JSON derive; every value is converted into the domain type
+/// after validation, so the rest of the app only sees domain data.
+pub const QURAN_REL: str = "assets/quran/quran.json"
+pub const CITIES_REL: str = "assets/cities.json"
+pub const DAILY_AYAHS_REL: str = "assets/daily/ayahs.json"
+pub const DAILY_HADITHS_REL: str = "assets/daily/hadiths.json"
+pub const HIJRI_EVENTS_REL: str = "assets/hijri-events/events.json"
+pub const HIJRI_CONTENT_REL: str = "assets/hijri-events/content.json"
+
+/// Expected catalog sizes, enforced by `check_bundled_content`.
+pub const EXPECTED_SURAH_COUNT: u64 = 114u64
+pub const EXPECTED_AYAH_COUNT: u64 = 6236u64
+pub const EXPECTED_DAILY_AYAH_COUNT: u64 = 365u64
+pub const EXPECTED_HADITH_COUNT: u64 = 40u64
+pub const EXPECTED_HIJRI_EVENT_COUNT: u64 = 8u64
+
+pub enum ContentError {
+    MissingAsset { path: str },
+    MalformedAsset { path: str, detail: str },
+    InvalidContent { path: str, detail: str },
+}
+
+pub fn content_error_message(error: ContentError) -> str {
+    match error {
+        .MissingAsset { path } => "bundled asset is missing or unreadable: $path",
+        .MalformedAsset { path, detail } => "bundled asset $path is malformed: $detail",
+        .InvalidContent { path, detail } => "bundled asset $path failed validation: $detail",
+    }
+}
+
+fn fail_invalid(rel: str, detail: str) -> () fails { ContentError } {
+    fail ContentError.InvalidContent { path: rel.clone(), detail: detail.clone() }
+}
+
+fn to_surah_id(rel: str, value: u64) -> u8 fails { ContentError } {
+    if value < 1u64 || value > 114u64 {
+        fail_invalid(rel, "surah_id $value is outside 1-114")?
+    }
+    value.to_u8()
+}
+
+fn to_ayah_number(rel: str, surah_id: u8, value: u64) -> u16 fails { ContentError } {
+    let count: u16 = rafiq.domain.mushaf_surah_ayah_count(surah_id) ?? 0u16
+    if value < 1u64 || value > count.to_u64() {
+        fail_invalid(rel, "ayah_number $value is outside surah $surah_id")?
+    }
+    value.to_u16()
+}
+
+// ── JSON mirrors of the asset shapes ─────────────────────────────────────
+
+@derive(std.Json)
+priv struct AyahJson {
+    priv number: u64,
+    priv arabic: str,
+    priv sahih: str,
+    priv clear: str,
+    priv kemenag: str,
+}
+
+@derive(std.Json)
+priv struct SurahJson {
+    priv id: u64,
+    priv name_ar: str,
+    priv name_transliteration: str,
+    priv name_en: str,
+    priv name_id: str,
+    priv ayah_count: u64,
+    priv revelation_type: str,
+    priv ayahs: Vec<AyahJson>,
+}
+
+@derive(std.Json)
+priv struct QuranJson {
+    priv surahs: Vec<SurahJson>,
+}
+
+@derive(std.Json)
+priv struct CityJson {
+    priv id: str,
+    priv name: str,
+    priv country: str,
+    priv country_code: str,
+    priv latitude: f64,
+    priv longitude: f64,
+    priv timezone: str,
+}
+
+@derive(std.Json)
+priv struct AyahRefJson {
+    priv id: str,
+    priv surah_id: u64,
+    priv ayah_number: u64,
+}
+
+@derive(std.Json)
+priv struct HadithJson {
+    priv id: str,
+    priv arabic: str,
+    priv en: str,
+    priv id_translation: str,
+    priv source: str,
+}
+
+@derive(std.Json)
+priv struct HijriEventJson {
+    priv id: str,
+    priv hijri_month: u64,
+    priv hijri_day: u64,
+    priv estimated: bool,
+}
+
+@derive(std.Json)
+priv struct EventContentJson {
+    priv event_id: str,
+    priv ayah: AyahRefJson,
+    priv hadith: HadithJson,
+}
+
+@derive(std.Json)
+priv struct CitiesJson {
+    priv cities: Vec<CityJson>,
+}
+
+// ── Decoders: text -> validated domain values ────────────────────────────
+
+/// Decodes and validates the Quran asset: exactly 114 surahs in Mushaf
+/// order, per-surah counts matching the canonical counts, ayahs numbered
+/// sequentially from 1, Arabic text present.
+pub fn decode_quran_text(text: str) -> Vec<rafiq.domain.Surah> fails { ContentError } {
+    let file: QuranJson = try { std.json.decode(text)? } catch {
+        _ => fail ContentError.MalformedAsset { path: QURAN_REL, detail: "invalid JSON" },
+    }
+    if file.surahs.len() != EXPECTED_SURAH_COUNT {
+        fail_invalid(QURAN_REL, "expected 114 surahs, got ${file.surahs.len()}")?
+    }
+    let surahs: Vec<rafiq.domain.Surah> = Vec.new()
+    let total: u64 = 0u64
+    for si in 0u64..file.surahs.len() {
+        let raw = file.surahs[si].clone()
+        let sid: u8 = to_surah_id(QURAN_REL, raw.id)?
+        if sid.to_u64() != si + 1u64 {
+            fail_invalid(QURAN_REL, "surah id ${raw.id} is out of Mushaf order at index $si")?
+        }
+        let expected_count: u16 = rafiq.domain.mushaf_surah_ayah_count(sid) ?? 0u16
+        if raw.ayah_count != expected_count.to_u64() {
+            fail_invalid(QURAN_REL, "surah $sid ayah_count ${raw.ayah_count} != canonical $expected_count")?
+        }
+        if raw.ayahs.len() != raw.ayah_count {
+            fail_invalid(QURAN_REL, "surah $sid carries ${raw.ayahs.len()} ayahs but declares ${raw.ayah_count}")?
+        }
+        total = total + raw.ayah_count
+        let ayahs: Vec<rafiq.domain.Ayah> = Vec.new()
+        for ai in 0u64..raw.ayahs.len() {
+            let a = raw.ayahs[ai].clone()
+            if a.number != ai + 1u64 {
+                fail_invalid(QURAN_REL, "surah $sid ayah number ${a.number} is out of order at index $ai")?
+            }
+            if a.arabic.trim().is_empty() {
+                fail_invalid(QURAN_REL, "surah $sid ayah ${a.number} has empty Arabic text")?
+            }
+            ayahs.push(rafiq.domain.Ayah {
+                number: a.number.to_u16(),
+                arabic: a.arabic.clone(),
+                sahih: a.sahih.clone(),
+                clear: a.clear.clone(),
+                kemenag: a.kemenag.clone(),
+            })
+        }
+        surahs.push(rafiq.domain.Surah {
+            id: sid,
+            name_ar: raw.name_ar.clone(),
+            name_transliteration: raw.name_transliteration.clone(),
+            name_en: raw.name_en.clone(),
+            name_id: raw.name_id.clone(),
+            ayah_count: raw.ayah_count.to_u16(),
+            revelation_type: raw.revelation_type.clone(),
+            ayahs: move ayahs,
+        })
+    }
+    if total != EXPECTED_AYAH_COUNT {
+        fail_invalid(QURAN_REL, "expected 6236 ayahs in total, got $total")?
+    }
+    surahs
+}
+
+/// Decodes and validates the city catalog: non-empty, unique ids, finite
+/// in-range coordinates (domain rule), non-blank timezone names.
+/// The asset wraps the array as `{"cities": [...]}` when present as an
+/// object, or as a bare array; both shapes are accepted.
+pub fn decode_cities_text(text: str) -> Vec<rafiq.domain.City> fails { ContentError } {
+    let wrapped: Option<CitiesJson> = try { Option.Some(std.json.decode(text)?) } catch {
+        _ => Option.None,
+    }
+    let raws: Vec<CityJson> = match wrapped {
+        .Some(file) => move file.cities,
+        .None => {
+            let bare: Vec<CityJson> = try { std.json.decode(text)? } catch {
+                _ => fail ContentError.MalformedAsset { path: CITIES_REL, detail: "invalid JSON" },
+            }
+            move bare
+        }
+    }
+    if raws.is_empty() {
+        fail_invalid(CITIES_REL, "city catalog is empty")?
+    }
+    let cities: Vec<rafiq.domain.City> = Vec.new()
+    for ci in 0u64..raws.len() {
+        let raw = raws[ci].clone()
+        if raw.id.trim().is_empty() {
+            fail_invalid(CITIES_REL, "city at index $ci has an empty id")?
+        }
+        if raw.timezone.trim().is_empty() {
+            fail_invalid(CITIES_REL, "city ${raw.id} has an empty timezone")?
+        }
+        for prev in cities.view_of() {
+            if prev.id == raw.id {
+                fail_invalid(CITIES_REL, "duplicate city id ${raw.id}")?
+            }
+        }
+        let valid: bool = try { rafiq.domain.validate_city_coordinates(raw.latitude, raw.longitude)? } catch {
+            err => fail ContentError.InvalidContent { path: CITIES_REL, detail: "city ${raw.id}: ${rafiq.domain.location_error_message(err)}" },
+        }
+        if !valid {
+            fail_invalid(CITIES_REL, "city ${raw.id} has out-of-range coordinates")?
+        }
+        cities.push(rafiq.domain.City {
+            id: raw.id.clone(),
+            name: raw.name.clone(),
+            country: raw.country.clone(),
+            country_code: raw.country_code.clone(),
+            latitude: raw.latitude,
+            longitude: raw.longitude,
+            timezone: raw.timezone.clone(),
+        })
+    }
+    cities
+}
+
+fn ayah_ref_from_json(rel: str, raw: AyahRefJson) -> rafiq.domain.AyahRef fails { ContentError } {
+    let sid: u8 = to_surah_id(rel, raw.surah_id)?
+    let num: u16 = to_ayah_number(rel, sid, raw.ayah_number)?
+    rafiq.domain.AyahRef { id: raw.id.clone(), surah_id: sid, ayah_number: num }
+}
+
+/// Decodes and validates the daily ayah rotation catalog: non-empty,
+/// every reference resolves inside the canonical Mushaf ranges.
+pub fn decode_daily_ayahs_text(text: str) -> Vec<rafiq.domain.AyahRef> fails { ContentError } {
+    let raws: Vec<AyahRefJson> = try { std.json.decode(text)? } catch {
+        _ => fail ContentError.MalformedAsset { path: DAILY_AYAHS_REL, detail: "invalid JSON" },
+    }
+    if raws.is_empty() {
+        fail_invalid(DAILY_AYAHS_REL, "daily ayah catalog is empty")?
+    }
+    let out: Vec<rafiq.domain.AyahRef> = Vec.new()
+    for raw in raws.view_of() {
+        out.push(ayah_ref_from_json(DAILY_AYAHS_REL, raw.clone())?)
+    }
+    out
+}
+
+fn hadith_from_json(raw: HadithJson) -> rafiq.domain.Hadith {
+    rafiq.domain.Hadith {
+        id: raw.id.clone(),
+        arabic: raw.arabic.clone(),
+        en: raw.en.clone(),
+        id_translation: raw.id_translation.clone(),
+        source: raw.source.clone(),
+    }
+}
+
+/// Decodes and validates the hadith catalog: non-empty ids and Arabic.
+pub fn decode_hadiths_text(text: str) -> Vec<rafiq.domain.Hadith> fails { ContentError } {
+    let raws: Vec<HadithJson> = try { std.json.decode(text)? } catch {
+        _ => fail ContentError.MalformedAsset { path: DAILY_HADITHS_REL, detail: "invalid JSON" },
+    }
+    if raws.is_empty() {
+        fail_invalid(DAILY_HADITHS_REL, "hadith catalog is empty")?
+    }
+    let out: Vec<rafiq.domain.Hadith> = Vec.new()
+    for raw in raws.view_of() {
+        if raw.id.trim().is_empty() || raw.arabic.trim().is_empty() {
+            fail_invalid(DAILY_HADITHS_REL, "hadith with empty id or Arabic text")?
+        }
+        out.push(hadith_from_json(raw.clone()))
+    }
+    out
+}
+
+/// Decodes and validates the Hijri observance definitions: non-empty,
+/// unique ids, month 1-12 and day 1-30.
+pub fn decode_hijri_events_text(text: str) -> Vec<rafiq.domain.HijriEventDef> fails { ContentError } {
+    let raws: Vec<HijriEventJson> = try { std.json.decode(text)? } catch {
+        _ => fail ContentError.MalformedAsset { path: HIJRI_EVENTS_REL, detail: "invalid JSON" },
+    }
+    if raws.is_empty() {
+        fail_invalid(HIJRI_EVENTS_REL, "hijri event catalog is empty")?
+    }
+    let out: Vec<rafiq.domain.HijriEventDef> = Vec.new()
+    for raw in raws.view_of() {
+        if raw.id.trim().is_empty() {
+            fail_invalid(HIJRI_EVENTS_REL, "hijri event with empty id")?
+        }
+        if raw.hijri_month < 1u64 || raw.hijri_month > 12u64 {
+            fail_invalid(HIJRI_EVENTS_REL, "event ${raw.id} month ${raw.hijri_month} is outside 1-12")?
+        }
+        if raw.hijri_day < 1u64 || raw.hijri_day > 30u64 {
+            fail_invalid(HIJRI_EVENTS_REL, "event ${raw.id} day ${raw.hijri_day} is outside 1-30")?
+        }
+        for prev in out.view_of() {
+            if prev.id == raw.id {
+                fail_invalid(HIJRI_EVENTS_REL, "duplicate hijri event id ${raw.id}")?
+            }
+        }
+        out.push(rafiq.domain.HijriEventDef {
+            id: raw.id.clone(),
+            hijri_month: raw.hijri_month.to_u8(),
+            hijri_day: raw.hijri_day.to_u8(),
+            estimated: raw.estimated,
+        })
+    }
+    out
+}
+
+/// Decodes and validates the per-observance thematic content: non-empty,
+/// ayah references in range, hadith text present.
+pub fn decode_event_contents_text(text: str) -> Vec<rafiq.domain.EventContentDef> fails { ContentError } {
+    let raws: Vec<EventContentJson> = try { std.json.decode(text)? } catch {
+        _ => fail ContentError.MalformedAsset { path: HIJRI_CONTENT_REL, detail: "invalid JSON" },
+    }
+    if raws.is_empty() {
+        fail_invalid(HIJRI_CONTENT_REL, "hijri event content catalog is empty")?
+    }
+    let out: Vec<rafiq.domain.EventContentDef> = Vec.new()
+    for raw in raws.view_of() {
+        if raw.event_id.trim().is_empty() {
+            fail_invalid(HIJRI_CONTENT_REL, "event content with empty event_id")?
+        }
+        if raw.hadith.id.trim().is_empty() || raw.hadith.arabic.trim().is_empty() {
+            fail_invalid(HIJRI_CONTENT_REL, "event ${raw.event_id} has an incomplete hadith")?
+        }
+        out.push(rafiq.domain.EventContentDef {
+            event_id: raw.event_id.clone(),
+            ayah: ayah_ref_from_json(HIJRI_CONTENT_REL, raw.ayah.clone())?,
+            hadith: hadith_from_json(raw.hadith.clone()),
+        })
+    }
+    out
+}
+
+// ── Whole-bundle loading and the UI-facing integrity check ───────────────
+
+pub struct BundledContent {
+    pub quran: Vec<rafiq.domain.Surah>,
+    pub cities: Vec<rafiq.domain.City>,
+    pub daily_ayahs: Vec<rafiq.domain.AyahRef>,
+    pub hadiths: Vec<rafiq.domain.Hadith>,
+    pub hijri_events: Vec<rafiq.domain.HijriEventDef>,
+    pub event_contents: Vec<rafiq.domain.EventContentDef>,
+}
+
+/// Summary of a content integrity check, for the UI's startup/self-check
+/// surface. `ok` is true exactly when `problems` is empty.
+pub struct ContentReport {
+    pub ok: bool,
+    pub surah_count: u64,
+    pub ayah_count: u64,
+    pub city_count: u64,
+    pub daily_ayah_count: u64,
+    pub hadith_count: u64,
+    pub hijri_event_count: u64,
+    pub event_content_count: u64,
+    pub problems: Vec<str>,
+}
+
+fn read_asset(base_dir: str, rel: str) -> str needs { std.sys.Fs } fails { ContentError } {
+    let path: str = std.path.join(base_dir, rel)
+    try { std.sys.Fs.read_text(path.clone())? } catch {
+        std.sys.IoError { .. } => fail ContentError.MissingAsset { path: path },
+        _ => fail ContentError.MalformedAsset { path: path, detail: "asset is not valid UTF-8" },
+    }
+}
+
+/// Loads and validates every bundled asset under `base_dir` (the package
+/// root, e.g. `"."` at runtime). Any missing, malformed, or invalid asset
+/// fails with a typed `ContentError` naming the offending file.
+pub fn load_bundled_content(base_dir: str) -> BundledContent needs { std.sys.Fs } fails { ContentError } {
+    let quran: Vec<rafiq.domain.Surah> = decode_quran_text(read_asset(base_dir, QURAN_REL)?)?
+    let cities: Vec<rafiq.domain.City> = decode_cities_text(read_asset(base_dir, CITIES_REL)?)?
+    let daily_ayahs: Vec<rafiq.domain.AyahRef> = decode_daily_ayahs_text(read_asset(base_dir, DAILY_AYAHS_REL)?)?
+    let hadiths: Vec<rafiq.domain.Hadith> = decode_hadiths_text(read_asset(base_dir, DAILY_HADITHS_REL)?)?
+    let hijri_events: Vec<rafiq.domain.HijriEventDef> = decode_hijri_events_text(read_asset(base_dir, HIJRI_EVENTS_REL)?)?
+    let event_contents: Vec<rafiq.domain.EventContentDef> = decode_event_contents_text(read_asset(base_dir, HIJRI_CONTENT_REL)?)?
+    BundledContent {
+        quran: move quran,
+        cities: move cities,
+        daily_ayahs: move daily_ayahs,
+        hadiths: move hadiths,
+        hijri_events: move hijri_events,
+        event_contents: move event_contents,
+    }
+}
+
+/// Relative path of the bundled adhan audio asset (R1.T4). The file is
+/// a byte-exact copy of `src/assets/audio/adhan.mp3` (CC0, see
+/// `assets/ATTRIBUTION.md`); it is validated separately from the JSON
+/// catalogs because it is binary, not text.
+pub const ADHAN_REL: str = "assets/audio/adhan.mp3"
+
+/// Minimum plausible size for the bundled adhan MP3: the real asset is
+/// ~2.4 MB, so anything smaller is a truncated or placeholder file and
+/// must surface as unavailable instead of failing obscurely at open.
+pub const ADHAN_MIN_BYTES: u64 = 1024u64
+
+/// True when the bundled adhan asset exists under `base_dir` and is at
+/// least `ADHAN_MIN_BYTES` long. Never fails: any IO error is simply
+/// "not ok", letting the caller surface availability in the UI.
+pub fn adhan_asset_ok(base_dir: str) -> bool needs { std.sys.Fs } {
+    let path: str = std.path.join(base_dir, ADHAN_REL)
+    let present: bool = try { std.sys.Fs.exists(path.clone())? } catch { _err => false }
+    if !present {
+        return false
+    }
+    let bytes: Vec<u8> = try { std.sys.Fs.read(path.clone())? } catch { _err => return false }
+    bytes.len() >= ADHAN_MIN_BYTES
+}
+
+/// Pure integrity check over already-loaded content: expected catalog
+/// sizes plus cross-references (daily refs and event contents resolve
+/// against the Quran and the event list). Never fails; problems are
+/// collected into the report so a UI can show them all at once.
+pub fn check_bundled_content(content: BundledContent) -> ContentReport {
+    let problems: Vec<str> = Vec.new()
+    let ayah_total: u64 = 0u64
+    for surah in content.quran.view_of() {
+        ayah_total = ayah_total + surah.ayah_count.to_u64()
+    }
+    if content.quran.len() != EXPECTED_SURAH_COUNT {
+        problems.push("expected 114 surahs, got ${content.quran.len()}")
+    }
+    if ayah_total != EXPECTED_AYAH_COUNT {
+        problems.push("expected 6236 ayahs, got $ayah_total")
+    }
+    if content.cities.is_empty() {
+        problems.push("city catalog is empty")
+    }
+    if content.daily_ayahs.len() != EXPECTED_DAILY_AYAH_COUNT {
+        problems.push("expected 365 daily ayahs, got ${content.daily_ayahs.len()}")
+    }
+    if content.hadiths.len() != EXPECTED_HADITH_COUNT {
+        problems.push("expected 40 hadiths, got ${content.hadiths.len()}")
+    }
+    if content.hijri_events.len() != EXPECTED_HIJRI_EVENT_COUNT {
+        problems.push("expected 8 hijri events, got ${content.hijri_events.len()}")
+    }
+    if content.event_contents.len() != EXPECTED_HIJRI_EVENT_COUNT {
+        problems.push("expected 8 hijri event contents, got ${content.event_contents.len()}")
+    }
+    for cref in content.daily_ayahs.view_of() {
+        let found_count: u16 = 0u16
+        for surah in content.quran.view_of() {
+            if surah.id == cref.surah_id { found_count = surah.ayah_count }
+        }
+        if found_count == 0u16 {
+            problems.push("daily ayah ${cref.id} points at missing surah ${cref.surah_id}")
+        } else if cref.ayah_number > found_count {
+            problems.push("daily ayah ${cref.id} points past surah ${cref.surah_id}")
+        }
+    }
+    for ec in content.event_contents.view_of() {
+        let known: bool = false
+        for event in content.hijri_events.view_of() {
+            if event.id == ec.event_id { known = true }
+        }
+        if !known {
+            problems.push("event content references unknown event ${ec.event_id}")
+        }
+        let found_count: u16 = 0u16
+        for surah in content.quran.view_of() {
+            if surah.id == ec.ayah.surah_id { found_count = surah.ayah_count }
+        }
+        if found_count == 0u16 {
+            problems.push("event ${ec.event_id} ayah points at missing surah ${ec.ayah.surah_id}")
+        } else if ec.ayah.ayah_number > found_count {
+            problems.push("event ${ec.event_id} ayah points past surah ${ec.ayah.surah_id}")
+        }
+    }
+    let ok: bool = problems.is_empty()
+    ContentReport {
+        ok: ok,
+        surah_count: content.quran.len(),
+        ayah_count: ayah_total,
+        city_count: content.cities.len(),
+        daily_ayah_count: content.daily_ayahs.len(),
+        hadith_count: content.hadiths.len(),
+        hijri_event_count: content.hijri_events.len(),
+        event_content_count: content.event_contents.len(),
+        problems: move problems,
+    }
+}
+
+/// Convenience for the UI startup path: load from `base_dir` and run the
+/// integrity check in one call.
+pub fn load_and_check(base_dir: str) -> ContentReport needs { std.sys.Fs } fails { ContentError } {
+    check_bundled_content(load_bundled_content(base_dir)?)
+}

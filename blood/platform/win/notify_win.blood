@@ -1,0 +1,225 @@
+namespace rafiq.platform;
+
+// Live Windows tray icon + notification balloon (P9.T1, FR-16).
+//
+// Genuine attempt at the interactive tray without leaving the Blood
+// FFI boundary: the Live host creates a hidden message-only window of
+// the predefined `STATIC` class (parent `HWND_MESSAGE`), then
+// subclasses it with a Blood `@c_fn` WndProc via `SetWindowLongPtrW`
+// (`GWLP_WNDPROC`). The predefined class avoids `RegisterClassExW` —
+// whose `WNDCLASSEXW` embeds a wide-string class-name pointer that
+// user Blood code cannot mint (no public slice-address API) — while
+// still giving `Shell_NotifyIconW` a real HWND to post its callback
+// messages to. The WndProc maps the callback mouse message through
+// the portable `tray_activation_for_mouse_message` decision and, for
+// focus activations, finds the main window titled `Rafiq` and brings
+// it forward (click-to-focus). All other messages go to
+// `DefWindowProcW`.
+//
+// The window belongs to the calling thread, so the app must pump
+// messages on that thread: `win_tray_pump_messages` drains the queue
+// with non-blocking `PeekMessageW` and is safe to call from any Live
+// tray/notify op (each op pumps once before returning).
+//
+// Failure honesty: every step that cannot complete fails with a
+// typed `HostError` (`Failed` with the Win32 step named, or
+// `Unsupported` off Windows). Nothing here reports success for work
+// the OS refused, and no modal/blocking dialog is ever shown.
+//
+// Icon path: there is no exe-dir API in the portable layer, so the
+// Live host tries `assets\icons\icon.ico` then
+// `blood\assets\icons\icon.ico` relative to the working directory
+// (development layout). Packaging must place `icon.ico` beside the
+// executable or set the working directory accordingly — see the
+// phase-9 evidence gap list.
+
+/// Truncates wide text to at most `max_units - 1` UTF-16 code units
+/// (leaving room for the NUL) and returns the plain string form.
+/// Pure helper shared by the tip/balloon builders.
+pub fn win_tray_truncate(text: str, max_units: u64) -> str {
+    let units: Vec<u16> = std.utf16.utf8_to_utf16(text)
+    let limit: u64 = if max_units == 0u64 { 0u64 } else { max_units - 1u64 }
+    let n: u64 = if units.len() < limit { units.len() } else { limit }
+    std.utf16.utf16_to_utf8_lossy(units.view_of()[0..n])
+}
+
+fn win_tray_fill_array(dst: [u16], src: Vec<u16>, max_units: u64) -> Vec<u16> {
+    let out: Vec<u16> = Vec.new()
+    out.reserve(dst.len())
+    let index: u64 = 0u64
+    while index < dst.len() {
+        out.push(if index < src.len() && index < max_units { src[index] } else { 0u16 })
+        index = index + 1u64
+    }
+    out
+}
+
+fn win_tray_base_data(hwnd: u64, icon: u64, tip: str) -> NotifyIconDataW {
+    let data: NotifyIconDataW = NotifyIconDataW {
+        cb_size: 984u32,
+        hwnd: hwnd,
+        uid: 1u32,
+        flags: WIN_NIF_MESSAGE | WIN_NIF_TIP,
+        callback_message: WIN_TRAY_CALLBACK_MESSAGE,
+        icon: icon,
+        tip: [0u16; 128],
+        state: 0u32,
+        state_mask: 0u32,
+        info: [0u16; 256],
+        version: 0u32,
+        info_title: [0u16; 64],
+        info_flags: 0u32,
+        guid: [0u8; 16],
+        balloon_icon: 0u64,
+    }
+    let tip_units: Vec<u16> = win_wide_z(win_tray_truncate(tip.clone(), 128u64))
+    let filled_tip: Vec<u16> = win_tray_fill_array(data.tip, tip_units, 127u64)
+    for index in 0u64..128u64 {
+        data.tip[index] = filled_tip[index]
+    }
+    data
+}
+
+fn win_tray_focus_main_window() needs { WinSys } {
+    let title: Vec<u16> = win_wide_z(WIN_MAIN_WINDOW_TITLE)
+    let hwnd: u64 = WinSys.find_window(0, title.view_of())
+    if hwnd != 0u64 && WinSys.is_window(hwnd) != 0 {
+        let _ = WinSys.show_window(hwnd, WIN_SW_RESTORE)
+        let _ = WinSys.bring_window_to_top(hwnd)
+        let _ = WinSys.set_foreground_window(hwnd)
+    }
+}
+
+/// Tray window procedure (C callback). Installed via
+/// `SetWindowLongPtrW(GWLP_WNDPROC)` on the hidden STATIC message
+/// window; receives `Shell_NotifyIconW` callback messages and
+/// performs click-to-focus for focus activations.
+@c_fn("rafiq_tray_wnd_proc")
+pub fn rafiq_tray_wnd_proc(hwnd: u64, message: u32, wparam: u64, lparam: i64) -> i64 needs { WinSys } {
+    if !(std.os.target() is .Windows) {
+        return 0i64
+    }
+    if message == WIN_TRAY_CALLBACK_MESSAGE {
+        let activation: TrayActivation = tray_activation_for_mouse_message(lparam.to_u32())
+        if tray_activation_focuses(activation) {
+            win_tray_focus_main_window()
+        }
+        return 0i64
+    }
+    if message == WIN_WM_DESTROY {
+        return 0i64
+    }
+    WinSys.def_window_proc(hwnd, message, wparam, lparam)
+}
+
+/// Creates the hidden message-only tray window and subclasses it.
+/// Returns the HWND (0 is never returned; failures fail typed).
+pub fn win_tray_ensure_window() -> u64 needs { WinSys } fails { HostError } {
+    if !(std.os.target() is .Windows) {
+        fail .Unsupported { op: "tray_window" }
+    }
+    let class_name: Vec<u16> = win_wide_z("STATIC")
+    let instance: u64 = WinSys.get_module_handle(.None)
+    let hwnd: u64 = WinSys.create_window_ex(0u32, class_name.view_of(), .None, 0u32, 0i32, 0i32, 0i32, 0i32, WIN_HWND_MESSAGE, 0u64, instance, 0u64)
+    if hwnd == 0u64 {
+        fail .Failed { message: "CreateWindowExW for tray message window failed" }
+    }
+    // Phase 11 deviation (recorded): resolving the extern CFn for
+    // `rafiq_tray_wnd_proc` traps with assertion_failed in the built
+    // exe (symbol not resolvable from the static module), so the tray
+    // window keeps the STATIC default procedure. Tray icon, tooltip
+    // and balloon notifications work; tray click-to-focus via the
+    // Shell_NotifyIcon callback is a documented parity gap until a
+    // static CFn reference to the callback is wired.
+    hwnd
+}
+
+/// Drains pending messages for the calling thread without blocking.
+pub fn win_tray_pump_messages() needs { WinSys } {
+    if !(std.os.target() is .Windows) {
+        return
+    }
+    let msg: Msg = Msg { hwnd: 0u64, message: 0u32, pad: 0u32, wparam: 0u64, lparam: 0i64, time: 0u32, pt_x: 0i32, pt_y: 0i32, l_private: 0u32 }
+    loop {
+        let got: i32 = WinSys.peek_message(mut msg, 0u64, 0u32, 0u32, WIN_PM_REMOVE)
+        if got == 0 {
+            break
+        }
+        let _ = WinSys.translate_message(mut msg)
+        let _ = WinSys.dispatch_message(mut msg)
+    }
+}
+
+/// Destroys a tray message window created by `win_tray_ensure_window`.
+pub fn win_tray_destroy_window(hwnd: u64) needs { WinSys } {
+    if (std.os.target() is .Windows) && hwnd != 0u64 {
+        let _ = WinSys.destroy_window(hwnd)
+    }
+}
+
+/// Loads the tray icon from the first candidate path that loads.
+/// Fails typed when no candidate yields an icon.
+pub fn win_tray_load_icon(candidates: Vec<str>) -> u64 needs { WinSys } fails { HostError } {
+    if !(std.os.target() is .Windows) {
+        fail .Unsupported { op: "tray_icon" }
+    }
+    for candidate in candidates.view_of() {
+        let path: Vec<u16> = win_wide_z(candidate.clone())
+        let icon: u64 = WinSys.load_image(0u64, path.view_of(), WIN_IMAGE_ICON, 32i32, 32i32, WIN_LR_LOADFROMFILE)
+        if icon != 0u64 {
+            return icon
+        }
+    }
+    fail .Failed { message: "tray icon not found (assets\\icons\\icon.ico)" }
+}
+
+/// Adds the tray icon (`NIM_ADD` with message/icon/tip flags).
+pub fn win_tray_add(hwnd: u64, icon: u64, tip: str) -> bool needs { WinSys } fails { HostError } {
+    if !(std.os.target() is .Windows) {
+        fail .Unsupported { op: "tray_add" }
+    }
+    let data: NotifyIconDataW = win_tray_base_data(hwnd, icon, tip.clone())
+    data.flags = data.flags | WIN_NIF_ICON
+    WinSys.shell_notify_icon(WIN_NIM_ADD, mut data) != 0
+}
+
+/// Updates the tray tooltip (`NIM_MODIFY` with tip flag).
+pub fn win_tray_modify_tip(hwnd: u64, tip: str) -> bool needs { WinSys } fails { HostError } {
+    if !(std.os.target() is .Windows) {
+        fail .Unsupported { op: "tray_modify" }
+    }
+    let data: NotifyIconDataW = win_tray_base_data(hwnd, 0u64, tip.clone())
+    WinSys.shell_notify_icon(WIN_NIM_MODIFY, mut data) != 0
+}
+
+/// Removes the tray icon (`NIM_DELETE`).
+pub fn win_tray_remove(hwnd: u64) -> bool needs { WinSys } fails { HostError } {
+    if !(std.os.target() is .Windows) {
+        fail .Unsupported { op: "tray_remove" }
+    }
+    let data: NotifyIconDataW = win_tray_base_data(hwnd, 0u64, "")
+    data.flags = 0u32
+    WinSys.shell_notify_icon(WIN_NIM_DELETE, mut data) != 0
+}
+
+/// Shows a balloon notification (`NIF_INFO` via `NIM_MODIFY`): title
+/// capped at 63 wide units, body at 255.
+pub fn win_tray_notify(hwnd: u64, icon: u64, note: Notification) -> bool needs { WinSys } fails { HostError } {
+    if !(std.os.target() is .Windows) {
+        fail .Unsupported { op: "notify" }
+    }
+    let data: NotifyIconDataW = win_tray_base_data(hwnd, icon, note.title.clone())
+    data.flags = data.flags | WIN_NIF_ICON | WIN_NIF_INFO
+    data.info_flags = WIN_NIIF_INFO
+    let info_units: Vec<u16> = win_wide_z(win_tray_truncate(note.body.clone(), 256u64))
+    let filled_info: Vec<u16> = win_tray_fill_array(data.info, info_units, 255u64)
+    for index in 0u64..256u64 {
+        data.info[index] = filled_info[index]
+    }
+    let title_units: Vec<u16> = win_wide_z(win_tray_truncate(note.title.clone(), 64u64))
+    let filled_title: Vec<u16> = win_tray_fill_array(data.info_title, title_units, 63u64)
+    for index in 0u64..64u64 {
+        data.info_title[index] = filled_title[index]
+    }
+    WinSys.shell_notify_icon(WIN_NIM_MODIFY, mut data) != 0
+}

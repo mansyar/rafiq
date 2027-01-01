@@ -1,0 +1,147 @@
+namespace rafiq.ui.phase6_tests
+
+// Phase 6 integration journey (AC-3/AC-5/AC-7): list -> reader ->
+// bookmark + note -> search -> jump -> Today Continue reading, plus
+// EN/ID rendering of the Quran screens and catalog parity for the new
+// strings.
+
+fn content_key(id: str) -> ui.Id {
+    ui.key("root").child("main").child("content").child(id)
+}
+
+fn quran_app() -> rafiq.ui.shell.AppState {
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    app.screen = rafiq.ui.shell.Screen.QuranList
+    app.onboarded = true
+    app.loc_label = "Jakarta, Indonesia"
+    app.loc_lat = -6.2088
+    app.loc_lng = 106.8456
+    app
+}
+
+test "journey list to reader bookmark search jump and continue" {
+    provide { std.sys.Host } {
+        let content: rafiq.content.BundledContent = rafiq.content.load_bundled_content(".")?
+        let app: rafiq.ui.shell.AppState = quran_app()
+        app.quran_surahs = content.quran
+        let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+        let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+        // List -> open Al-Baqarah in the reader.
+        assert rafiq.ui.harness.node_exists(h, content_key("surah_2").child("open"))
+        rafiq.ui.harness.activate(mut h, content_key("surah_2").child("open"))
+        assert h.app.screen == rafiq.ui.shell.Screen.QuranReader
+        assert h.app.reader_surah == 2u64
+        assert h.app.reader_ayah == 1u64
+        // Jump deep into the surah (windowed), bookmark it with a note.
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 255u64 })
+        assert rafiq.ui.harness.node_exists(h, content_key("ayah_255").child("ayah_255"))
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderAddBookmark)
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderBookmarkNoteQuery("journey note"))
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSaveBookmarkNote)
+        let bookmark: Option<rafiq.domain.QuranBookmark> = rafiq.domain.get_bookmark(h.app.notes.clone(), 2u8, 255u16)
+        assert bookmark.is_some()
+        // Back to the list, full-text search, activate the first hit.
+        let t0: i64 = h.app.sim_now_secs
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.QuranList))
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranSearchQuery("Merciful"))
+        assert h.app.quran_search_result.total_matches > 0u64
+        assert rafiq.ui.harness.node_exists(h, content_key("search_result_1_1").child("open"))
+        assert rafiq.ui.harness.speak(h, content_key("search_result_1_1").child("field_rowwad")).contains("Merciful")
+        rafiq.ui.harness.activate(mut h, content_key("search_result_1_1").child("open"))
+        assert h.app.screen == rafiq.ui.shell.Screen.QuranReader
+        assert h.app.reader_surah == 1u64
+        assert h.app.reader_ayah == 1u64
+        // Read somewhere later in simulated time, then Continue resumes it.
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetSimNow(t0 + 7200i64))
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 255u64 })
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.Today))
+        assert rafiq.ui.harness.node_exists(h, content_key("today_continue"))
+        assert rafiq.ui.harness.speak(h, content_key("today_continue")).contains("2:255")
+        rafiq.ui.harness.activate(mut h, content_key("today_continue"))
+        assert h.app.screen == rafiq.ui.shell.Screen.QuranReader
+        assert h.app.reader_surah == 2u64
+        assert h.app.reader_ayah == 255u64
+        // The bookmark survived the whole journey.
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.QuranBookmarks))
+        assert rafiq.ui.harness.node_exists(h, content_key("bookmark_2_255").child("open"))
+        assert rafiq.ui.harness.speak(h, content_key("bookmark_2_255").child("saved_note")).contains("journey note")
+    }
+}
+
+test "today hides continue reading until progress exists" {
+    let app: rafiq.ui.shell.AppState = quran_app()
+    app.screen = rafiq.ui.shell.Screen.Today
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert !rafiq.ui.harness.node_exists(h, content_key("today_continue"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 255u64 })
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.Today))
+    assert rafiq.ui.harness.node_exists(h, content_key("today_continue"))
+    assert rafiq.ui.harness.speak(h, content_key("today_continue")).contains("2:255")
+}
+
+test "quran screens render in indonesian with localized strings" {
+    provide { std.sys.Host } {
+        let content: rafiq.content.BundledContent = rafiq.content.load_bundled_content(".")?
+        let app: rafiq.ui.shell.AppState = quran_app()
+        app.quran_surahs = content.quran
+        let surah1: rafiq.domain.Surah = rafiq.domain.find_surah(app.quran_surahs.clone(), 1u8) ?? app.quran_surahs[0].clone()
+        let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+        let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
+        let c_id: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.Id)
+        assert rafiq.ui.harness.speak(h, content_key("quran_search_title")).contains(c_id.quran_search_title.clone())
+        assert rafiq.ui.harness.speak(h, content_key("surah_1").child("open")).contains(surah1.name_id.clone())
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 1u64, ayah: 1u64 })
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.QuranReader))
+        assert rafiq.ui.harness.speak(h, content_key("reader_surah_title")).contains(surah1.name_id.clone())
+        assert rafiq.ui.harness.speak(h, content_key("reader_translation_switcher").child("translation_sahih")).contains(c_id.reader_translation_rowwad.clone())
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.QuranBookmarks))
+        assert rafiq.ui.harness.speak(h, content_key("bookmarks_empty")).contains(c_id.bookmarks_empty.clone())
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetLocale(rafiq.ui.i18n.Locale.En))
+        let c_en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+        assert rafiq.ui.harness.speak(h, content_key("bookmarks_empty")).contains(c_en.bookmarks_empty.clone())
+    }
+}
+
+test "new quran catalog keys exist in english and indonesian" {
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let id: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.Id)
+    let en_entries: Vec<(str, str)> = rafiq.ui.i18n.catalog_entries(en.clone())
+    let id_entries: Vec<(str, str)> = rafiq.ui.i18n.catalog_entries(id.clone())
+    assert en_entries.len() == id_entries.len()
+    assert en_entries.len() == rafiq.ui.i18n.catalog_keys().len()
+    let ix: u64 = 0u64
+    while ix < en_entries.len() {
+        assert en_entries[ix].0 == id_entries[ix].0
+        assert !en_entries[ix].1.is_empty()
+        assert !id_entries[ix].1.is_empty()
+        ix = ix + 1u64
+    }
+    assert rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, "reader_jump_back") == en.reader_jump_back
+    assert rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.Id, "reader_jump_back") == id.reader_jump_back
+    assert rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, "quran_search_title") == en.quran_search_title
+    assert rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.Id, "bookmarks_empty") == id.bookmarks_empty
+}
+
+test "search typing then leaving the field restores shortcuts" {
+    provide { std.sys.Host } {
+        let content: rafiq.content.BundledContent = rafiq.content.load_bundled_content(".")?
+        let app: rafiq.ui.shell.AppState = quran_app()
+        app.quran_surahs = content.quran
+        let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+        let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranSearchQuery("mercy"))
+        assert h.app.text_editing
+        rafiq.ui.harness.press_key(mut h, ui.KeyIn.Char { ch: 63u32 }, ui.Mods { shift: true })
+        assert !h.app.shortcuts_open
+        rafiq.ui.harness.press_key(mut h, ui.KeyIn.Escape, ui.Mods {})
+        assert !h.app.shortcuts_open
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranJumpTo { surah: 1u64, ayah: 1u64 })
+        assert !h.app.text_editing
+        rafiq.ui.harness.press_key(mut h, ui.KeyIn.Char { ch: 63u32 }, ui.Mods { shift: true })
+        assert h.app.shortcuts_open
+        rafiq.ui.harness.press_key(mut h, ui.KeyIn.Escape, ui.Mods {})
+        assert !h.app.shortcuts_open
+    }
+}

@@ -1,0 +1,83 @@
+{
+  "source": "crates/rafiq-core/src/storage/backup.rs (tests) — Tauri v1 envelope shape kept as the reference for the Blood backup format (Phase 8 decides the Blood schema; the checksum rule carries over)",
+  "format": "rafiq.backup",
+  "format_version": 1,
+  "app_version_note": "app_version is the exporting app's version string (Tauri app: CARGO_PKG_VERSION)",
+  "tauri_schema_version": 4,
+  "checksum_rule": "payload_sha256 = lowercase-hex SHA-256 over the canonical JSON encoding of the data value: serde_json::to_vec with object keys in sorted order at every level, no whitespace (backup.rs payload_checksum)",
+  "seeded_example": {
+    "exported_at": "2026-12-04T10:00:00Z",
+    "counts": {
+      "meta": 1,
+      "settings": 1,
+      "prayer_log": 1,
+      "recitation": 1,
+      "quran_bookmarks": 1,
+      "quran_surah_notes": 1,
+      "quran_progress": 1
+    },
+    "data": {
+      "meta": [{ "id": 1, "schema_version": 4 }],
+      "settings": [{ "key": "theme", "value": "night" }],
+      "prayer_log": [
+        {
+          "id": 1,
+          "log_date": "2026-12-01",
+          "prayer": "fajr",
+          "logged_at": "2026-12-01T04:30:00Z",
+          "status": "on_time"
+        }
+      ],
+      "recitation": [
+        {
+          "global_ayah": 1,
+          "file_path": "recitation/1.mp3",
+          "size_bytes": 146830,
+          "fetched_at": "2026-12-01T12:00:00Z"
+        }
+      ],
+      "quran_bookmarks": [
+        {
+          "surah_id": 1,
+          "ayah_number": 1,
+          "note": "Bismillah",
+          "created_at": "2026-12-01T00:00:00Z",
+          "updated_at": "2026-12-01T00:00:00Z"
+        }
+      ],
+      "quran_surah_notes": [
+        {
+          "surah_id": 1,
+          "note": "Al-Fatiha",
+          "updated_at": "2026-12-01T00:00:00Z"
+        }
+      ],
+      "quran_progress": [
+        {
+          "surah_id": 1,
+          "last_ayah": 3,
+          "updated_at": "2026-12-01T00:00:00Z"
+        }
+      ]
+    },
+    "canonical_data_json": "{\"meta\":[{\"id\":1,\"schema_version\":4}],\"prayer_log\":[{\"id\":1,\"log_date\":\"2026-12-01\",\"logged_at\":\"2026-12-01T04:30:00Z\",\"prayer\":\"fajr\",\"status\":\"on_time\"}],\"quran_bookmarks\":[{\"ayah_number\":1,\"created_at\":\"2026-12-01T00:00:00Z\",\"note\":\"Bismillah\",\"surah_id\":1,\"updated_at\":\"2026-12-01T00:00:00Z\"}],\"quran_progress\":[{\"last_ayah\":3,\"surah_id\":1,\"updated_at\":\"2026-12-01T00:00:00Z\"}],\"quran_surah_notes\":[{\"note\":\"Al-Fatiha\",\"surah_id\":1,\"updated_at\":\"2026-12-01T00:00:00Z\"}],\"recitation\":[{\"fetched_at\":\"2026-12-01T12:00:00Z\",\"file_path\":\"recitation/1.mp3\",\"global_ayah\":1,\"size_bytes\":146830}],\"settings\":[{\"key\":\"theme\",\"value\":\"night\"}]}",
+    "expected_payload_sha256": "fb65e449984176596733f840bc093081f3cbcb5da2d57d2df61d3ecd932be543",
+    "note": "Known-answer vector: SHA-256 of canonical_data_json above, computed independently of the Rust code (sorted keys at every level). Two exports of the same database at the same exported_at are byte-identical."
+  },
+  "empty_database": {
+    "counts": {
+      "meta": 1,
+      "settings": 0,
+      "prayer_log": 0,
+      "recitation": 0,
+      "quran_bookmarks": 0,
+      "quran_surah_notes": 0,
+      "quran_progress": 0
+    },
+    "note": "migrations seed the single meta row (id 1, schema_version 4); every user table is empty; checksum still valid"
+  },
+  "tamper_case": {
+    "edit": "replace the first occurrence of '\"night\"' with '\"nighu\"' inside data (document stays valid JSON)",
+    "expectation": "checksum validation fails"
+  }
+}

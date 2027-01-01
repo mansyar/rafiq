@@ -1,0 +1,268 @@
+namespace rafiq.ui.quran_reader_tests
+
+// Reader cases (P6.T2/P6.T4): bounded windowing over long surahs,
+// translation switching and parallel view, surah navigation, ayah jump,
+// bookmark/notes actions with limits, progress persistence in state,
+// and the recitation follow-scroll flow in the headless shell.
+
+fn content_key(id: str) -> ui.Id {
+    ui.key("root").child("main").child("content").child(id)
+}
+
+fn repeat_x(count: u64) -> str {
+    if count == 0u64 { "" } else { "${repeat_x(count - 1u64)}x" }
+}
+
+fn fixture_ayah(number: u16) -> rafiq.domain.Ayah {
+    rafiq.domain.Ayah {
+        number: number,
+        arabic: "بِسْمِ ٱللَّهِ ${number}",
+        sahih: "Rowwad mercy ${number}",
+        clear: "Clear compassion ${number}",
+        kemenag: "Kemenag teks ${number}",
+    }
+}
+
+fn fixture_surah(id: u8, count: u16) -> rafiq.domain.Surah {
+    let ayahs: Vec<rafiq.domain.Ayah> = Vec.new()
+    let n: u16 = 1u16
+    while n <= count {
+        ayahs.push(fixture_ayah(n))
+        n = n + 1u16
+    }
+    rafiq.domain.Surah {
+        id: id,
+        name_ar: "البقرة",
+        name_transliteration: "Al-Baqarah",
+        name_en: "The Cow",
+        name_id: "Sapi Betina",
+        ayah_count: count,
+        revelation_type: "medinan",
+        ayahs: ayahs,
+    }
+}
+
+fn fixture_app() -> rafiq.ui.shell.AppState {
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    app.screen = rafiq.ui.shell.Screen.QuranReader
+    app.onboarded = true
+    let surahs: Vec<rafiq.domain.Surah> = Vec.new()
+    surahs.push(fixture_surah(2u8, 286u16))
+    app.quran_surahs = surahs
+    app.reader_surah = 2u64
+    app.reader_ayah = 1u64
+    app
+}
+
+fn progress_ayah(app: rafiq.ui.shell.AppState, surah_id: u8) -> Option<u16> {
+    match rafiq.domain.get_progress(app.notes.clone(), surah_id) {
+        Option.Some(entry) => Option.Some(entry.last_ayah),
+        Option.None => Option.None,
+    }
+}
+
+test "window helpers bound long surahs and always contain the target" {
+    assert rafiq.ui.quran_reader.window_start_for(1u64, 286u64, 20u64) == 0u64
+    assert rafiq.ui.quran_reader.window_contains(0u64, 20u64, 1u64)
+    let start255: u64 = rafiq.ui.quran_reader.window_start_for(255u64, 286u64, 20u64)
+    assert rafiq.ui.quran_reader.window_contains(start255, 20u64, 255u64)
+    let start286: u64 = rafiq.ui.quran_reader.window_start_for(286u64, 286u64, 20u64)
+    assert start286 == 266u64
+    assert rafiq.ui.quran_reader.window_contains(start286, 20u64, 286u64)
+    assert !rafiq.ui.quran_reader.window_contains(start286, 20u64, 1u64)
+    assert rafiq.ui.quran_reader.visible_numbers(286u64, start286, 20u64).len() == 20u64
+    assert rafiq.ui.quran_reader.anchor_window_start(100u64, 286u64, 20u64) == 99u64
+    assert rafiq.ui.quran_reader.anchor_window_start(286u64, 286u64, 20u64) == 266u64
+    assert rafiq.ui.quran_reader.window_end(start286, 286u64, 20u64) == 286u64
+}
+
+test "ayah jump parsing accepts digits only" {
+    assert rafiq.ui.quran_reader.parse_ayah_jump(" 12 ") == Option.Some(12u64)
+    assert rafiq.ui.quran_reader.parse_ayah_jump("7") == Option.Some(7u64)
+    assert rafiq.ui.quran_reader.parse_ayah_jump("12a") == Option.None
+    assert rafiq.ui.quran_reader.parse_ayah_jump("") == Option.None
+    assert rafiq.ui.quran_reader.parse_ayah_jump("  ") == Option.None
+}
+
+test "translation labels come from the catalog in both locales" {
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let id: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.Id)
+    assert rafiq.ui.quran_reader.translation_label(en, rafiq.domain.QuranTranslation.Sahih) == en.reader_translation_rowwad
+    assert rafiq.ui.quran_reader.translation_label(en, rafiq.domain.QuranTranslation.Clear) == "Clear Quran"
+    assert rafiq.ui.quran_reader.translation_label(id, rafiq.domain.QuranTranslation.Kemenag) == "Kemenag"
+    assert rafiq.ui.quran_reader.all_translations().len() == 3u64
+}
+
+test "reader vm windows a 286 ayah surah around the active ayah" {
+    let surahs: Vec<rafiq.domain.Surah> = Vec.new()
+    surahs.push(fixture_surah(2u8, 286u16))
+    let inp: rafiq.ui.quran_reader.ReaderInputs = rafiq.ui.quran_reader.ReaderInputs {
+        surahs: surahs,
+        surah: 2u64,
+        ayah: 255u64,
+        window_start: 249u64,
+        translation: rafiq.domain.QuranTranslation.Clear,
+        parallel: false,
+        notes: rafiq.domain.empty_notes_state(),
+        follow: rafiq.ui.follow_scroll.initial(),
+        note_draft: "",
+        surah_note_draft: "",
+        note_error: "",
+        jump_text: "",
+        locale: rafiq.ui.i18n.Locale.En,
+    }
+    let vm: rafiq.ui.quran_reader.ReaderVm = rafiq.ui.quran_reader.build_vm(rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En), inp)
+    assert vm.rows.len() == rafiq.ui.quran_reader.WINDOW_SIZE
+    assert vm.rows.len() < 286u64
+    assert vm.active_ayah == 255u64
+    assert vm.rows[5].number == 255u64
+    assert vm.rows[5].is_active
+    assert vm.rows[5].primary_text == "Clear compassion 255"
+    assert vm.rows[5].rowwad_text == "Rowwad mercy 255"
+}
+
+test "prev and next surah refs wrap at the ends" {
+    assert rafiq.ui.quran_reader.prev_surah_ref(2u64) == (1u64, 1u64)
+    assert rafiq.ui.quran_reader.next_surah_ref(2u64) == (3u64, 1u64)
+    assert rafiq.ui.quran_reader.prev_surah_ref(1u64) == (1u64, 1u64)
+    assert rafiq.ui.quran_reader.next_surah_ref(114u64) == (114u64, 1u64)
+    assert rafiq.ui.quran_reader.clamp_ref(fixture_app().quran_surahs.clone(), 2u64, 999u64) == (2u64, 286u64)
+}
+
+test "headless reader bounds nodes and jumps across al baqarah" {
+    provide { std.sys.Host } {
+        let content: rafiq.content.BundledContent = rafiq.content.load_bundled_content(".")?
+        let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+        app.screen = rafiq.ui.shell.Screen.QuranReader
+        app.onboarded = true
+        app.quran_surahs = content.quran
+        let surah2: rafiq.domain.Surah = rafiq.domain.find_surah(app.quran_surahs.clone(), 2u8) ?? app.quran_surahs[1].clone()
+        let last_arabic: str = surah2.ayahs[285].arabic.clone()
+        let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+        let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 286u64 })
+        assert h.app.reader_ayah == 286u64
+        assert rafiq.ui.harness.decl_count(h) < 250u64
+        assert rafiq.ui.harness.node_exists(h, content_key("ayah_286").child("ayah_286"))
+        assert !rafiq.ui.harness.node_exists(h, content_key("ayah_1"))
+        assert rafiq.ui.harness.node_exists(h, content_key("ayah_286").child("arabic"))
+        assert rafiq.ui.text.direction_for(last_arabic.clone()) == ui.Direction.RightToLeft
+        assert rafiq.ui.text.locale_tag_for(last_arabic.clone()) == "ar"
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 1u64 })
+        assert rafiq.ui.harness.node_exists(h, content_key("ayah_1").child("ayah_1"))
+        assert !rafiq.ui.harness.node_exists(h, content_key("ayah_286"))
+    }
+}
+
+test "translation switcher and parallel view render all three texts" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.speak(h, content_key("ayah_1").child("translation")).contains("Rowwad mercy 1")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSetTranslation(rafiq.domain.QuranTranslation.Clear))
+    assert rafiq.ui.harness.speak(h, content_key("ayah_1").child("translation")).contains("Clear compassion 1")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSetTranslation(rafiq.domain.QuranTranslation.Kemenag))
+    assert rafiq.ui.harness.speak(h, content_key("ayah_1").child("translation")).contains("Kemenag teks 1")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderToggleParallel)
+    assert rafiq.ui.harness.speak(h, content_key("ayah_1").child("translation_rowwad")).contains("Rowwad mercy 1")
+    assert rafiq.ui.harness.speak(h, content_key("ayah_1").child("translation_clear")).contains("Clear compassion 1")
+    assert rafiq.ui.harness.speak(h, content_key("ayah_1").child("translation_kemenag")).contains("Kemenag teks 1")
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    assert rafiq.ui.harness.speak(h, content_key("reader_translation_switcher").child("translation_sahih")).contains(en.reader_translation_rowwad.clone())
+    assert rafiq.ui.harness.speak(h, content_key("reader_translation_switcher").child("translation_clear")).contains(en.reader_translation_clear.clone())
+    assert rafiq.ui.harness.speak(h, content_key("reader_translation_switcher").child("translation_kemenag")).contains(en.reader_translation_kemenag.clone())
+}
+
+test "reader jump field and surah navigation move the active ayah" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderJumpQuery(" 200 "))
+    assert h.app.text_editing
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderJumpGo)
+    assert h.app.reader_ayah == 200u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderJumpQuery("abc"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderJumpGo)
+    assert h.app.reader_ayah == 200u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderJumpQuery("999"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderJumpGo)
+    assert h.app.reader_ayah == 286u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSetAyah(42u64))
+    assert h.app.reader_ayah == 42u64
+}
+
+test "bookmark and note actions enforce the 500 character limit" {
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 255u64 })
+    assert !rafiq.domain.is_bookmarked(h.app.notes.clone(), 2u8, 255u16)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderAddBookmark)
+    assert rafiq.domain.is_bookmarked(h.app.notes.clone(), 2u8, 255u16)
+    assert rafiq.ui.harness.node_exists(h, content_key("reader_bookmark_row").child("reader_bookmarked_label"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderBookmarkNoteQuery("a saved note"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSaveBookmarkNote)
+    let saved: Option<rafiq.domain.QuranBookmark> = rafiq.domain.get_bookmark(h.app.notes.clone(), 2u8, 255u16)
+    assert saved.is_some()
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderBookmarkNoteQuery(repeat_x(501u64)))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSaveBookmarkNote)
+    assert h.app.bookmark_note_error == en.reader_note_too_long
+    assert rafiq.ui.harness.speak(h, content_key("reader_note_error")).contains(en.reader_note_too_long.clone())
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderRemoveBookmark)
+    assert !rafiq.domain.is_bookmarked(h.app.notes.clone(), 2u8, 255u16)
+    assert rafiq.ui.harness.node_exists(h, content_key("reader_bookmark_row").child("reader_bookmark_add"))
+}
+
+test "surah note is one per surah and blank clears it" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSurahNoteQuery("first reflection"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSaveSurahNote)
+    assert rafiq.domain.get_surah_note(h.app.notes.clone(), 2u8).is_some()
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSurahNoteQuery("updated reflection"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSaveSurahNote)
+    assert h.app.notes.surah_notes.len() == 1u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSurahNoteQuery("   "))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderSaveSurahNote)
+    assert rafiq.domain.get_surah_note(h.app.notes.clone(), 2u8).is_none()
+}
+
+test "changing ayah saves per-surah progress" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 100u64 })
+    assert progress_ayah(h.app.clone(), 2u8) == Option.Some(100u16)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationAdvance { surah: 2u64, ayah: 101u64 })
+    assert progress_ayah(h.app.clone(), 2u8) == Option.Some(101u16)
+}
+
+test "follow scroll flow suspends jumps back and stops stably" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 100u64 })
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderPlay)
+    assert h.app.follow.playing
+    assert h.app.follow.following
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationAdvance { surah: 2u64, ayah: 101u64 })
+    assert h.app.follow.visible_ayah == 101u64
+    assert rafiq.ui.harness.node_exists(h, content_key("ayah_101"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderManualScroll(50u64))
+    assert !h.app.follow.following
+    assert h.app.follow.visible_ayah == 50u64
+    assert h.app.follow.active_ayah == 101u64
+    assert rafiq.ui.harness.node_exists(h, content_key("reader_jump_back"))
+    assert rafiq.ui.harness.node_exists(h, content_key("ayah_50"))
+    assert !rafiq.ui.harness.node_exists(h, content_key("ayah_101"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationAdvance { surah: 2u64, ayah: 102u64 })
+    assert h.app.follow.visible_ayah == 50u64
+    assert h.app.follow.active_ayah == 102u64
+    rafiq.ui.harness.activate(mut h, content_key("reader_jump_back"))
+    assert h.app.follow.following
+    assert h.app.follow.visible_ayah == 102u64
+    assert !rafiq.ui.harness.node_exists(h, content_key("reader_jump_back"))
+    assert rafiq.ui.harness.node_exists(h, content_key("ayah_102"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ReaderStopRecitation)
+    assert !h.app.follow.playing
+    assert h.app.follow.visible_ayah == 102u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.RecitationAdvance { surah: 2u64, ayah: 103u64 })
+    assert h.app.follow.visible_ayah == 102u64
+    assert progress_ayah(h.app.clone(), 2u8) == Option.Some(103u16)
+}

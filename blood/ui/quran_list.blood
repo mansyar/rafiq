@@ -1,0 +1,116 @@
+// Quran surah list screen (Phase 6, P6.T1): search filter plus one row
+// per surah. Rows are built from the bundled surah metadata injected on
+// the shell state; activating a row opens that surah in the reader at
+// ayah 1 (or resumes its saved progress position when one exists).
+
+namespace rafiq.ui.quran_list
+
+/// One surah row in the list view model.
+pub struct SurahRowVm {
+    pub id: u64,
+    pub title: str,
+    pub subtitle: str,
+    pub arabic_name: str,
+    pub ayah_count: u16,
+}
+
+/// List view model: the active filter text and its filtered rows.
+pub struct ListVm {
+    pub query: str,
+    pub rows: Vec<SurahRowVm>,
+    pub total: u64,
+}
+
+/// Filtered surahs for the current query. An empty query lists every
+/// surah in Mushaf order; otherwise the domain ranked search applies.
+pub fn filtered_surahs(surahs: Vec<rafiq.domain.Surah>, query: str) -> Vec<rafiq.domain.Surah> {
+    if query.trim().is_empty() {
+        surahs
+    } else {
+        rafiq.domain.search_surahs(surahs, query, 114u64)
+    }
+}
+
+fn localized_name(surah: rafiq.domain.Surah, locale: rafiq.ui.i18n.Locale) -> str {
+    match locale {
+        rafiq.ui.i18n.Locale.En => surah.name_en.clone(),
+        rafiq.ui.i18n.Locale.Id => {
+            if surah.name_id.is_empty() { surah.name_en.clone() } else { surah.name_id.clone() }
+        }
+    }
+}
+
+/// Build the list view model from injected surahs, filter text, and
+/// locale. The subtitle carries the transliteration and ayah count.
+pub fn build_vm(
+    surahs: Vec<rafiq.domain.Surah>,
+    query: str,
+    locale: rafiq.ui.i18n.Locale,
+) -> ListVm {
+    let total: u64 = surahs.len()
+    let filtered: Vec<rafiq.domain.Surah> = filtered_surahs(surahs, query.clone())
+    let rows: Vec<SurahRowVm> = Vec.new()
+    for surah in filtered.view_of() {
+        let id: u64 = surah.id.to_u64()
+        let name: str = localized_name(surah.clone(), locale)
+        rows.push(SurahRowVm {
+            id: id,
+            title: "${id}. ${name}",
+            subtitle: "${surah.name_transliteration.clone()} · ${surah.ayah_count} ${surah.revelation_type.clone()}",
+            arabic_name: surah.name_ar.clone(),
+            ayah_count: surah.ayah_count,
+        })
+    }
+    ListVm {
+        query: query.clone(),
+        rows: rows,
+        total: total,
+    }
+}
+
+/// Arabic name text for a surah row (RTL metadata attaches in draw).
+pub fn arabic_name(surahs: Vec<rafiq.domain.Surah>, surah_id: u64) -> str {
+    match rafiq.domain.find_surah(surahs, surah_id.to_u8()) {
+        Option.Some(surah) => surah.name_ar.clone(),
+        Option.None => "",
+    }
+}
+
+/// Render the surah list: search field, empty state, then one row per
+/// surah. `current_id` highlights the surah the reader is showing.
+pub fn draw(
+    mut v: ui.View<rafiq.ui.shell.Msg>,
+    c: rafiq.ui.i18n.Catalog,
+    vm: ListVm,
+    current_id: u64,
+    heading_st: ui.StyleId,
+    body_st: ui.StyleId,
+    muted_st: ui.StyleId,
+    idle_st: ui.StyleId,
+    active_st: ui.StyleId,
+    arabic_st: ui.StyleId,
+    field_st: ui.StyleId,
+) {
+    v.text("quran_list_title", c.quran_list_title.clone(), heading_st)
+    v.field("quran_list_search", c.quran_list_search_placeholder.clone(), vm.query.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.QuranListQuery(move next))
+    if vm.rows.is_empty() {
+        v.text("quran_list_empty", c.quran_list_empty.clone(), muted_st)
+        return
+    }
+    for row in vm.rows.view_of() {
+        let id: u64 = row.id
+        let title: str = row.title.clone()
+        let subtitle: str = row.subtitle.clone()
+        let arabic: str = row.arabic_name.clone()
+        let is_current: bool = id == current_id
+        let st: ui.StyleId = if is_current { active_st } else { idle_st }
+        v.row("surah_${id}", ui.Box { gap: 8.0 }, |mut v| {
+            v.button_styled("open", title.clone(), st, rafiq.ui.shell.Msg.QuranOpenSurah(id))
+            rafiq.ui.a11y.mark_selected(mut v, is_current)
+            v.text("meta", subtitle.clone(), muted_st)
+            if !arabic.is_empty() {
+                rafiq.ui.text.draw(mut v, "arabic_name", arabic.clone(), arabic_st)
+            }
+        })
+    }
+}

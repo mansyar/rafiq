@@ -1,0 +1,110 @@
+namespace rafiq.ui.phase5_tests
+
+// Phase 5 integration journeys (P5.T5, AC-2/AC-5/AC-6/AC-8/AC-9):
+// Today -> Calendar -> Settings -> rerun Onboarding -> Today, EN/ID
+// parity across the journey, and keyboard/a11y behaviour (palette,
+// shortcuts sheet, Escape, typing suppression) in the new screens.
+
+fn content_key(id: str) -> ui.Id {
+    ui.key("root").child("main").child("content").child(id)
+}
+
+test "journey today calendar settings rerun onboarding back to today" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    // Skip the wizard with defaults and land on a working Today.
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_header").child("onboarding_skip"))
+    assert h.app.screen == rafiq.ui.shell.Screen.Today
+    assert rafiq.ui.harness.node_exists(h, content_key("today_hero_title"))
+    assert rafiq.ui.harness.node_exists(h, content_key("today_location"))
+    // Calendar: navigate forward, select a day, return via Today button.
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.Calendar))
+    assert h.app.screen == rafiq.ui.shell.Screen.Calendar
+    rafiq.ui.harness.activate(mut h, content_key("calendar_nav").child("calendar_next"))
+    assert h.app.cal_month == 2u8
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.CalendarSelectDay(5u8))
+    assert h.app.cal_selected_day == 5u8
+    assert rafiq.ui.harness.node_exists(h, content_key("calendar_selected_detail"))
+    rafiq.ui.harness.activate(mut h, content_key("calendar_nav").child("calendar_today"))
+    assert h.app.cal_year == 1448
+    assert h.app.cal_month == 1u8
+    // Settings: rerun onboarding from scratch.
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.Settings))
+    rafiq.ui.harness.activate(mut h, content_key("settings_rerun_onboarding"))
+    assert h.app.screen == rafiq.ui.shell.Screen.Onboarding
+    assert h.app.ob_step == 0u64
+    // Walk every step with Next (empty location stays valid) and finish.
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_footer").child("onboarding_next"))
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_footer").child("onboarding_next"))
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_footer").child("onboarding_next"))
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_footer").child("onboarding_next"))
+    assert h.app.ob_step == 4u64
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_footer").child("onboarding_finish"))
+    assert h.app.screen == rafiq.ui.shell.Screen.Today
+    assert h.app.settings.method == rafiq.domain.CalcMethod.MuslimWorldLeague
+}
+
+test "journey keeps en/id parity across today and calendar" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_header").child("onboarding_skip"))
+    let c_en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let c_id: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.Id)
+    assert rafiq.ui.harness.speak(h, content_key("today_location")).contains("Jakarta")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.Today))
+    assert rafiq.ui.harness.speak(h, content_key("today_hero_title")).contains(c_id.today_next_prayer)
+    assert rafiq.ui.harness.speak(h, content_key("today_fajr").child("name")).contains(c_id.prayer_fajr)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.Calendar))
+    let month_id: str = rafiq.ui.calendar.hijri_month_name(rafiq.ui.i18n.Locale.Id, 1u8)
+    assert rafiq.ui.harness.speak(h, content_key("calendar_month_title")).contains(month_id)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetLocale(rafiq.ui.i18n.Locale.En))
+    let month_en: str = rafiq.ui.calendar.hijri_month_name(rafiq.ui.i18n.Locale.En, 1u8)
+    assert rafiq.ui.harness.speak(h, content_key("calendar_month_title")).contains(month_en)
+    assert c_en.today_stop_hint != c_id.today_stop_hint
+}
+
+test "keyboard shortcuts palette and escape work over the new screens" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_header").child("onboarding_skip"))
+    assert h.app.screen == rafiq.ui.shell.Screen.Today
+    // ? opens the shortcuts sheet; Escape closes it.
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Char { ch: 63u32 }, ui.Mods { shift: true })
+    assert h.app.shortcuts_open
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Escape, ui.Mods {})
+    assert !h.app.shortcuts_open
+    // Ctrl+K opens the palette; typing ? while editing must not toggle
+    // the shortcuts sheet (suppression), and Escape restores nav focus.
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Char { ch: 107u32 }, ui.Mods { ctrl: true })
+    assert h.app.palette_open
+    assert h.app.text_editing
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Char { ch: 63u32 }, ui.Mods { shift: true })
+    assert !h.app.shortcuts_open
+    assert h.app.palette_open
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Escape, ui.Mods {})
+    assert !h.app.palette_open
+    assert rafiq.ui.harness.focused_id(h) == rafiq.ui.a11y.nav_id("today")
+}
+
+test "simulated time drives today across prayer and midnight boundaries" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_header").child("onboarding_skip"))
+    let fajr: i64 = rafiq.ui.shell.today_inputs(h.app.clone()).times_today.fajr
+    // Just before Fajr the hero still points at Fajr.
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetSimNow(fajr - 60i64))
+    let before: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(rafiq.ui.shell.today_inputs(h.app.clone()), h.app.stopped_prompt_key.clone())
+    assert before.next_kind == rafiq.domain.LogPrayer.Fajr
+    assert !before.is_tomorrow
+    // After Fajr the next prayer advances within the same local day.
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetSimNow(fajr + 3600i64))
+    let after: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(rafiq.ui.shell.today_inputs(h.app.clone()), h.app.stopped_prompt_key.clone())
+    assert after.next_kind == rafiq.domain.LogPrayer.Dhuhr
+    // Late night: the hero rolls over to tomorrow's Fajr.
+    let isha: i64 = rafiq.ui.shell.today_inputs(h.app.clone()).times_today.isha
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetSimNow(isha + 1800i64))
+    let late: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(rafiq.ui.shell.today_inputs(h.app.clone()), h.app.stopped_prompt_key.clone())
+    assert late.is_tomorrow
+    assert late.next_kind == rafiq.domain.LogPrayer.Fajr
+}

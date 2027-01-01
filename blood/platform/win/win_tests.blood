@@ -1,0 +1,192 @@
+namespace rafiq.platform;
+
+// Phase 9 Windows-layer pure tests (P9.T1/P9.T3): the HKCU Run-key
+// builders and tray text truncation. These never call Win32 — the
+// live tray/registry effects are manual-smoke territory (see the
+// phase-9 evidence), while every string the FFI layer sends is
+// pinned down here.
+
+test "windows autostart command quotes the exe path" {
+    assert WIN_RUN_KEY_PATH == "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+    assert WIN_AUTOSTART_VALUE_NAME == "RafiqBlood"
+    assert win_autostart_command("C:\\Rafiq\\rafiq.exe") == "\"C:\\Rafiq\\rafiq.exe\""
+    assert win_autostart_command("C:\\Program Files\\Rafiq\\rafiq.exe") == "\"C:\\Program Files\\Rafiq\\rafiq.exe\""
+}
+
+test "windows autostart value matching is exact quoted command" {
+    let exe: str = "C:\\Rafiq\\rafiq.exe"
+    assert win_autostart_value_matches("\"C:\\Rafiq\\rafiq.exe\"", exe.clone())
+    assert win_autostart_value_matches("  \"C:\\Rafiq\\rafiq.exe\"  ", exe.clone())
+    assert !win_autostart_value_matches("\"C:\\Old\\Rafiq\\rafiq.exe\"", exe.clone())
+    assert !win_autostart_value_matches("C:\\Rafiq\\rafiq.exe", exe.clone())
+    assert !win_autostart_value_matches("", exe.clone())
+}
+
+test "windows autostart exe path validation rejects unregistrable paths" {
+    assert win_autostart_exe_path_valid("C:\\Rafiq\\rafiq.exe")
+    assert !win_autostart_exe_path_valid("")
+    assert !win_autostart_exe_path_valid("   ")
+    assert !win_autostart_exe_path_valid("C:\\Rafiq\"quoted\\rafiq.exe")
+}
+
+test "mci absolute path joins relative sources onto current dir" {
+    assert win_mci_absolute_path("assets/audio/adhan.mp3", "D:\\Projects\\muslim-companion\\blood") == "D:\\Projects\\muslim-companion\\blood\\assets\\audio\\adhan.mp3"
+    assert win_mci_absolute_path("C:/music/adhan.mp3", "D:\\x") == "C:\\music\\adhan.mp3"
+    assert win_mci_absolute_path("D:\\music\\adhan.mp3", "C:\\x") == "D:\\music\\adhan.mp3"
+    assert win_mci_absolute_path("adhan.mp3", "C:\\music\\") == "C:\\music\\adhan.mp3"
+    assert win_mci_absolute_path("adhan.mp3", "") == "adhan.mp3"
+}
+
+test "tray text truncation leaves room for the nul terminator" {
+    assert win_tray_truncate("hello", 128u64) == "hello"
+    assert win_tray_truncate("abcdef", 4u64) == "abc"
+    assert win_tray_truncate("abcdef", 1u64) == ""
+    assert win_tray_truncate("abcdef", 0u64) == ""
+    assert win_tray_truncate("", 128u64) == ""
+}
+
+// R2.T5 (N5): live OS tests (real MCI audio, real registry writes)
+// are opt-in. The default gate must not open audio devices or touch
+// the registry; set RAFIQ_LIVE_OS_TESTS=1 to run them explicitly.
+fn live_os_tests_enabled() -> bool needs { std.sys.Env } {
+    (std.sys.Env.var("RAFIQ_LIVE_OS_TESTS") ?? "") == "1"
+}
+
+// R1.T4/F9 live smoke (native engine on Windows): the bundled adhan
+// MP3 must open through the real MCI host and report Playing. This
+// is the gate-visible proof that assets/audio/adhan.mp3 is present
+// and playable, not just byte-identical on disk.
+test "live host opens bundled adhan mp3 and reports playing" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, rafiq.platform.WinSys, rafiq.platform.Host.Live } {
+        if !live_os_tests_enabled() {
+            return
+        }
+        // R2.T5 (N5): resolve the bundled asset relative to the
+        // test executable's directory (and a few cwd ancestors) —
+        // never a machine-specific absolute home path.
+        let exe: str = win_current_exe_path()
+        let exe_dir_res: Result<str, std.NotFound> = try std.path.parent(exe.clone())
+        let exe_dir: str = match exe_dir_res {
+            .Ok(d) => d,
+            .Err(_e) => exe.clone(),
+        }
+        let candidates: Vec<str> = [
+            "assets/audio/adhan.mp3",
+            "blood/assets/audio/adhan.mp3",
+            "../assets/audio/adhan.mp3",
+            "../../assets/audio/adhan.mp3",
+            "../../../assets/audio/adhan.mp3",
+            std.path.join(exe_dir.clone(), "assets/audio/adhan.mp3"),
+            std.path.join(exe_dir.clone(), "../assets/audio/adhan.mp3"),
+            std.path.join(exe_dir.clone(), "../../assets/audio/adhan.mp3"),
+            std.path.join(exe_dir.clone(), "../../../assets/audio/adhan.mp3"),
+        ]
+        let chosen: str = "assets/audio/adhan.mp3"
+        let found: bool = false
+        for cand in candidates {
+            if !found {
+                let ex: bool = try { std.sys.Fs.exists(cand.clone())? } catch { _ => false }
+                if ex {
+                    chosen = cand.clone()
+                    found = true
+                }
+            }
+        }
+        assert found
+        let opened: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.audio_open(chosen.clone())
+        let opened_ok: bool = match opened { .Ok(_) => true, .Err(_) => false }
+        assert opened_ok
+        let played: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.audio_play()
+        let played_ok: bool = match played { .Ok(_) => true, .Err(_) => false }
+        assert played_ok
+        let snap: Result<rafiq.platform.AudioSnapshot, rafiq.platform.HostError> = try rafiq.platform.Host.audio_snapshot()
+        let is_playing: bool = match snap { .Ok(s) => s.state == rafiq.platform.AudioState.Playing, .Err(_) => false }
+        assert is_playing
+        let stopped: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.audio_stop()
+        let stopped_ok: bool = match stopped { .Ok(_) => true, .Err(_) => false }
+        assert stopped_ok
+        let closed: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.audio_close()
+        let closed_ok: bool = match closed { .Ok(_) => true, .Err(_) => false }
+        assert closed_ok
+    }
+}
+
+// R3/Q5: raw snapshot of the production `RafiqBlood` HKCU Run
+// value (present string, or None when absent/unreadable). Read-only:
+// the live autostart test compares snapshots before/after and
+// never writes the production value.
+fn production_autostart_raw_value() -> Option<str> needs { WinSys } {
+    let subkey: Vec<u16> = win_wide_z(WIN_RUN_KEY_PATH)
+    let key: u64 = 0
+    let rc_open: i32 = WinSys.reg_open_key_ex(WIN_HKEY_CURRENT_USER, subkey.view_of(), 0, WIN_KEY_QUERY_VALUE, mut key)
+    if rc_open != 0 || key == 0 {
+        return Option.None
+    }
+    defer WinSys.reg_close_key(key)
+    let name: Vec<u16> = win_wide_z(WIN_AUTOSTART_VALUE_NAME)
+    let buf: Vec<u16> = win_wide_buffer(1024)
+    let ty: u32 = 0
+    let byte_len: u32 = 2048
+    let rc: i32 = WinSys.reg_query_value_ex(key, name.view_of(), 0, mut ty, mut buf, mut byte_len)
+    if rc != 0 {
+        return Option.None
+    }
+    Option.Some(win_decode_wide(buf.view_of()))
+}
+
+// Best-effort clear of the distinct test value only (R3/Q5 defer
+// cleanup); never touches the production `RafiqBlood` value.
+fn clear_test_autostart_value_quiet(exe: str) -> bool needs { WinSys } {
+    try { win_test_autostart_set(false, exe.clone())?; true } catch { _err => false }
+}
+
+// R1.T9/F9 live smoke (native engine on Windows): the HKCU Run
+// autostart value must round-trip through the real registry host —
+// set registers the test-runner exe, is_enabled reads it back, and
+// clearing removes it. The startup reconcile path only reflects
+// OS state into Settings, so the toggle write is exercised here.
+test "live host autostart registers and clears HKCU Run value" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, rafiq.platform.WinSys, rafiq.platform.Host.Live } {
+        if !live_os_tests_enabled() {
+            return
+        }
+        let exe: str = win_current_exe_path()
+        assert exe != ""
+        assert WIN_TEST_AUTOSTART_VALUE_NAME == "RafiqBloodTest"
+        assert WIN_TEST_AUTOSTART_VALUE_NAME != WIN_AUTOSTART_VALUE_NAME
+        // R3/Q5: snapshot the production RafiqBlood raw value
+        // BEFORE touching the test value. The production value is
+        // never written by this test; the final snapshot must be
+        // unchanged (present+equal, or absent both times) — a
+        // legitimately-present production autostart is fine.
+        let prod_before: Option<str> = production_autostart_raw_value()
+        // Reliable cleanup: clear any leftover test value first,
+        // defer a best-effort clear, and clear again at the end,
+        // so the production RafiqBlood registration is never
+        // created or modified by this test.
+        let pre_clear: Result<(), rafiq.platform.HostError> = try win_test_autostart_set(false, exe.clone())
+        assert match pre_clear { .Ok(_) => true, .Err(_) => false }
+        defer clear_test_autostart_value_quiet(exe.clone())
+        let enabled_set: Result<(), rafiq.platform.HostError> = try win_test_autostart_set(true, exe.clone())
+        let set_ok: bool = match enabled_set { .Ok(_) => true, .Err(_) => false }
+        assert set_ok
+        let after_set: Result<bool, rafiq.platform.HostError> = try win_test_autostart_is_enabled(exe.clone())
+        let is_on: bool = match after_set { .Ok(v) => v, .Err(_) => false }
+        assert is_on
+        let disabled_set: Result<(), rafiq.platform.HostError> = try win_test_autostart_set(false, exe.clone())
+        let clear_ok: bool = match disabled_set { .Ok(_) => true, .Err(_) => false }
+        assert clear_ok
+        let after_clear: Result<bool, rafiq.platform.HostError> = try win_test_autostart_is_enabled(exe.clone())
+        let is_off: bool = match after_clear { .Ok(v) => !v, .Err(_) => false }
+        assert is_off
+        // R3/Q5: the production RafiqBlood value must be exactly
+        // as found — present+equal, or absent both times. The test
+        // wrote only its own distinct RafiqBloodTest value.
+        let prod_after: Option<str> = production_autostart_raw_value()
+        let prod_unchanged: bool = match prod_before {
+            .None => match prod_after { .None => true, .Some(_) => false },
+            .Some(v) => match prod_after { .None => false, .Some(w) => v == w },
+        }
+        assert prod_unchanged
+    }
+}

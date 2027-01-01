@@ -1,0 +1,182 @@
+namespace rafiq.ui.today_controller_tests
+
+// Pure prompt-controller cases (P5.T2): simulated-time transitions across
+// prayer, pre-prayer reminder, adhan window, toggle-off, lead clamping,
+// Stop semantics, and the midnight boundary. No clock is ever read.
+
+fn base_midnight() -> i64 {
+    rafiq.domain.days_from_civil(2026, 6, 16) * 86400i64
+}
+
+fn fajr_at() -> i64 {
+    base_midnight() + 18000i64
+}
+
+fn dhuhr_at() -> i64 {
+    base_midnight() + 43200i64
+}
+
+fn isha_at() -> i64 {
+    base_midnight() + 70200i64
+}
+
+fn tomorrow_fajr_at() -> i64 {
+    base_midnight() + 86400i64 + 18000i64
+}
+
+fn settings_with(lead_minutes: u64, fajr_on: bool) -> rafiq.domain.AppSettings {
+    let settings: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+    settings.reminder_lead_minutes = lead_minutes
+    settings.prayers.fajr = fajr_on
+    settings
+}
+
+fn inputs_at(now_secs: i64, settings: rafiq.domain.AppSettings) -> rafiq.ui.today_controller.TodayInputs {
+    rafiq.ui.today_controller.TodayInputs {
+        now_secs: now_secs,
+        offset_secs: 0i64,
+        settings: settings.clone(),
+        times_today: rafiq.domain.PrayerTimes {
+            fajr: fajr_at(),
+            sunrise: base_midnight() + 23400i64,
+            dhuhr: dhuhr_at(),
+            asr: base_midnight() + 55800i64,
+            maghrib: base_midnight() + 64800i64,
+            isha: isha_at(),
+        },
+        tomorrow_fajr: tomorrow_fajr_at(),
+        logged_mask: 0u64,
+        loading: false,
+        error: "",
+        location_label: "Jakarta, Indonesia",
+        timezone_label: "UTC+00:00",
+        daily_arabic: "",
+        daily_translation: "",
+        daily_ref: "",
+        daily_hadith: "",
+        observance_label: "",
+        continue_surah: 0u64,
+        continue_ayah: 0u64,
+        has_continue: false,
+    }
+}
+
+test "controller picks the next prayer and counts down" {
+    let state: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inputs_at(base_midnight() + 3600i64, settings_with(15u64, true)), "")
+    assert state.next_kind == rafiq.domain.LogPrayer.Fajr
+    assert !state.is_tomorrow
+    assert state.countdown_secs == 14400i64
+    assert rafiq.ui.today_controller.format_countdown(state.countdown_secs) == "04:00:00"
+    assert state.prompt_kind == rafiq.ui.today_controller.PromptKind.Idle
+    assert !state.prompt_playing
+    assert state.rows.len() == 5u64
+}
+
+test "pre-prayer reminder fires inside the lead window only" {
+    let settings: rafiq.domain.AppSettings = settings_with(15u64, true)
+    // 16 minutes before Fajr: outside the 15-minute lead.
+    let early: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inputs_at(fajr_at() - 960i64, settings.clone()), "")
+    assert !early.prompt_playing
+    // 10 minutes before Fajr: inside the lead window.
+    let firing: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inputs_at(fajr_at() - 600i64, settings.clone()), "")
+    assert firing.prompt_kind == rafiq.ui.today_controller.PromptKind.Reminder
+    assert firing.prompt_playing
+    assert firing.prompt_for == rafiq.domain.LogPrayer.Fajr
+    // Exactly at the boundary the prayer has arrived: adhan, not reminder.
+    let arrived: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inputs_at(fajr_at(), settings), "")
+    assert arrived.prompt_kind == rafiq.ui.today_controller.PromptKind.Adhan
+}
+
+test "adhan window sounds briefly then hands over to the next prayer" {
+    let settings: rafiq.domain.AppSettings = settings_with(15u64, true)
+    let during: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inputs_at(fajr_at() + 30i64, settings.clone()), "")
+    assert during.prompt_kind == rafiq.ui.today_controller.PromptKind.Adhan
+    assert during.prompt_playing
+    assert during.next_kind == rafiq.domain.LogPrayer.Dhuhr
+    let after: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inputs_at(fajr_at() + 121i64, settings), "")
+    assert !after.prompt_playing
+    assert after.next_kind == rafiq.domain.LogPrayer.Dhuhr
+}
+
+test "per-prayer switch off suppresses only that reminder" {
+    let settings: rafiq.domain.AppSettings = settings_with(15u64, false)
+    let state: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inputs_at(fajr_at() - 600i64, settings), "")
+    assert !state.prompt_playing
+    assert state.next_reminder_off
+    assert state.next_kind == rafiq.domain.LogPrayer.Fajr
+}
+
+test "reminder lead is clamped to sixty minutes" {
+    let settings: rafiq.domain.AppSettings = settings_with(999u64, true)
+    // 50 minutes out still fires against a clamped 60-minute lead.
+    let firing: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inputs_at(fajr_at() - 3000i64, settings.clone()), "")
+    assert firing.prompt_playing
+    // 61 minutes out does not.
+    let early: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inputs_at(fajr_at() - 3660i64, settings), "")
+    assert !early.prompt_playing
+}
+
+test "stop mutes only the current prompt and never future ones" {
+    let settings: rafiq.domain.AppSettings = settings_with(15u64, true)
+    let fajr_inp: rafiq.ui.today_controller.TodayInputs = inputs_at(fajr_at() - 600i64, settings.clone())
+    let firing: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(fajr_inp.clone(), "")
+    assert firing.prompt_playing
+    let key: str = rafiq.ui.today_controller.stop_key(firing)
+    assert !key.is_empty()
+    let muted: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(fajr_inp, key.clone())
+    assert !muted.prompt_playing
+    // The Dhuhr reminder has a different key and still sounds.
+    let dhuhr_inp: rafiq.ui.today_controller.TodayInputs = inputs_at(dhuhr_at() - 600i64, settings)
+    let later: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(dhuhr_inp, key)
+    assert later.prompt_playing
+    assert later.prompt_for == rafiq.domain.LogPrayer.Dhuhr
+}
+
+test "after isha the next prayer is tomorrow fajr" {
+    let settings: rafiq.domain.AppSettings = settings_with(15u64, true)
+    let state: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inputs_at(isha_at() + 3600i64, settings.clone()), "")
+    assert state.is_tomorrow
+    assert state.next_kind == rafiq.domain.LogPrayer.Fajr
+    assert state.next_instant == tomorrow_fajr_at()
+    assert state.countdown_secs == tomorrow_fajr_at() - (isha_at() + 3600i64)
+    // 00:30 tomorrow morning crosses local midnight: still Fajr next,
+    // but now on the new day's own schedule (times roll with the date).
+    let next_day: rafiq.ui.today_controller.TodayInputs = rafiq.ui.today_controller.TodayInputs {
+        now_secs: base_midnight() + 86400i64 + 1800i64,
+        offset_secs: 0i64,
+        settings: settings,
+        times_today: rafiq.domain.PrayerTimes {
+            fajr: tomorrow_fajr_at(),
+            sunrise: base_midnight() + 86400i64 + 23400i64,
+            dhuhr: base_midnight() + 86400i64 + 43200i64,
+            asr: base_midnight() + 86400i64 + 55800i64,
+            maghrib: base_midnight() + 86400i64 + 64800i64,
+            isha: base_midnight() + 86400i64 + 70200i64,
+        },
+        tomorrow_fajr: base_midnight() + 172800i64 + 18000i64,
+        logged_mask: 0u64,
+        loading: false,
+        error: "",
+        location_label: "Jakarta, Indonesia",
+        timezone_label: "UTC+00:00",
+        daily_arabic: "",
+        daily_translation: "",
+        daily_ref: "",
+        daily_hadith: "",
+        observance_label: "",
+        continue_surah: 0u64,
+        continue_ayah: 0u64,
+        has_continue: false,
+    }
+    let crossed: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(next_day, "")
+    assert !crossed.is_tomorrow
+    assert crossed.next_kind == rafiq.domain.LogPrayer.Fajr
+    assert crossed.local_date == rafiq.domain.CivilDate { year: 2026, month: 6u8, day: 17u8 }
+}
+
+test "clock and countdown formatting are stable" {
+    assert rafiq.ui.today_controller.format_clock(fajr_at(), 0i64) == "05:00"
+    assert rafiq.ui.today_controller.format_clock(fajr_at(), 25200i64) == "12:00"
+    assert rafiq.ui.today_controller.format_countdown(0i64) == "00:00:00"
+    assert rafiq.ui.today_controller.format_countdown(3661i64) == "01:01:01"
+}

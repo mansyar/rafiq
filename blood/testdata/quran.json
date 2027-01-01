@@ -1,0 +1,83 @@
+{
+  "source": "crates/rafiq-core/src/quran/mod.rs and quran/search.rs (tests); counts over bundled assets/quran/quran.json",
+  "surah_count": 114,
+  "total_ayahs": 6236,
+  "al_fatiha_ayah_count": 7,
+  "translation_keys": ["sahih", "clear", "kemenag"],
+  "search_cases": [
+    {
+      "query": "the worlds",
+      "expect_includes": [[1, 2]],
+      "also": "case-insensitive: query 'THE WORLDS' returns the identical result"
+    },
+    {
+      "query": "إياك نعبد",
+      "total_matches": 1,
+      "only_match": [1, 5],
+      "matched_field": "arabic",
+      "also": "vocalized form 'إِيَّاكَ نَعْبُدُ' returns the identical result (harakat ignored)"
+    },
+    {
+      "query": "الحمد لله",
+      "expect_includes": [[1, 2]],
+      "note": "Uthmani alef-wasla folds to plain alef"
+    },
+    {
+      "query": "امرأة",
+      "expect_includes": [[4, 12]],
+      "note": "ta marbuta folding"
+    },
+    {
+      "query": "شىء",
+      "also": "identical result to 'شيء' (alef maqsura folding), total_matches > 0"
+    },
+    {
+      "query": "Godبسم",
+      "total_matches": 0,
+      "note": "mixed-script query never matches"
+    },
+    {
+      "query": "name nama",
+      "total_matches": 0,
+      "note": "token-AND within a single field: 1:1 has 'name' in sahih/clear and 'nama' in kemenag, but no single field contains both tokens"
+    },
+    {
+      "query": "Most Merciful",
+      "expect_includes": [[1, 1]],
+      "also": "token order does not matter: 'Merciful Most' returns the identical result"
+    },
+    {
+      "query": "Allah[1]",
+      "total_matches": 1,
+      "only_match": [1, 2],
+      "matched_field": "sahih",
+      "note": "regex metacharacters are literal; the Sahih text of 1:2 contains a footnote marker '[1]'"
+    },
+    {
+      "query": "God.*",
+      "total_matches": 0,
+      "note": "regex metacharacters are matched literally"
+    },
+    {
+      "query": "",
+      "total_matches": 0
+    },
+    {
+      "query": "a",
+      "total_matches": 0,
+      "note": "single-letter tokens are dropped; normalization-empty queries return no matches"
+    }
+  ],
+  "limits": {
+    "default": 50,
+    "cases": [
+      { "requested": null, "returned": 50 },
+      { "requested": 0, "returned": 1 },
+      { "requested": 1, "returned": 1 },
+      { "requested": 5, "returned": 5 },
+      { "requested": 50, "returned": 50 },
+      { "requested": 999, "returned": 50 }
+    ],
+    "note": "results are in Mushaf order and the returned page is clamped to 1..=50 (test query uses 'the' for the count cases)"
+  }
+}

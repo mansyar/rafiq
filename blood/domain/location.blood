@@ -1,0 +1,463 @@
+/// Location resolution: bundled city data model, diacritic-insensitive city
+/// search, priority resolution (city, then manual coordinates, then an
+/// optional IANA zone override), and timezone-aware day boundaries through
+/// the Blood `time` package.
+///
+/// Zone *existence* checks are data-driven: callers pass the list of known
+/// IANA zone names (the UI layer can build it from the `time` package's
+/// zoneinfo directory), so this module stays pure and testable. Offsets and
+/// DST transitions are computed from a loaded `time.TimeZone` value.
+namespace rafiq.domain
+
+@derive(std.Eq)
+pub struct City {
+    id: str,
+    name: str,
+    country: str,
+    country_code: str,
+    latitude: f64,
+    longitude: f64,
+    timezone: str,
+}
+
+pub enum LocationError {
+    NonFiniteCoordinates,
+    LatitudeOutOfRange { value: f64 },
+    LongitudeOutOfRange { value: f64 },
+    EmptyCoordinate,
+    BadCoordinate { text: str },
+    NonFiniteCoordinate { text: str },
+    CityNotFound { text: str },
+    PartialManual,
+    NoLocation,
+}
+
+fn fmt_f64_short(value: f64) -> str {
+    if value == value.trunc() && value.abs() < 9007199254740992.0 {
+        "${value.to_i64()}"
+    } else {
+        "$value"
+    }
+}
+
+pub fn location_error_message(error: LocationError) -> str {
+    match error {
+        .NonFiniteCoordinates => "coordinates must be finite numbers",
+        .LatitudeOutOfRange { value } => "latitude ${fmt_f64_short(value)} out of range -90..90",
+        .LongitudeOutOfRange { value } => "longitude ${fmt_f64_short(value)} out of range -180..180",
+        .EmptyCoordinate => "coordinate must be a number",
+        .BadCoordinate { text } => "coordinate '$text' must be a number",
+        .NonFiniteCoordinate { text } => "coordinate '$text' must be a finite number",
+        .CityNotFound { text } => "city not found: $text",
+        .PartialManual => "both latitude and longitude are required for manual location",
+        .NoLocation => "no location provided: set city_id or manual coordinates",
+    }
+}
+
+pub fn validate_city_coordinates(latitude: f64, longitude: f64) -> bool fails { LocationError } {
+    if !latitude.is_finite() || !longitude.is_finite() {
+        fail LocationError.NonFiniteCoordinates
+    }
+    if latitude < -90.0 || latitude > 90.0 {
+        fail LocationError.LatitudeOutOfRange { value: latitude }
+    }
+    if longitude < -180.0 || longitude > 180.0 {
+        fail LocationError.LongitudeOutOfRange { value: longitude }
+    }
+    true
+}
+
+/// Parses a user-entered coordinate (trimmed; strict number).
+pub fn parse_coordinate_str(text: str) -> f64 fails { LocationError } {
+    let trimmed: str = text.trim()
+    if trimmed.is_empty() {
+        fail LocationError.EmptyCoordinate
+    }
+    let value: f64 = try { std.num.parse_f64(trimmed)? } catch { std.Malformed => fail LocationError.BadCoordinate { text: trimmed } }
+    if !value.is_finite() {
+        fail LocationError.NonFiniteCoordinate { text: trimmed }
+    }
+    value
+}
+
+/// Whether `name` (trimmed) is a known IANA zone in the supplied list.
+pub fn zone_is_known(known_zones: Vec<str>, name: str) -> bool {
+    let zone: str = name.trim()
+    if zone.is_empty() { return false }
+    time.is_valid_zone_name(zone) && known_zones.contains(zone)
+}
+
+pub fn find_city_by_id(cities: Vec<City>, city_id: str) -> Option<City> {
+    let trimmed: str = city_id.trim()
+    if trimmed.is_empty() { return Option.None }
+    for city in cities.view_of() {
+        if city.id == trimmed { return Option.Some(city.clone()) }
+    }
+    Option.None
+}
+
+fn push_codepoint(mut b: std.bytes.Bytes, cp: u64) {
+    if cp < 128u64 {
+        b.push_byte(cp.to_u8())
+    } else if cp < 2048u64 {
+        b.push_byte((192u64 + cp / 64u64).to_u8())
+        b.push_byte((128u64 + cp % 64u64).to_u8())
+    } else if cp < 65536u64 {
+        b.push_byte((224u64 + cp / 4096u64).to_u8())
+        b.push_byte((128u64 + (cp / 64u64) % 64u64).to_u8())
+        b.push_byte((128u64 + cp % 64u64).to_u8())
+    } else {
+        b.push_byte((240u64 + cp / 262144u64).to_u8())
+        b.push_byte((128u64 + (cp / 4096u64) % 64u64).to_u8())
+        b.push_byte((128u64 + (cp / 64u64) % 64u64).to_u8())
+        b.push_byte((128u64 + cp % 64u64).to_u8())
+    }
+}
+
+/// Lowercases text and folds Latin diacritics to their base letters
+/// (é -> e, ñ -> n, combining marks dropped) for insensitive matching.
+pub fn fold_search_text(text: str) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    let at: u64 = 0u64
+    while at < text.len() {
+        let decoded: std.text.Decoded = std.text.decode_char(text, at)
+        at = at + decoded.len
+        let cp: u64 = std.text.fold_char(decoded.c).to_u64()
+        if cp >= 768u64 && cp <= 879u64 {
+            continue
+        } else if cp == 8216u64 || cp == 8217u64 || cp == 8242u64 {
+            b.push_byte(39u8)
+        } else if cp >= 224u64 && cp <= 229u64 {
+            b.push_byte(97u8)
+        } else if cp == 230u64 {
+            b.push_str("ae")
+        } else if cp == 231u64 {
+            b.push_byte(99u8)
+        } else if cp >= 232u64 && cp <= 235u64 {
+            b.push_byte(101u8)
+        } else if cp >= 236u64 && cp <= 239u64 {
+            b.push_byte(105u8)
+        } else if cp == 240u64 {
+            b.push_byte(100u8)
+        } else if cp == 241u64 {
+            b.push_byte(110u8)
+        } else if cp >= 242u64 && cp <= 246u64 {
+            b.push_byte(111u8)
+        } else if cp == 248u64 {
+            b.push_byte(111u8)
+        } else if cp >= 249u64 && cp <= 252u64 {
+            b.push_byte(117u8)
+        } else if cp == 253u64 || cp == 255u64 {
+            b.push_byte(121u8)
+        } else if cp == 254u64 {
+            b.push_str("th")
+        } else if cp == 223u64 {
+            b.push_str("ss")
+        } else if cp >= 256u64 && cp <= 261u64 {
+            b.push_byte(97u8)
+        } else if cp >= 262u64 && cp <= 269u64 {
+            b.push_byte(99u8)
+        } else if cp >= 270u64 && cp <= 273u64 {
+            b.push_byte(100u8)
+        } else if cp >= 274u64 && cp <= 283u64 {
+            b.push_byte(101u8)
+        } else if cp >= 284u64 && cp <= 291u64 {
+            b.push_byte(103u8)
+        } else if cp >= 292u64 && cp <= 297u64 {
+            b.push_byte(104u8)
+        } else if cp >= 298u64 && cp <= 305u64 {
+            b.push_byte(105u8)
+        } else if cp >= 306u64 && cp <= 309u64 {
+            b.push_byte(106u8)
+        } else if cp >= 310u64 && cp <= 311u64 {
+            b.push_byte(107u8)
+        } else if cp >= 312u64 && cp <= 322u64 {
+            b.push_byte(108u8)
+        } else if cp >= 323u64 && cp <= 330u64 {
+            b.push_byte(110u8)
+        } else if cp >= 331u64 && cp <= 336u64 {
+            b.push_byte(111u8)
+        } else if cp >= 337u64 && cp <= 338u64 {
+            b.push_str("oe")
+        } else if cp >= 339u64 && cp <= 342u64 {
+            b.push_byte(114u8)
+        } else if cp >= 343u64 && cp <= 350u64 {
+            b.push_byte(115u8)
+        } else if cp >= 351u64 && cp <= 356u64 {
+            b.push_byte(116u8)
+        } else if cp >= 357u64 && cp <= 368u64 {
+            b.push_byte(117u8)
+        } else if cp >= 369u64 && cp <= 370u64 {
+            b.push_byte(119u8)
+        } else if cp >= 371u64 && cp <= 373u64 {
+            b.push_byte(121u8)
+        } else if cp >= 374u64 && cp <= 380u64 {
+            b.push_byte(122u8)
+        } else if cp == 383u64 {
+            b.push_byte(115u8)
+        } else if cp >= 7840u64 && cp <= 7863u64 {
+            b.push_byte(97u8)
+        } else if cp >= 7864u64 && cp <= 7887u64 {
+            b.push_byte(101u8)
+        } else if cp >= 7888u64 && cp <= 7895u64 {
+            b.push_byte(105u8)
+        } else if cp >= 7896u64 && cp <= 7919u64 {
+            b.push_byte(111u8)
+        } else if cp >= 7920u64 && cp <= 7935u64 {
+            b.push_byte(117u8)
+        } else if cp >= 7936u64 && cp <= 7949u64 {
+            b.push_byte(121u8)
+        } else {
+            push_codepoint(mut b, cp)
+        }
+    }
+    b.to_str() ?? ""
+}
+
+struct ScoredCity {
+    city: City,
+    score: u64,
+    sort_name: str,
+    sort_len: u64,
+}
+
+/// Ranked, case- and diacritic-insensitive city search. Scoring mirrors the
+/// Rust baseline (name exact/prefix/contains, then country, then country
+/// code), sorted by score, folded-name length, folded name, then id.
+pub fn search_cities(cities: Vec<City>, query: str, limit: u64) -> Vec<City> {
+    let result: Vec<City> = Vec.new()
+    if limit == 0u64 { return result }
+    let trimmed: str = query.trim()
+    if trimmed.is_empty() { return result }
+    let needle: str = fold_search_text(trimmed)
+    let scored: Vec<ScoredCity> = Vec.new()
+    for city in cities.view_of() {
+        let folded_name: str = fold_search_text(city.name)
+        let folded_country: str = fold_search_text(city.country)
+        let folded_code: str = fold_search_text(city.country_code)
+        let score: Option<u64> = Option.None
+        if folded_name == needle {
+            score = Option.Some(0u64)
+        } else if folded_name.starts_with(needle) {
+            score = Option.Some(1u64)
+        } else if folded_name.contains(needle) {
+            score = Option.Some(2u64)
+        } else if folded_country == needle {
+            score = Option.Some(3u64)
+        } else if folded_country.starts_with(needle) {
+            score = Option.Some(4u64)
+        } else if folded_country.contains(needle) {
+            score = Option.Some(5u64)
+        } else if folded_code == needle {
+            score = Option.Some(6u64)
+        }
+        if score is .Some(s) {
+            let name_len: u64 = folded_name.len()
+            scored.push(ScoredCity { city: city.clone(), score: s, sort_name: folded_name, sort_len: name_len })
+        }
+    }
+    scored.sort_by(|a, b| {
+        if a.score != b.score {
+            if a.score < b.score { std.Ordering.Less } else { std.Ordering.Greater }
+        } else if a.sort_len != b.sort_len {
+            if a.sort_len < b.sort_len { std.Ordering.Less } else { std.Ordering.Greater }
+        } else if a.sort_name != b.sort_name {
+            if a.sort_name < b.sort_name { std.Ordering.Less } else { std.Ordering.Greater }
+        } else if a.city.id < b.city.id {
+            std.Ordering.Less
+        } else if a.city.id > b.city.id {
+            std.Ordering.Greater
+        } else {
+            std.Ordering.Equal
+        }
+    })
+    for entry in scored.view_of() {
+        if result.len() >= limit { break }
+        result.push(entry.city.clone())
+    }
+    result
+}
+
+@derive(std.Eq, Copy)
+pub enum TzSource {
+    City,
+    ManualDevice,
+    UtcFallback,
+    Override,
+}
+
+pub fn tz_source_name(source: TzSource) -> str {
+    match source {
+        .City => "city",
+        .ManualDevice => "manual_device",
+        .UtcFallback => "utc_fallback",
+        .Override => "override",
+    }
+}
+
+pub struct ResolvedLocation {
+    city: Option<City>,
+    latitude: f64,
+    longitude: f64,
+    timezone: str,
+    location_timezone: str,
+    timezone_source: TzSource,
+    location_timezone_source: TzSource,
+    timezone_fallback: bool,
+}
+
+/// Priority: bundled city (wins over manual), then manual coordinates with
+/// an optional device zone, else UTC fallback. Unknown zones never fail —
+/// they fall back to UTC with `timezone_fallback` set.
+pub fn resolve_location(cities: Vec<City>, city_id: Option<str>, manual_latitude: Option<f64>, manual_longitude: Option<f64>, manual_timezone: str, known_zones: Vec<str>) -> ResolvedLocation fails { LocationError } {
+    let wanted: str = match city_id {
+        .Some(raw) => raw.trim(),
+        .None => "",
+    }
+    if !wanted.is_empty() {
+        let found: Option<City> = find_city_by_id(cities, wanted)
+        match found {
+            .Some(city) => {
+                let known: bool = zone_is_known(known_zones, city.timezone)
+                let base_zone: str = if known { city.timezone.clone() } else { "UTC" }
+                let source: TzSource = if known { TzSource.City } else { TzSource.UtcFallback }
+                return ResolvedLocation {
+                    latitude: city.latitude,
+                    longitude: city.longitude,
+                    timezone: base_zone.clone(),
+                    location_timezone: base_zone,
+                    timezone_source: source,
+                    location_timezone_source: source,
+                    timezone_fallback: !known,
+                    city: Option.Some(city),
+                }
+            }
+            .None => fail LocationError.CityNotFound { text: wanted },
+        }
+    }
+    match manual_latitude {
+        .Some(latitude) => match manual_longitude {
+            .Some(longitude) => {
+                validate_city_coordinates(latitude, longitude)?
+                let known: bool = zone_is_known(known_zones, manual_timezone)
+                let zone: str = if known { manual_timezone.trim() } else { "UTC" }
+                let source: TzSource = if known { TzSource.ManualDevice } else { TzSource.UtcFallback }
+                ResolvedLocation {
+                    city: Option.None,
+                    latitude,
+                    longitude,
+                    timezone: zone.clone(),
+                    location_timezone: zone,
+                    timezone_source: source,
+                    location_timezone_source: source,
+                    timezone_fallback: !known,
+                }
+            }
+            .None => fail LocationError.PartialManual,
+        },
+        .None => match manual_longitude {
+            .Some(_) => fail LocationError.PartialManual,
+            .None => fail LocationError.NoLocation,
+        },
+    }
+}
+
+@derive(std.Eq, Copy)
+pub enum TzPrefMode {
+    Location,
+    Fixed,
+}
+
+pub struct TimezonePreference {
+    mode: TzPrefMode,
+    zone: str,
+}
+
+pub fn timezone_preference_location() -> TimezonePreference {
+    TimezonePreference { mode: TzPrefMode.Location, zone: "" }
+}
+
+pub fn timezone_preference_fixed(zone: str) -> TimezonePreference {
+    TimezonePreference { mode: TzPrefMode.Fixed, zone: zone.trim() }
+}
+
+/// Applies the user's timezone preference to a resolved location. A valid
+/// fixed zone overrides display, reminders, and log day boundaries without
+/// changing the location's own zone; an invalid fixed zone falls back to the
+/// location zone with `timezone_fallback` set.
+pub fn apply_timezone_preference(resolved: ResolvedLocation, preference: TimezonePreference, known_zones: Vec<str>) -> ResolvedLocation {
+    match preference.mode {
+        .Location => ResolvedLocation {
+            city: resolved.city.clone(),
+            latitude: resolved.latitude,
+            longitude: resolved.longitude,
+            timezone: resolved.location_timezone.clone(),
+            location_timezone: resolved.location_timezone.clone(),
+            timezone_source: resolved.location_timezone_source,
+            location_timezone_source: resolved.location_timezone_source,
+            timezone_fallback: false,
+        },
+        .Fixed => {
+            let zone: str = preference.zone.trim()
+            if zone_is_known(known_zones, zone) {
+                ResolvedLocation {
+                    city: resolved.city.clone(),
+                    latitude: resolved.latitude,
+                    longitude: resolved.longitude,
+                    timezone: zone,
+                    location_timezone: resolved.location_timezone.clone(),
+                    timezone_source: TzSource.Override,
+                    location_timezone_source: resolved.location_timezone_source,
+                    timezone_fallback: false,
+                }
+            } else {
+                ResolvedLocation {
+                    city: resolved.city.clone(),
+                    latitude: resolved.latitude,
+                    longitude: resolved.longitude,
+                    timezone: resolved.location_timezone.clone(),
+                    location_timezone: resolved.location_timezone.clone(),
+                    timezone_source: resolved.location_timezone_source,
+                    location_timezone_source: resolved.location_timezone_source,
+                    timezone_fallback: true,
+                }
+            }
+        }
+    }
+}
+
+/// UTC offset (seconds) of a loaded zone at an instant, via the Blood
+/// `time` package (DST-aware for real TZif zones).
+pub fn zone_offset_secs_at(tz: time.TimeZone, unix_secs: i64) -> i64 {
+    tz.offset_at(unix_secs).offset_secs.to_i64()
+}
+
+/// Builds a fixed-offset zone (no DST) through the `time` package.
+pub fn fixed_zone(offset_secs: i32) -> time.TimeZone {
+    time.TimeZone.fixed(offset_secs, "")
+}
+
+/// The civil date in `tz` containing the instant `unix_secs`.
+pub fn local_date_in_zone(tz: time.TimeZone, unix_secs: i64) -> CivilDate {
+    local_date_at_offset(unix_secs, zone_offset_secs_at(tz, unix_secs))
+}
+
+/// Unix seconds of local midnight at the start of `date` in `tz`
+/// (two-pass offset resolution; correct across DST transitions at 02:00).
+pub fn zone_day_start_unix(tz: time.TimeZone, date: CivilDate) -> i64 {
+    let midnight_utc: i64 = days_from_civil(date.year, date.month, date.day) * 86400i64
+    let first_guess: i64 = midnight_utc - zone_offset_secs_at(tz, midnight_utc)
+    midnight_utc - zone_offset_secs_at(tz, first_guess)
+}
+
+/// `[start, end)` Unix-second bounds of a local calendar day in `tz`.
+pub fn zone_day_bounds_unix(tz: time.TimeZone, date: CivilDate) -> (i64, i64) {
+    let start: i64 = zone_day_start_unix(tz, date)
+    let next: CivilDate = date_add_days(date, 1i64)
+    (start, zone_day_start_unix(tz, next))
+}
+
+/// The prayer-log day (local date) for an instant in `tz`.
+pub fn prayer_log_day_in_zone(tz: time.TimeZone, unix_secs: i64) -> CivilDate {
+    local_date_in_zone(tz, unix_secs)
+}

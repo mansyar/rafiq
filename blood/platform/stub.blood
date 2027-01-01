@@ -1,0 +1,118 @@
+namespace rafiq.platform;
+
+// Unavailable host (P8.T1.2, FR-20, AC-12).
+//
+// `Host.Stub` is the safe fallback for every platform without a Live
+// implementation (and for tests that want to prove graceful
+// degradation): every operation fails with the same typed
+// `HostError.Unsupported { op }` and nothing ever panics. The app shell
+// selects Live only on Windows (`std.os.target_os() == 2`); everywhere
+// else it provides Stub, so non-Windows builds reference no Win32
+// symbols through the host seam.
+
+fn stub_unsupported(op: str) -> HostError {
+    .Unsupported { op: op.clone() }
+}
+
+pub layer Host.Stub: Host {
+    fn tray_show(tip: str) fails { HostError } {
+        let _ = tip
+        fail stub_unsupported("tray_show")
+    }
+
+    fn tray_update_tip(tip: str) fails { HostError } {
+        let _ = tip
+        fail stub_unsupported("tray_update_tip")
+    }
+
+    fn tray_hide() fails { HostError } {
+        fail stub_unsupported("tray_hide")
+    }
+
+    fn notify(note: Notification) fails { HostError } {
+        let _ = note
+        fail stub_unsupported("notify")
+    }
+
+    fn audio_open(source: str) fails { HostError } {
+        let _ = source
+        fail stub_unsupported("audio_open")
+    }
+
+    fn audio_play() fails { HostError } {
+        fail stub_unsupported("audio_play")
+    }
+
+    fn audio_pause() fails { HostError } {
+        fail stub_unsupported("audio_pause")
+    }
+
+    fn audio_resume() fails { HostError } {
+        fail stub_unsupported("audio_resume")
+    }
+
+    fn audio_stop() fails { HostError } {
+        fail stub_unsupported("audio_stop")
+    }
+
+    fn audio_close() fails { HostError } {
+        fail stub_unsupported("audio_close")
+    }
+
+    fn audio_set_volume(volume_0_100: u32) fails { HostError } {
+        let _ = volume_0_100
+        fail stub_unsupported("audio_set_volume")
+    }
+
+    fn audio_set_rate(rate_x1000: u32) fails { HostError } {
+        let _ = rate_x1000
+        fail stub_unsupported("audio_set_rate")
+    }
+
+    fn audio_seek(position_ms: u64) fails { HostError } {
+        let _ = position_ms
+        fail stub_unsupported("audio_seek")
+    }
+
+    fn audio_snapshot() -> AudioSnapshot fails { HostError } {
+        fail stub_unsupported("audio_snapshot")
+    }
+
+    fn autostart_set(enabled: bool, exe_path: str) fails { HostError } {
+        let _ = enabled && exe_path.len() > 0
+        fail stub_unsupported("autostart_set")
+    }
+
+    fn autostart_is_enabled(exe_path: str) -> bool fails { HostError } {
+        let _ = exe_path
+        fail stub_unsupported("autostart_is_enabled")
+    }
+
+    fn single_instance_acquire(name: str) -> SingleInstanceResult fails { HostError } {
+        let _ = name
+        fail stub_unsupported("single_instance_acquire")
+    }
+
+    fn single_instance_focus_existing(window_title: str) fails { HostError } {
+        let _ = window_title
+        fail stub_unsupported("single_instance_focus_existing")
+    }
+
+    fn open_url(url: str) fails { HostError } {
+        let _ = url
+        fail stub_unsupported("open_url")
+    }
+
+    fn reveal_path(path: str) fails { HostError } {
+        let _ = path
+        fail stub_unsupported("reveal_path")
+    }
+
+    fn updater_check() -> str fails { HostError } {
+        fail stub_unsupported("updater_check")
+    }
+
+    fn data_dir() -> str fails { HostError } {
+        fail stub_unsupported("data_dir")
+    }
+}

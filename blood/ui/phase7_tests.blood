@@ -1,0 +1,433 @@
+namespace rafiq.ui.phase7_tests
+
+// Phase 7 integration tests (P7.T1-T4, AC-5/AC-8/AC-9): prayer log
+// logging/status/streaks/timezone boundaries, every settings
+// transition plus defaults, the backup preview-confirm-cancel flow
+// with tamper rejection and a real restore, cache management, and
+// EN/ID rendering through the headless harness.
+
+fn content_key(id: str) -> ui.Id {
+    ui.key("root").child("main").child("content").child(id)
+}
+
+fn log_app(locale: rafiq.ui.i18n.Locale) -> rafiq.ui.shell.AppState {
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    app.screen = rafiq.ui.shell.Screen.Log
+    app.locale = locale
+    app.onboarded = true
+    app.loc_label = "Jakarta, Indonesia"
+    app.loc_lat = -6.2088
+    app.loc_lng = 106.8456
+    app
+}
+
+fn settings_app() -> rafiq.ui.shell.AppState {
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    app.screen = rafiq.ui.shell.Screen.Settings
+    app.onboarded = true
+    app.loc_label = "Jakarta, Indonesia"
+    app.loc_lat = -6.2088
+    app.loc_lng = 106.8456
+    app
+}
+
+fn today_windows(app: rafiq.ui.shell.AppState) -> rafiq.domain.DayWindows {
+    let inp: rafiq.ui.today_controller.TodayInputs = rafiq.ui.shell.today_inputs(app.clone())
+    rafiq.domain.windows_from_times(inp.times_today, inp.tomorrow_fajr)
+}
+
+fn date_of(year: i32, month: u8, day: u8) -> rafiq.domain.CivilDate {
+    rafiq.domain.civil_from_days(rafiq.domain.days_from_civil(year, month, day))
+}
+
+fn complete_day(date: rafiq.domain.CivilDate, windows: rafiq.domain.DayWindows) -> Vec<rafiq.domain.LogEntry> {
+    let entries: Vec<rafiq.domain.LogEntry> = Vec.new()
+    let mut_slot: i64 = 0i64
+    for prayer in rafiq.ui.palette.all_prayers().view_of() {
+        entries.push(rafiq.domain.log_entry_on_day(date, prayer, 1000000i64 + mut_slot * 3600i64, windows))
+        mut_slot = mut_slot + 1i64
+    }
+    entries
+}
+
+// --- P7.T1 pure transitions -------------------------------------------------
+
+test "log now classifies inside the window on-time and outside qada" {
+    let app: rafiq.ui.shell.AppState = log_app(rafiq.ui.i18n.Locale.En)
+    let windows: rafiq.domain.DayWindows = today_windows(app.clone())
+    let inp: rafiq.ui.today_controller.TodayInputs = rafiq.ui.shell.today_inputs(app.clone())
+    let today: rafiq.domain.CivilDate = rafiq.ui.shell.today_local_date(app.clone())
+    let on_time: Vec<rafiq.domain.LogEntry> = rafiq.ui.log.apply_log_now(Vec.new(), today, windows, rafiq.domain.LogPrayer.Fajr, inp.times_today.fajr + 60i64)
+    assert on_time.len() == 1u64
+    let entry: rafiq.domain.LogEntry = on_time.view_of()[0u64]
+    assert entry.status == rafiq.domain.LogStatus.OnTime
+    assert entry.prayer == rafiq.domain.LogPrayer.Fajr
+    let late: Vec<rafiq.domain.LogEntry> = rafiq.ui.log.apply_log_now(Vec.new(), today, windows, rafiq.domain.LogPrayer.Fajr, inp.times_today.dhuhr + 60i64)
+    assert late.view_of()[0u64].status == rafiq.domain.LogStatus.Qada
+    // Logging the same prayer again replaces, never duplicates.
+    let again: Vec<rafiq.domain.LogEntry> = rafiq.ui.log.apply_log_now(on_time.clone(), today, windows, rafiq.domain.LogPrayer.Fajr, inp.times_today.fajr + 120i64)
+    assert again.len() == 1u64
+    assert rafiq.ui.log.today_mask(again.clone(), today) == 1u64
+}
+
+test "log status change keeps the instant and remove clears the slot" {
+    let app: rafiq.ui.shell.AppState = log_app(rafiq.ui.i18n.Locale.En)
+    let windows: rafiq.domain.DayWindows = today_windows(app.clone())
+    let inp: rafiq.ui.today_controller.TodayInputs = rafiq.ui.shell.today_inputs(app.clone())
+    let today: rafiq.domain.CivilDate = rafiq.ui.shell.today_local_date(app.clone())
+    let at: i64 = inp.times_today.dhuhr + 60i64
+    let entries: Vec<rafiq.domain.LogEntry> = rafiq.ui.log.apply_log_now(Vec.new(), today, windows, rafiq.domain.LogPrayer.Dhuhr, at)
+    let changed: Vec<rafiq.domain.LogEntry> = rafiq.ui.log.apply_set_status(entries.clone(), today, rafiq.domain.LogPrayer.Dhuhr, rafiq.domain.LogStatus.Qada, at)
+    assert changed.len() == 1u64
+    let entry: rafiq.domain.LogEntry = changed.view_of()[0u64]
+    assert entry.status == rafiq.domain.LogStatus.Qada
+    assert entry.logged_at == at
+    let removed: Vec<rafiq.domain.LogEntry> = rafiq.ui.log.apply_remove(changed.clone(), today, rafiq.domain.LogPrayer.Dhuhr)
+    assert removed.is_empty()
+    assert rafiq.ui.log.today_mask(removed.clone(), today) == 0u64
+}
+
+test "log streaks and monthly analytics count complete days" {
+    let app: rafiq.ui.shell.AppState = log_app(rafiq.ui.i18n.Locale.En)
+    let windows: rafiq.domain.DayWindows = today_windows(app.clone())
+    let base: rafiq.domain.CivilDate = date_of(2026, 6, 14)
+    let entries: Vec<rafiq.domain.LogEntry> = Vec.new()
+    for offset in 0i64..3i64 {
+        let day: rafiq.domain.CivilDate = rafiq.domain.date_add_days(base, offset)
+        for entry in complete_day(day, windows).view_of() {
+            entries.push(entry)
+        }
+    }
+    assert entries.len() == 15u64
+    let today: rafiq.domain.CivilDate = date_of(2026, 6, 17)
+    let c: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let vm: rafiq.ui.log.LogVm = rafiq.ui.log.build_vm(c, entries.clone(), today, 25200i64)
+    assert vm.streak_current == 3u64
+    assert vm.streak_best == 3u64
+    assert vm.today_logged == 0u64
+    assert vm.weekly.logged == 15u64
+    assert vm.weekly.complete_days == 3u64
+    assert vm.month.complete_days == 3u64
+    assert rafiq.ui.log.is_complete_day(entries.clone(), date_of(2026, 6, 15))
+    assert !rafiq.ui.log.is_complete_day(entries.clone(), today)
+}
+
+test "timezone offset moves the log day boundary" {
+    let base: i64 = rafiq.domain.days_from_civil(2026, 6, 16) * 86400i64 + 23i64 * 3600i64 + 1800i64
+    let utc_day: rafiq.domain.CivilDate = rafiq.ui.log.day_boundary_date(base, 0i64)
+    assert utc_day.year == 2026
+    assert utc_day.month == 6u8
+    assert utc_day.day == 16u8
+    let jakarta_day: rafiq.domain.CivilDate = rafiq.ui.log.day_boundary_date(base, 25200i64)
+    assert jakarta_day.year == 2026
+    assert jakarta_day.month == 6u8
+    assert jakarta_day.day == 17u8
+}
+
+// --- P7.T2 pure transitions -------------------------------------------------
+
+test "settings defaults match the spec" {
+    let s: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+    assert s.version == 1u64
+    assert s.volume == 100u64
+    assert s.reminder_lead_minutes == 0u64
+    assert s.recitation_speed == 1.0
+    assert s.language == "en"
+    assert !s.autostart
+    assert !s.auto_advance
+    assert rafiq.domain.calc_method_name(s.method) == "muslim_world_league"
+    assert rafiq.domain.toggle_for(s.prayers, rafiq.domain.LogPrayer.Fajr)
+    assert rafiq.domain.toggle_for(s.prayers, rafiq.domain.LogPrayer.Isha)
+}
+
+test "settings every transition validates and persists in memory" {
+    let base: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+    let zones: Vec<str> = rafiq.ui.settings.known_zones(Vec.new())
+    // Language.
+    let id_lang: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_language(base.clone(), "id")
+    assert id_lang.0.language == "id"
+    assert id_lang.1.is_empty()
+    let fr_lang: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_language(base.clone(), "fr")
+    assert fr_lang.0.language == "en"
+    // Calculation method and high-latitude rule.
+    let method: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_method(base.clone(), "umm_al_qura")
+    assert rafiq.domain.calc_method_name(method.0.method) == "umm_al_qura"
+    let hlr: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_high_lat(base.clone(), "twilight_angle")
+    assert rafiq.domain.high_lat_rule_name(hlr.0.high_latitude_rule) == "twilight_angle"
+    // Per-prayer reminder switch.
+    let toggle: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_prayer_toggle(base.clone(), rafiq.domain.LogPrayer.Asr, false)
+    assert !rafiq.domain.toggle_for(toggle.0.prayers, rafiq.domain.LogPrayer.Asr)
+    assert rafiq.domain.toggle_for(toggle.0.prayers, rafiq.domain.LogPrayer.Fajr)
+    // Lead presets and custom range.
+    let preset: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_lead_preset(base.clone(), 15u64)
+    assert preset.0.reminder_lead_minutes == 15u64
+    assert preset.1.is_empty()
+    let bad_preset: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_lead_preset(base.clone(), 7u64)
+    assert bad_preset.1 == "settings_invalid_lead"
+    assert bad_preset.0.reminder_lead_minutes == 0u64
+    let custom: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_lead_custom(base.clone(), "20")
+    assert custom.0.reminder_lead_minutes == 20u64
+    assert custom.1.is_empty()
+    let custom_zero: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_lead_custom(base.clone(), "0")
+    assert custom_zero.1.is_empty()
+    assert custom_zero.0.reminder_lead_minutes == 0u64
+    let custom_big: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_lead_custom(base.clone(), "61")
+    assert custom_big.1 == "settings_invalid_lead"
+    let custom_alpha: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_lead_custom(base.clone(), "abc")
+    assert custom_alpha.1 == "settings_invalid_lead"
+    assert custom_alpha.0.reminder_lead_minutes == 0u64
+    // Volume.
+    let vol: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_volume_text(base.clone(), "55")
+    assert vol.0.volume == 55u64
+    assert vol.1.is_empty()
+    let vol_clamp: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_volume_text(base.clone(), "101")
+    assert vol_clamp.0.volume == 100u64
+    let vol_bad: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_volume_text(base.clone(), "loud")
+    assert vol_bad.1 == "settings_invalid_number"
+    assert vol_bad.0.volume == 100u64
+    // Timezone override.
+    let fixed: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_timezone_fixed(base.clone(), "Asia/Jakarta", zones.clone())
+    assert fixed.1.is_empty()
+    assert rafiq.domain.settings_timezone_is_valid(fixed.0.clone(), zones.clone())
+    let fixed_bad: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_timezone_fixed(base.clone(), "Nowhere/Nope", zones.clone())
+    assert fixed_bad.1 == "settings_invalid_timezone"
+    let back_loc: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_timezone_location(fixed.0.clone())
+    assert back_loc.1.is_empty()
+    assert rafiq.domain.settings_timezone_is_valid(back_loc.0.clone(), zones.clone())
+    // Recitation preferences.
+    let speed: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_speed(base.clone(), 1.5)
+    assert speed.0.recitation_speed == 1.5
+    let speed_norm: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_speed(base.clone(), 1.3)
+    assert speed_norm.0.recitation_speed == 1.0
+    let repeat: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_repeat(base.clone(), rafiq.domain.RepeatMode.Ayah)
+    assert repeat.0.repeat_mode == rafiq.domain.RepeatMode.Ayah
+    let advance: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_auto_advance(base.clone(), true)
+    assert advance.0.auto_advance
+    let autostart: (rafiq.domain.AppSettings, str) = rafiq.ui.settings.with_autostart(base.clone(), true)
+    assert autostart.0.autostart
+}
+
+test "manual coordinates parse and range-check" {
+    assert rafiq.ui.settings.manual_coords("-6.2", "106.8").is_some()
+    assert rafiq.ui.settings.manual_coords("91", "0").is_none()
+    assert rafiq.ui.settings.manual_coords("0", "181").is_none()
+    assert rafiq.ui.settings.manual_coords("x", "0").is_none()
+    assert rafiq.ui.settings.manual_coords("", "106").is_none()
+}
+
+// --- P7.T1/T2/T4 harness journeys (EN + ID) ---------------------------------
+
+test "log screen en logging journey" {
+    let app: rafiq.ui.shell.AppState = log_app(rafiq.ui.i18n.Locale.En)
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, content_key("log_empty"))
+    assert rafiq.ui.harness.speak(h, content_key("log_empty")).contains(rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, "log_empty"))
+    assert rafiq.ui.harness.speak(h, content_key("log_streak_current")).contains(rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, "log_streak_current"))
+    rafiq.ui.harness.activate(mut h, content_key("log_fajr"))
+    assert h.app.log_entries.len() == 1u64
+    assert !rafiq.ui.harness.node_exists(h, content_key("log_empty"))
+    assert rafiq.ui.harness.node_exists(h, content_key("log_row_status_fajr").child("log_qada_fajr"))
+    rafiq.ui.harness.activate(mut h, content_key("log_row_status_fajr").child("log_qada_fajr"))
+    let today: rafiq.domain.CivilDate = rafiq.ui.log.day_boundary_date(h.app.sim_now_secs, h.app.utc_offset_secs)
+    let entry: Option<rafiq.domain.LogEntry> = rafiq.ui.log.entry_for(h.app.log_entries.clone(), today, rafiq.domain.LogPrayer.Fajr)
+    assert entry.is_some()
+    match entry {
+        Option.Some(found) => assert found.status == rafiq.domain.LogStatus.Qada,
+        Option.None => assert false,
+    }
+    rafiq.ui.harness.activate(mut h, content_key("log_row_status_fajr").child("log_remove_fajr"))
+    assert h.app.log_entries.is_empty()
+    assert rafiq.ui.harness.node_exists(h, content_key("log_empty"))
+}
+
+test "log screen id empty state and labels" {
+    let app: rafiq.ui.shell.AppState = log_app(rafiq.ui.i18n.Locale.Id)
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.speak(h, content_key("log_empty")).contains(rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.Id, "log_empty"))
+    assert rafiq.ui.harness.speak(h, content_key("log_today_progress")).contains(rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.Id, "log_today_progress"))
+    assert rafiq.ui.harness.speak(h, content_key("log_fajr")).contains("Catat")
+}
+
+test "settings screen en controls and rerun onboarding" {
+    let app: rafiq.ui.shell.AppState = settings_app()
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, content_key("settings_locales").child("locale_en"))
+    assert rafiq.ui.harness.node_exists(h, content_key("settings_rerun_onboarding"))
+    assert rafiq.ui.harness.node_exists(h, content_key("settings_autostart_unsupported"))
+    assert rafiq.ui.harness.speak(h, content_key("settings_autostart_unsupported")).contains("Unsupported")
+    rafiq.ui.harness.activate(mut h, content_key("settings_leads").child("settings_lead_15"))
+    assert h.app.settings.reminder_lead_minutes == 15u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SettingsVolumeQuery("40"))
+    assert h.app.settings.volume == 40u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SettingsLeadCustomQuery("abc"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SettingsLeadCustomApply)
+    assert h.app.settings.reminder_lead_minutes == 15u64
+    assert h.app.set_error == rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, "settings_invalid_lead")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SettingsSetSpeed(1.5))
+    assert h.app.settings.recitation_speed == 1.5
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SettingsToggleAutostart)
+    assert h.app.settings.autostart
+    rafiq.ui.harness.activate(mut h, content_key("settings_locales").child("locale_id"))
+    assert h.app.locale == rafiq.ui.i18n.Locale.Id
+    assert h.app.settings.language == "id"
+    rafiq.ui.harness.activate(mut h, content_key("settings_rerun_onboarding"))
+    assert h.app.screen == rafiq.ui.shell.Screen.Onboarding
+}
+
+// --- P7.T3 backup dialog + cache (harness, real export text) ----------------
+
+test "backup dialog preview confirm cancel escape and tamper" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-phase7-backup")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}) } {
+            rafiq.store.initialize_schema()?
+            let text: str = rafiq.ui.backup.export_backup_text("rafiq 0.1.0", "2026-06-16T00:00:00Z")?
+            let app: rafiq.ui.shell.AppState = settings_app()
+            let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+            let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+            assert rafiq.ui.harness.node_exists(h, content_key("backup_actions").child("backup_preview"))
+            // Export surfaces the typed unsupported host state.
+            rafiq.ui.harness.activate(mut h, content_key("backup_actions").child("backup_export"))
+            assert h.app.bk_status == rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, "backup_export_unsupported")
+            // Preview the valid backup, then cancel: nothing pending.
+            rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.BackupTextQuery(text.clone()))
+            rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.BackupPreviewRequested)
+            assert h.app.bk_dialog_open
+            assert h.app.bk_preview_ok
+            assert rafiq.ui.harness.node_exists(h, content_key("backup_dialog"))
+            assert rafiq.ui.harness.speak(h, content_key("backup_dialog").child("backup_exported_at")).contains("2026-06-16")
+            assert rafiq.ui.harness.speak(h, content_key("backup_dialog").child("backup_dialog_title")).contains(rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, "backup_dialog_title"))
+            rafiq.ui.harness.activate(mut h, content_key("backup_dialog").child("backup_dialog_actions").child("backup_cancel_restore"))
+            assert !h.app.bk_dialog_open
+            assert h.app.bk_pending_text.is_empty()
+            assert !h.app.bk_confirmed
+            // Escape closes the dialog too (AC-5 keyboard).
+            rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.BackupPreviewRequested)
+            assert h.app.bk_dialog_open
+            rafiq.ui.harness.press_key(mut h, ui.KeyIn.Escape, ui.Mods {})
+            assert !h.app.bk_dialog_open
+            // Confirm records exactly one pending restore.
+            rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.BackupPreviewRequested)
+            rafiq.ui.harness.activate(mut h, content_key("backup_dialog").child("backup_dialog_actions").child("backup_confirm_restore"))
+            assert h.app.bk_confirmed
+            assert h.app.bk_pending_text == text.clone()
+            assert h.app.bk_status == rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, "backup_restore_confirmed")
+            // Tampered counts fail the preview with a listed problem.
+            let env: rafiq.domain.BackupEnvelope = rafiq.store.decode_backup_envelope(text.clone())?
+            env.counts.settings = env.counts.settings + 1u64
+            let bad: str = rafiq.store.encode_backup_envelope(env)
+            rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.BackupTextQuery(bad.clone()))
+            rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.BackupPreviewRequested)
+            assert !h.app.bk_preview_ok
+            assert h.app.bk_dialog_open
+            assert rafiq.ui.harness.node_exists(h, content_key("backup_dialog").child("backup_problem_0"))
+            rafiq.ui.harness.activate(mut h, content_key("backup_dialog").child("backup_dialog_actions").child("backup_cancel_restore"))
+            // Garbage text previews as invalid, never ok.
+            rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.BackupTextQuery("not a backup"))
+            rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.BackupPreviewRequested)
+            assert !h.app.bk_preview_ok
+            assert h.app.bk_status == rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, "backup_invalid")
+            rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.BackupCancelRestore)
+        }
+    }
+}
+
+test "cache management delete surah and clear all confirmations" {
+    let app: rafiq.ui.shell.AppState = settings_app()
+    app.cache_entries.push(rafiq.domain.RecitationCacheEntry { global_ayah: 1u32, file_path: "recitation/1.mp3", size_bytes: 100u64, fetched_at: "2026-06-16T00:00:00Z" })
+    app.cache_entries.push(rafiq.domain.RecitationCacheEntry { global_ayah: 2u32, file_path: "recitation/2.mp3", size_bytes: 200u64, fetched_at: "2026-06-16T00:00:00Z" })
+    app.cache_entries.push(rafiq.domain.RecitationCacheEntry { global_ayah: 8u32, file_path: "recitation/8.mp3", size_bytes: 300u64, fetched_at: "2026-06-16T00:00:00Z" })
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, content_key("cache_row_1"))
+    assert rafiq.ui.harness.node_exists(h, content_key("cache_row_2"))
+    assert rafiq.ui.harness.speak(h, content_key("cache_summary_line")).contains(rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, "cache_summary"))
+    // Clear-all requires confirmation; cancel keeps everything.
+    rafiq.ui.harness.activate(mut h, content_key("cache_clear_all"))
+    assert h.app.cache_confirm_clear
+    assert rafiq.ui.harness.node_exists(h, content_key("cache_confirm_dialog"))
+    rafiq.ui.harness.activate(mut h, content_key("cache_confirm_dialog").child("cache_confirm_actions").child("cache_clear_cancel"))
+    assert !h.app.cache_confirm_clear
+    assert h.app.cache_entries.len() == 3u64
+    // Per-surah delete drops only that surah's rows.
+    rafiq.ui.harness.activate(mut h, content_key("cache_row_1").child("cache_delete_1"))
+    assert h.app.cache_entries.len() == 1u64
+    assert h.app.cache_status == rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, "cache_deleted")
+    // Confirmed clear-all empties the mirror and shows the empty state.
+    rafiq.ui.harness.activate(mut h, content_key("cache_clear_all"))
+    rafiq.ui.harness.activate(mut h, content_key("cache_confirm_dialog").child("cache_confirm_actions").child("cache_clear_confirm_yes"))
+    assert h.app.cache_entries.is_empty()
+    assert rafiq.ui.harness.node_exists(h, content_key("cache_empty"))
+}
+
+// --- P7.T3 store round-trip: persist, export, restore, cache seam ----------
+
+test "phase7 store settings log backup restore cache roundtrip" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-phase7-store")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        let snapshots_dir: str = std.path.join(std.r#test.TempDir.path(dir), "snapshots")
+        provide { sql.sqlite.Open(db_path, .{}) } {
+            rafiq.store.initialize_schema()?
+            // Settings persistence seam.
+            let custom: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+            custom.volume = 55u64
+            custom.reminder_lead_minutes = 15u64
+            rafiq.ui.settings.persist_settings(custom.clone())?
+            let loaded: rafiq.domain.AppSettings = rafiq.ui.settings.load_store_settings()?
+            assert loaded.volume == 55u64
+            assert loaded.reminder_lead_minutes == 15u64
+            // Log persistence seam: add, replace, delete.
+            let app0: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+            let windows: rafiq.domain.DayWindows = today_windows(app0.clone())
+            let inp: rafiq.ui.today_controller.TodayInputs = rafiq.ui.shell.today_inputs(app0.clone())
+            let today: rafiq.domain.CivilDate = rafiq.domain.civil_from_days(rafiq.domain.days_from_civil(2026, 6, 16))
+            let entry: rafiq.domain.LogEntry = rafiq.domain.log_entry_on_day(today, rafiq.domain.LogPrayer.Fajr, inp.times_today.fajr + 60i64, windows)
+            rafiq.ui.log.add_entry(entry)?
+            assert rafiq.ui.log.load_entries()?.len() == 1u64
+            let flipped: rafiq.domain.LogEntry = entry
+            flipped.status = rafiq.domain.LogStatus.Qada
+            rafiq.ui.log.replace_entry(flipped)?
+            let after_replace: Vec<rafiq.domain.LogEntry> = rafiq.ui.log.load_entries()?
+            assert after_replace.len() == 1u64
+            assert after_replace.view_of()[0u64].status == rafiq.domain.LogStatus.Qada
+            rafiq.ui.log.delete_entry(today, rafiq.domain.LogPrayer.Fajr)?
+            assert rafiq.ui.log.load_entries()?.is_empty()
+            // Backup: export, preview, tamper rejection, restore.
+            rafiq.store.put_bookmark(1u8, 1u16, Option.Some("note"), "2026-06-16T00:00:00Z")?
+            let text: str = rafiq.ui.backup.export_backup_text("rafiq 0.1.0", "2026-06-16T00:00:00Z")?
+            let preview: rafiq.store.BackupPreview = rafiq.ui.backup.preview_from_text(text.clone())
+            assert preview.ok
+            let env: rafiq.domain.BackupEnvelope = rafiq.store.decode_backup_envelope(text.clone())?
+            env.counts.settings = env.counts.settings + 1u64
+            let bad: str = rafiq.store.encode_backup_envelope(env)
+            assert !rafiq.ui.backup.preview_from_text(bad.clone()).ok
+            let mutated: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+            mutated.volume = 99u64
+            rafiq.ui.settings.persist_settings(mutated.clone())?
+            assert rafiq.ui.settings.load_store_settings()?.volume == 99u64
+            // A tampered restore fails and leaves the database untouched.
+            let tampered_ok: bool = try { rafiq.ui.backup.restore_backup_text(bad.clone(), snapshots_dir.clone(), "phase7-snap-bad")?; true } catch { _ => false }
+            assert !tampered_ok
+            assert rafiq.ui.settings.load_store_settings()?.volume == 99u64
+            // The good backup restores the earlier settings.
+            rafiq.ui.backup.restore_backup_text(text.clone(), snapshots_dir.clone(), "phase7-snap")?
+            assert rafiq.ui.settings.load_store_settings()?.volume == 55u64
+            // Cache seam: load, per-surah delete, clear all.
+            rafiq.store.put_recitation_cache(rafiq.domain.RecitationCacheEntry { global_ayah: 1u32, file_path: "recitation/1.mp3", size_bytes: 100u64, fetched_at: "2026-06-16T00:00:00Z" })?
+            rafiq.store.put_recitation_cache(rafiq.domain.RecitationCacheEntry { global_ayah: 2u32, file_path: "recitation/2.mp3", size_bytes: 200u64, fetched_at: "2026-06-16T00:00:00Z" })?
+            rafiq.store.put_recitation_cache(rafiq.domain.RecitationCacheEntry { global_ayah: 8u32, file_path: "recitation/8.mp3", size_bytes: 300u64, fetched_at: "2026-06-16T00:00:00Z" })?
+            assert rafiq.ui.backup.load_cache_entries()?.len() == 3u64
+            assert rafiq.ui.backup.delete_surah_cache(1u64)? == 2u64
+            assert rafiq.ui.backup.load_cache_entries()?.len() == 1u64
+            assert rafiq.ui.backup.clear_all_cache()? == 1u64
+            assert rafiq.ui.backup.load_cache_entries()?.is_empty()
+        }
+    }
+}

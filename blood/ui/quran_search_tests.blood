@@ -1,0 +1,165 @@
+namespace rafiq.ui.quran_search_tests
+
+// Full-text search cases (P6.T1): limit clamping, highlighted excerpts
+// from domain spans, Arabic + translation matching, count/empty/hint
+// states, typing suppression, and activation jumps into the reader.
+
+fn content_key(id: str) -> ui.Id {
+    ui.key("root").child("main").child("content").child(id)
+}
+
+fn fixture_surah(id: u8, ayah1_sahih: str, count: u16) -> rafiq.domain.Surah {
+    let ayahs: Vec<rafiq.domain.Ayah> = Vec.new()
+    let n: u16 = 1u16
+    while n <= count {
+        let sahih: str = if n == 1u16 { ayah1_sahih.clone() } else { "other words ${n}" }
+        ayahs.push(rafiq.domain.Ayah {
+            number: n,
+            arabic: "بِسْمِ ٱللَّهِ ${n}",
+            sahih: sahih,
+            clear: "Clear text ${n}",
+            kemenag: "Teks kemenag ${n}",
+        })
+        n = n + 1u16
+    }
+    rafiq.domain.Surah {
+        id: id,
+        name_ar: "الفاتحة",
+        name_transliteration: "Al-Faatiha",
+        name_en: "Al-Fatiha",
+        name_id: "Al-Fatihah",
+        ayah_count: count,
+        revelation_type: "meccan",
+        ayahs: ayahs,
+    }
+}
+
+fn fixture_surahs() -> Vec<rafiq.domain.Surah> {
+    let surahs: Vec<rafiq.domain.Surah> = Vec.new()
+    surahs.push(fixture_surah(1u8, "Rowwad mercy and grace", 2u16))
+    surahs.push(fixture_surah(2u8, "no matching words here", 1u16))
+    surahs
+}
+
+fn fixture_app() -> rafiq.ui.shell.AppState {
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    app.screen = rafiq.ui.shell.Screen.QuranList
+    app.onboarded = true
+    app.quran_surahs = fixture_surahs()
+    app
+}
+
+test "search limit clamps to one through fifty" {
+    assert rafiq.ui.quran_search.clamp_limit(0u64) == 1u64
+    assert rafiq.ui.quran_search.clamp_limit(1u64) == 1u64
+    assert rafiq.ui.quran_search.clamp_limit(10u64) == 10u64
+    assert rafiq.ui.quran_search.clamp_limit(50u64) == 50u64
+    assert rafiq.ui.quran_search.clamp_limit(999u64) == 50u64
+    assert rafiq.ui.quran_search.parse_limit("7") == 7u64
+    assert rafiq.ui.quran_search.parse_limit("0") == 1u64
+    assert rafiq.ui.quran_search.parse_limit("999") == 50u64
+    assert rafiq.ui.quran_search.parse_limit("abc") == rafiq.domain.AYAH_SEARCH_DEFAULT_LIMIT
+    assert rafiq.ui.quran_search.parse_limit("") == rafiq.domain.AYAH_SEARCH_DEFAULT_LIMIT
+}
+
+test "highlighted excerpt wraps matched spans" {
+    let spans: Vec<rafiq.domain.Span> = Vec.new()
+    spans.push(rafiq.domain.Span { start: 3u64, end: 5u64 })
+    assert rafiq.ui.quran_search.highlighted_excerpt("aa bb cc", spans.clone()) == "aa «bb» cc"
+    assert rafiq.ui.quran_search.highlighted_excerpt("plain text", Vec.new()) == "plain text"
+    let multi: Vec<rafiq.domain.Span> = Vec.new()
+    multi.push(rafiq.domain.Span { start: 0u64, end: 2u64 })
+    multi.push(rafiq.domain.Span { start: 6u64, end: 8u64 })
+    assert rafiq.ui.quran_search.highlighted_excerpt("aa bb cc", multi) == "«aa» bb «cc»"
+}
+
+test "run search matches translations and arabic with spans" {
+    let surahs: Vec<rafiq.domain.Surah> = fixture_surahs()
+    let hit: rafiq.domain.AyahSearchResult = rafiq.ui.quran_search.run_search(surahs.clone(), "mercy", 50u64)
+    assert hit.total_matches == 1u64
+    assert hit.matches.len() == 1u64
+    assert hit.matches[0].surah_id == 1u8
+    assert hit.matches[0].ayah_number == 1u16
+    assert !hit.matches[0].matched_fields.is_empty()
+    assert !hit.matches[0].matched_fields[0].spans.is_empty()
+    let row: rafiq.ui.quran_search.ResultRowVm = rafiq.ui.quran_search.build_vm("mercy", 50u64, "50", hit).rows[0].clone()
+    assert row.fields[0].highlighted.contains("«mercy»")
+    let arabic_hit: rafiq.domain.AyahSearchResult = rafiq.ui.quran_search.run_search(surahs.clone(), "بسم", 50u64)
+    assert arabic_hit.total_matches == 3u64
+    let capped: rafiq.domain.AyahSearchResult = rafiq.ui.quran_search.run_search(surahs, "text", 1u64)
+    assert capped.total_matches == 3u64
+    assert capped.matches.len() == 1u64
+}
+
+test "headless search renders highlighted results and count" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, content_key("quran_search_query"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranSearchQuery("mercy"))
+    assert h.app.text_editing
+    assert h.app.quran_search_result.total_matches == 1u64
+    assert rafiq.ui.harness.speak(h, content_key("quran_search_count")).contains("1")
+    assert rafiq.ui.harness.node_exists(h, content_key("search_result_1_1").child("open"))
+    assert rafiq.ui.harness.speak(h, content_key("search_result_1_1").child("field_rowwad")).contains("mercy")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranSearchQuery("zzznomatch"))
+    assert rafiq.ui.harness.node_exists(h, content_key("quran_search_empty"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranSearchQuery("a"))
+    assert rafiq.ui.harness.node_exists(h, content_key("quran_search_hint"))
+    assert !rafiq.ui.harness.node_exists(h, content_key("quran_search_empty"))
+}
+
+test "search limit field clamps through the shell handler" {
+    let app: rafiq.ui.shell.AppState = fixture_app()
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranSearchQuery("text"))
+    assert h.app.quran_search_result.total_matches == 3u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranSearchLimitQuery("999"))
+    assert h.app.quran_search_limit == 50u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranSearchLimitQuery("0"))
+    assert h.app.quran_search_limit == 1u64
+    assert h.app.quran_search_result.matches.len() == 1u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranSearchLimitQuery("bogus"))
+    assert h.app.quran_search_limit == rafiq.domain.AYAH_SEARCH_DEFAULT_LIMIT
+}
+
+test "activating a result jumps to its surah and ayah" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranSearchQuery("mercy"))
+    rafiq.ui.harness.activate(mut h, content_key("search_result_1_1").child("open"))
+    assert h.app.screen == rafiq.ui.shell.Screen.QuranReader
+    assert h.app.reader_surah == 1u64
+    assert h.app.reader_ayah == 1u64
+}
+
+test "typing in search suppresses global shortcuts" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranSearchQuery("mercy"))
+    assert h.app.text_editing
+    assert rafiq.ui.a11y.shortcut_suppressed(h.app.text_editing, h.app.ime_composing)
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Char { ch: 63u32 }, ui.Mods { shift: true })
+    assert !h.app.shortcuts_open
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Char { ch: 107u32 }, ui.Mods { ctrl: true })
+    assert !h.app.palette_open
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranJumpTo { surah: 1u64, ayah: 1u64 })
+    assert !h.app.text_editing
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Char { ch: 63u32 }, ui.Mods { shift: true })
+    assert h.app.shortcuts_open
+}
+
+test "bundled search finds merciful with highlighted excerpts" {
+    provide { std.sys.Host } {
+        let content: rafiq.content.BundledContent = rafiq.content.load_bundled_content(".")?
+        let result: rafiq.domain.AyahSearchResult = rafiq.ui.quran_search.run_search(content.quran, "Merciful", 50u64)
+        assert result.total_matches > 0u64
+        assert result.matches.len() <= 50u64
+        assert result.matches[0].surah_id == 1u8
+        assert result.matches[0].ayah_number == 1u16
+        let vm: rafiq.ui.quran_search.SearchVm = rafiq.ui.quran_search.build_vm("Merciful", 50u64, "50", result.clone())
+        assert vm.rows.len() <= 50u64
+        assert vm.rows[0].fields[0].highlighted.contains("«")
+        assert vm.rows[0].fields[0].highlighted.contains("»")
+    }
+}

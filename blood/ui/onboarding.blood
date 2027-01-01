@@ -1,0 +1,203 @@
+// Onboarding wizard (Phase 5, P5.T4): welcome -> language -> location
+// (city search + manual coordinates) -> calculation method -> summary.
+// Skippable from every step; skipping (or finishing with untouched
+// steps) applies the defaults: current UI language, Muslim World
+// League, and no location. Drafts are plain values; persistence goes
+// through `persist`, which wraps the store's `save_settings` /
+// `save_location` behind the `sql.Db` capability so the shell itself
+// never holds a database handle. Re-runnable from Settings via
+// `Msg.RerunOnboarding`.
+
+namespace rafiq.ui.onboarding
+
+/// The wizard draft, mirroring the shell's `ob_*` state fields.
+pub struct Draft {
+    pub language: str,
+    pub city_id: str,
+    pub city_label: str,
+    pub manual_lat: str,
+    pub manual_lng: str,
+    pub method_code: str,
+}
+
+/// Default method identifier (Muslim World League).
+pub const DEFAULT_METHOD: str = "muslim_world_league"
+
+/// Default location used when the user skips or leaves it unset
+/// (Jakarta, the app's home locale).
+pub const DEFAULT_CITY_LABEL: str = "Jakarta, Indonesia"
+pub const DEFAULT_LATITUDE: f64 = -6.2088
+pub const DEFAULT_LONGITUDE: f64 = 106.8456
+
+/// Number of wizard steps (welcome, language, location, method, summary).
+pub fn step_count() -> u64 {
+    5u64
+}
+
+/// Localized step heading.
+pub fn step_title(c: rafiq.ui.i18n.Catalog, step: u64) -> str {
+    match step {
+        0u64 => c.onboarding_welcome_title.clone(),
+        1u64 => c.onboarding_language_title.clone(),
+        2u64 => c.onboarding_location_title.clone(),
+        3u64 => c.onboarding_method_title.clone(),
+        _ => c.onboarding_summary_title.clone(),
+    }
+}
+
+/// Explanation line for a calculation method code. Only the two methods
+/// offered in the wizard get prose; everything else falls back to the
+/// Muslim World League default copy.
+pub fn method_explanation(c: rafiq.ui.i18n.Catalog, method_code: str) -> str {
+    match method_code {
+        "umm_al_qura" => c.onboarding_method_umm.clone(),
+        _ => c.onboarding_method_mwl.clone(),
+    }
+}
+
+fn parse_coord(text: str) -> Option<f64> {
+    try { Option.Some(rafiq.domain.parse_coordinate_str(text.clone())?) } catch { rafiq.domain.LocationError.BadCoordinate { .. } => Option.None, rafiq.domain.LocationError.EmptyCoordinate => Option.None, rafiq.domain.LocationError.NonFiniteCoordinate { .. } => Option.None, _ => Option.None }
+}
+
+/// Whether the manual coordinate fields are acceptable: both empty
+/// (location left unset) or both valid in-range numbers.
+pub fn manual_valid(draft: Draft) -> bool {
+    let lat_empty: bool = draft.manual_lat.trim().is_empty()
+    let lng_empty: bool = draft.manual_lng.trim().is_empty()
+    if lat_empty && lng_empty {
+        return true
+    }
+    if lat_empty || lng_empty {
+        return false
+    }
+    match parse_coord(draft.manual_lat) {
+        Option.Some(lat) => match parse_coord(draft.manual_lng) {
+            Option.Some(lng) => lat >= -90.0 && lat <= 90.0 && lng >= -180.0 && lng <= 180.0,
+            Option.None => false,
+        },
+        Option.None => false,
+    }
+}
+
+/// The parsed manual coordinates, when both fields are present and valid.
+pub fn manual_coords(draft: Draft) -> Option<(f64, f64)> {
+    match parse_coord(draft.manual_lat) {
+        Option.Some(lat) => match parse_coord(draft.manual_lng) {
+            Option.Some(lng) => Option.Some((lat, lng)),
+            Option.None => Option.None,
+        },
+        Option.None => Option.None,
+    }
+}
+
+/// Fold a draft into sanitized app settings: language normalized to the
+/// supported codes, method parsed with the MWL fallback.
+pub fn settings_from_draft(base: rafiq.domain.AppSettings, draft: Draft) -> rafiq.domain.AppSettings {
+    let out: rafiq.domain.AppSettings = base.clone()
+    out.language = rafiq.domain.normalize_language(draft.language.clone())
+    out.method = rafiq.domain.parse_calc_method(draft.method_code.clone())
+    rafiq.domain.sanitize_settings(out)
+}
+
+/// Persist settings (and the picked city, when any) through the store.
+/// This is the composition-root seam: the caller provides the `sql.Db`
+/// capability; the shell state itself stays handle-free.
+pub fn persist(settings: rafiq.domain.AppSettings, city: Option<rafiq.domain.City>) -> rafiq.domain.AppSettings needs { sql.Db } fails { rafiq.store.StoreError } {
+    let saved: rafiq.domain.AppSettings = rafiq.store.save_settings(settings)?
+    match city {
+        Option.Some(c) => {
+            rafiq.store.save_location(c, rafiq.domain.timezone_preference_location())?
+        }
+        Option.None => {}
+    }
+    saved
+}
+
+/// Render the wizard step indicated by the shell state.
+pub fn draw(
+    mut v: ui.View<rafiq.ui.shell.Msg>,
+    s: rafiq.ui.shell.AppState,
+    c: rafiq.ui.i18n.Catalog,
+    heading_st: ui.StyleId,
+    body_st: ui.StyleId,
+    muted_st: ui.StyleId,
+    primary_st: ui.StyleId,
+    idle_st: ui.StyleId,
+    active_st: ui.StyleId,
+    field_st: ui.StyleId,
+) {
+    v.row("onboarding_header", ui.Box { gap: 8.0 }, |mut v| {
+        v.text("onboarding_step_of", "${c.onboarding_step_of} ${s.ob_step + 1u64}/${step_count()}", muted_st)
+        v.button_styled("onboarding_skip", c.onboarding_skip.clone(), idle_st, rafiq.ui.shell.Msg.OnboardingSkip)
+    })
+    v.text("onboarding_step_title", step_title(c.clone(), s.ob_step), heading_st)
+    match s.ob_step {
+        0u64 => {
+            v.text("onboarding_welcome", c.onboarding_start_hint.clone(), body_st)
+        }
+        1u64 => {
+            v.text("onboarding_language_label", c.settings_language.clone(), body_st)
+            v.row("onboarding_locales", ui.Box { gap: 8.0 }, |mut v| {
+                v.button_styled("locale_en", "English", idle_st, rafiq.ui.shell.Msg.SetLocale(rafiq.ui.i18n.Locale.En))
+                v.button_styled("locale_id", "Bahasa Indonesia", idle_st, rafiq.ui.shell.Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
+            })
+        }
+        2u64 => {
+            v.field("onboarding_search", c.onboarding_search_placeholder.clone(), s.ob_search.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.OnboardingSearch(move next))
+            let results: Vec<rafiq.domain.City> = rafiq.domain.search_cities(s.cities.clone(), s.ob_search.clone(), 5u64)
+            let picked: str = s.ob_city_label.clone()
+            v.col("onboarding_results", ui.Box { gap: 4.0 }, |mut v| {
+                for city in results.view_of() {
+                    let cid: str = city.id.clone()
+                    let label: str = "${city.name}, ${city.country}"
+                    v.button_styled("onboarding_city_${cid}", label.clone(), idle_st, rafiq.ui.shell.Msg.OnboardingPickCity(cid.clone()))
+                }
+                if !picked.is_empty() {
+                    v.text("onboarding_picked_city", picked.clone(), muted_st)
+                }
+            })
+            v.field("onboarding_manual_lat", c.onboarding_manual_lat.clone(), s.ob_manual_lat.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.OnboardingManualLat(move next))
+            v.field("onboarding_manual_lng", c.onboarding_manual_lng.clone(), s.ob_manual_lng.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.OnboardingManualLng(move next))
+            if !s.ob_error.is_empty() {
+                v.text("onboarding_error", c.onboarding_invalid_coords.clone(), body_st)
+            }
+        }
+        3u64 => {
+            let mwl_active: bool = s.ob_method == "muslim_world_league"
+            let umm_active: bool = s.ob_method == "umm_al_qura"
+            let mwl_st: ui.StyleId = if mwl_active { active_st } else { idle_st }
+            let umm_st: ui.StyleId = if umm_active { active_st } else { idle_st }
+            v.col("onboarding_methods", ui.Box { gap: 6.0 }, |mut v| {
+                v.button_styled("onboarding_method_mwl", c.onboarding_method_mwl.clone(), mwl_st, rafiq.ui.shell.Msg.OnboardingSetMethod("muslim_world_league"))
+                v.button_styled("onboarding_method_umm", c.onboarding_method_umm.clone(), umm_st, rafiq.ui.shell.Msg.OnboardingSetMethod("umm_al_qura"))
+                v.text("onboarding_method_hint", c.onboarding_method_default_hint.clone(), muted_st)
+            })
+        }
+        _ => {
+            let lang_label: str = match s.locale {
+                rafiq.ui.i18n.Locale.En => "English",
+                rafiq.ui.i18n.Locale.Id => "Bahasa Indonesia",
+            }
+            let location_label: str = if !s.ob_city_label.is_empty() {
+                s.ob_city_label.clone()
+            } else if !s.ob_manual_lat.trim().is_empty() || !s.ob_manual_lng.trim().is_empty() {
+                "${s.ob_manual_lat}, ${s.ob_manual_lng}"
+            } else {
+                c.onboarding_none.clone()
+            }
+            v.text("onboarding_summary_language", "${c.onboarding_summary_language}: ${lang_label}", body_st)
+            v.text("onboarding_summary_location", "${c.onboarding_summary_location}: ${location_label}", body_st)
+            v.text("onboarding_summary_method", "${c.onboarding_summary_method}: ${method_explanation(c.clone(), s.ob_method.clone())}", body_st)
+        }
+    }
+    v.row("onboarding_footer", ui.Box { gap: 8.0 }, |mut v| {
+        if s.ob_step > 0u64 {
+            v.button_styled("onboarding_back", c.onboarding_back.clone(), idle_st, rafiq.ui.shell.Msg.OnboardingBack)
+        }
+        if s.ob_step < 4u64 {
+            v.button_styled("onboarding_next", c.onboarding_next.clone(), primary_st, rafiq.ui.shell.Msg.OnboardingNext)
+        } else {
+            v.button_styled("onboarding_finish", c.onboarding_finish.clone(), primary_st, rafiq.ui.shell.Msg.OnboardingFinish)
+        }
+    })
+}

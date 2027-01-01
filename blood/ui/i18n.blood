@@ -1,0 +1,1072 @@
+namespace rafiq.ui.i18n
+
+/// Typed EN/ID localization for shell strings (P4.T3, FR-14).
+///
+/// Both locales are `Catalog` values with identical fields, so a missing
+/// translation is a compile error rather than a runtime gap; the parity
+/// test additionally proves identical key sets and non-empty values.
+/// `lookup` is the single access API every screen uses. Locale codes are
+/// normalized through the domain rule (`rafiq.domain.normalize_language`:
+/// `"id"` stays Indonesian, everything else falls back to English), kept
+/// in step with the persisted `AppSettings.language`.
+@derive(std.Eq, std.Show, Copy)
+pub enum Locale {
+    En,
+    Id,
+}
+
+pub fn locale_from_code(code: str) -> Locale {
+    match rafiq.domain.normalize_language(code) {
+        "id" => Locale.Id,
+        _ => Locale.En,
+    }
+}
+
+pub fn locale_code(locale: Locale) -> str {
+    match locale {
+        Locale.En => "en",
+        Locale.Id => "id",
+    }
+}
+
+pub fn other_locale(locale: Locale) -> Locale {
+    match locale {
+        Locale.En => Locale.Id,
+        Locale.Id => Locale.En,
+    }
+}
+
+/// Every user-visible shell string, keyed by field. Screens read fields
+/// through `lookup` or directly from `catalog_for`.
+pub struct Catalog {
+    pub app_title: str,
+    pub nav_onboarding: str,
+    pub nav_today: str,
+    pub nav_quran_list: str,
+    pub nav_quran_reader: str,
+    pub nav_quran_bookmarks: str,
+    pub nav_log: str,
+    pub nav_calendar: str,
+    pub nav_settings: str,
+    pub onboarding_title: str,
+    pub onboarding_body: str,
+    pub onboarding_begin: str,
+    pub today_title: str,
+    pub today_body: str,
+    pub quran_list_title: str,
+    pub quran_list_body: str,
+    pub quran_reader_title: str,
+    pub quran_reader_body: str,
+    pub quran_bookmarks_title: str,
+    pub quran_bookmarks_body: str,
+    pub log_title: str,
+    pub log_body: str,
+    pub calendar_title: str,
+    pub calendar_body: str,
+    pub settings_title: str,
+    pub settings_body: str,
+    pub settings_language: str,
+    pub settings_dark_mode: str,
+    pub settings_reduced_motion: str,
+    pub palette_search_label: str,
+    pub palette_search_placeholder: str,
+    pub palette_no_results: str,
+    pub palette_hint: str,
+    pub palette_log_verb: str,
+    pub shortcuts_title: str,
+    pub shortcuts_open_palette: str,
+    pub shortcuts_close: str,
+    pub shortcuts_help_sheet: str,
+    pub shortcuts_navigate: str,
+    pub shortcuts_escape: str,
+    pub prayer_fajr: str,
+    pub prayer_dhuhr: str,
+    pub prayer_asr: str,
+    pub prayer_maghrib: str,
+    pub prayer_isha: str,
+    pub prayer_logged: str,
+    pub reader_surah: str,
+    pub reader_ayah: str,
+    pub common_close: str,
+    pub prayer_sunrise: str,
+    pub today_next_prayer: str,
+    pub today_all_done: str,
+    pub today_countdown_in: str,
+    pub today_tomorrow: str,
+    pub today_schedule: str,
+    pub today_daily_title: str,
+    pub today_daily_hadith: str,
+    pub today_observances: str,
+    pub today_continue_reading: str,
+    pub today_loading: str,
+    pub today_error_title: str,
+    pub today_retry: str,
+    pub today_adhan_failed_title: str,
+    pub today_adhan_unavailable: str,
+    pub today_not_set: str,
+    pub today_location: str,
+    pub today_method: str,
+    pub today_timezone: str,
+    pub today_next_marker: str,
+    pub today_done_marker: str,
+    pub today_reminder_off: str,
+    pub today_adhan_playing: str,
+    pub today_reminder_playing: str,
+    pub today_stop: str,
+    pub today_stop_hint: str,
+    pub calendar_prev: str,
+    pub calendar_next: str,
+    pub calendar_today: str,
+    pub calendar_today_marker: str,
+    pub calendar_observance: str,
+    pub calendar_estimated: str,
+    pub calendar_selected: str,
+    pub calendar_gregorian: str,
+    pub calendar_hijri_label: str,
+    pub calendar_loading: str,
+    pub calendar_error: str,
+    pub calendar_retry: str,
+    pub onboarding_step_of: str,
+    pub onboarding_welcome_title: str,
+    pub onboarding_language_title: str,
+    pub onboarding_location_title: str,
+    pub onboarding_method_title: str,
+    pub onboarding_summary_title: str,
+    pub onboarding_next: str,
+    pub onboarding_back: str,
+    pub onboarding_finish: str,
+    pub onboarding_skip: str,
+    pub onboarding_search_placeholder: str,
+    pub onboarding_manual_lat: str,
+    pub onboarding_manual_lng: str,
+    pub onboarding_method_mwl: str,
+    pub onboarding_method_umm: str,
+    pub onboarding_method_default_hint: str,
+    pub onboarding_summary_language: str,
+    pub onboarding_summary_location: str,
+    pub onboarding_summary_method: str,
+    pub onboarding_none: str,
+    pub onboarding_invalid_coords: str,
+    pub onboarding_rerun: str,
+    pub onboarding_start_hint: str,
+    pub event_islamic_new_year: str,
+    pub event_ashura: str,
+    pub event_mawlid: str,
+    pub event_ramadan_begins: str,
+    pub event_laylat_al_qadr: str,
+    pub event_eid_al_fitr: str,
+    pub event_arafah: str,
+    pub event_eid_al_adha: str,
+    pub quran_search_title: str,
+    pub quran_search_placeholder: str,
+    pub quran_search_limit_label: str,
+    pub quran_search_empty: str,
+    pub quran_search_hint: str,
+    pub quran_search_results_label: str,
+    pub quran_list_search_placeholder: str,
+    pub quran_list_empty: str,
+    pub reader_translation_rowwad: str,
+    pub reader_translation_clear: str,
+    pub reader_translation_kemenag: str,
+    pub reader_parallel: str,
+    pub reader_bookmark_add: str,
+    pub reader_bookmark_remove: str,
+    pub reader_bookmarked: str,
+    pub reader_note_placeholder: str,
+    pub reader_surah_note_placeholder: str,
+    pub reader_save_note: str,
+    pub reader_save_surah_note: str,
+    pub reader_note_too_long: str,
+    pub reader_prev_surah: str,
+    pub reader_next_surah: str,
+    pub reader_jump_back: str,
+    pub reader_recitation_play: str,
+    pub reader_recitation_stop: str,
+    pub reader_recitation_playing: str,
+    pub reader_jump_placeholder: str,
+    pub bookmarks_empty: str,
+    pub bookmarks_delete: str,
+    pub bookmarks_save_note: str,
+    pub bookmarks_note_placeholder: str,
+    pub quran_last_read: str,
+    pub common_save: str,
+    pub backup_cancel: str,
+    pub log_status_on_time: str,
+    pub log_status_qada: str,
+    pub log_status_missed: str,
+    pub log_remove: str,
+    pub log_set_on_time: str,
+    pub log_set_qada: str,
+    pub log_empty: str,
+    pub log_streak_current: str,
+    pub log_streak_best: str,
+    pub log_today_progress: str,
+    pub log_weekly_progress: str,
+    pub log_monthly_progress: str,
+    pub log_complete_days: str,
+    pub settings_use_coordinates: str,
+    pub settings_timezone_location: str,
+    pub settings_timezone_fixed: str,
+    pub settings_timezone_zone_placeholder: str,
+    pub settings_apply: str,
+    pub settings_invalid_timezone: str,
+    pub settings_invalid_number: str,
+    pub settings_invalid_lead: str,
+    pub settings_reminders: str,
+    pub settings_reminder_lead: str,
+    pub settings_lead_off: str,
+    pub settings_lead_custom_placeholder: str,
+    pub settings_volume: str,
+    pub settings_high_latitude: str,
+    pub settings_hlr_middle: str,
+    pub settings_hlr_seventh: str,
+    pub settings_hlr_twilight: str,
+    pub settings_recitation: str,
+    pub settings_speed: str,
+    pub settings_repeat: str,
+    pub settings_repeat_off: str,
+    pub settings_repeat_ayah: str,
+    pub settings_repeat_surah: str,
+    pub settings_auto_advance: str,
+    pub settings_autostart: str,
+    pub settings_autostart_unsupported: str,
+    pub backup_title: str,
+    pub backup_export: str,
+    pub backup_export_unsupported: str,
+    pub backup_paste_placeholder: str,
+    pub backup_preview: str,
+    pub backup_dialog_title: str,
+    pub backup_confirm: str,
+    pub backup_exported_at: str,
+    pub backup_app_version: str,
+    pub backup_schema_version: str,
+    pub backup_format_version: str,
+    pub backup_counts_label: str,
+    pub backup_problem: str,
+    pub backup_restore_success: str,
+    pub backup_restore_failed: str,
+    pub backup_restore_confirmed: str,
+    pub backup_invalid: str,
+    pub backup_export_failed: str,
+    pub backup_checksum_failed: str,
+    pub backup_unverified: str,
+    pub cache_title: str,
+    pub cache_summary: str,
+    pub cache_empty: str,
+    pub cache_delete_surah: str,
+    pub cache_clear_all: str,
+    pub cache_clear_confirm: str,
+    pub cache_confirm: str,
+    pub cache_cleared: str,
+    pub cache_deleted: str,
+    pub recitation_title: str,
+    pub recitation_download: str,
+    pub recitation_downloading: str,
+    pub recitation_cached: str,
+    pub recitation_missing: str,
+    pub recitation_delete: str,
+    pub recitation_delete_blocked: str,
+    pub recitation_speed: str,
+    pub recitation_repeat: str,
+    pub recitation_auto_next: str,
+    pub recitation_download_failed: str,
+    pub settings_volume_preview: str,
+    pub settings_update_check: str,
+    pub settings_update_available: str,
+    pub settings_update_uptodate: str,
+    pub settings_update_download: str,
+    pub settings_update_apply_failed: str,
+}
+
+pub fn catalog_for(locale: Locale) -> Catalog {
+    match locale {
+        Locale.En => rafiq.i18n.en.catalog(),
+        Locale.Id => rafiq.i18n.id.catalog(),
+    }
+}
+
+/// Stable key list, in `Catalog` field order. Parity tests compare this
+/// order across locales via `catalog_entries`.
+pub fn catalog_keys() -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for key in [
+        "app_title",
+        "nav_onboarding",
+        "nav_today",
+        "nav_quran_list",
+        "nav_quran_reader",
+        "nav_quran_bookmarks",
+        "nav_log",
+        "nav_calendar",
+        "nav_settings",
+        "onboarding_title",
+        "onboarding_body",
+        "onboarding_begin",
+        "today_title",
+        "today_body",
+        "quran_list_title",
+        "quran_list_body",
+        "quran_reader_title",
+        "quran_reader_body",
+        "quran_bookmarks_title",
+        "quran_bookmarks_body",
+        "log_title",
+        "log_body",
+        "calendar_title",
+        "calendar_body",
+        "settings_title",
+        "settings_body",
+        "settings_language",
+        "settings_dark_mode",
+        "settings_reduced_motion",
+        "palette_search_label",
+        "palette_search_placeholder",
+        "palette_no_results",
+        "palette_hint",
+        "palette_log_verb",
+        "shortcuts_title",
+        "shortcuts_open_palette",
+        "shortcuts_close",
+        "shortcuts_help_sheet",
+        "shortcuts_navigate",
+        "shortcuts_escape",
+        "prayer_fajr",
+        "prayer_dhuhr",
+        "prayer_asr",
+        "prayer_maghrib",
+        "prayer_isha",
+        "prayer_logged",
+        "reader_surah",
+        "reader_ayah",
+        "common_close",
+        "prayer_sunrise",
+        "today_next_prayer",
+        "today_all_done",
+        "today_countdown_in",
+        "today_tomorrow",
+        "today_schedule",
+        "today_daily_title",
+        "today_daily_hadith",
+        "today_observances",
+        "today_continue_reading",
+        "today_loading",
+        "today_error_title",
+        "today_retry",
+        "today_adhan_failed_title",
+        "today_adhan_unavailable",
+        "today_not_set",
+        "today_location",
+        "today_method",
+        "today_timezone",
+        "today_next_marker",
+        "today_done_marker",
+        "today_reminder_off",
+        "today_adhan_playing",
+        "today_reminder_playing",
+        "today_stop",
+        "today_stop_hint",
+        "calendar_prev",
+        "calendar_next",
+        "calendar_today",
+        "calendar_today_marker",
+        "calendar_observance",
+        "calendar_estimated",
+        "calendar_selected",
+        "calendar_gregorian",
+        "calendar_hijri_label",
+        "calendar_loading",
+        "calendar_error",
+        "calendar_retry",
+        "onboarding_step_of",
+        "onboarding_welcome_title",
+        "onboarding_language_title",
+        "onboarding_location_title",
+        "onboarding_method_title",
+        "onboarding_summary_title",
+        "onboarding_next",
+        "onboarding_back",
+        "onboarding_finish",
+        "onboarding_skip",
+        "onboarding_search_placeholder",
+        "onboarding_manual_lat",
+        "onboarding_manual_lng",
+        "onboarding_method_mwl",
+        "onboarding_method_umm",
+        "onboarding_method_default_hint",
+        "onboarding_summary_language",
+        "onboarding_summary_location",
+        "onboarding_summary_method",
+        "onboarding_none",
+        "onboarding_invalid_coords",
+        "onboarding_rerun",
+        "onboarding_start_hint",
+        "event_islamic_new_year",
+        "event_ashura",
+        "event_mawlid",
+        "event_ramadan_begins",
+        "event_laylat_al_qadr",
+        "event_eid_al_fitr",
+        "event_arafah",
+        "event_eid_al_adha",
+        "quran_search_title",
+        "quran_search_placeholder",
+        "quran_search_limit_label",
+        "quran_search_empty",
+        "quran_search_hint",
+        "quran_search_results_label",
+        "quran_list_search_placeholder",
+        "quran_list_empty",
+        "reader_translation_rowwad",
+        "reader_translation_clear",
+        "reader_translation_kemenag",
+        "reader_parallel",
+        "reader_bookmark_add",
+        "reader_bookmark_remove",
+        "reader_bookmarked",
+        "reader_note_placeholder",
+        "reader_surah_note_placeholder",
+        "reader_save_note",
+        "reader_save_surah_note",
+        "reader_note_too_long",
+        "reader_prev_surah",
+        "reader_next_surah",
+        "reader_jump_back",
+        "reader_recitation_play",
+        "reader_recitation_stop",
+        "reader_recitation_playing",
+        "reader_jump_placeholder",
+        "bookmarks_empty",
+        "bookmarks_delete",
+        "bookmarks_save_note",
+        "bookmarks_note_placeholder",
+        "quran_last_read",
+        "common_save",
+        "backup_cancel",
+        "log_status_on_time",
+        "log_status_qada",
+        "log_status_missed",
+        "log_remove",
+        "log_set_on_time",
+        "log_set_qada",
+        "log_empty",
+        "log_streak_current",
+        "log_streak_best",
+        "log_today_progress",
+        "log_weekly_progress",
+        "log_monthly_progress",
+        "log_complete_days",
+        "settings_use_coordinates",
+        "settings_timezone_location",
+        "settings_timezone_fixed",
+        "settings_timezone_zone_placeholder",
+        "settings_apply",
+        "settings_invalid_timezone",
+        "settings_invalid_number",
+        "settings_invalid_lead",
+        "settings_reminders",
+        "settings_reminder_lead",
+        "settings_lead_off",
+        "settings_lead_custom_placeholder",
+        "settings_volume",
+        "settings_high_latitude",
+        "settings_hlr_middle",
+        "settings_hlr_seventh",
+        "settings_hlr_twilight",
+        "settings_recitation",
+        "settings_speed",
+        "settings_repeat",
+        "settings_repeat_off",
+        "settings_repeat_ayah",
+        "settings_repeat_surah",
+        "settings_auto_advance",
+        "settings_autostart",
+        "settings_autostart_unsupported",
+        "backup_title",
+        "backup_export",
+        "backup_export_unsupported",
+        "backup_paste_placeholder",
+        "backup_preview",
+        "backup_dialog_title",
+        "backup_confirm",
+        "backup_exported_at",
+        "backup_app_version",
+        "backup_schema_version",
+        "backup_format_version",
+        "backup_counts_label",
+        "backup_problem",
+        "backup_restore_success",
+        "backup_restore_failed",
+        "backup_restore_confirmed",
+        "backup_invalid",
+        "backup_export_failed",
+        "backup_checksum_failed",
+        "backup_unverified",
+        "cache_title",
+        "cache_summary",
+        "cache_empty",
+        "cache_delete_surah",
+        "cache_clear_all",
+        "cache_clear_confirm",
+        "cache_confirm",
+        "cache_cleared",
+        "cache_deleted",
+        "recitation_title",
+        "recitation_download",
+        "recitation_downloading",
+        "recitation_cached",
+        "recitation_missing",
+        "recitation_delete",
+        "recitation_delete_blocked",
+        "recitation_speed",
+        "recitation_repeat",
+        "recitation_auto_next",
+        "recitation_download_failed",
+        "settings_volume_preview",
+        "settings_update_check",
+        "settings_update_available",
+        "settings_update_uptodate",
+        "settings_update_download",
+        "settings_update_apply_failed",
+    ] {
+        out.push(key.clone())
+    }
+    out
+}
+
+/// `(key, value)` pairs for a catalog, in `catalog_keys` order.
+pub fn catalog_entries(c: Catalog) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = Vec.new()
+    out.push(("app_title", c.app_title.clone()))
+    out.push(("nav_onboarding", c.nav_onboarding.clone()))
+    out.push(("nav_today", c.nav_today.clone()))
+    out.push(("nav_quran_list", c.nav_quran_list.clone()))
+    out.push(("nav_quran_reader", c.nav_quran_reader.clone()))
+    out.push(("nav_quran_bookmarks", c.nav_quran_bookmarks.clone()))
+    out.push(("nav_log", c.nav_log.clone()))
+    out.push(("nav_calendar", c.nav_calendar.clone()))
+    out.push(("nav_settings", c.nav_settings.clone()))
+    out.push(("onboarding_title", c.onboarding_title.clone()))
+    out.push(("onboarding_body", c.onboarding_body.clone()))
+    out.push(("onboarding_begin", c.onboarding_begin.clone()))
+    out.push(("today_title", c.today_title.clone()))
+    out.push(("today_body", c.today_body.clone()))
+    out.push(("quran_list_title", c.quran_list_title.clone()))
+    out.push(("quran_list_body", c.quran_list_body.clone()))
+    out.push(("quran_reader_title", c.quran_reader_title.clone()))
+    out.push(("quran_reader_body", c.quran_reader_body.clone()))
+    out.push(("quran_bookmarks_title", c.quran_bookmarks_title.clone()))
+    out.push(("quran_bookmarks_body", c.quran_bookmarks_body.clone()))
+    out.push(("log_title", c.log_title.clone()))
+    out.push(("log_body", c.log_body.clone()))
+    out.push(("calendar_title", c.calendar_title.clone()))
+    out.push(("calendar_body", c.calendar_body.clone()))
+    out.push(("settings_title", c.settings_title.clone()))
+    out.push(("settings_body", c.settings_body.clone()))
+    out.push(("settings_language", c.settings_language.clone()))
+    out.push(("settings_dark_mode", c.settings_dark_mode.clone()))
+    out.push(("settings_reduced_motion", c.settings_reduced_motion.clone()))
+    out.push(("palette_search_label", c.palette_search_label.clone()))
+    out.push(("palette_search_placeholder", c.palette_search_placeholder.clone()))
+    out.push(("palette_no_results", c.palette_no_results.clone()))
+    out.push(("palette_hint", c.palette_hint.clone()))
+    out.push(("palette_log_verb", c.palette_log_verb.clone()))
+    out.push(("shortcuts_title", c.shortcuts_title.clone()))
+    out.push(("shortcuts_open_palette", c.shortcuts_open_palette.clone()))
+    out.push(("shortcuts_close", c.shortcuts_close.clone()))
+    out.push(("shortcuts_help_sheet", c.shortcuts_help_sheet.clone()))
+    out.push(("shortcuts_navigate", c.shortcuts_navigate.clone()))
+    out.push(("shortcuts_escape", c.shortcuts_escape.clone()))
+    out.push(("prayer_fajr", c.prayer_fajr.clone()))
+    out.push(("prayer_dhuhr", c.prayer_dhuhr.clone()))
+    out.push(("prayer_asr", c.prayer_asr.clone()))
+    out.push(("prayer_maghrib", c.prayer_maghrib.clone()))
+    out.push(("prayer_isha", c.prayer_isha.clone()))
+    out.push(("prayer_logged", c.prayer_logged.clone()))
+    out.push(("reader_surah", c.reader_surah.clone()))
+    out.push(("reader_ayah", c.reader_ayah.clone()))
+    out.push(("common_close", c.common_close.clone()))
+    out.push(("prayer_sunrise", c.prayer_sunrise.clone()))
+    out.push(("today_next_prayer", c.today_next_prayer.clone()))
+    out.push(("today_all_done", c.today_all_done.clone()))
+    out.push(("today_countdown_in", c.today_countdown_in.clone()))
+    out.push(("today_tomorrow", c.today_tomorrow.clone()))
+    out.push(("today_schedule", c.today_schedule.clone()))
+    out.push(("today_daily_title", c.today_daily_title.clone()))
+    out.push(("today_daily_hadith", c.today_daily_hadith.clone()))
+    out.push(("today_observances", c.today_observances.clone()))
+    out.push(("today_continue_reading", c.today_continue_reading.clone()))
+    out.push(("today_loading", c.today_loading.clone()))
+    out.push(("today_error_title", c.today_error_title.clone()))
+    out.push(("today_retry", c.today_retry.clone()))
+    out.push(("today_adhan_failed_title", c.today_adhan_failed_title.clone()))
+    out.push(("today_adhan_unavailable", c.today_adhan_unavailable.clone()))
+    out.push(("today_not_set", c.today_not_set.clone()))
+    out.push(("today_location", c.today_location.clone()))
+    out.push(("today_method", c.today_method.clone()))
+    out.push(("today_timezone", c.today_timezone.clone()))
+    out.push(("today_next_marker", c.today_next_marker.clone()))
+    out.push(("today_done_marker", c.today_done_marker.clone()))
+    out.push(("today_reminder_off", c.today_reminder_off.clone()))
+    out.push(("today_adhan_playing", c.today_adhan_playing.clone()))
+    out.push(("today_reminder_playing", c.today_reminder_playing.clone()))
+    out.push(("today_stop", c.today_stop.clone()))
+    out.push(("today_stop_hint", c.today_stop_hint.clone()))
+    out.push(("calendar_prev", c.calendar_prev.clone()))
+    out.push(("calendar_next", c.calendar_next.clone()))
+    out.push(("calendar_today", c.calendar_today.clone()))
+    out.push(("calendar_today_marker", c.calendar_today_marker.clone()))
+    out.push(("calendar_observance", c.calendar_observance.clone()))
+    out.push(("calendar_estimated", c.calendar_estimated.clone()))
+    out.push(("calendar_selected", c.calendar_selected.clone()))
+    out.push(("calendar_gregorian", c.calendar_gregorian.clone()))
+    out.push(("calendar_hijri_label", c.calendar_hijri_label.clone()))
+    out.push(("calendar_loading", c.calendar_loading.clone()))
+    out.push(("calendar_error", c.calendar_error.clone()))
+    out.push(("calendar_retry", c.calendar_retry.clone()))
+    out.push(("onboarding_step_of", c.onboarding_step_of.clone()))
+    out.push(("onboarding_welcome_title", c.onboarding_welcome_title.clone()))
+    out.push(("onboarding_language_title", c.onboarding_language_title.clone()))
+    out.push(("onboarding_location_title", c.onboarding_location_title.clone()))
+    out.push(("onboarding_method_title", c.onboarding_method_title.clone()))
+    out.push(("onboarding_summary_title", c.onboarding_summary_title.clone()))
+    out.push(("onboarding_next", c.onboarding_next.clone()))
+    out.push(("onboarding_back", c.onboarding_back.clone()))
+    out.push(("onboarding_finish", c.onboarding_finish.clone()))
+    out.push(("onboarding_skip", c.onboarding_skip.clone()))
+    out.push(("onboarding_search_placeholder", c.onboarding_search_placeholder.clone()))
+    out.push(("onboarding_manual_lat", c.onboarding_manual_lat.clone()))
+    out.push(("onboarding_manual_lng", c.onboarding_manual_lng.clone()))
+    out.push(("onboarding_method_mwl", c.onboarding_method_mwl.clone()))
+    out.push(("onboarding_method_umm", c.onboarding_method_umm.clone()))
+    out.push(("onboarding_method_default_hint", c.onboarding_method_default_hint.clone()))
+    out.push(("onboarding_summary_language", c.onboarding_summary_language.clone()))
+    out.push(("onboarding_summary_location", c.onboarding_summary_location.clone()))
+    out.push(("onboarding_summary_method", c.onboarding_summary_method.clone()))
+    out.push(("onboarding_none", c.onboarding_none.clone()))
+    out.push(("onboarding_invalid_coords", c.onboarding_invalid_coords.clone()))
+    out.push(("onboarding_rerun", c.onboarding_rerun.clone()))
+    out.push(("onboarding_start_hint", c.onboarding_start_hint.clone()))
+    out.push(("event_islamic_new_year", c.event_islamic_new_year.clone()))
+    out.push(("event_ashura", c.event_ashura.clone()))
+    out.push(("event_mawlid", c.event_mawlid.clone()))
+    out.push(("event_ramadan_begins", c.event_ramadan_begins.clone()))
+    out.push(("event_laylat_al_qadr", c.event_laylat_al_qadr.clone()))
+    out.push(("event_eid_al_fitr", c.event_eid_al_fitr.clone()))
+    out.push(("event_arafah", c.event_arafah.clone()))
+    out.push(("event_eid_al_adha", c.event_eid_al_adha.clone()))
+    out.push(("quran_search_title", c.quran_search_title.clone()))
+    out.push(("quran_search_placeholder", c.quran_search_placeholder.clone()))
+    out.push(("quran_search_limit_label", c.quran_search_limit_label.clone()))
+    out.push(("quran_search_empty", c.quran_search_empty.clone()))
+    out.push(("quran_search_hint", c.quran_search_hint.clone()))
+    out.push(("quran_search_results_label", c.quran_search_results_label.clone()))
+    out.push(("quran_list_search_placeholder", c.quran_list_search_placeholder.clone()))
+    out.push(("quran_list_empty", c.quran_list_empty.clone()))
+    out.push(("reader_translation_rowwad", c.reader_translation_rowwad.clone()))
+    out.push(("reader_translation_clear", c.reader_translation_clear.clone()))
+    out.push(("reader_translation_kemenag", c.reader_translation_kemenag.clone()))
+    out.push(("reader_parallel", c.reader_parallel.clone()))
+    out.push(("reader_bookmark_add", c.reader_bookmark_add.clone()))
+    out.push(("reader_bookmark_remove", c.reader_bookmark_remove.clone()))
+    out.push(("reader_bookmarked", c.reader_bookmarked.clone()))
+    out.push(("reader_note_placeholder", c.reader_note_placeholder.clone()))
+    out.push(("reader_surah_note_placeholder", c.reader_surah_note_placeholder.clone()))
+    out.push(("reader_save_note", c.reader_save_note.clone()))
+    out.push(("reader_save_surah_note", c.reader_save_surah_note.clone()))
+    out.push(("reader_note_too_long", c.reader_note_too_long.clone()))
+    out.push(("reader_prev_surah", c.reader_prev_surah.clone()))
+    out.push(("reader_next_surah", c.reader_next_surah.clone()))
+    out.push(("reader_jump_back", c.reader_jump_back.clone()))
+    out.push(("reader_recitation_play", c.reader_recitation_play.clone()))
+    out.push(("reader_recitation_stop", c.reader_recitation_stop.clone()))
+    out.push(("reader_recitation_playing", c.reader_recitation_playing.clone()))
+    out.push(("reader_jump_placeholder", c.reader_jump_placeholder.clone()))
+    out.push(("bookmarks_empty", c.bookmarks_empty.clone()))
+    out.push(("bookmarks_delete", c.bookmarks_delete.clone()))
+    out.push(("bookmarks_save_note", c.bookmarks_save_note.clone()))
+    out.push(("bookmarks_note_placeholder", c.bookmarks_note_placeholder.clone()))
+    out.push(("quran_last_read", c.quran_last_read.clone()))
+    out.push(("common_save", c.common_save.clone()))
+    out.push(("backup_cancel", c.backup_cancel.clone()))
+    out.push(("log_status_on_time", c.log_status_on_time.clone()))
+    out.push(("log_status_qada", c.log_status_qada.clone()))
+    out.push(("log_status_missed", c.log_status_missed.clone()))
+    out.push(("log_remove", c.log_remove.clone()))
+    out.push(("log_set_on_time", c.log_set_on_time.clone()))
+    out.push(("log_set_qada", c.log_set_qada.clone()))
+    out.push(("log_empty", c.log_empty.clone()))
+    out.push(("log_streak_current", c.log_streak_current.clone()))
+    out.push(("log_streak_best", c.log_streak_best.clone()))
+    out.push(("log_today_progress", c.log_today_progress.clone()))
+    out.push(("log_weekly_progress", c.log_weekly_progress.clone()))
+    out.push(("log_monthly_progress", c.log_monthly_progress.clone()))
+    out.push(("log_complete_days", c.log_complete_days.clone()))
+    out.push(("settings_use_coordinates", c.settings_use_coordinates.clone()))
+    out.push(("settings_timezone_location", c.settings_timezone_location.clone()))
+    out.push(("settings_timezone_fixed", c.settings_timezone_fixed.clone()))
+    out.push(("settings_timezone_zone_placeholder", c.settings_timezone_zone_placeholder.clone()))
+    out.push(("settings_apply", c.settings_apply.clone()))
+    out.push(("settings_invalid_timezone", c.settings_invalid_timezone.clone()))
+    out.push(("settings_invalid_number", c.settings_invalid_number.clone()))
+    out.push(("settings_invalid_lead", c.settings_invalid_lead.clone()))
+    out.push(("settings_reminders", c.settings_reminders.clone()))
+    out.push(("settings_reminder_lead", c.settings_reminder_lead.clone()))
+    out.push(("settings_lead_off", c.settings_lead_off.clone()))
+    out.push(("settings_lead_custom_placeholder", c.settings_lead_custom_placeholder.clone()))
+    out.push(("settings_volume", c.settings_volume.clone()))
+    out.push(("settings_high_latitude", c.settings_high_latitude.clone()))
+    out.push(("settings_hlr_middle", c.settings_hlr_middle.clone()))
+    out.push(("settings_hlr_seventh", c.settings_hlr_seventh.clone()))
+    out.push(("settings_hlr_twilight", c.settings_hlr_twilight.clone()))
+    out.push(("settings_recitation", c.settings_recitation.clone()))
+    out.push(("settings_speed", c.settings_speed.clone()))
+    out.push(("settings_repeat", c.settings_repeat.clone()))
+    out.push(("settings_repeat_off", c.settings_repeat_off.clone()))
+    out.push(("settings_repeat_ayah", c.settings_repeat_ayah.clone()))
+    out.push(("settings_repeat_surah", c.settings_repeat_surah.clone()))
+    out.push(("settings_auto_advance", c.settings_auto_advance.clone()))
+    out.push(("settings_autostart", c.settings_autostart.clone()))
+    out.push(("settings_autostart_unsupported", c.settings_autostart_unsupported.clone()))
+    out.push(("backup_title", c.backup_title.clone()))
+    out.push(("backup_export", c.backup_export.clone()))
+    out.push(("backup_export_unsupported", c.backup_export_unsupported.clone()))
+    out.push(("backup_paste_placeholder", c.backup_paste_placeholder.clone()))
+    out.push(("backup_preview", c.backup_preview.clone()))
+    out.push(("backup_dialog_title", c.backup_dialog_title.clone()))
+    out.push(("backup_confirm", c.backup_confirm.clone()))
+    out.push(("backup_exported_at", c.backup_exported_at.clone()))
+    out.push(("backup_app_version", c.backup_app_version.clone()))
+    out.push(("backup_schema_version", c.backup_schema_version.clone()))
+    out.push(("backup_format_version", c.backup_format_version.clone()))
+    out.push(("backup_counts_label", c.backup_counts_label.clone()))
+    out.push(("backup_problem", c.backup_problem.clone()))
+    out.push(("backup_restore_success", c.backup_restore_success.clone()))
+    out.push(("backup_restore_failed", c.backup_restore_failed.clone()))
+    out.push(("backup_restore_confirmed", c.backup_restore_confirmed.clone()))
+    out.push(("backup_invalid", c.backup_invalid.clone()))
+    out.push(("backup_export_failed", c.backup_export_failed.clone()))
+    out.push(("backup_checksum_failed", c.backup_checksum_failed.clone()))
+    out.push(("backup_unverified", c.backup_unverified.clone()))
+    out.push(("cache_title", c.cache_title.clone()))
+    out.push(("cache_summary", c.cache_summary.clone()))
+    out.push(("cache_empty", c.cache_empty.clone()))
+    out.push(("cache_delete_surah", c.cache_delete_surah.clone()))
+    out.push(("cache_clear_all", c.cache_clear_all.clone()))
+    out.push(("cache_clear_confirm", c.cache_clear_confirm.clone()))
+    out.push(("cache_confirm", c.cache_confirm.clone()))
+    out.push(("cache_cleared", c.cache_cleared.clone()))
+    out.push(("cache_deleted", c.cache_deleted.clone()))
+    out.push(("recitation_title", c.recitation_title.clone()))
+    out.push(("recitation_download", c.recitation_download.clone()))
+    out.push(("recitation_downloading", c.recitation_downloading.clone()))
+    out.push(("recitation_cached", c.recitation_cached.clone()))
+    out.push(("recitation_missing", c.recitation_missing.clone()))
+    out.push(("recitation_delete", c.recitation_delete.clone()))
+    out.push(("recitation_delete_blocked", c.recitation_delete_blocked.clone()))
+    out.push(("recitation_speed", c.recitation_speed.clone()))
+    out.push(("recitation_repeat", c.recitation_repeat.clone()))
+    out.push(("recitation_auto_next", c.recitation_auto_next.clone()))
+    out.push(("recitation_download_failed", c.recitation_download_failed.clone()))
+    out.push(("settings_volume_preview", c.settings_volume_preview.clone()))
+    out.push(("settings_update_check", c.settings_update_check.clone()))
+    out.push(("settings_update_available", c.settings_update_available.clone()))
+    out.push(("settings_update_uptodate", c.settings_update_uptodate.clone()))
+    out.push(("settings_update_download", c.settings_update_download.clone()))
+    out.push(("settings_update_apply_failed", c.settings_update_apply_failed.clone()))
+    out
+}
+
+pub fn has_key(key: str) -> bool {
+    for known in catalog_keys().view_of() {
+        if known == key { return true }
+    }
+    false
+}
+
+/// The single lookup API used by all screens. Unknown keys return the key
+/// itself so a missing string is visible on screen instead of silent; the
+/// parity test keeps the known set complete for both locales.
+pub fn lookup(locale: Locale, key: str) -> str {
+    let c: Catalog = catalog_for(locale)
+    match key {
+        "app_title" => c.app_title.clone(),
+        "nav_onboarding" => c.nav_onboarding.clone(),
+        "nav_today" => c.nav_today.clone(),
+        "nav_quran_list" => c.nav_quran_list.clone(),
+        "nav_quran_reader" => c.nav_quran_reader.clone(),
+        "nav_quran_bookmarks" => c.nav_quran_bookmarks.clone(),
+        "nav_log" => c.nav_log.clone(),
+        "nav_calendar" => c.nav_calendar.clone(),
+        "nav_settings" => c.nav_settings.clone(),
+        "onboarding_title" => c.onboarding_title.clone(),
+        "onboarding_body" => c.onboarding_body.clone(),
+        "onboarding_begin" => c.onboarding_begin.clone(),
+        "today_title" => c.today_title.clone(),
+        "today_body" => c.today_body.clone(),
+        "quran_list_title" => c.quran_list_title.clone(),
+        "quran_list_body" => c.quran_list_body.clone(),
+        "quran_reader_title" => c.quran_reader_title.clone(),
+        "quran_reader_body" => c.quran_reader_body.clone(),
+        "quran_bookmarks_title" => c.quran_bookmarks_title.clone(),
+        "quran_bookmarks_body" => c.quran_bookmarks_body.clone(),
+        "log_title" => c.log_title.clone(),
+        "log_body" => c.log_body.clone(),
+        "calendar_title" => c.calendar_title.clone(),
+        "calendar_body" => c.calendar_body.clone(),
+        "settings_title" => c.settings_title.clone(),
+        "settings_body" => c.settings_body.clone(),
+        "settings_language" => c.settings_language.clone(),
+        "settings_dark_mode" => c.settings_dark_mode.clone(),
+        "settings_reduced_motion" => c.settings_reduced_motion.clone(),
+        "palette_search_label" => c.palette_search_label.clone(),
+        "palette_search_placeholder" => c.palette_search_placeholder.clone(),
+        "palette_no_results" => c.palette_no_results.clone(),
+        "palette_hint" => c.palette_hint.clone(),
+        "palette_log_verb" => c.palette_log_verb.clone(),
+        "shortcuts_title" => c.shortcuts_title.clone(),
+        "shortcuts_open_palette" => c.shortcuts_open_palette.clone(),
+        "shortcuts_close" => c.shortcuts_close.clone(),
+        "shortcuts_help_sheet" => c.shortcuts_help_sheet.clone(),
+        "shortcuts_navigate" => c.shortcuts_navigate.clone(),
+        "shortcuts_escape" => c.shortcuts_escape.clone(),
+        "prayer_fajr" => c.prayer_fajr.clone(),
+        "prayer_dhuhr" => c.prayer_dhuhr.clone(),
+        "prayer_asr" => c.prayer_asr.clone(),
+        "prayer_maghrib" => c.prayer_maghrib.clone(),
+        "prayer_isha" => c.prayer_isha.clone(),
+        "prayer_logged" => c.prayer_logged.clone(),
+        "reader_surah" => c.reader_surah.clone(),
+        "reader_ayah" => c.reader_ayah.clone(),
+        "common_close" => c.common_close.clone(),
+        "prayer_sunrise" => c.prayer_sunrise.clone(),
+        "today_next_prayer" => c.today_next_prayer.clone(),
+        "today_all_done" => c.today_all_done.clone(),
+        "today_countdown_in" => c.today_countdown_in.clone(),
+        "today_tomorrow" => c.today_tomorrow.clone(),
+        "today_schedule" => c.today_schedule.clone(),
+        "today_daily_title" => c.today_daily_title.clone(),
+        "today_daily_hadith" => c.today_daily_hadith.clone(),
+        "today_observances" => c.today_observances.clone(),
+        "today_continue_reading" => c.today_continue_reading.clone(),
+        "today_loading" => c.today_loading.clone(),
+        "today_error_title" => c.today_error_title.clone(),
+        "today_retry" => c.today_retry.clone(),
+        "today_adhan_failed_title" => c.today_adhan_failed_title.clone(),
+        "today_adhan_unavailable" => c.today_adhan_unavailable.clone(),
+        "today_not_set" => c.today_not_set.clone(),
+        "today_location" => c.today_location.clone(),
+        "today_method" => c.today_method.clone(),
+        "today_timezone" => c.today_timezone.clone(),
+        "today_next_marker" => c.today_next_marker.clone(),
+        "today_done_marker" => c.today_done_marker.clone(),
+        "today_reminder_off" => c.today_reminder_off.clone(),
+        "today_adhan_playing" => c.today_adhan_playing.clone(),
+        "today_reminder_playing" => c.today_reminder_playing.clone(),
+        "today_stop" => c.today_stop.clone(),
+        "today_stop_hint" => c.today_stop_hint.clone(),
+        "calendar_prev" => c.calendar_prev.clone(),
+        "calendar_next" => c.calendar_next.clone(),
+        "calendar_today" => c.calendar_today.clone(),
+        "calendar_today_marker" => c.calendar_today_marker.clone(),
+        "calendar_observance" => c.calendar_observance.clone(),
+        "calendar_estimated" => c.calendar_estimated.clone(),
+        "calendar_selected" => c.calendar_selected.clone(),
+        "calendar_gregorian" => c.calendar_gregorian.clone(),
+        "calendar_hijri_label" => c.calendar_hijri_label.clone(),
+        "calendar_loading" => c.calendar_loading.clone(),
+        "calendar_error" => c.calendar_error.clone(),
+        "calendar_retry" => c.calendar_retry.clone(),
+        "onboarding_step_of" => c.onboarding_step_of.clone(),
+        "onboarding_welcome_title" => c.onboarding_welcome_title.clone(),
+        "onboarding_language_title" => c.onboarding_language_title.clone(),
+        "onboarding_location_title" => c.onboarding_location_title.clone(),
+        "onboarding_method_title" => c.onboarding_method_title.clone(),
+        "onboarding_summary_title" => c.onboarding_summary_title.clone(),
+        "onboarding_next" => c.onboarding_next.clone(),
+        "onboarding_back" => c.onboarding_back.clone(),
+        "onboarding_finish" => c.onboarding_finish.clone(),
+        "onboarding_skip" => c.onboarding_skip.clone(),
+        "onboarding_search_placeholder" => c.onboarding_search_placeholder.clone(),
+        "onboarding_manual_lat" => c.onboarding_manual_lat.clone(),
+        "onboarding_manual_lng" => c.onboarding_manual_lng.clone(),
+        "onboarding_method_mwl" => c.onboarding_method_mwl.clone(),
+        "onboarding_method_umm" => c.onboarding_method_umm.clone(),
+        "onboarding_method_default_hint" => c.onboarding_method_default_hint.clone(),
+        "onboarding_summary_language" => c.onboarding_summary_language.clone(),
+        "onboarding_summary_location" => c.onboarding_summary_location.clone(),
+        "onboarding_summary_method" => c.onboarding_summary_method.clone(),
+        "onboarding_none" => c.onboarding_none.clone(),
+        "onboarding_invalid_coords" => c.onboarding_invalid_coords.clone(),
+        "onboarding_rerun" => c.onboarding_rerun.clone(),
+        "onboarding_start_hint" => c.onboarding_start_hint.clone(),
+        "event_islamic_new_year" => c.event_islamic_new_year.clone(),
+        "event_ashura" => c.event_ashura.clone(),
+        "event_mawlid" => c.event_mawlid.clone(),
+        "event_ramadan_begins" => c.event_ramadan_begins.clone(),
+        "event_laylat_al_qadr" => c.event_laylat_al_qadr.clone(),
+        "event_eid_al_fitr" => c.event_eid_al_fitr.clone(),
+        "event_arafah" => c.event_arafah.clone(),
+        "event_eid_al_adha" => c.event_eid_al_adha.clone(),
+        "quran_search_title" => c.quran_search_title.clone(),
+        "quran_search_placeholder" => c.quran_search_placeholder.clone(),
+        "quran_search_limit_label" => c.quran_search_limit_label.clone(),
+        "quran_search_empty" => c.quran_search_empty.clone(),
+        "quran_search_hint" => c.quran_search_hint.clone(),
+        "quran_search_results_label" => c.quran_search_results_label.clone(),
+        "quran_list_search_placeholder" => c.quran_list_search_placeholder.clone(),
+        "quran_list_empty" => c.quran_list_empty.clone(),
+        "reader_translation_rowwad" => c.reader_translation_rowwad.clone(),
+        "reader_translation_clear" => c.reader_translation_clear.clone(),
+        "reader_translation_kemenag" => c.reader_translation_kemenag.clone(),
+        "reader_parallel" => c.reader_parallel.clone(),
+        "reader_bookmark_add" => c.reader_bookmark_add.clone(),
+        "reader_bookmark_remove" => c.reader_bookmark_remove.clone(),
+        "reader_bookmarked" => c.reader_bookmarked.clone(),
+        "reader_note_placeholder" => c.reader_note_placeholder.clone(),
+        "reader_surah_note_placeholder" => c.reader_surah_note_placeholder.clone(),
+        "reader_save_note" => c.reader_save_note.clone(),
+        "reader_save_surah_note" => c.reader_save_surah_note.clone(),
+        "reader_note_too_long" => c.reader_note_too_long.clone(),
+        "reader_prev_surah" => c.reader_prev_surah.clone(),
+        "reader_next_surah" => c.reader_next_surah.clone(),
+        "reader_jump_back" => c.reader_jump_back.clone(),
+        "reader_recitation_play" => c.reader_recitation_play.clone(),
+        "reader_recitation_stop" => c.reader_recitation_stop.clone(),
+        "reader_recitation_playing" => c.reader_recitation_playing.clone(),
+        "reader_jump_placeholder" => c.reader_jump_placeholder.clone(),
+        "bookmarks_empty" => c.bookmarks_empty.clone(),
+        "bookmarks_delete" => c.bookmarks_delete.clone(),
+        "bookmarks_save_note" => c.bookmarks_save_note.clone(),
+        "bookmarks_note_placeholder" => c.bookmarks_note_placeholder.clone(),
+        "quran_last_read" => c.quran_last_read.clone(),
+        "common_save" => c.common_save.clone(),
+        "backup_cancel" => c.backup_cancel.clone(),
+        "log_status_on_time" => c.log_status_on_time.clone(),
+        "log_status_qada" => c.log_status_qada.clone(),
+        "log_status_missed" => c.log_status_missed.clone(),
+        "log_remove" => c.log_remove.clone(),
+        "log_set_on_time" => c.log_set_on_time.clone(),
+        "log_set_qada" => c.log_set_qada.clone(),
+        "log_empty" => c.log_empty.clone(),
+        "log_streak_current" => c.log_streak_current.clone(),
+        "log_streak_best" => c.log_streak_best.clone(),
+        "log_today_progress" => c.log_today_progress.clone(),
+        "log_weekly_progress" => c.log_weekly_progress.clone(),
+        "log_monthly_progress" => c.log_monthly_progress.clone(),
+        "log_complete_days" => c.log_complete_days.clone(),
+        "settings_use_coordinates" => c.settings_use_coordinates.clone(),
+        "settings_timezone_location" => c.settings_timezone_location.clone(),
+        "settings_timezone_fixed" => c.settings_timezone_fixed.clone(),
+        "settings_timezone_zone_placeholder" => c.settings_timezone_zone_placeholder.clone(),
+        "settings_apply" => c.settings_apply.clone(),
+        "settings_invalid_timezone" => c.settings_invalid_timezone.clone(),
+        "settings_invalid_number" => c.settings_invalid_number.clone(),
+        "settings_invalid_lead" => c.settings_invalid_lead.clone(),
+        "settings_reminders" => c.settings_reminders.clone(),
+        "settings_reminder_lead" => c.settings_reminder_lead.clone(),
+        "settings_lead_off" => c.settings_lead_off.clone(),
+        "settings_lead_custom_placeholder" => c.settings_lead_custom_placeholder.clone(),
+        "settings_volume" => c.settings_volume.clone(),
+        "settings_high_latitude" => c.settings_high_latitude.clone(),
+        "settings_hlr_middle" => c.settings_hlr_middle.clone(),
+        "settings_hlr_seventh" => c.settings_hlr_seventh.clone(),
+        "settings_hlr_twilight" => c.settings_hlr_twilight.clone(),
+        "settings_recitation" => c.settings_recitation.clone(),
+        "settings_speed" => c.settings_speed.clone(),
+        "settings_repeat" => c.settings_repeat.clone(),
+        "settings_repeat_off" => c.settings_repeat_off.clone(),
+        "settings_repeat_ayah" => c.settings_repeat_ayah.clone(),
+        "settings_repeat_surah" => c.settings_repeat_surah.clone(),
+        "settings_auto_advance" => c.settings_auto_advance.clone(),
+        "settings_autostart" => c.settings_autostart.clone(),
+        "settings_autostart_unsupported" => c.settings_autostart_unsupported.clone(),
+        "backup_title" => c.backup_title.clone(),
+        "backup_export" => c.backup_export.clone(),
+        "backup_export_unsupported" => c.backup_export_unsupported.clone(),
+        "backup_paste_placeholder" => c.backup_paste_placeholder.clone(),
+        "backup_preview" => c.backup_preview.clone(),
+        "backup_dialog_title" => c.backup_dialog_title.clone(),
+        "backup_confirm" => c.backup_confirm.clone(),
+        "backup_exported_at" => c.backup_exported_at.clone(),
+        "backup_app_version" => c.backup_app_version.clone(),
+        "backup_schema_version" => c.backup_schema_version.clone(),
+        "backup_format_version" => c.backup_format_version.clone(),
+        "backup_counts_label" => c.backup_counts_label.clone(),
+        "backup_problem" => c.backup_problem.clone(),
+        "backup_restore_success" => c.backup_restore_success.clone(),
+        "backup_restore_failed" => c.backup_restore_failed.clone(),
+        "backup_restore_confirmed" => c.backup_restore_confirmed.clone(),
+        "backup_invalid" => c.backup_invalid.clone(),
+        "backup_export_failed" => c.backup_export_failed.clone(),
+        "backup_checksum_failed" => c.backup_checksum_failed.clone(),
+        "backup_unverified" => c.backup_unverified.clone(),
+        "cache_title" => c.cache_title.clone(),
+        "cache_summary" => c.cache_summary.clone(),
+        "cache_empty" => c.cache_empty.clone(),
+        "cache_delete_surah" => c.cache_delete_surah.clone(),
+        "cache_clear_all" => c.cache_clear_all.clone(),
+        "cache_clear_confirm" => c.cache_clear_confirm.clone(),
+        "cache_confirm" => c.cache_confirm.clone(),
+        "cache_cleared" => c.cache_cleared.clone(),
+        "cache_deleted" => c.cache_deleted.clone(),
+        "recitation_title" => c.recitation_title.clone(),
+        "recitation_download" => c.recitation_download.clone(),
+        "recitation_downloading" => c.recitation_downloading.clone(),
+        "recitation_cached" => c.recitation_cached.clone(),
+        "recitation_missing" => c.recitation_missing.clone(),
+        "recitation_delete" => c.recitation_delete.clone(),
+        "recitation_delete_blocked" => c.recitation_delete_blocked.clone(),
+        "recitation_speed" => c.recitation_speed.clone(),
+        "recitation_repeat" => c.recitation_repeat.clone(),
+        "recitation_auto_next" => c.recitation_auto_next.clone(),
+        "recitation_download_failed" => c.recitation_download_failed.clone(),
+        "settings_volume_preview" => c.settings_volume_preview.clone(),
+        "settings_update_check" => c.settings_update_check.clone(),
+        "settings_update_available" => c.settings_update_available.clone(),
+        "settings_update_uptodate" => c.settings_update_uptodate.clone(),
+        "settings_update_download" => c.settings_update_download.clone(),
+        "settings_update_apply_failed" => c.settings_update_apply_failed.clone(),
+        _ => key.clone(),
+    }
+}
+
+/// Localized display name for a prayer.
+pub fn prayer_name(c: Catalog, prayer: rafiq.domain.LogPrayer) -> str {
+    match prayer {
+        rafiq.domain.LogPrayer.Fajr => c.prayer_fajr.clone(),
+        rafiq.domain.LogPrayer.Dhuhr => c.prayer_dhuhr.clone(),
+        rafiq.domain.LogPrayer.Asr => c.prayer_asr.clone(),
+        rafiq.domain.LogPrayer.Maghrib => c.prayer_maghrib.clone(),
+        rafiq.domain.LogPrayer.Isha => c.prayer_isha.clone(),
+    }
+}
+
+/// `"Log Fajr"` / `"Catat Fajr"` style action label.
+pub fn log_prayer_label(c: Catalog, prayer: rafiq.domain.LogPrayer) -> str {
+    "${c.palette_log_verb} ${prayer_name(c, prayer)}"
+}
+
+/// `"2:255"` surah/ayah reference (locale-independent numerals).
+pub fn surah_ayah_ref(surah: u64, ayah: u64) -> str {
+    "${surah}:${ayah}"
+}
+
+/// Localized observance name for a Hijri event id (unknown ids pass through).
+pub fn event_name(c: Catalog, event_id: str) -> str {
+    match event_id {
+        "islamic_new_year" => c.event_islamic_new_year.clone(),
+        "ashura" => c.event_ashura.clone(),
+        "mawlid_an_nabi" => c.event_mawlid.clone(),
+        "ramadan_begins" => c.event_ramadan_begins.clone(),
+        "laylat_al_qadr" => c.event_laylat_al_qadr.clone(),
+        "eid_al_fitr" => c.event_eid_al_fitr.clone(),
+        "arafah" => c.event_arafah.clone(),
+        "eid_al_adha" => c.event_eid_al_adha.clone(),
+        _ => event_id.clone(),
+    }
+}
+
+/// `"3/5"` progress counter label.
+pub fn count_label(value: u64, total: u64) -> str {
+    "${value}/${total}"
+}

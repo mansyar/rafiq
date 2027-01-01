@@ -1,0 +1,495 @@
+namespace rafiq.recitation
+
+// Phase 10 (P10.T1): recitation download-on-demand and cache controller.
+//
+// Alafasy per-ayah MP3s are fetched from the Islamic Network CDN only
+// when the reader actually plays that ayah, stored permanently under
+// the app data dir (`recitation/<global>.mp3`), and indexed in the
+// store via `put_recitation_cache`. Downloads land in a `.part` file
+// first and are atomically renamed into place, so an interruption can
+// never leave a truncated file that looks cached. Cached ayahs play
+// fully offline: `ensure_cached` checks the index row plus a non-empty
+// file on disk before touching the network seam at all.
+//
+// All network access goes through the `RecitationFetch` service.
+// `RecitationFetch.Live` is a thin adapter over the locked
+// first-party `http.Client` composition (see `recitation_live`);
+// tests use `RecitationFetch.Fake` and never touch the network.
+
+/// Errors returned by one fetch attempt. A partial outcome carries
+/// the bytes received before the failure plus the error, mirroring a
+/// stream interrupted mid-download.
+@derive(std.Eq)
+pub enum RecitationFetchError {
+    Http { status: u16 },
+    Transport { message: str },
+}
+
+/// One fetch result: `error == None` means the complete body arrived.
+@derive(std.Eq)
+pub struct RecitationFetchOutcome {
+    pub bytes: Vec<u8>,
+    pub error: Option<RecitationFetchError>,
+}
+
+/// The network seam for ayah audio. Implementations never throw;
+/// failures are returned as outcomes so the controller can retry.
+pub service RecitationFetch {
+    fn fetch(url: str) -> RecitationFetchOutcome
+}
+
+/// Inspection/control surface for the fake fetch layer.
+pub service RecitationFetchCtrl {
+    fn requested_urls() -> Vec<str>
+    fn request_count() -> u64
+    fn clear_requests()
+    fn set_bytes(url: str, body: Vec<u8>)
+    fn set_error(url: str, error: RecitationFetchError)
+    fn set_partial(url: str, partial: Vec<u8>, error: RecitationFetchError)
+    fn set_fail_then_success(url: str, partial: Vec<u8>, error: RecitationFetchError, fail_times: u64, body: Vec<u8>)
+    fn clear_routes()
+}
+
+/// One programmed fake route. `fail_times` > 0 makes the first N
+/// requests return the partial body plus the error (an interrupted
+/// download); later requests succeed with `bytes`.
+@derive(std.Eq)
+pub struct FakeRecitationRoute {
+    pub url: str,
+    pub bytes: Vec<u8>,
+    pub partial_bytes: Vec<u8>,
+    pub error: Option<RecitationFetchError>,
+    pub fail_times: u64,
+}
+
+struct FakeRecitationState {
+    routes: Vec<FakeRecitationRoute> = Vec.new()
+    requests: Vec<str> = Vec.new()
+}
+
+fn empty_fake_recitation_state() -> FakeRecitationState {
+    FakeRecitationState { routes: Vec.new(), requests: Vec.new() }
+}
+
+/// Offline in-memory fetch for tests. Records every requested URL and
+/// serves programmed bytes/errors; unknown URLs behave like being
+/// offline (a transport error naming the URL).
+pub layer RecitationFetch.Fake: RecitationFetch, RecitationFetchCtrl {
+    let state: Shared<Mutex<FakeRecitationState>> = Shared.new_mutex(empty_fake_recitation_state())
+
+    fn fetch(url: str) -> RecitationFetchOutcome {
+        let found: Option<FakeRecitationRoute> = state.with_mutex { mut st =>
+            st.requests.push(url.clone())
+            let hit: Option<FakeRecitationRoute> = .None
+            let remaining: Vec<FakeRecitationRoute> = Vec.new()
+            for route in st.routes.view_of() {
+                if hit.is_none() && route.url == url {
+                    hit = .Some(route.clone())
+                    if route.fail_times > 0u64 {
+                        remaining.push(FakeRecitationRoute { url: route.url.clone(), bytes: route.bytes.clone(), partial_bytes: route.partial_bytes.clone(), error: route.error.clone(), fail_times: route.fail_times - 1u64 })
+                    } else {
+                        remaining.push(route.clone())
+                    }
+                } else {
+                    remaining.push(route.clone())
+                }
+            }
+            st.routes = remaining
+            hit
+        }
+        match found {
+            .Some(route) => {
+                if route.fail_times > 0u64 {
+                    RecitationFetchOutcome { bytes: route.partial_bytes.clone(), error: route.error.clone() }
+                } else {
+                    match route.error.clone() {
+                        .Some(error) => {
+                            if route.bytes.is_empty() {
+                                RecitationFetchOutcome { bytes: route.bytes.clone(), error: .Some(error) }
+                            } else {
+                                // fail_times exhausted on a
+                                // fail-then-success route: serve the
+                                // programmed body without the error.
+                                RecitationFetchOutcome { bytes: route.bytes.clone(), error: .None }
+                            }
+                        }
+                        .None => RecitationFetchOutcome { bytes: route.bytes.clone(), error: .None },
+                    }
+                }
+            }
+            .None => RecitationFetchOutcome {
+                bytes: Vec.new(),
+                error: .Some(.Transport { message: "offline: no fake recitation route for $url" }),
+            },
+        }
+    }
+
+    fn requested_urls() -> Vec<str> {
+        state.with_mutex { mut st => st.requests.clone() }
+    }
+
+    fn request_count() -> u64 {
+        state.with_mutex { mut st => st.requests.len() }
+    }
+
+    fn clear_requests() {
+        state.with_mutex { mut st =>
+            st.requests = Vec.new()
+        }
+    }
+
+    fn set_bytes(url: str, body: Vec<u8>) {
+        state.with_mutex { mut st =>
+            st.routes.push(FakeRecitationRoute { url: url.clone(), bytes: body.clone(), partial_bytes: Vec.new(), error: .None, fail_times: 0u64 })
+        }
+    }
+
+    fn set_error(url: str, error: RecitationFetchError) {
+        state.with_mutex { mut st =>
+            st.routes.push(FakeRecitationRoute { url: url.clone(), bytes: Vec.new(), partial_bytes: Vec.new(), error: .Some(error.clone()), fail_times: 0u64 })
+        }
+    }
+
+    fn set_partial(url: str, partial: Vec<u8>, error: RecitationFetchError) {
+        state.with_mutex { mut st =>
+            st.routes.push(FakeRecitationRoute { url: url.clone(), bytes: Vec.new(), partial_bytes: partial.clone(), error: .Some(error.clone()), fail_times: 18446744073709551615u64 })
+        }
+    }
+
+    fn set_fail_then_success(url: str, partial: Vec<u8>, error: RecitationFetchError, fail_times: u64, body: Vec<u8>) {
+        state.with_mutex { mut st =>
+            st.routes.push(FakeRecitationRoute { url: url.clone(), bytes: body.clone(), partial_bytes: partial.clone(), error: .Some(error.clone()), fail_times: fail_times })
+        }
+    }
+
+    fn clear_routes() {
+        state.with_mutex { mut st =>
+            st.routes = Vec.new()
+        }
+    }
+}
+
+fn live_fetch_map_error(error: http.ClientError) -> RecitationFetchError {
+    match error {
+        .Response { status, .. } => .Http { status: status },
+        .Request { .. } => .Transport { message: "recitation audio fetch failed (network or TLS)" },
+    }
+}
+
+fn live_fetch_get(url: str) -> http.ClientResponse needs { http.Client } fails { RecitationFetchError } {
+    try { http.Client.get(url)? } catch { err => fail live_fetch_map_error(err) }
+}
+
+/// Live fetch over the locked first-party `http.Client`. This is the
+/// composition the real shell provides; it is compiled but never
+/// exercised by the offline test suite.
+pub layer RecitationFetch.Live: RecitationFetch needs { http.Client } {
+    fn fetch(url: str) -> RecitationFetchOutcome {
+        let fetched: Result<http.ClientResponse, RecitationFetchError> = try live_fetch_get(url.clone())
+        match fetched {
+            .Ok(response) => {
+                if response.is_ok() {
+                    RecitationFetchOutcome { bytes: response.body.clone(), error: .None }
+                } else {
+                    RecitationFetchOutcome {
+                        bytes: response.body.clone(),
+                        error: .Some(.Http { status: response.status }),
+                    }
+                }
+            }
+            .Err(error) => RecitationFetchOutcome { bytes: Vec.new(), error: .Some(error) },
+        }
+    }
+}
+
+/// Errors from the download/cache controller.
+@derive(std.Eq)
+pub enum RecitationError {
+    InvalidAyah { global_ayah: u32 },
+    FetchFailed { message: str },
+    EmptyDownload { global_ayah: u32 },
+    FileInUse { global_ayah: u32 },
+    ConfirmationRequired,
+    IoFailed { path: str },
+    StoreFailed { detail: str },
+}
+
+pub fn recitation_error_message(error: RecitationError) -> str {
+    match error {
+        .InvalidAyah { global_ayah } => "invalid global ayah $global_ayah",
+        .FetchFailed { message } => message.clone(),
+        .EmptyDownload { global_ayah } => "downloaded audio for ayah $global_ayah is empty",
+        .FileInUse { global_ayah } => "ayah $global_ayah is currently playing and cannot be deleted",
+        .ConfirmationRequired => "clearing the whole recitation cache requires confirmation",
+        .IoFailed { path } => "recitation cache file error at $path",
+        .StoreFailed { detail } => detail.clone(),
+    }
+}
+
+/// Percent complete for `received` of `total` bytes (0 when nothing
+/// is known yet, 100 once any bytes arrived against an unknown total).
+pub fn download_progress_percent(received: u64, total: u64) -> u64 {
+    if total == 0u64 {
+        return if received == 0u64 { 0u64 } else { 100u64 }
+    }
+    std.num.clamp(received * 100u64 / total, 0u64, 100u64)
+}
+
+/// Result of a successful `ensure_cached` call.
+@derive(std.Eq)
+pub struct EnsureOutcome {
+    pub global_ayah: u32,
+    pub file_path: str,
+    pub size_bytes: u64,
+    pub from_cache: bool,
+    pub attempts: u64,
+    pub progress_reports: Vec<u64>,
+}
+
+/// Cache usage for one surah.
+@derive(std.Eq)
+pub struct SurahCacheUsage {
+    pub surah_id: u8,
+    pub ayah_count: u32,
+    pub bytes: u64,
+}
+
+/// Whole recitation cache usage, per surah plus totals.
+@derive(std.Eq)
+pub struct CacheUsage {
+    pub total_bytes: u64,
+    pub entry_count: u64,
+    pub per_surah: Vec<SurahCacheUsage>,
+}
+
+/// Result of a cache deletion operation (surah 0 = whole cache).
+@derive(std.Eq)
+pub struct DeleteReport {
+    pub surah_id: u8,
+    pub deleted_count: u64,
+    pub freed_bytes: u64,
+}
+
+fn cache_file_size(path: str) -> Option<u64> needs { std.sys.Fs } {
+    let present: bool = try { std.sys.Fs.exists(path.clone())? } catch { _err => false }
+    if !present { return .None }
+    let bytes: Vec<u8> = try { std.sys.Fs.read(path.clone())? } catch { _err => Vec.new() }
+    if bytes.len() == 0u64 { .None } else { .Some(bytes.len()) }
+}
+
+fn fs_remove_quiet(path: str) -> bool needs { std.sys.Fs } {
+    let result: Option<()> = try { Option.Some(std.sys.Fs.remove(path.clone())?) } catch { _err => Option.None }
+    match result {
+        .Some(_done) => true,
+        .None => false,
+    }
+}
+
+fn load_cache_entries() -> Vec<rafiq.domain.RecitationCacheEntry> needs { sql.Db } fails { RecitationError } {
+    try { rafiq.store.all_recitation_cache_entries()? } catch { e => fail .StoreFailed { detail: rafiq.store.store_error_message(e) } }
+}
+
+fn store_index_entry(global_ayah: u32) -> Option<rafiq.domain.RecitationCacheEntry> needs { sql.Db } fails { RecitationError } {
+    try { rafiq.store.get_recitation_cache_entry(global_ayah)? } catch { e => fail .StoreFailed { detail: rafiq.store.store_error_message(e) } }
+}
+
+/// Ensure ayah `global_ayah` is cached under `cache_dir`, downloading
+/// it (with up to `max_attempts` tries) only on a cache miss. A cache
+/// hit requires both an index row and a non-empty file, so playback
+/// works fully offline once cached. Downloads are written to a
+/// `.part` file and atomically renamed; a failed attempt removes any
+/// partial `.part` so no stale temp file survives. Progress percent
+/// reports (including one 100 on success) are returned in order.
+pub fn ensure_cached(cache_dir: str, global_ayah: u32, now_stamp: str, max_attempts: u64) -> EnsureOutcome needs { RecitationFetch, sql.Db, std.sys.Fs } fails { RecitationError } {
+    let url: str = match rafiq.domain.ayah_audio_url(global_ayah) {
+        .Some(value) => value,
+        .None => fail .InvalidAyah { global_ayah: global_ayah },
+    }
+    let relative: str = rafiq.domain.recitation_cache_path(global_ayah)
+    let file_path: str = std.path.join(cache_dir.clone(), relative.clone())
+    let part_path: str = std.path.join(cache_dir.clone(), rafiq.domain.recitation_temp_path(global_ayah))
+    let indexed: Option<rafiq.domain.RecitationCacheEntry> = store_index_entry(global_ayah)?
+    let on_disk: Option<u64> = cache_file_size(file_path.clone())
+    match indexed.clone() {
+        .Some(entry) => {
+            match on_disk {
+                .Some(size) => {
+                    return EnsureOutcome {
+                        global_ayah: global_ayah,
+                        file_path: file_path.clone(),
+                        size_bytes: size,
+                        from_cache: true,
+                        attempts: 0u64,
+                        progress_reports: Vec.new(),
+                    }
+                }
+                .None => (),
+            }
+        }
+        .None => (),
+    }
+    let attempts_cap: u64 = if max_attempts == 0u64 { 1u64 } else { max_attempts }
+    let dir: str = std.path.join(cache_dir.clone(), "recitation")
+    try { std.sys.Fs.make_dir_all(dir.clone())? } catch { _err => fail .IoFailed { path: dir.clone() } }
+    loop (attempt: u64 = 1u64, reports: Vec<u64> = Vec.new(), last_error: str = "no fetch attempted") {
+        let outcome: RecitationFetchOutcome = RecitationFetch.fetch(url)
+        match outcome.error.clone() {
+            .Some(ferr) => {
+                reports.push(download_progress_percent(outcome.bytes.len(), outcome.bytes.len()))
+                if !outcome.bytes.is_empty() {
+                    // An interrupted stream leaves a partial .part
+                    // behind; remove it so it can never be mistaken
+                    // for a complete download.
+                    try { std.sys.Fs.write(part_path, outcome.bytes)? } catch { _err => fail .IoFailed { path: part_path.clone() } }
+                    fs_remove_quiet(part_path)
+                }
+                last_error = fetch_error_message(ferr)
+                if attempt >= attempts_cap {
+                    fail .FetchFailed { message: last_error.clone() }
+                }
+                continue(attempt + 1u64, reports, last_error)
+            }
+            .None => {
+                match rafiq.domain.recitation_download_error(outcome.bytes.len()) {
+                    .Some(_msg) => fail .EmptyDownload { global_ayah: global_ayah },
+                    .None => (),
+                }
+                reports.push(100u64)
+                try { std.sys.Fs.write(part_path.clone(), outcome.bytes.clone())? } catch { _err => fail .IoFailed { path: part_path.clone() } }
+                // Clear any stale final file (corrupt zero-byte hit)
+                // so the atomic rename can land.
+                fs_remove_quiet(file_path.clone())
+                try { std.sys.Fs.rename(part_path.clone(), file_path.clone())? } catch { _err => fail .IoFailed { path: file_path.clone() } }
+                let entry: rafiq.domain.RecitationCacheEntry = rafiq.domain.RecitationCacheEntry {
+                    global_ayah: global_ayah,
+                    file_path: file_path.clone(),
+                    size_bytes: outcome.bytes.len(),
+                    fetched_at: now_stamp.clone(),
+                }
+                try { rafiq.store.put_recitation_cache(entry)? } catch { e => fail .StoreFailed { detail: rafiq.store.store_error_message(e) } }
+                return EnsureOutcome {
+                    global_ayah: global_ayah,
+                    file_path: file_path.clone(),
+                    size_bytes: outcome.bytes.len(),
+                    from_cache: false,
+                    attempts: attempt,
+                    progress_reports: reports.clone(),
+                }
+            }
+        }
+    }
+}
+
+fn fetch_error_message(error: RecitationFetchError) -> str {
+    match error {
+        .Http { status } => "audio download failed with HTTP status $status",
+        .Transport { message } => message.clone(),
+    }
+}
+
+/// Whether the ayah is cached (index row + non-empty file).
+pub fn is_cached(cache_dir: str, global_ayah: u32) -> bool needs { sql.Db, std.sys.Fs } fails { RecitationError } {
+    let entry: Option<rafiq.domain.RecitationCacheEntry> = store_index_entry(global_ayah)?
+    match entry {
+        .Some(_entry) => cache_file_size(std.path.join(cache_dir.clone(), rafiq.domain.recitation_cache_path(global_ayah))).is_some(),
+        .None => false,
+    }
+}
+
+/// Total and per-surah cache usage from the store index.
+pub fn cache_usage() -> CacheUsage needs { sql.Db } fails { RecitationError } {
+    let entries: Vec<rafiq.domain.RecitationCacheEntry> = load_cache_entries()?
+    let total: u64 = 0u64
+    for entry in entries.view_of() {
+        total = total + entry.size_bytes
+    }
+    let per_surah: Vec<SurahCacheUsage> = loop (surah: u8 = 1u8, per_surah: Vec<SurahCacheUsage> = Vec.new()) {
+        if surah > 114u8 { break per_surah }
+        let bytes: u64 = rafiq.domain.cache_bytes_for_surah(entries, surah) ?? 0u64
+        let count: u32 = (rafiq.domain.mushaf_surah_ayah_count(surah) ?? 0u16).to_u32()
+        per_surah.push(SurahCacheUsage { surah_id: surah, ayah_count: count, bytes: bytes })
+        if surah == 114u8 { break per_surah }
+        continue(surah + 1u8, per_surah)
+    }
+    CacheUsage { total_bytes: total, entry_count: entries.len(), per_surah: per_surah }
+}
+
+fn delete_index_row(global_ayah: u32) -> () needs { sql.Db } fails { RecitationError } {
+    let _deleted: bool = try { rafiq.store.delete_recitation_cache(global_ayah)? } catch { e => fail .StoreFailed { detail: rafiq.store.store_error_message(e) } }
+    ()
+}
+
+/// Delete one cached ayah (file + index row). `active_global_ayah`
+/// is the ayah currently playing (0 when nothing plays); deleting
+/// the playing file is refused with `FileInUse` before anything is
+/// touched, so playback can never be yanked mid-surah. Returns false
+/// when nothing was cached.
+pub fn delete_cached(cache_dir: str, global_ayah: u32, active_global_ayah: u32) -> bool needs { sql.Db, std.sys.Fs } fails { RecitationError } {
+    if active_global_ayah != 0u32 && active_global_ayah == global_ayah {
+        fail .FileInUse { global_ayah: global_ayah }
+    }
+    let entry: Option<rafiq.domain.RecitationCacheEntry> = store_index_entry(global_ayah)?
+    let file_path: str = std.path.join(cache_dir.clone(), rafiq.domain.recitation_cache_path(global_ayah))
+    fs_remove_quiet(file_path.clone())
+    match entry {
+        .Some(_entry) => {
+            delete_index_row(global_ayah)?
+            true
+        }
+        .None => false,
+    }
+}
+
+/// Delete every cached ayah of one surah. Refuses with `FileInUse`
+/// (deleting nothing) when the currently playing ayah is in that
+/// surah, so a surah can be cleared safely while another plays.
+pub fn delete_surah_cached(cache_dir: str, surah_id: u8, active_global_ayah: u32) -> DeleteReport needs { sql.Db, std.sys.Fs } fails { RecitationError } {
+    let start: u32 = match rafiq.domain.surah_start_global(surah_id) {
+        .Some(value) => value,
+        .None => fail .InvalidAyah { global_ayah: 0u32 },
+    }
+    let count: u32 = (rafiq.domain.mushaf_surah_ayah_count(surah_id) ?? 0u16).to_u32()
+    let end: u32 = start + count - 1u32
+    let entries: Vec<rafiq.domain.RecitationCacheEntry> = load_cache_entries()?
+    let doomed: Vec<rafiq.domain.RecitationCacheEntry> = Vec.new()
+    for entry in entries.view_of() {
+        if entry.global_ayah >= start && entry.global_ayah <= end {
+            if active_global_ayah != 0u32 && entry.global_ayah == active_global_ayah {
+                fail .FileInUse { global_ayah: active_global_ayah }
+            }
+            doomed.push(entry.clone())
+        }
+    }
+    let deleted: u64 = 0u64
+    let freed: u64 = 0u64
+    for entry in doomed.view_of() {
+        fs_remove_quiet(std.path.join(cache_dir, rafiq.domain.recitation_cache_path(entry.global_ayah)))
+        delete_index_row(entry.global_ayah)?
+        deleted = deleted + 1u64
+        freed = freed + entry.size_bytes
+    }
+    DeleteReport { surah_id: surah_id, deleted_count: deleted, freed_bytes: freed }
+}
+
+/// Clear the entire recitation cache. Requires explicit
+/// confirmation and refuses while any cached ayah is playing.
+pub fn clear_all_cached(cache_dir: str, active_global_ayah: u32, confirmed: bool) -> DeleteReport needs { sql.Db, std.sys.Fs } fails { RecitationError } {
+    if !confirmed {
+        fail .ConfirmationRequired
+    }
+    let entries: Vec<rafiq.domain.RecitationCacheEntry> = load_cache_entries()?
+    for entry in entries.view_of() {
+        if active_global_ayah != 0u32 && entry.global_ayah == active_global_ayah {
+            fail .FileInUse { global_ayah: active_global_ayah }
+        }
+    }
+    let deleted: u64 = 0u64
+    let freed: u64 = 0u64
+    for entry in entries.view_of() {
+        fs_remove_quiet(std.path.join(cache_dir, rafiq.domain.recitation_cache_path(entry.global_ayah)))
+        delete_index_row(entry.global_ayah)?
+        deleted = deleted + 1u64
+        freed = freed + entry.size_bytes
+    }
+    DeleteReport { surah_id: 0u8, deleted_count: deleted, freed_bytes: freed }
+}

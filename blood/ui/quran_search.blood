@@ -1,0 +1,157 @@
+// Full-text Quran search screen (Phase 6, P6.T1): query + limit fields
+// over Arabic and all translations, a total-results count, and one row
+// per match carrying highlighted excerpts from every matched field.
+// Activating a result jumps to that ayah in the reader. Search itself
+// is the domain's token-AND Mushaf-ordered scan; this module only
+// shapes its result for display and clamps the limit for messaging.
+
+namespace rafiq.ui.quran_search
+
+/// One matched field rendered in a search result row.
+pub struct FieldVm {
+    pub field_key: str,
+    pub highlighted: str,
+    pub is_arabic: bool,
+}
+
+/// One search result row.
+pub struct ResultRowVm {
+    pub surah_id: u64,
+    pub ayah_number: u64,
+    pub title: str,
+    pub fields: Vec<FieldVm>,
+}
+
+/// Search view model.
+pub struct SearchVm {
+    pub query: str,
+    pub limit_text: str,
+    pub limit: u64,
+    pub total_matches: u64,
+    pub rows: Vec<ResultRowVm>,
+    pub show_empty: bool,
+    pub show_hint: bool,
+}
+
+/// Clamp a requested result limit into the messaging range 1..=50.
+pub fn clamp_limit(limit: u64) -> u64 {
+    if limit < 1u64 {
+        1u64
+    } else if limit > rafiq.domain.AYAH_SEARCH_MAX_LIMIT {
+        rafiq.domain.AYAH_SEARCH_MAX_LIMIT
+    } else {
+        limit
+    }
+}
+
+/// Parse a limit field: trimmed digits clamp into 1..=50; anything else
+/// falls back to the default limit (50).
+pub fn parse_limit(text: str) -> u64 {
+    match rafiq.ui.quran_reader.parse_ayah_jump(text) {
+        Option.Some(value) => clamp_limit(value),
+        Option.None => rafiq.domain.AYAH_SEARCH_DEFAULT_LIMIT,
+    }
+}
+
+/// Run the domain ayah search with the limit clamped for messaging.
+pub fn run_search(surahs: Vec<rafiq.domain.Surah>, query: str, limit: u64) -> rafiq.domain.AyahSearchResult {
+    rafiq.domain.search_ayahs(surahs, query, Option.Some(clamp_limit(limit)))
+}
+
+/// Wrap every highlight span of `text` in « » markers. Spans are byte
+/// ranges into the original text, as produced by the domain search;
+/// out-of-range or overlapping spans are skipped defensively.
+pub fn highlighted_excerpt(text: str, spans: Vec<rafiq.domain.Span>) -> str {
+    let out: str = ""
+    let cursor: u64 = 0u64
+    for span in spans.view_of() {
+        if span.start < cursor || span.end < span.start || span.end > text.len() {
+            continue
+        }
+        out = "${out}${text[cursor..span.start]}«${text[span.start..span.end]}»"
+        cursor = span.end
+    }
+    "${out}${text[cursor..text.len()]}"
+}
+
+fn field_key(field: rafiq.domain.AyahSearchField) -> str {
+    match field {
+        rafiq.domain.AyahSearchField.Arabic => "arabic",
+        rafiq.domain.AyahSearchField.Sahih => "rowwad",
+        rafiq.domain.AyahSearchField.Clear => "clear",
+        rafiq.domain.AyahSearchField.Kemenag => "kemenag",
+    }
+}
+
+/// Build the search view model from a domain result.
+pub fn build_vm(query: str, limit: u64, limit_text: str, result: rafiq.domain.AyahSearchResult) -> SearchVm {
+    let rows: Vec<ResultRowVm> = Vec.new()
+    for m in result.matches.view_of() {
+        let fields: Vec<FieldVm> = Vec.new()
+        for f in m.matched_fields.view_of() {
+            fields.push(FieldVm {
+                field_key: field_key(f.field),
+                highlighted: highlighted_excerpt(f.text.clone(), f.spans.clone()),
+                is_arabic: f.field == rafiq.domain.AyahSearchField.Arabic,
+            })
+        }
+        rows.push(ResultRowVm {
+            surah_id: m.surah_id.to_u64(),
+            ayah_number: m.ayah_number.to_u64(),
+            title: "${m.surah_id}:${m.ayah_number} ${m.surah_name_en.clone()} (${m.surah_name_transliteration.clone()})",
+            fields: fields,
+        })
+    }
+    let trimmed_len: u64 = std.text.char_count(query.trim())
+    SearchVm {
+        query: query.clone(),
+        limit_text: limit_text.clone(),
+        limit: clamp_limit(limit),
+        total_matches: result.total_matches,
+        rows: rows,
+        show_empty: trimmed_len >= 2u64 && result.total_matches == 0u64,
+        show_hint: trimmed_len < 2u64,
+    }
+}
+
+/// Render the search section: fields, count, empty/hint states, rows.
+pub fn draw(
+    mut v: ui.View<rafiq.ui.shell.Msg>,
+    c: rafiq.ui.i18n.Catalog,
+    vm: SearchVm,
+    heading_st: ui.StyleId,
+    body_st: ui.StyleId,
+    muted_st: ui.StyleId,
+    idle_st: ui.StyleId,
+    arabic_st: ui.StyleId,
+    field_st: ui.StyleId,
+) {
+    v.text("quran_search_title", c.quran_search_title.clone(), heading_st)
+    v.field("quran_search_query", c.quran_search_placeholder.clone(), vm.query.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.QuranSearchQuery(move next))
+    v.field("quran_search_limit", c.quran_search_limit_label.clone(), vm.limit_text.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.QuranSearchLimitQuery(move next))
+    v.text("quran_search_count", "${vm.total_matches} ${c.quran_search_results_label}", muted_st)
+    if vm.show_empty {
+        v.text("quran_search_empty", c.quran_search_empty.clone(), muted_st)
+    }
+    if vm.show_hint {
+        v.text("quran_search_hint", c.quran_search_hint.clone(), muted_st)
+    }
+    for row in vm.rows.view_of() {
+        let surah_id: u64 = row.surah_id
+        let ayah_number: u64 = row.ayah_number
+        let title: str = row.title.clone()
+        let fields: Vec<FieldVm> = row.fields.clone()
+        v.col("search_result_${surah_id}_${ayah_number}", ui.Box { gap: 2.0 }, |mut v| {
+            v.button_styled("open", title.clone(), idle_st, rafiq.ui.shell.Msg.QuranJumpTo { surah: surah_id, ayah: ayah_number })
+            for field in fields.view_of() {
+                let key: str = field.field_key.clone()
+                let text: str = field.highlighted.clone()
+                if field.is_arabic {
+                    rafiq.ui.text.draw(mut v, "field_${key}", text.clone(), arabic_st)
+                } else {
+                    v.text("field_${key}", text.clone(), body_st)
+                }
+            }
+        })
+    }
+}

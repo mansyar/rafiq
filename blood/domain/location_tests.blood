@@ -1,0 +1,160 @@
+/// Fixture-driven tests for location resolution and city search.
+/// Expectations mirror blood/testdata/prayer.json `location_resolution`
+/// and `timezone_preference` cases plus the Rust baseline tests in
+/// crates/rafiq-core/src/city/mod.rs (the Blood model is pure, so known
+/// zones are passed in as data and DST is exercised through fixed-offset
+/// zones built with the Blood `time` package).
+namespace rafiq.domain
+
+fn sample_cities() -> Vec<City> {
+    let cities: Vec<City> = Vec.new()
+    cities.push(City { id: "jakarta-id-1", name: "Jakarta", country: "Indonesia", country_code: "ID", latitude: -6.2, longitude: 106.8, timezone: "Asia/Jakarta" })
+    cities.push(City { id: "surabaya-id-2", name: "Surabaya", country: "Indonesia", country_code: "ID", latitude: -7.25, longitude: 112.75, timezone: "Asia/Jakarta" })
+    cities.push(City { id: "zurich-ch-3", name: "Zürich", country: "Switzerland", country_code: "CH", latitude: 47.3769, longitude: 8.5417, timezone: "Europe/Zurich" })
+    cities.push(City { id: "sao-paulo-br-4", name: "São Paulo", country: "Brazil", country_code: "BR", latitude: -23.5505, longitude: -46.6333, timezone: "America/Sao_Paulo" })
+    cities.push(City { id: "new-york-us-5", name: "New York", country: "United States", country_code: "US", latitude: 40.7128, longitude: -74.006, timezone: "America/New_York" })
+    cities.push(City { id: "york-gb-6", name: "York", country: "United Kingdom", country_code: "GB", latitude: 53.959, longitude: -1.0815, timezone: "Europe/London" })
+    cities
+}
+
+fn sample_zones() -> Vec<str> {
+    let zones: Vec<str> = Vec.new()
+    zones.push("Asia/Jakarta")
+    zones.push("America/New_York")
+    zones.push("Europe/London")
+    zones.push("Europe/Zurich")
+    zones.push("America/Sao_Paulo")
+    zones.push("UTC")
+    zones
+}
+
+fn resolve_message(cities: Vec<City>, city_id: Option<str>, latitude: Option<f64>, longitude: Option<f64>, zone: str, known: Vec<str>) -> str {
+    try { resolve_location(cities, city_id, latitude, longitude, zone, known)?; "ok" } catch { LocationError.CityNotFound { text } => "city not found: $text", LocationError.NoLocation => "no location provided: set city_id or manual coordinates", LocationError.PartialManual => "both latitude and longitude are required for manual location", LocationError.NonFiniteCoordinates => "coordinates must be finite numbers", LocationError.LatitudeOutOfRange { value } => "latitude ${fmt_f64_short(value)} out of range -90..90", LocationError.LongitudeOutOfRange { value } => "longitude ${fmt_f64_short(value)} out of range -180..180", _ => "other" }
+}
+
+fn parse_message(text: str) -> str {
+    try { parse_coordinate_str(text)?; "ok" } catch { LocationError.EmptyCoordinate => "coordinate must be a number", LocationError.BadCoordinate { text } => "coordinate '$text' must be a number", LocationError.NonFiniteCoordinate { text } => "coordinate '$text' must be a finite number", _ => "other" }
+}
+
+test "location resolution priority and fallbacks" {
+    let cities: Vec<City> = sample_cities()
+    let zones: Vec<str> = sample_zones()
+    let by_city: ResolvedLocation = resolve_location(cities, Option.Some("jakarta-id-1"), Option.None, Option.None, "Not/AZone", zones)?
+    assert by_city.timezone == "Asia/Jakarta"
+    assert by_city.location_timezone == "Asia/Jakarta"
+    assert by_city.timezone_source == TzSource.City
+    assert !by_city.timezone_fallback
+    assert by_city.city.is_some()
+    assert by_city.latitude == -6.2 && by_city.longitude == 106.8
+    let manual: ResolvedLocation = resolve_location(cities, Option.None, Option.Some(-6.2), Option.Some(106.8), "Asia/Jakarta", zones)?
+    assert manual.timezone == "Asia/Jakarta"
+    assert manual.timezone_source == TzSource.ManualDevice
+    assert manual.city.is_none()
+    let no_zone: ResolvedLocation = resolve_location(cities, Option.None, Option.Some(-6.2), Option.Some(106.8), "", zones)?
+    assert no_zone.timezone == "UTC"
+    assert no_zone.timezone_source == TzSource.UtcFallback
+    assert no_zone.timezone_fallback
+    let bad_zone: ResolvedLocation = resolve_location(cities, Option.None, Option.Some(-6.2), Option.Some(106.8), "Mars/Olympus", zones)?
+    assert bad_zone.timezone == "UTC"
+    assert bad_zone.timezone_fallback
+    let precedence: ResolvedLocation = resolve_location(cities, Option.Some("jakarta-id-1"), Option.Some(0.0), Option.Some(0.0), "", zones)?
+    assert precedence.latitude == -6.2 && precedence.longitude == 106.8
+    assert precedence.city.is_some()
+    assert tz_source_name(TzSource.UtcFallback) == "utc_fallback"
+    assert tz_source_name(TzSource.Override) == "override"
+}
+
+test "location resolution error messages" {
+    let cities: Vec<City> = sample_cities()
+    let zones: Vec<str> = sample_zones()
+    assert resolve_message(cities, Option.Some("nowhere-id"), Option.None, Option.None, "", zones) == "city not found: nowhere-id"
+    assert resolve_message(cities, Option.None, Option.None, Option.None, "", zones) == "no location provided: set city_id or manual coordinates"
+    assert resolve_message(cities, Option.None, Option.Some(1.0), Option.None, "", zones) == "both latitude and longitude are required for manual location"
+    assert resolve_message(cities, Option.None, Option.Some(91.0), Option.Some(0.0), "", zones) == "latitude 91 out of range -90..90"
+    assert resolve_message(cities, Option.None, Option.Some(0.0), Option.Some(-181.0), "", zones) == "longitude -181 out of range -180..180"
+    assert resolve_message(cities, Option.None, Option.Some(std.f64.NAN), Option.Some(0.0), "", zones) == "coordinates must be finite numbers"
+    assert resolve_message(cities, Option.Some("  jakarta-id-1  "), Option.None, Option.None, "", zones) == "ok"
+    assert resolve_message(cities, Option.Some(""), Option.None, Option.None, "", zones) == "no location provided: set city_id or manual coordinates"
+}
+
+test "location coordinate parsing messages" {
+    assert parse_coordinate_str("  106.8 ")? == 106.8
+    assert parse_coordinate_str("-6.2")? == -6.2
+    assert parse_message("") == "coordinate must be a number"
+    assert parse_message("   ") == "coordinate must be a number"
+    assert parse_message("abc") == "coordinate 'abc' must be a number"
+    assert parse_message("inf") == "coordinate 'inf' must be a finite number"
+}
+
+test "location timezone preference override and restore" {
+    let cities: Vec<City> = sample_cities()
+    let zones: Vec<str> = sample_zones()
+    let base: ResolvedLocation = resolve_location(cities, Option.None, Option.Some(40.7128), Option.Some(-74.006), "America/New_York", zones)?
+    let fixed: ResolvedLocation = apply_timezone_preference(base, timezone_preference_fixed("Asia/Jakarta"), zones)
+    assert fixed.timezone == "Asia/Jakarta"
+    assert fixed.location_timezone == "America/New_York"
+    assert fixed.timezone_source == TzSource.Override
+    assert !fixed.timezone_fallback
+    let restored: ResolvedLocation = apply_timezone_preference(fixed, timezone_preference_location(), zones)
+    assert restored.timezone == "America/New_York"
+    assert restored.timezone_source == TzSource.ManualDevice
+    assert !restored.timezone_fallback
+    let invalid_fixed: ResolvedLocation = apply_timezone_preference(base, timezone_preference_fixed("Not/AZone"), zones)
+    assert invalid_fixed.timezone == "America/New_York"
+    assert invalid_fixed.timezone_fallback
+    assert timezone_preference_fixed("  Asia/Jakarta ").zone == "Asia/Jakarta"
+}
+
+test "location city search scoring folding and limits" {
+    let cities: Vec<City> = sample_cities()
+    assert fold_search_text("Zürich") == "zurich"
+    assert fold_search_text("São Paulo") == "sao paulo"
+    assert fold_search_text("Crème Brûlée") == "creme brulee"
+    let zurich: Vec<City> = search_cities(cities, "zurich", 10u64)
+    assert zurich.len() == 1u64
+    assert zurich.get_cloned(0u64).is_some()
+    let upper: Vec<City> = search_cities(cities, "ZÜRICH", 10u64)
+    assert upper.len() == 1u64
+    let sao: Vec<City> = search_cities(cities, "sao paulo", 10u64)
+    assert sao.len() == 1u64
+    let york: Vec<City> = search_cities(cities, "york", 10u64)
+    assert york.len() == 2u64
+    let first: City = york.get_cloned(0u64) ?? City { id: "x", name: "x", country: "x", country_code: "x", latitude: 0.0, longitude: 0.0, timezone: "UTC" }
+    assert first.id == "york-gb-6"
+    let indonesia: Vec<City> = search_cities(cities, "indonesia", 10u64)
+    assert indonesia.len() == 2u64
+    let first_id: City = indonesia.get_cloned(0u64) ?? first
+    assert first_id.id == "jakarta-id-1"
+    let code: Vec<City> = search_cities(cities, "id", 10u64)
+    assert code.len() == 2u64
+    assert search_cities(cities, "", 10u64).len() == 0u64
+    assert search_cities(cities, "   ", 10u64).len() == 0u64
+    assert search_cities(cities, "york", 0u64).len() == 0u64
+    assert search_cities(cities, "york", 1u64).len() == 1u64
+    let found: Option<City> = find_city_by_id(cities, "  sao-paulo-br-4 ")
+    assert found.is_some()
+    assert find_city_by_id(cities, "").is_none()
+    assert find_city_by_id(cities, "nope").is_none()
+}
+
+test "location timezone day boundaries and DST offset plumbing" {
+    let standard: time.TimeZone = fixed_zone(-18000)
+    let daylight: time.TimeZone = fixed_zone(-14400)
+    let before: i64 = days_from_civil(2024, 3, 10) * 86400i64 + 6i64 * 3600i64 + 1800i64
+    let after: i64 = days_from_civil(2024, 3, 10) * 86400i64 + 7i64 * 3600i64 + 1800i64
+    assert zone_offset_secs_at(standard, before) == -18000i64
+    assert zone_offset_secs_at(daylight, after) == -14400i64
+    let date: CivilDate = CivilDate { year: 2024i32, month: 3u8, day: 10u8 }
+    let bounds: (i64, i64) = zone_day_bounds_unix(standard, date)
+    assert bounds.0 == days_from_civil(2024, 3, 10) * 86400i64 + 5i64 * 3600i64
+    assert bounds.1 - bounds.0 == 86400i64
+    let late: i64 = days_from_civil(2024, 3, 10) * 86400i64 + 4i64 * 3600i64 + 3599i64
+    let log_day: CivilDate = prayer_log_day_in_zone(standard, late)
+    assert log_day.year == 2024i32 && log_day.month == 3u8 && log_day.day == 9u8
+    let start_day: CivilDate = prayer_log_day_in_zone(standard, bounds.0)
+    assert start_day.day == 10u8
+    let jakarta: time.TimeZone = fixed_zone(25200)
+    let fajr_instant: i64 = days_from_civil(2015, 7, 12) * 86400i64 + 8i64 * 3600i64 + 21i64 * 60i64
+    let local: CivilDate = local_date_in_zone(jakarta, fajr_instant)
+    assert local.year == 2015i32 && local.month == 7u8 && local.day == 12u8
+}

@@ -1,0 +1,153 @@
+namespace rafiq.platform;
+
+// Isolated app-data location for the Blood build (P3.T2.1).
+//
+// The Blood app keeps ALL of its data under a Blood-specific directory —
+// `%LOCALAPPDATA%\RafiqBlood` on Windows, `~/Library/Application
+// Support/RafiqBlood` on macOS, `$XDG_DATA_HOME/RafiqBlood` (or
+// `~/.local/share/RafiqBlood`) elsewhere — and never reads or writes the
+// Tauri app's database (`%APPDATA%\com.rafiqcompanion.app\rafiq.db`).
+// The database file itself is named `rafiq-blood.db`, not `rafiq.db`, so
+// an accidental mix-up is impossible by construction.
+//
+// Tests (and anyone who wants a portable install) can redirect the data
+// directory with the `RAFIQ_BLOOD_DATA_DIR` environment variable; tests
+// additionally pass explicit directories to the store layer. Resolution
+// here is a pure function of the environment values plus the target OS,
+// so every branch is unit-testable without touching the host.
+
+// Environment variable that overrides the data directory.
+pub const DATA_DIR_ENV: str = "RAFIQ_BLOOD_DATA_DIR"
+
+// Leaf directory name under the per-user app-data root.
+pub const APP_DIR_NAME: str = "RafiqBlood"
+
+// Database file name. Deliberately NOT the Tauri app's `rafiq.db`.
+pub const DATABASE_FILE_NAME: str = "rafiq-blood.db"
+
+// Subdirectory holding pre-restore snapshot files.
+pub const SNAPSHOTS_DIR_NAME: str = "snapshots"
+
+// Subdirectory holding user-exported backup JSON files (R1.T10).
+pub const BACKUPS_DIR_NAME: str = "backups"
+
+// The legacy Tauri database leaf name, kept only so the isolation guard
+// below can recognize and reject it.
+pub const TAURI_DATABASE_FILE_NAME: str = "rafiq.db"
+
+fn first_non_empty(values: Vec<str>) -> str {
+    for value in values.view_of() {
+        let trimmed: str = value.trim().clone()
+        if !trimmed.is_empty() { return trimmed }
+    }
+    ""
+}
+
+// The sanitized override from a raw env value: trimmed, and `None` when
+// blank so an empty variable falls through to the platform default.
+pub fn override_data_dir_from(raw: Option<str>) -> Option<str> {
+    match raw {
+        .Some(value) => {
+            let trimmed: str = value.trim().clone()
+            if trimmed.is_empty() { Option.None } else { Option.Some(trimmed) }
+        }
+        .None => Option.None,
+    }
+}
+
+// Pure per-OS resolution from the candidate environment values. Empty or
+// blank values are skipped; `windows`/`macos` select the convention and
+// anything else gets the XDG-style layout.
+pub fn data_dir_for(
+    windows: bool,
+    macos: bool,
+    local_app_data: str,
+    app_data: str,
+    user_profile: str,
+    home: str,
+    xdg_data_home: str,
+) -> str {
+    if windows {
+        let bases: Vec<str> = Vec.new()
+        bases.push(local_app_data.clone())
+        bases.push(app_data.clone())
+        bases.push(user_profile.clone())
+        let base: str = first_non_empty(bases)
+        if base.is_empty() { return APP_DIR_NAME.clone() }
+        return std.path.join(base, APP_DIR_NAME)
+    }
+    if macos {
+        let bases: Vec<str> = Vec.new()
+        bases.push(home.clone())
+        let base: str = first_non_empty(bases)
+        if base.is_empty() { return APP_DIR_NAME.clone() }
+        let library: str = std.path.join(base, "Library")
+        let support: str = std.path.join(library, "Application Support")
+        return std.path.join(support, APP_DIR_NAME)
+    }
+    let bases: Vec<str> = Vec.new()
+    bases.push(xdg_data_home.clone())
+    let xdg: str = first_non_empty(bases)
+    if !xdg.is_empty() { return std.path.join(xdg, APP_DIR_NAME) }
+    let homes: Vec<str> = Vec.new()
+    homes.push(home.clone())
+    homes.push(user_profile.clone())
+    let home_dir: str = first_non_empty(homes)
+    if home_dir.is_empty() { return APP_DIR_NAME.clone() }
+    let local: str = std.path.join(home_dir, ".local")
+    let share: str = std.path.join(local, "share")
+    std.path.join(share, APP_DIR_NAME)
+}
+
+// The effective data directory: explicit override first, then the
+// platform default derived from the user environment.
+pub fn resolve_data_dir() -> str needs { std.sys.Env } {
+    match override_data_dir_from(std.sys.Env.var(DATA_DIR_ENV)) {
+        .Some(dir) => dir,
+        .None => data_dir_for(
+            std.os.windows(),
+            std.os.macos(),
+            std.sys.Env.var("LOCALAPPDATA") ?? "",
+            std.sys.Env.var("APPDATA") ?? "",
+            std.sys.Env.var("USERPROFILE") ?? "",
+            std.sys.Env.var("HOME") ?? "",
+            std.sys.Env.var("XDG_DATA_HOME") ?? "",
+        ),
+    }
+}
+
+// Full path of the Blood SQLite database inside `data_dir`.
+pub fn database_path_in(data_dir: str) -> str {
+    std.path.join(data_dir, DATABASE_FILE_NAME)
+}
+
+// Full path of the Blood SQLite database in the resolved data directory.
+pub fn database_path() -> str needs { std.sys.Env } {
+    database_path_in(resolve_data_dir())
+}
+
+// Directory holding pre-restore snapshots inside `data_dir`.
+pub fn snapshots_dir_in(data_dir: str) -> str {
+    std.path.join(data_dir, SNAPSHOTS_DIR_NAME)
+}
+
+/// Directory under `data_dir` where backup exports are written.
+pub fn backups_dir_in(data_dir: str) -> str {
+    std.path.join(data_dir, BACKUPS_DIR_NAME)
+}
+
+// True when `path` names the legacy Tauri database file (`rafiq.db`),
+// under either separator convention. The Blood store must never open
+// such a path.
+pub fn is_tauri_database_path(path: str) -> bool {
+    let normalized: str = path.replace("\\", "/")
+    normalized == TAURI_DATABASE_FILE_NAME || normalized.ends_with("/$TAURI_DATABASE_FILE_NAME")
+}
+
+// Isolation guard: a usable Blood database path is never the Tauri one
+// and always carries the Blood-specific leaf name.
+pub fn is_isolated_database_path(path: str) -> bool {
+    if is_tauri_database_path(path) { return false }
+    let normalized: str = path.replace("\\", "/")
+    normalized == DATABASE_FILE_NAME || normalized.ends_with("/$DATABASE_FILE_NAME")
+}

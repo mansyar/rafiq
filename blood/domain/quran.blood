@@ -1,0 +1,455 @@
+/// Quran data model and full-text ayah search.
+///
+/// Ayah text is carried as (Arabic, Sahih, Clear, Kemenag). Search follows
+/// the Rust baseline exactly: Arabic normalization ignores vocalization
+/// marks and folds letter variants (alef forms, alef maqsura, ta marbuta,
+/// hamza carriers), the query is split into tokens and every token must
+/// appear in a single field (token-AND within one field), results come back
+/// in Mushaf order clamped to 1..=50 with a total count. On top of the
+/// baseline, matched fields carry highlight spans as byte ranges into the
+/// original field text.
+namespace rafiq.domain
+
+@derive(std.Eq)
+pub struct Ayah {
+    number: u16,
+    arabic: str,
+    sahih: str,
+    clear: str,
+    kemenag: str,
+}
+
+@derive(std.Eq)
+pub struct Surah {
+    id: u8,
+    name_ar: str,
+    name_transliteration: str,
+    name_en: str,
+    name_id: str,
+    ayah_count: u16,
+    revelation_type: str,
+    ayahs: Vec<Ayah>,
+}
+
+@derive(std.Eq, Copy)
+pub enum QuranTranslation {
+    Sahih,
+    Clear,
+    Kemenag,
+}
+
+pub enum QuranError {
+    UnknownTranslation { text: str },
+}
+
+pub fn quran_error_message(error: QuranError) -> str {
+    match error {
+        .UnknownTranslation { text } => "unknown quran translation: $text",
+    }
+}
+
+pub fn parse_quran_translation(text: str) -> QuranTranslation fails { QuranError } {
+    let trimmed: str = text.trim()
+    let folded: str = fold_search_text(trimmed)
+    match folded {
+        "sahih" => QuranTranslation.Sahih,
+        "clear" => QuranTranslation.Clear,
+        "kemenag" => QuranTranslation.Kemenag,
+        _ => fail QuranError.UnknownTranslation { text: trimmed },
+    }
+}
+
+pub fn quran_translation_name(translation: QuranTranslation) -> str {
+    match translation {
+        .Sahih => "sahih",
+        .Clear => "clear",
+        .Kemenag => "kemenag",
+    }
+}
+
+pub fn ayah_translation_text(ayah: Ayah, translation: QuranTranslation) -> str {
+    match translation {
+        .Sahih => ayah.sahih.clone(),
+        .Clear => ayah.clear.clone(),
+        .Kemenag => ayah.kemenag.clone(),
+    }
+}
+
+/// Global (Mushaf-order) ayah number for `(surah_id, ayah_number)`, or
+/// `Option.None` when the surah or ayah is out of range.
+pub fn global_ayah(surahs: Vec<Surah>, surah_id: u8, ayah_number: u16) -> Option<u16> {
+    if surah_id == 0u8 || ayah_number == 0u16 { return Option.None }
+    let before: u64 = 0u64
+    for surah in surahs.view_of() {
+        if surah.id == surah_id {
+            if ayah_number > surah.ayah_count { return Option.None }
+            return Option.Some((before + ayah_number.to_u64()).to_u16())
+        }
+        before = before + surah.ayah_count.to_u64()
+    }
+    Option.None
+}
+
+pub fn find_surah(surahs: Vec<Surah>, surah_id: u8) -> Option<Surah> {
+    for surah in surahs.view_of() {
+        if surah.id == surah_id { return Option.Some(surah.clone()) }
+    }
+    Option.None
+}
+
+fn arabic_fold_codepoint(cp: u64) -> Option<u64> {
+    if cp == 1570u64 || cp == 1571u64 || cp == 1573u64 || cp == 1649u64 || cp == 1650u64 || cp == 1651u64 {
+        Option.Some(1575u64)
+    } else if cp == 1609u64 {
+        Option.Some(1610u64)
+    } else if cp == 1577u64 {
+        Option.Some(1607u64)
+    } else if cp == 1572u64 {
+        Option.Some(1608u64)
+    } else if cp == 1574u64 {
+        Option.Some(1610u64)
+    } else {
+        Option.None
+    }
+}
+
+fn arabic_is_ignored(cp: u64) -> bool {
+    (cp >= 1552u64 && cp <= 1562u64)
+        || cp == 1564u64
+        || cp == 1600u64
+        || (cp >= 1611u64 && cp <= 1631u64)
+        || cp == 1648u64
+        || (cp >= 1750u64 && cp <= 1773u64)
+        || (cp >= 2259u64 && cp <= 2303u64)
+        || (cp >= 8203u64 && cp <= 8207u64)
+        || (cp >= 8234u64 && cp <= 8238u64)
+        || (cp >= 8288u64 && cp <= 8297u64)
+        || (cp >= 65024u64 && cp <= 65039u64)
+        || cp == 65279u64
+}
+
+struct NormMapped {
+    text: str,
+    chars: Vec<u64>,
+    starts: Vec<u64>,
+    ends: Vec<u64>,
+}
+
+fn normalize_mapped(text: str) -> NormMapped {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    let chars: Vec<u64> = Vec.new()
+    let starts: Vec<u64> = Vec.new()
+    let ends: Vec<u64> = Vec.new()
+    let at: u64 = 0u64
+    while at < text.len() {
+        let decoded: std.text.Decoded = std.text.decode_char(text, at)
+        let raw_cp: u64 = decoded.c.to_u64()
+        let next_at: u64 = at + decoded.len
+        if !arabic_is_ignored(raw_cp) {
+            let folded_cp: u64 = match arabic_fold_codepoint(raw_cp) {
+                .Some(replacement) => replacement,
+                .None => std.text.fold_char(decoded.c).to_u64(),
+            }
+            push_codepoint(mut b, folded_cp)
+            chars.push(folded_cp)
+            starts.push(at)
+            ends.push(next_at)
+        }
+        at = next_at
+    }
+    NormMapped { text: b.to_str() ?? "", chars, starts, ends }
+}
+
+/// Normalizes text for search comparison: Arabic vocalization removed,
+/// letter variants folded, case folded.
+pub fn normalize_text(text: str) -> str {
+    normalize_mapped(text).text
+}
+
+fn token_codepoints(token: str) -> Vec<u64> {
+    let out: Vec<u64> = Vec.new()
+    let at: u64 = 0u64
+    while at < token.len() {
+        let decoded: std.text.Decoded = std.text.decode_char(token, at)
+        out.push(decoded.c.to_u64())
+        at = at + decoded.len
+    }
+    out
+}
+
+/// Splits a normalized query into whitespace-separated tokens containing at
+/// least one alphanumeric character.
+pub fn query_tokens(query: str) -> Vec<str> {
+    let normalized: str = normalize_text(query)
+    let out: Vec<str> = Vec.new()
+    let token: std.bytes.Bytes = std.bytes.Bytes.new()
+    let has_alnum: bool = false
+    let at: u64 = 0u64
+    while at < normalized.len() {
+        let decoded: std.text.Decoded = std.text.decode_char(normalized, at)
+        at = at + decoded.len
+        if std.text.is_whitespace(decoded.c) {
+            if has_alnum {
+                out.push(token.to_str() ?? "")
+            }
+            token = std.bytes.Bytes.new()
+            has_alnum = false
+        } else {
+            if std.text.is_alphanumeric(decoded.c) { has_alnum = true }
+            push_codepoint(mut token, decoded.c.to_u64())
+        }
+    }
+    if has_alnum {
+        out.push(token.to_str() ?? "")
+    }
+    out
+}
+
+@derive(std.Eq, Copy)
+pub struct Span {
+    start: u64,
+    end: u64,
+}
+
+@derive(std.Eq, Copy)
+pub enum AyahSearchField {
+    Arabic,
+    Sahih,
+    Clear,
+    Kemenag,
+}
+
+pub fn ayah_search_field_name(field: AyahSearchField) -> str {
+    match field {
+        .Arabic => "arabic",
+        .Sahih => "sahih",
+        .Clear => "clear",
+        .Kemenag => "kemenag",
+    }
+}
+
+pub struct MatchedField {
+    field: AyahSearchField,
+    text: str,
+    spans: Vec<Span>,
+}
+
+pub struct AyahMatch {
+    surah_id: u8,
+    surah_name_en: str,
+    surah_name_transliteration: str,
+    ayah_number: u16,
+    matched_fields: Vec<MatchedField>,
+}
+
+pub struct AyahSearchResult {
+    total_matches: u64,
+    matches: Vec<AyahMatch>,
+}
+
+pub const AYAH_SEARCH_DEFAULT_LIMIT: u64 = 50u64
+
+pub const AYAH_SEARCH_MAX_LIMIT: u64 = 50u64
+
+fn clamp_search_limit(limit: Option<u64>) -> u64 {
+    match limit {
+        .Some(value) => {
+            if value < 1u64 { 1u64 } else if value > AYAH_SEARCH_MAX_LIMIT { AYAH_SEARCH_MAX_LIMIT } else { value }
+        }
+        .None => AYAH_SEARCH_DEFAULT_LIMIT,
+    }
+}
+
+fn find_subsequence(haystack: Vec<u64>, needle: Vec<u64>) -> Vec<u64> {
+    let out: Vec<u64> = Vec.new()
+    if needle.is_empty() || haystack.len() < needle.len() { return out }
+    let last_start: u64 = haystack.len() - needle.len()
+    for start in 0u64..last_start + 1u64 {
+        let all: bool = true
+        for i in 0u64..needle.len() {
+            let hv: u64 = haystack.get_cloned(start + i) ?? 0u64
+            let nv: u64 = needle.get_cloned(i) ?? 0u64
+            if hv != nv {
+                all = false
+                break
+            }
+        }
+        if all { out.push(start) }
+    }
+    out
+}
+
+fn matched_field_spans(mapped: NormMapped, token_cps: Vec<Vec<u64>>) -> Vec<Span> {
+    let raw: Vec<Span> = Vec.new()
+    for token in token_cps.view_of() {
+        for start in find_subsequence(mapped.chars, token) {
+            let start_byte: u64 = mapped.starts.get_cloned(start) ?? 0u64
+            let end_index: u64 = start + token.len() - 1u64
+            let end_byte: u64 = mapped.ends.get_cloned(end_index) ?? start_byte
+            raw.push(Span { start: start_byte, end: end_byte })
+        }
+    }
+    raw.sort_by(|a, b| {
+        if a.start != b.start {
+            if a.start < b.start { std.Ordering.Less } else { std.Ordering.Greater }
+        } else if a.end < b.end {
+            std.Ordering.Less
+        } else if a.end > b.end {
+            std.Ordering.Greater
+        } else {
+            std.Ordering.Equal
+        }
+    })
+    let merged: Vec<Span> = Vec.new()
+    for span in raw.view_of() {
+        let last_index: u64 = merged.len()
+        if last_index == 0u64 {
+            merged.push(span)
+        } else {
+            let last: Span = merged.get_cloned(last_index - 1u64) ?? span
+            if span.start < last.end {
+                if span.end > last.end {
+                    merged.replace(last_index - 1u64, Span { start: last.start, end: span.end }) ?? last
+                }
+            } else {
+                merged.push(span)
+            }
+        }
+    }
+    merged
+}
+
+fn ayah_field_texts(ayah: Ayah) -> Vec<(AyahSearchField, str)> {
+    let out: Vec<(AyahSearchField, str)> = Vec.new()
+    out.push((AyahSearchField.Arabic, ayah.arabic.clone()))
+    out.push((AyahSearchField.Sahih, ayah.sahih.clone()))
+    out.push((AyahSearchField.Clear, ayah.clear.clone()))
+    out.push((AyahSearchField.Kemenag, ayah.kemenag.clone()))
+    out
+}
+
+/// Full-text ayah search. Queries shorter than two characters (after trim)
+/// return no matches, as do queries with no alphanumeric tokens.
+pub fn search_ayahs(surahs: Vec<Surah>, query: str, limit: Option<u64>) -> AyahSearchResult {
+    let empty: AyahSearchResult = AyahSearchResult { total_matches: 0u64, matches: Vec.new() }
+    if std.text.char_count(query.trim()) < 2u64 { return empty }
+    let tokens: Vec<str> = query_tokens(query)
+    if tokens.is_empty() { return empty }
+    let token_cps: Vec<Vec<u64>> = Vec.new()
+    for token in tokens.view_of() {
+        token_cps.push(token_codepoints(token.clone()))
+    }
+    let cap: u64 = clamp_search_limit(limit)
+    let total: u64 = 0u64
+    let matches: Vec<AyahMatch> = Vec.new()
+    for surah in surahs.view_of() {
+        for ayah in surah.ayahs.view_of() {
+            let matched: Vec<MatchedField> = Vec.new()
+            for (field, text) in ayah_field_texts(ayah.clone()) {
+                let mapped: NormMapped = normalize_mapped(text.clone())
+                let all_present: bool = true
+                for token in tokens.view_of() {
+                    if !mapped.text.contains(token.clone()) {
+                        all_present = false
+                        break
+                    }
+                }
+                if all_present {
+                    let spans: Vec<Span> = matched_field_spans(mapped, token_cps)
+                    matched.push(MatchedField { field, text: text.clone(), spans })
+                }
+            }
+            if !matched.is_empty() {
+                total = total + 1u64
+                if matches.len() < cap {
+                    matches.push(AyahMatch {
+                        surah_id: surah.id,
+                        surah_name_en: surah.name_en.clone(),
+                        surah_name_transliteration: surah.name_transliteration.clone(),
+                        ayah_number: ayah.number,
+                        matched_fields: matched,
+                    })
+                }
+            }
+        }
+    }
+    AyahSearchResult { total_matches: total, matches }
+}
+
+struct ScoredSurah {
+    surah: Surah,
+    score: u64,
+    sort_name: str,
+    sort_len: u64,
+}
+
+/// Ranked surah search by name (transliteration, English, Indonesian,
+/// Arabic) and numeric id, mirroring the Rust baseline scoring.
+pub fn search_surahs(surahs: Vec<Surah>, query: str, limit: u64) -> Vec<Surah> {
+    let result: Vec<Surah> = Vec.new()
+    if limit == 0u64 { return result }
+    let trimmed: str = query.trim()
+    if trimmed.is_empty() { return result }
+    let needle: str = fold_search_text(trimmed)
+    let needle_ar: str = normalize_text(trimmed)
+    let scored: Vec<ScoredSurah> = Vec.new()
+    for surah in surahs.view_of() {
+        let score: Option<u64> = Option.None
+        let folded_translit: str = fold_search_text(surah.name_transliteration)
+        let folded_en: str = fold_search_text(surah.name_en)
+        let folded_id_name: str = fold_search_text(surah.name_id)
+        let folded_ar: str = normalize_text(surah.name_ar)
+        if folded_translit == needle || folded_en == needle || folded_id_name == needle {
+            score = Option.Some(0u64)
+        } else if folded_translit.starts_with(needle) || folded_en.starts_with(needle) || folded_id_name.starts_with(needle) {
+            score = Option.Some(1u64)
+        } else if folded_translit.contains(needle) || folded_en.contains(needle) || folded_id_name.contains(needle) {
+            score = Option.Some(2u64)
+        } else if folded_ar == needle_ar {
+            score = Option.Some(3u64)
+        } else if folded_ar.contains(needle_ar) {
+            score = Option.Some(4u64)
+        } else if "${surah.id}" == needle {
+            score = Option.Some(5u64)
+        } else if "${surah.id}".contains(needle) && chars_are_digits_text(needle) {
+            score = Option.Some(6u64)
+        }
+        if score is .Some(s) {
+            let name_len: u64 = folded_translit.len()
+            scored.push(ScoredSurah { surah: surah.clone(), score: s, sort_name: folded_translit, sort_len: name_len })
+        }
+    }
+    scored.sort_by(|a, b| {
+        if a.score != b.score {
+            if a.score < b.score { std.Ordering.Less } else { std.Ordering.Greater }
+        } else if a.sort_len != b.sort_len {
+            if a.sort_len < b.sort_len { std.Ordering.Less } else { std.Ordering.Greater }
+        } else if a.sort_name != b.sort_name {
+            if a.sort_name < b.sort_name { std.Ordering.Less } else { std.Ordering.Greater }
+        } else if a.surah.id < b.surah.id {
+            std.Ordering.Less
+        } else if a.surah.id > b.surah.id {
+            std.Ordering.Greater
+        } else {
+            std.Ordering.Equal
+        }
+    })
+    for entry in scored.view_of() {
+        if result.len() >= limit { break }
+        result.push(entry.surah.clone())
+    }
+    result
+}
+
+fn chars_are_digits_text(text: str) -> bool {
+    let at: u64 = 0u64
+    let any: bool = false
+    while at < text.len() {
+        let decoded: std.text.Decoded = std.text.decode_char(text, at)
+        at = at + decoded.len
+        let cp: u64 = decoded.c.to_u64()
+        if cp < 48u64 || cp > 57u64 { return false }
+        any = true
+    }
+    any
+}

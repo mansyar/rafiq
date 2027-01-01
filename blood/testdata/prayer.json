@@ -1,0 +1,140 @@
+{
+  "source": "crates/rafiq-core/src/prayer/mod.rs (tests), prayer/preferences.rs (tests), city/mod.rs (resolve_location tests)",
+  "methods": [
+    "muslim_world_league",
+    "isna",
+    "egyptian",
+    "umm_al_qura",
+    "karachi",
+    "tehran",
+    "jafari"
+  ],
+  "default_method": "muslim_world_league",
+  "reference_raleigh": {
+    "date": "2015-07-12",
+    "latitude": 35.775,
+    "longitude": -78.6336,
+    "method": "muslim_world_league",
+    "expected_exact_utc": {
+      "fajr": "2015-07-12T08:21:00Z",
+      "sunrise": "2015-07-12T10:07:00Z",
+      "dhuhr": "2015-07-12T17:21:00Z",
+      "asr": "2015-07-12T21:09:00Z",
+      "maghrib": "2015-07-13T00:32:00Z",
+      "isha": "2015-07-13T02:11:00Z"
+    },
+    "note": "Frozen snapshot from muslim_world_league_exact_instants_match_frozen_snapshot; the reference-fixture test allows 60s tolerance per instant."
+  },
+  "singapore_all_methods": {
+    "date": "2024-03-20",
+    "latitude": 1.3521,
+    "longitude": 103.8198,
+    "expectation": "every one of the 7 methods returns six non-empty RFC3339 UTC times (test every_supported_method_produces_six_prayer_times)"
+  },
+  "high_latitude": {
+    "rules": ["middle_of_the_night", "seventh_of_the_night", "twilight_angle"],
+    "default_rule": "middle_of_the_night",
+    "polar_tromso": {
+      "date": "2024-06-21",
+      "latitude": 69.6492,
+      "longitude": 18.9553,
+      "method": "muslim_world_league",
+      "expectation": "each rule returns six non-empty times, and fajr/isha differ across rules (test polar_fixture_returns_six_times_and_rules_diverge)"
+    },
+    "low_latitude_unaffected": {
+      "date": "2024-03-20",
+      "latitude": 1.3521,
+      "longitude": 103.8198,
+      "expectation": "all three rules return identical times at low latitude (test high_latitude_rule_does_not_change_low_latitude_results)"
+    }
+  },
+  "invalid_coordinates": [
+    {
+      "latitude": 90.1,
+      "longitude": 0.0,
+      "error": "latitude must be a finite value between -90 and 90"
+    },
+    {
+      "latitude": 0.0,
+      "longitude": -180.1,
+      "error": "longitude must be a finite value between -180 and 180"
+    }
+  ],
+  "location_resolution": [
+    {
+      "case": "city_uses_city_timezone",
+      "input": { "city": "Jakarta", "country": "Indonesia", "device_zone": "Not/AZone" },
+      "expected": { "timezone": "Asia/Jakarta", "timezone_source": "city", "city_present": true }
+    },
+    {
+      "case": "manual_with_device_zone",
+      "input": { "latitude": -6.2, "longitude": 106.8, "device_zone": "Asia/Jakarta" },
+      "expected": {
+        "latitude": -6.2,
+        "longitude": 106.8,
+        "city_present": false,
+        "timezone": "Asia/Jakarta",
+        "timezone_source": "manual_device"
+      }
+    },
+    {
+      "case": "manual_without_zone_falls_back_to_utc",
+      "input": { "latitude": -6.2, "longitude": 106.8 },
+      "expected": { "timezone": "UTC", "timezone_source": "utc_fallback" }
+    },
+    {
+      "case": "manual_with_invalid_zone_falls_back_to_utc",
+      "input": { "latitude": -6.2, "longitude": 106.8, "device_zone": "Not/AZone" },
+      "expected": { "timezone": "UTC", "timezone_source": "utc_fallback" }
+    },
+    {
+      "case": "city_takes_precedence_over_manual",
+      "input": {
+        "city": "Jakarta",
+        "country": "Indonesia",
+        "latitude": 0.0,
+        "longitude": 0.0,
+        "device_zone": "UTC"
+      },
+      "expected": {
+        "timezone": "Asia/Jakarta",
+        "timezone_source": "city",
+        "coordinates_are_city_coordinates": true
+      }
+    },
+    {
+      "case": "unknown_city_id_is_error",
+      "input": { "city_id": "does-not-exist-123" },
+      "expected_error_contains": "not found"
+    },
+    {
+      "case": "manual_invalid_coordinates_are_errors",
+      "inputs": [{ "latitude": 91.0, "longitude": 0.0 }, { "latitude": 0.0, "longitude": 200.0 }]
+    },
+    {
+      "case": "no_input_is_error",
+      "input": {}
+    }
+  ],
+  "timezone_preference": {
+    "fixed_overrides_location": {
+      "preference": { "timezone": { "mode": "fixed", "zone": "Asia/Jakarta" } },
+      "location_zone": "Europe/Oslo",
+      "expected_effective": "Asia/Jakarta"
+    },
+    "legacy_bare_string_is_fixed": {
+      "preference": { "timezone": "Asia/Jakarta" },
+      "expected_mode": "fixed"
+    },
+    "unknown_mode_falls_back_to_location": {
+      "preference": { "timezone": { "mode": "elsewhere", "zone": "Asia/Jakarta" } },
+      "expected_mode": "location"
+    }
+  },
+  "dst_display": {
+    "note": "IANA-derived expectation (no copied Rust vector): prayer instants are UTC internally, so a DST transition shifts only the displayed local time.",
+    "zone": "America/New_York",
+    "date": "2024-03-10",
+    "expectation": "offset changes from -05:00 to -04:00 at 02:00 local (spring forward); the underlying UTC instant for a given prayer is unchanged"
+  }
+}

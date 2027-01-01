@@ -1,0 +1,239 @@
+// Quran bookmarks screen (Phase 6, P6.T3): the saved ayah bookmarks in
+// Mushaf order with jump-to-ayah, per-bookmark note editing (<= 500
+// chars, validated by the domain with on-screen feedback), and explicit
+// delete controls; plus the per-surah notes and the reading-progress
+// list (most recent first) whose rows resume reading. Persistence
+// helpers at the bottom are capability functions for composition
+// roots/tests; the pure state transitions live in the domain.
+
+namespace rafiq.ui.quran_bookmarks
+
+/// One bookmark row in the view model.
+pub struct BookmarkRowVm {
+    pub surah_id: u64,
+    pub ayah_number: u64,
+    pub title: str,
+    pub note: str,
+    pub draft: str,
+}
+
+/// One surah-note row in the view model.
+pub struct SurahNoteRowVm {
+    pub surah_id: u64,
+    pub title: str,
+    pub note: str,
+}
+
+/// One reading-progress row in the view model.
+pub struct ProgressRowVm {
+    pub surah_id: u64,
+    pub last_ayah: u64,
+    pub title: str,
+}
+
+/// Bookmarks screen view model.
+pub struct BookmarksVm {
+    pub bookmarks: Vec<BookmarkRowVm>,
+    pub surah_notes: Vec<SurahNoteRowVm>,
+    pub progress: Vec<ProgressRowVm>,
+    pub error: str,
+}
+
+/// Bookmarks in Mushaf order (surah ASC, then ayah ASC).
+pub fn sorted_bookmarks(state: rafiq.domain.QuranNotesState) -> Vec<rafiq.domain.QuranBookmark> {
+    let sorted: Vec<rafiq.domain.QuranBookmark> = Vec.new()
+    for bookmark in state.bookmarks.view_of() { sorted.push(bookmark.clone()) }
+    sorted.sort_by(|a, b| {
+        if a.surah_id != b.surah_id {
+            if a.surah_id < b.surah_id { std.Ordering.Less } else { std.Ordering.Greater }
+        } else if a.ayah_number < b.ayah_number {
+            std.Ordering.Less
+        } else if a.ayah_number > b.ayah_number {
+            std.Ordering.Greater
+        } else {
+            std.Ordering.Equal
+        }
+    })
+    sorted
+}
+
+/// Surah notes ordered by surah id.
+pub fn sorted_surah_notes(state: rafiq.domain.QuranNotesState) -> Vec<rafiq.domain.QuranSurahNote> {
+    let sorted: Vec<rafiq.domain.QuranSurahNote> = Vec.new()
+    for entry in state.surah_notes.view_of() { sorted.push(entry.clone()) }
+    sorted.sort_by(|a, b| {
+        if a.surah_id < b.surah_id { std.Ordering.Less } else if a.surah_id > b.surah_id { std.Ordering.Greater } else { std.Ordering.Equal }
+    })
+    sorted
+}
+
+fn surah_title(surahs: Vec<rafiq.domain.Surah>, surah_id: u64, locale: rafiq.ui.i18n.Locale) -> str {
+    match rafiq.domain.find_surah(surahs, surah_id.to_u8()) {
+        Option.Some(surah) => {
+            let name: str = match locale {
+                rafiq.ui.i18n.Locale.En => surah.name_en.clone(),
+                rafiq.ui.i18n.Locale.Id => {
+                    if surah.name_id.is_empty() { surah.name_en.clone() } else { surah.name_id.clone() }
+                }
+            }
+            "${surah_id}. ${name}"
+        }
+        Option.None => "${surah_id}",
+    }
+}
+
+/// Build the bookmarks screen view model. `edit_surah`/`edit_ayah`
+/// identify the row whose note draft is being edited (0 = none); its
+/// field shows the draft, other rows show their saved note.
+pub fn build_vm(
+    surahs: Vec<rafiq.domain.Surah>,
+    notes: rafiq.domain.QuranNotesState,
+    locale: rafiq.ui.i18n.Locale,
+    edit_surah: u64,
+    edit_ayah: u64,
+    draft: str,
+    error: str,
+) -> BookmarksVm {
+    let bookmarks: Vec<BookmarkRowVm> = Vec.new()
+    for b in sorted_bookmarks(notes.clone()).view_of() {
+        let sid: u64 = b.surah_id.to_u64()
+        let ayah: u64 = b.ayah_number.to_u64()
+        let saved_note: str = match b.note {
+            Option.Some(text) => text.clone(),
+            Option.None => "",
+        }
+        let is_editing: bool = sid == edit_surah && ayah == edit_ayah
+        bookmarks.push(BookmarkRowVm {
+            surah_id: sid,
+            ayah_number: ayah,
+            title: "${rafiq.ui.i18n.surah_ayah_ref(sid, ayah)} · ${surah_title(surahs, sid, locale)}",
+            note: saved_note.clone(),
+            draft: if is_editing { draft.clone() } else { saved_note },
+        })
+    }
+    let surah_notes: Vec<SurahNoteRowVm> = Vec.new()
+    for entry in sorted_surah_notes(notes.clone()).view_of() {
+        let sid: u64 = entry.surah_id.to_u64()
+        surah_notes.push(SurahNoteRowVm {
+            surah_id: sid,
+            title: surah_title(surahs, sid, locale),
+            note: entry.note.clone(),
+        })
+    }
+    let progress: Vec<ProgressRowVm> = Vec.new()
+    for p in rafiq.domain.reading_summary_order(notes.progress.clone()).view_of() {
+        let sid: u64 = p.surah_id.to_u64()
+        let ayah: u64 = p.last_ayah.to_u64()
+        progress.push(ProgressRowVm {
+            surah_id: sid,
+            last_ayah: ayah,
+            title: "${c_last_read_title(sid, ayah)} · ${surah_title(surahs, sid, locale)}",
+        })
+    }
+    BookmarksVm {
+        bookmarks: bookmarks,
+        surah_notes: surah_notes,
+        progress: progress,
+        error: error.clone(),
+    }
+}
+
+fn c_last_read_title(surah_id: u64, ayah: u64) -> str {
+    rafiq.ui.i18n.surah_ayah_ref(surah_id, ayah)
+}
+
+/// Render the bookmarks screen: progress shortcuts, bookmark rows with
+/// note fields and explicit save/delete controls, surah notes, and the
+/// empty state when nothing is bookmarked yet.
+pub fn draw(
+    mut v: ui.View<rafiq.ui.shell.Msg>,
+    c: rafiq.ui.i18n.Catalog,
+    vm: BookmarksVm,
+    body_st: ui.StyleId,
+    muted_st: ui.StyleId,
+    primary_st: ui.StyleId,
+    idle_st: ui.StyleId,
+    field_st: ui.StyleId,
+) {
+    if !vm.progress.is_empty() {
+        v.text("bookmarks_last_read_title", c.quran_last_read.clone(), body_st)
+        for row in vm.progress.view_of() {
+            let sid: u64 = row.surah_id
+            let ayah: u64 = row.last_ayah
+            let title: str = row.title.clone()
+            v.button_styled("progress_${sid}_${ayah}", title, idle_st, rafiq.ui.shell.Msg.QuranJumpTo { surah: sid, ayah: ayah })
+        }
+    }
+    if vm.bookmarks.is_empty() {
+        v.text("bookmarks_empty", c.bookmarks_empty.clone(), muted_st)
+    }
+    for row in vm.bookmarks.view_of() {
+        let sid: u64 = row.surah_id
+        let ayah: u64 = row.ayah_number
+        let title: str = row.title.clone()
+        let draft: str = row.draft.clone()
+        let note: str = row.note.clone()
+        v.col("bookmark_${sid}_${ayah}", ui.Box { gap: 2.0 }, |mut v| {
+            v.button_styled("open", title.clone(), primary_st, rafiq.ui.shell.Msg.QuranJumpTo { surah: sid, ayah: ayah })
+            if !note.is_empty() {
+                v.text("saved_note", note.clone(), muted_st)
+            }
+            v.field("note", c.bookmarks_note_placeholder.clone(), draft.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.BookmarksNoteQuery { surah: sid, ayah: ayah, text: move next })
+            v.row("bookmark_actions_${sid}_${ayah}", ui.Box { gap: 8.0 }, |mut v| {
+                v.button_styled("save_note", c.bookmarks_save_note.clone(), idle_st, rafiq.ui.shell.Msg.BookmarksSaveNote { surah: sid, ayah: ayah })
+                v.button_styled("delete", c.bookmarks_delete.clone(), idle_st, rafiq.ui.shell.Msg.BookmarksDelete { surah: sid, ayah: ayah })
+            })
+        })
+    }
+    if !vm.error.is_empty() {
+        v.text("bookmarks_error", vm.error.clone(), muted_st)
+    }
+    if !vm.surah_notes.is_empty() {
+        v.text("bookmarks_surah_notes_title", c.reader_surah_note_placeholder.clone(), body_st)
+        for row in vm.surah_notes.view_of() {
+            let sid: u64 = row.surah_id
+            let title: str = row.title.clone()
+            let note: str = row.note.clone()
+            v.col("surah_note_${sid}", ui.Box { gap: 2.0 }, |mut v| {
+                v.button_styled("open", title.clone(), idle_st, rafiq.ui.shell.Msg.QuranJumpTo { surah: sid, ayah: 1u64 })
+                v.text("note", note.clone(), muted_st)
+            })
+        }
+    }
+}
+
+// ---- Persistence helpers (composition roots / tests only) ----
+
+/// Load the full notes state from the store.
+pub fn load_notes_state() -> rafiq.domain.QuranNotesState needs { sql.Db } fails { rafiq.store.StoreError } {
+    rafiq.domain.QuranNotesState {
+        bookmarks: rafiq.store.all_bookmarks()?,
+        surah_notes: rafiq.store.all_surah_notes()?,
+        progress: rafiq.store.all_progress()?,
+    }
+}
+
+/// Persist a bookmark (optionally with a note) and return the stored row.
+pub fn save_bookmark(surah_id: u8, ayah_number: u16, note: Option<str>, now: str) -> rafiq.domain.QuranBookmark needs { sql.Db } fails { rafiq.store.StoreError } {
+    rafiq.store.put_bookmark(surah_id, ayah_number, note, now)?
+}
+
+/// Persist a bookmark-note edit; fails when no bookmark exists.
+pub fn save_bookmark_note(surah_id: u8, ayah_number: u16, note: Option<str>, now: str) -> rafiq.domain.QuranBookmark needs { sql.Db } fails { rafiq.store.StoreError } {
+    rafiq.store.put_bookmark_note(surah_id, ayah_number, note, now)?
+}
+
+/// Delete a bookmark; returns whether a row was removed.
+pub fn delete_bookmark(surah_id: u8, ayah_number: u16) -> bool needs { sql.Db } fails { rafiq.store.StoreError } {
+    rafiq.store.remove_bookmark(surah_id, ayah_number)?
+}
+
+/// Persist a surah note (blank clears it); returns the stored row.
+pub fn save_surah_note(surah_id: u8, note: str, now: str) -> Option<rafiq.domain.QuranSurahNote> needs { sql.Db } fails { rafiq.store.StoreError } {
+    rafiq.store.put_surah_note(surah_id, note, now)?
+}
+
+/// Persist reading progress for a surah.
+pub fn save_progress(surah_id: u8, last_ayah: u16, now: str) -> rafiq.domain.QuranProgress needs { sql.Db } fails { rafiq.store.StoreError } {
+    rafiq.store.put_progress(surah_id, last_ayah, now)?
+}

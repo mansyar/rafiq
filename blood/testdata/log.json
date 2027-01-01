@@ -1,0 +1,198 @@
+{
+  "source": "crates/rafiq-core/src/log/mod.rs (streak_tests, monthly_tests)",
+  "prayers": ["fajr", "dhuhr", "asr", "maghrib", "isha"],
+  "today": "2026-08-20",
+  "streak_cases": [
+    {
+      "name": "empty_history_has_no_streaks",
+      "complete_days": [],
+      "expected": { "current": 0, "best": 0 }
+    },
+    {
+      "name": "complete_today_gives_current_streak_of_one",
+      "complete_days": ["2026-08-20"],
+      "expected": { "current": 1, "best": 1 }
+    },
+    {
+      "name": "consecutive_complete_days_accumulate",
+      "complete_days": ["2026-08-19", "2026-08-20"],
+      "expected": { "current": 2, "best": 2 }
+    },
+    {
+      "name": "incomplete_today_does_not_break_streak",
+      "complete_days": ["2026-08-18", "2026-08-19"],
+      "partial_days": { "2026-08-20": ["fajr"] },
+      "expected": { "current": 2, "best": 2 }
+    },
+    {
+      "name": "gap_day_breaks_current_streak",
+      "complete_days": ["2026-08-17"],
+      "expected": { "current": 0, "best": 1 }
+    },
+    {
+      "name": "best_survives_across_multiple_gaps",
+      "complete_days": [
+        "2026-08-01",
+        "2026-08-02",
+        "2026-08-03",
+        "2026-08-10",
+        "2026-08-11",
+        "2026-08-12",
+        "2026-08-13",
+        "2026-08-14"
+      ],
+      "expected": { "current": 0, "best": 5 }
+    },
+    {
+      "name": "qada_logs_still_count_toward_day_complete",
+      "complete_days": ["2026-08-20"],
+      "qada": [{ "date": "2026-08-20", "prayer": "fajr" }],
+      "expected": { "current": 1, "best": 1 }
+    },
+    {
+      "name": "incomplete_days_do_not_count",
+      "partial_days": {
+        "2026-08-19": ["fajr", "dhuhr", "asr"],
+        "2026-08-20": ["fajr"]
+      },
+      "expected": { "current": 0, "best": 0 }
+    }
+  ],
+  "monthly_cases": [
+    {
+      "name": "empty_month_has_zero_summary",
+      "today": "2026-08-20",
+      "complete_days": [],
+      "expected": {
+        "days_elapsed": 20,
+        "complete_days": 0,
+        "completion_pct": 0.0,
+        "on_time": 0,
+        "qada": 0,
+        "missed": 100,
+        "on_time_pct": 0.0,
+        "qada_pct": 0.0,
+        "missed_pct": 100.0
+      }
+    },
+    {
+      "name": "partial_day_counts_in_breakdown",
+      "today": "2026-08-20",
+      "partial_days": {
+        "2026-08-20": {
+          "on_time": ["fajr", "dhuhr", "asr"],
+          "qada": ["maghrib", "isha"]
+        }
+      },
+      "expected": {
+        "days_elapsed": 20,
+        "complete_days": 1,
+        "completion_pct": 5.0,
+        "on_time": 3,
+        "qada": 2,
+        "missed": 95,
+        "on_time_pct": 3.0,
+        "qada_pct": 2.0,
+        "missed_pct": 95.0
+      }
+    },
+    {
+      "name": "mixed_month_completion_and_breakdown",
+      "today": "2026-08-20",
+      "complete_days": [
+        "2026-08-01",
+        "2026-08-02",
+        "2026-08-03",
+        "2026-08-04",
+        "2026-08-05",
+        "2026-08-06",
+        "2026-08-07",
+        "2026-08-08",
+        "2026-08-09",
+        "2026-08-10"
+      ],
+      "partial_days": {
+        "2026-08-11": {
+          "on_time": ["fajr", "dhuhr"],
+          "qada": ["asr", "maghrib", "isha"]
+        }
+      },
+      "expected": {
+        "days_elapsed": 20,
+        "complete_days": 11,
+        "completion_pct": 55.0,
+        "on_time": 52,
+        "qada": 3,
+        "missed": 45,
+        "on_time_pct": 52.0,
+        "qada_pct": 3.0,
+        "missed_pct": 45.0
+      }
+    },
+    {
+      "name": "entries_outside_month_or_in_future_are_ignored",
+      "today": "2026-08-20",
+      "complete_days": ["2026-07-31", "2026-08-21"],
+      "partial_days": { "2026-08-01": ["fajr"] },
+      "expected": {
+        "days_elapsed": 20,
+        "complete_days": 0,
+        "completion_pct": 0.0,
+        "on_time": 1,
+        "qada": 0,
+        "missed": 99,
+        "on_time_pct": 1.0,
+        "qada_pct": 0.0,
+        "missed_pct": 99.0
+      }
+    },
+    {
+      "name": "full_month_elapses_on_last_day",
+      "today": "2026-08-31",
+      "complete_days": [
+        "2026-08-01",
+        "2026-08-02",
+        "2026-08-03",
+        "2026-08-04",
+        "2026-08-05",
+        "2026-08-06",
+        "2026-08-07",
+        "2026-08-08",
+        "2026-08-09",
+        "2026-08-10",
+        "2026-08-11",
+        "2026-08-12",
+        "2026-08-13",
+        "2026-08-14",
+        "2026-08-15",
+        "2026-08-16",
+        "2026-08-17",
+        "2026-08-18",
+        "2026-08-19",
+        "2026-08-20",
+        "2026-08-21",
+        "2026-08-22",
+        "2026-08-23",
+        "2026-08-24",
+        "2026-08-25",
+        "2026-08-26",
+        "2026-08-27",
+        "2026-08-28",
+        "2026-08-29",
+        "2026-08-30",
+        "2026-08-31"
+      ],
+      "expected": {
+        "days_elapsed": 31,
+        "complete_days": 31,
+        "completion_pct": 100.0,
+        "on_time": 155,
+        "qada": 0,
+        "missed": 0,
+        "on_time_pct": 100.0,
+        "qada_pct": 0.0,
+        "missed_pct": 0.0
+      }
+    }
+  ]
+}

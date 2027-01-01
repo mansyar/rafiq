@@ -1,0 +1,276 @@
+/// Umm al-Qura Hijri calendar conversion and month grids.
+///
+/// The month-length data table covers Hijri years 1439 through 1461
+/// (Gregorian 2017-09-21 through 2040-03-06), transcribed from the ICU
+/// `islamic-umalqura` calendar that the Rust baseline's ICU4X conversion
+/// uses; both anchors pinned by the fixture (1448-01-01 = 2026-06-16 and
+/// 1447-12-10 = 2026-05-27) fall inside the table. Outside the table the
+/// tabular 30-year cycle is extrapolated from the table edges, so far dates
+/// (e.g. Gregorian 2200, Hijri 1500) always convert, just less exactly.
+///
+/// Pure: every function takes its dates as values; nothing reads a clock.
+namespace rafiq.domain
+
+@derive(std.Eq, std.Ord, std.Hash, Copy)
+pub struct HijriDate {
+    year: i32,
+    month: u8,
+    day: u8,
+}
+
+/// Gregorian date with its weekday (0 = Sunday .. 6 = Saturday), mirroring
+/// the Rust baseline's `GregorianDate`.
+@derive(std.Eq, std.Ord, std.Hash, Copy)
+pub struct GregorianDate {
+    year: i32,
+    month: u8,
+    day: u8,
+    weekday: u8,
+}
+
+@derive(std.Eq, std.Hash)
+pub struct GridDay {
+    hijri_day: u8,
+    gregorian_year: i32,
+    gregorian_month: u8,
+    gregorian_day: u8,
+    weekday: u8,
+    is_today: bool,
+    event_id: Option<str>,
+    event_estimated: bool,
+}
+
+pub struct MonthGrid {
+    hijri_year: i32,
+    hijri_month: u8,
+    day_count: u8,
+    days: Vec<GridDay>,
+}
+
+pub enum HijriError {
+    InvalidGregorian { year: i32, month: u8, day: u8 },
+    InvalidHijri { year: i32, month: u8, day: u8 },
+    InvalidMonth { year: i32, month: u8 },
+}
+
+pub fn hijri_error_message(error: HijriError) -> str {
+    match error {
+        .InvalidGregorian { year, month, day } => "invalid Gregorian date $year-$month-$day",
+        .InvalidHijri { year, month, day } => "invalid Hijri date $year-$month-$day",
+        .InvalidMonth { year, month } => "invalid Hijri month $year-$month",
+    }
+}
+
+/// First Hijri year with a data-table month-length entry.
+pub const HIJRI_TABLE_FIRST_YEAR: i32 = 1439
+
+/// Last Hijri year with a data-table month-length entry.
+pub const HIJRI_TABLE_LAST_YEAR: i32 = 1461
+
+/// 12-bit mask for one table year: bit (12 - month) set means the month has
+/// 30 days, clear means 29. Index 0 corresponds to HIJRI_TABLE_FIRST_YEAR.
+fn hijri_table_bits(index: u64) -> u64 {
+    match index {
+        0u64 => 2985u64,
+        1u64 => 1492u64,
+        2u64 => 2778u64,
+        3u64 => 1370u64,
+        4u64 => 2731u64,
+        5u64 => 1429u64,
+        6u64 => 1865u64,
+        7u64 => 1892u64,
+        8u64 => 2986u64,
+        9u64 => 1461u64,
+        10u64 => 694u64,
+        11u64 => 2646u64,
+        12u64 => 3661u64,
+        13u64 => 2853u64,
+        14u64 => 2898u64,
+        15u64 => 2922u64,
+        16u64 => 1453u64,
+        17u64 => 686u64,
+        18u64 => 2351u64,
+        19u64 => 1175u64,
+        20u64 => 1611u64,
+        21u64 => 1701u64,
+        22u64 => 1708u64,
+        _ => 0u64,
+    }
+}
+
+fn table_month_length(year: i32, month: u8) -> u8 {
+    let bits: u64 = hijri_table_bits((year - HIJRI_TABLE_FIRST_YEAR).to_u64())
+    let shift: u64 = 12u64 - month.to_u64()
+    if ((bits >> shift) & 1u64) == 1u64 { 30u8 } else { 29u8 }
+}
+
+/// Leap years of the tabular cycle (355-day years), by year mod 30.
+fn tabular_is_leap(year: i32) -> bool {
+    let r: i64 = civil_floor_mod(year.to_i64(), 30i64)
+    r == 2i64 || r == 5i64 || r == 7i64 || r == 10i64 || r == 13i64 || r == 16i64 || r == 18i64 || r == 21i64 || r == 24i64 || r == 26i64 || r == 29i64
+}
+
+fn tabular_month_length(year: i32, month: u8) -> u8 {
+    if month % 2u8 == 1u8 {
+        30u8
+    } else if month == 12u8 && tabular_is_leap(year) {
+        30u8
+    } else {
+        29u8
+    }
+}
+
+fn tabular_year_length(year: i32) -> i64 {
+    if tabular_is_leap(year) { 355i64 } else { 354i64 }
+}
+
+/// Days in a Hijri month (29 or 30). Assumes `month` is in `1..=12`.
+pub fn hijri_month_length(year: i32, month: u8) -> u8 {
+    if year >= HIJRI_TABLE_FIRST_YEAR && year <= HIJRI_TABLE_LAST_YEAR {
+        table_month_length(year, month)
+    } else {
+        tabular_month_length(year, month)
+    }
+}
+
+pub fn days_in_hijri_month(year: i32, month: u8) -> u8 fails { HijriError } {
+    if month < 1u8 || month > 12u8 {
+        fail HijriError.InvalidMonth { year, month }
+    }
+    hijri_month_length(year, month)
+}
+
+fn hijri_table_year_length(year: i32) -> i64 {
+    let bits: u64 = hijri_table_bits((year - HIJRI_TABLE_FIRST_YEAR).to_u64())
+    let total: i64 = 0i64
+    for m in 1u64..13u64 {
+        let shift: u64 = 12u64 - m
+        total = total + if ((bits >> shift) & 1u64) == 1u64 { 30i64 } else { 29i64 }
+    }
+    total
+}
+
+/// Day number (days_from_civil scale) of 1 Muharram 1439 = 2017-09-21.
+fn hijri_epoch_days() -> i64 {
+    days_from_civil(2017, 9, 21)
+}
+
+/// Day number of 1 Muharram of `year`, extrapolating tabularly outside the
+/// data table.
+pub fn hijri_year_start_days(year: i32) -> i64 {
+    let days: i64 = hijri_epoch_days()
+    if year >= HIJRI_TABLE_FIRST_YEAR && year <= HIJRI_TABLE_LAST_YEAR {
+        let y: i32 = HIJRI_TABLE_FIRST_YEAR
+        while y < year {
+            days = days + hijri_table_year_length(y)
+            y = y + 1i32
+        }
+        days
+    } else if year < HIJRI_TABLE_FIRST_YEAR {
+        let y: i32 = year
+        while y < HIJRI_TABLE_FIRST_YEAR {
+            days = days - tabular_year_length(y)
+            y = y + 1i32
+        }
+        days
+    } else {
+        let y: i32 = HIJRI_TABLE_FIRST_YEAR
+        while y <= HIJRI_TABLE_LAST_YEAR {
+            days = days + hijri_table_year_length(y)
+            y = y + 1i32
+        }
+        while y < year {
+            days = days + tabular_year_length(y)
+            y = y + 1i32
+        }
+        days
+    }
+}
+
+fn hijri_to_days(year: i32, month: u8, day: u8) -> i64 {
+    let days: i64 = hijri_year_start_days(year) + day.to_i64() - 1i64
+    let m: u8 = 1u8
+    while m < month {
+        days = days + hijri_month_length(year, m).to_i64()
+        m = m + 1u8
+    }
+    days
+}
+
+/// Gregorian -> Hijri (Umm al-Qura).
+pub fn gregorian_to_hijri(year: i32, month: u8, day: u8) -> HijriDate fails { HijriError } {
+    if !civil_is_valid(year, month, day) {
+        fail HijriError.InvalidGregorian { year, month, day }
+    }
+    let days: i64 = days_from_civil(year, month, day)
+    let offset: i64 = days - hijri_epoch_days()
+    let hy: i32 = HIJRI_TABLE_FIRST_YEAR + (civil_floor_div(offset, 354i64)).to_i32()
+    loop (y: i32 = hy, extra: u64 = 0u64) {
+        if extra > 10000u64 { break HijriDate { year: y, month: 1u8, day: 1u8 } }
+        let start: i64 = hijri_year_start_days(y)
+        if days < start {
+            continue(y - 1i32, extra + 1u64)
+        }
+        let next: i64 = hijri_year_start_days(y + 1i32)
+        if days >= next {
+            continue(y + 1i32, extra + 1u64)
+        }
+        break hijri_from_year_offset(y, days - start)
+    }
+}
+
+fn hijri_from_year_offset(year: i32, offset_in: i64) -> HijriDate {
+    let offset: i64 = offset_in
+    let month: u8 = 1u8
+    while month < 12u8 {
+        let len: i64 = hijri_month_length(year, month).to_i64()
+        if offset < len { break }
+        offset = offset - len
+        month = month + 1u8
+    }
+    HijriDate { year, month, day: (offset + 1i64).to_u8() }
+}
+
+/// Hijri -> Gregorian, with weekday (0 = Sunday) of the result.
+pub fn hijri_to_gregorian(year: i32, month: u8, day: u8) -> GregorianDate fails { HijriError } {
+    if month < 1u8 || month > 12u8 {
+        fail HijriError.InvalidMonth { year, month }
+    }
+    if day < 1u8 || day > hijri_month_length(year, month) {
+        fail HijriError.InvalidHijri { year, month, day }
+    }
+    let days: i64 = hijri_to_days(year, month, day)
+    let g: CivilDate = civil_from_days(days)
+    GregorianDate { year: g.year, month: g.month, day: g.day, weekday: weekday_from_days(days) }
+}
+
+/// One month grid for display. `today` is passed in (never read from a
+/// clock); `event_id` stays `None` here — the events layer fills it in.
+pub fn hijri_month_grid(year: i32, month: u8, today: CivilDate) -> MonthGrid fails { HijriError } {
+    let count: u8 = days_in_hijri_month(year, month)?
+    let start: i64 = hijri_year_start_days(year)
+    let before: i64 = 0i64
+    let m: u8 = 1u8
+    while m < month {
+        before = before + hijri_month_length(year, m).to_i64()
+        m = m + 1u8
+    }
+    let days: Vec<GridDay> = Vec.new()
+    let d: u8 = 1u8
+    while d <= count {
+        let abs: i64 = start + before + d.to_i64() - 1i64
+        let g: CivilDate = civil_from_days(abs)
+        days.push(GridDay {
+            hijri_day: d,
+            gregorian_year: g.year,
+            gregorian_month: g.month,
+            gregorian_day: g.day,
+            weekday: weekday_from_days(abs),
+            is_today: civil_date_eq(g, today),
+            event_id: Option.None,
+            event_estimated: false,
+        })
+        d = d + 1u8
+    }
+    MonthGrid { hijri_year: year, hijri_month: month, day_count: count, days }
+}

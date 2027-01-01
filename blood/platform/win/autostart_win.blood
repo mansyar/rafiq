@@ -1,0 +1,35 @@
+namespace rafiq.platform;
+
+// Windows autostart registration details (P9.T3, FR-18).
+//
+// The mechanism is the per-user HKCU `Run` key: value `RafiqBlood`
+// holds the quoted executable path, so launch-at-login needs no
+// elevation and disabling simply deletes the value (fully
+// reversible). The portable policy (default off, idempotent apply,
+// Settings reconciliation) lives in `../autostart.blood`; the actual
+// registry calls are in `win_live.blood`. Everything here is pure
+// string building so it is unit-testable without touching a registry.
+
+/// HKCU subkey holding per-user logon programs.
+pub const WIN_RUN_KEY_PATH: str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+
+/// Value name written under the Run key for this app.
+pub const WIN_AUTOSTART_VALUE_NAME: str = "RafiqBlood"
+
+/// The registry command for a given executable: the path in double
+/// quotes, so install dirs containing spaces survive logon parsing.
+pub fn win_autostart_command(exe_path: str) -> str {
+    "\"$exe_path\"".clone()
+}
+
+/// Whether a stored Run value points at `exe_path` (exact quoted
+/// command match; a stale path from an old install dir does not count).
+pub fn win_autostart_value_matches(stored: str, exe_path: str) -> bool {
+    stored.trim() == win_autostart_command(exe_path)
+}
+
+/// Whether an executable path can be registered (non-empty, no NUL,
+/// no embedded quote that would break out of the quoted command).
+pub fn win_autostart_exe_path_valid(exe_path: str) -> bool {
+    !exe_path.trim().is_empty() && !exe_path.contains("\0") && !exe_path.contains("\"")
+}

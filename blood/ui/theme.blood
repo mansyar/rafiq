@@ -1,0 +1,182 @@
+namespace rafiq.ui.theme
+
+/// Rafiq visual identity over the installed `ui` 0.0.26 toolkit (P4.T2).
+///
+/// Brand tokens mirror the baseline web palette (`src/index.css`): gold is
+/// the primary accent (gold-500 `#c9a24b`, darker gold-700 `#876126` for
+/// strong text on light surfaces), emerald is the secondary accent, and ink
+/// is the deep neutral used for text on gold. The seven working slots
+/// (bg/surface/border/text/muted/subtle/accent) come from `ui.Theme.dark()`
+/// / `ui.Theme.light()` so kit controls and `ui.Style` stay in agreement;
+/// Rafiq brand colors are layered on top unchanged across modes.
+@derive(std.Eq, std.Show, Copy)
+pub enum Appearance {
+    Dark,
+    Light,
+}
+
+pub fn appearance_from_dark(dark: bool) -> Appearance {
+    if dark { Appearance.Dark } else { Appearance.Light }
+}
+
+pub fn is_dark(appearance: Appearance) -> bool {
+    match appearance {
+        Appearance.Dark => true,
+        Appearance.Light => false,
+    }
+}
+
+pub fn toggle_appearance(appearance: Appearance) -> Appearance {
+    match appearance {
+        Appearance.Dark => Appearance.Light,
+        Appearance.Light => Appearance.Dark,
+    }
+}
+
+/// Resolved color tokens for one appearance.
+pub struct Palette {
+    pub bg: ui.Color,
+    pub surface: ui.Color,
+    pub border: ui.Color,
+    pub text: ui.Color,
+    pub muted: ui.Color,
+    pub subtle: ui.Color,
+    pub accent: ui.Color,
+    pub gold: ui.Color,
+    pub gold_strong: ui.Color,
+    pub emerald: ui.Color,
+    pub emerald_strong: ui.Color,
+    pub ink: ui.Color,
+}
+
+pub fn palette(appearance: Appearance) -> Palette {
+    let base: ui.Theme = match appearance {
+        Appearance.Dark => ui.Theme.dark(),
+        Appearance.Light => ui.Theme.light(),
+    }
+    Palette {
+        bg: base.bg,
+        surface: base.surface,
+        border: base.border,
+        text: base.text,
+        muted: base.muted,
+        subtle: base.subtle,
+        accent: base.accent,
+        gold: ui.Color.from_rgb(0xc9a24b, 1.0),
+        gold_strong: ui.Color.from_rgb(0x876126, 1.0),
+        emerald: ui.Color.from_rgb(0x34a878, 1.0),
+        emerald_strong: ui.Color.from_rgb(0x1e7a55, 1.0),
+        ink: ui.Color.from_rgb(0x2c2c2a, 1.0),
+    }
+}
+
+/// Motion policy mapping (P4.T2.3): reduced motion resolves to
+/// `ui.MotionPref.Reduced` (fade/scroll lanes keep their curve, geometry
+/// snaps); otherwise full motion. The native entry point and the headless
+/// harness apply this via `Scene.prefer`.
+pub fn motion_pref(reduced_motion: bool) -> ui.MotionPref {
+    if reduced_motion { ui.MotionPref.Reduced } else { ui.MotionPref.Full }
+}
+
+/// Full-window root surface.
+pub fn root_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: Option.Some(p.bg)
+        color: Option.Some(p.text)
+        pad: ui.Insets.all(0.0)
+    }
+}
+
+/// Raised panel (palette, shortcut sheet, cards).
+pub fn panel_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: Option.Some(p.surface)
+        color: Option.Some(p.text)
+        radius: 10.0
+        pad: ui.Insets.all(16.0)
+        border_w: 1.0
+        border: Option.Some(p.border)
+    }
+}
+
+/// Screen heading type.
+pub fn heading_style(p: Palette, size_pt: f32) -> ui.Style {
+    ui.Style {
+        color: Option.Some(p.text)
+        font: ui.Font.sized(size_pt, ui.FACE_SEMIBOLD)
+    }
+}
+
+/// Default body text.
+pub fn body_style(p: Palette) -> ui.Style {
+    ui.Style {
+        color: Option.Some(p.text)
+        font: ui.Font.body()
+    }
+}
+
+/// Secondary (muted) body text.
+pub fn muted_body_style(p: Palette) -> ui.Style {
+    ui.Style {
+        color: Option.Some(p.muted)
+        font: ui.Font.body()
+    }
+}
+
+/// Navigation/button fill. The active route uses the gold primary with ink
+/// text (baseline `--primary` identity); inactive routes stay on the
+/// surface with default text. Focus/hover/pressed states are `ui.Style`
+/// paint states driven by the toolkit.
+pub fn nav_button_style(p: Palette, active: bool) -> ui.Style {
+    if active {
+        ui.Style {
+            bg: Option.Some(p.gold)
+            hover_bg: Option.Some(p.gold)
+            pressed_bg: Option.Some(p.gold_strong)
+            color: Option.Some(p.ink)
+            pressed_color: Option.Some(p.ink)
+            radius: 8.0
+            pad: ui.Insets.xy(12.0, 8.0)
+            font: ui.Font.sized(13.0, ui.FACE_MEDIUM)
+        }
+    } else {
+        ui.Style {
+            bg: Option.Some(p.surface)
+            color: Option.Some(p.text)
+            radius: 8.0
+            pad: ui.Insets.xy(12.0, 8.0)
+            font: ui.Font.sized(13.0, ui.FACE_MEDIUM)
+        }
+    }
+}
+
+/// Primary action button (emerald fill, light text).
+pub fn primary_button_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: Option.Some(p.emerald)
+        hover_bg: Option.Some(p.emerald_strong)
+        pressed_bg: Option.Some(p.emerald_strong)
+        color: Option.Some(p.bg)
+        radius: 8.0
+        pad: ui.Insets.xy(12.0, 8.0)
+        font: ui.Font.sized(13.0, ui.FACE_MEDIUM)
+    }
+}
+
+/// Palette search field surface.
+pub fn text_field_style(p: Palette) -> ui.Style {
+    ui.Style {
+        bg: Option.Some(p.bg)
+        color: Option.Some(p.text)
+        radius: 8.0
+        pad: ui.Insets.xy(10.0, 6.0)
+        border_w: 1.0
+        border: Option.Some(p.border)
+        font: ui.Font.body()
+    }
+}
+
+/// Inactive text field (settings placeholders read through the same token).
+pub fn field_style(p: Palette) -> ui.Style {
+    text_field_style(p)
+}

@@ -1,0 +1,241 @@
+// Pure, time-driven Today prompt controller (Phase 5, P5.T2).
+//
+// Everything here is a pure function of an injected simulated clock:
+// `now_secs` is a Unix timestamp the caller supplies (in production a
+// composition root would pass the real clock; in tests a fake one), the
+// UTC offset, the persisted settings, and the already-calculated prayer
+// instants. This module never reads a real clock, never logs a prayer,
+// and never cancels a future reminder — stopping only silences the
+// currently playing prompt. OS notification delivery and audio playback
+// are Phase 8/9 concerns; this controller only decides prompt *state*.
+
+namespace rafiq.ui.today_controller
+
+/// How long the adhan window stays "playing" after a prayer instant.
+pub const ADHAN_WINDOW_SECS: i64 = 120
+
+/// What kind of prompt (if any) is sounding at the simulated instant.
+@derive(std.Eq)
+pub enum PromptKind {
+    Idle,
+    Reminder,
+    Adhan,
+}
+
+/// Per-row schedule state for the Today list.
+@derive(std.Eq)
+pub enum RowState {
+    Upcoming,
+    Next,
+    Done,
+}
+
+/// One row of the daily schedule: an obligatory prayer and its instant.
+pub struct ScheduleRow {
+    pub kind: rafiq.domain.LogPrayer,
+    pub instant: i64,
+    pub state: RowState,
+}
+
+/// All inputs the controller needs. `now_secs` is simulated time; the
+/// caller advances it in tests to cross prayer, pre-prayer and midnight
+/// boundaries deterministically.
+pub struct TodayInputs {
+    pub now_secs: i64,
+    pub offset_secs: i64,
+    pub settings: rafiq.domain.AppSettings,
+    pub times_today: rafiq.domain.PrayerTimes,
+    pub tomorrow_fajr: i64,
+    pub logged_mask: u64,
+    pub loading: bool,
+    pub error: str,
+    pub location_label: str,
+    pub timezone_label: str,
+    pub daily_arabic: str,
+    pub daily_translation: str,
+    pub daily_ref: str,
+    pub daily_hadith: str,
+    pub observance_label: str,
+    pub continue_surah: u64,
+    pub continue_ayah: u64,
+    pub has_continue: bool,
+}
+
+/// The evaluated Today state at one simulated instant.
+pub struct TodayState {
+    pub rows: Vec<ScheduleRow>,
+    pub next_kind: rafiq.domain.LogPrayer,
+    pub next_instant: i64,
+    pub is_tomorrow: bool,
+    pub countdown_secs: i64,
+    pub prompt_kind: PromptKind,
+    pub prompt_playing: bool,
+    pub prompt_for: rafiq.domain.LogPrayer,
+    pub prompt_key: str,
+    pub next_reminder_off: bool,
+    pub local_date: rafiq.domain.CivilDate,
+}
+
+fn kind_name(kind: rafiq.domain.LogPrayer) -> str {
+    match kind {
+        rafiq.domain.LogPrayer.Fajr => "fajr",
+        rafiq.domain.LogPrayer.Dhuhr => "dhuhr",
+        rafiq.domain.LogPrayer.Asr => "asr",
+        rafiq.domain.LogPrayer.Maghrib => "maghrib",
+        rafiq.domain.LogPrayer.Isha => "isha",
+    }
+}
+
+fn instant_for(kind: rafiq.domain.LogPrayer, t: rafiq.domain.PrayerTimes) -> i64 {
+    match kind {
+        rafiq.domain.LogPrayer.Fajr => t.fajr,
+        rafiq.domain.LogPrayer.Dhuhr => t.dhuhr,
+        rafiq.domain.LogPrayer.Asr => t.asr,
+        rafiq.domain.LogPrayer.Maghrib => t.maghrib,
+        rafiq.domain.LogPrayer.Isha => t.isha,
+    }
+}
+
+fn all_kinds() -> Vec<rafiq.domain.LogPrayer> {
+    let kinds: Vec<rafiq.domain.LogPrayer> = Vec.new()
+    kinds.push(rafiq.domain.LogPrayer.Fajr)
+    kinds.push(rafiq.domain.LogPrayer.Dhuhr)
+    kinds.push(rafiq.domain.LogPrayer.Asr)
+    kinds.push(rafiq.domain.LogPrayer.Maghrib)
+    kinds.push(rafiq.domain.LogPrayer.Isha)
+    kinds
+}
+
+/// Clamp a reminder lead (minutes) into the supported 0..60 range.
+pub fn clamp_lead(lead: i64) -> i64 {
+    if lead < 0 {
+        0
+    } else if lead > rafiq.domain.MAX_REMINDER_LEAD_MINUTES.to_i64() {
+        rafiq.domain.MAX_REMINDER_LEAD_MINUTES.to_i64()
+    } else {
+        lead
+    }
+}
+
+/// Whether the pre-prayer reminder may fire for this prayer: the
+/// per-prayer switch must be on and the lead must be positive.
+pub fn reminder_eligible(settings: rafiq.domain.AppSettings, kind: rafiq.domain.LogPrayer) -> bool {
+    settings.reminder_lead_minutes > 0 && rafiq.domain.toggle_for(settings.prayers, kind)
+}
+
+/// Evaluate the full Today state at the simulated instant in `inp`.
+/// `stopped_for_key` is the prompt key the user most recently stopped;
+/// that exact prompt (same prayer, same instant, same kind) stays silent
+/// while every future prompt still fires.
+pub fn evaluate(inp: TodayInputs, stopped_for_key: str) -> TodayState {
+    let now = inp.now_secs
+    let kinds = all_kinds()
+    // Next prayer: first obligatory instant strictly after now, else
+    // tomorrow's Fajr.
+    let next_kind = rafiq.domain.LogPrayer.Fajr
+    let next_instant = inp.tomorrow_fajr
+    let is_tomorrow = true
+    let found = false
+    for k in kinds.view_of() {
+        let inst = instant_for(k, inp.times_today)
+        if inst > now && !found {
+            next_kind = k
+            next_instant = inst
+            is_tomorrow = false
+            found = true
+        }
+    }
+    let countdown = next_instant - now
+    if countdown < 0 {
+        countdown = 0
+    }
+    // Rows.
+    let rows: Vec<ScheduleRow> = Vec.new()
+    for k in kinds.view_of() {
+        let inst = instant_for(k, inp.times_today)
+        let st = RowState.Upcoming
+        if inst <= now {
+            st = RowState.Done
+        } else if k == next_kind && !is_tomorrow {
+            st = RowState.Next
+        }
+        rows.push(ScheduleRow { kind: k, instant: inst, state: st })
+    }
+    // Prompt state: adhan wins inside its window after an instant;
+    // otherwise a reminder fires inside the lead window before the
+    // next prayer when that prayer is eligible.
+    let prompt_kind = PromptKind.Idle
+    let prompt_for = next_kind
+    let prompt_key = ""
+    for k in kinds.view_of() {
+        let inst = instant_for(k, inp.times_today)
+        if now >= inst && now < inst + ADHAN_WINDOW_SECS {
+            prompt_kind = PromptKind.Adhan
+            prompt_for = k
+            prompt_key = "${kind_name(k)}:${inst}:adhan"
+        }
+    }
+    if prompt_kind == PromptKind.Idle && !is_tomorrow {
+        let lead = clamp_lead(inp.settings.reminder_lead_minutes.to_i64())
+        let inst = next_instant
+        if lead > 0 && now >= inst - lead * 60 && now < inst {
+            if reminder_eligible(inp.settings, next_kind) {
+                prompt_kind = PromptKind.Reminder
+                prompt_for = next_kind
+                prompt_key = "${kind_name(next_kind)}:${inst}:reminder"
+            }
+        }
+    }
+    let playing = prompt_kind != PromptKind.Idle && prompt_key != stopped_for_key
+    TodayState {
+        rows: rows,
+        next_kind: next_kind,
+        next_instant: next_instant,
+        is_tomorrow: is_tomorrow,
+        countdown_secs: countdown,
+        prompt_kind: prompt_kind,
+        prompt_playing: playing,
+        prompt_for: prompt_for,
+        prompt_key: prompt_key,
+        next_reminder_off: !reminder_eligible(inp.settings, next_kind),
+        local_date: rafiq.domain.local_date_at_offset(now, inp.offset_secs),
+    }
+}
+
+/// The key to remember when the user presses Stop: silences only the
+/// prompt currently playing, never future prompts.
+pub fn stop_key(state: TodayState) -> str {
+    if state.prompt_playing {
+        state.prompt_key.clone()
+    } else {
+        ""
+    }
+}
+
+fn pad2(n: i64) -> str {
+    if n < 10 {
+        "0${n}"
+    } else {
+        "${n}"
+    }
+}
+
+/// `HH:MM` wall-clock label for an instant at a fixed UTC offset.
+pub fn format_clock(instant_secs: i64, offset_secs: i64) -> str {
+    let secs = rafiq.domain.local_secs_of_day(instant_secs, offset_secs)
+    let h = secs / 3600
+    let m = (secs % 3600) / 60
+    "${pad2(h)}:${pad2(m)}"
+}
+
+/// `HH:MM:SS` countdown label for a duration in seconds.
+pub fn format_countdown(total_secs: i64) -> str {
+    let secs = total_secs
+    if secs < 0 {
+        secs = 0
+    }
+    let h = secs / 3600
+    let m = (secs % 3600) / 60
+    let s = secs % 60
+    "${pad2(h)}:${pad2(m)}:${pad2(s)}"
+}

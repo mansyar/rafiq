@@ -1,0 +1,251 @@
+namespace rafiq.recitation
+
+// Phase 10 (P10.T1) download/cache controller tests: cache hit/miss,
+// per-attempt progress, interrupted downloads (partial .part cleaned,
+// retry succeeds), offline exhaustion, empty downloads, invalid
+// ayahs, and deletion safety (in-use guard, per-surah delete, clear
+// all confirmation). All fetches run against RecitationFetch.Fake in
+// a temp sqlite store; no network. Audio is the real Alafasy CDN
+// URL shape from `domain.ayah_audio_url`.
+
+fn dl_bytes() -> Vec<u8> {
+    let bytes: Vec<u8> = Vec.new()
+    bytes.push(255u8)
+    bytes.push(82u8)
+    bytes.push(65u8)
+    bytes.push(81u8)
+    bytes
+}
+
+fn dl_bytes_six() -> Vec<u8> {
+    let bytes: Vec<u8> = dl_bytes()
+    bytes.push(88u8)
+    bytes.push(89u8)
+    bytes
+}
+
+fn dl_partial() -> Vec<u8> {
+    let bytes: Vec<u8> = Vec.new()
+    bytes.push(1u8)
+    bytes.push(2u8)
+    bytes
+}
+
+fn dl_url(global_ayah: u32) -> str {
+    rafiq.domain.ayah_audio_url(global_ayah) ?? ""
+}
+
+test "download progress percent handles known and unknown totals" {
+    assert download_progress_percent(0u64, 0u64) == 0u64
+    assert download_progress_percent(5u64, 0u64) == 100u64
+    assert download_progress_percent(50u64, 100u64) == 50u64
+    assert download_progress_percent(1u64, 3u64) == 33u64
+    assert download_progress_percent(200u64, 100u64) == 100u64
+}
+
+test "miss downloads atomically then hits offline from cache" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-recitation-download")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let cache_dir: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(cache_dir.clone(), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), RecitationFetch.Fake } {
+            rafiq.store.initialize_schema()?
+            RecitationFetchCtrl.set_bytes(dl_url(1u32), dl_bytes())
+            let first: EnsureOutcome = ensure_cached(cache_dir.clone(), 1u32, "2026-12-01T11:00:00Z", 3u64)?
+            assert !first.from_cache
+            assert first.attempts == 1u64
+            assert first.size_bytes == 4u64
+            assert first.progress_reports.len() == 1u64
+            assert first.progress_reports[0u64] == 100u64
+            assert RecitationFetchCtrl.request_count() == 1u64
+            assert RecitationFetchCtrl.requested_urls()[0u64] == "https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3"
+            let file_path: str = std.path.join(cache_dir.clone(), rafiq.domain.recitation_cache_path(1u32))
+            assert std.sys.Fs.exists(file_path.clone())?
+            assert !std.sys.Fs.exists(std.path.join(cache_dir.clone(), rafiq.domain.recitation_temp_path(1u32)))?
+            let second: EnsureOutcome = ensure_cached(cache_dir.clone(), 1u32, "2026-12-01T11:00:00Z", 3u64)?
+            assert second.from_cache
+            assert second.attempts == 0u64
+            assert RecitationFetchCtrl.request_count() == 1u64
+            assert is_cached(cache_dir.clone(), 1u32)?
+        }
+    }
+}
+
+test "interrupted download cleans partial part file and retry succeeds" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-recitation-retry")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let cache_dir: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(cache_dir.clone(), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), RecitationFetch.Fake } {
+            rafiq.store.initialize_schema()?
+            RecitationFetchCtrl.set_fail_then_success(dl_url(8u32), dl_partial(), .Transport { message: "connection reset" }, 2u64, dl_bytes())
+            let outcome: EnsureOutcome = ensure_cached(cache_dir.clone(), 8u32, "2026-12-01T11:00:00Z", 3u64)?
+            assert !outcome.from_cache
+            assert outcome.attempts == 3u64
+            assert outcome.size_bytes == 4u64
+            assert outcome.progress_reports.len() == 3u64
+            assert RecitationFetchCtrl.request_count() == 3u64
+            assert std.sys.Fs.exists(std.path.join(cache_dir.clone(), rafiq.domain.recitation_cache_path(8u32)))?
+            assert !std.sys.Fs.exists(std.path.join(cache_dir.clone(), rafiq.domain.recitation_temp_path(8u32)))?
+        }
+    }
+}
+
+test "offline miss exhausts attempts and leaves no files behind" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-recitation-offline")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let cache_dir: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(cache_dir.clone(), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), RecitationFetch.Fake } {
+            rafiq.store.initialize_schema()?
+            let tag: str = try { let _outcome = ensure_cached(cache_dir.clone(), 8u32, "2026-12-01T11:00:00Z", 2u64)?; "ok" } catch { RecitationError.FetchFailed { .. } => "fetch", _ => "other" }
+            assert tag == "fetch"
+            assert RecitationFetchCtrl.request_count() == 2u64
+            assert !std.sys.Fs.exists(std.path.join(cache_dir.clone(), rafiq.domain.recitation_cache_path(8u32)))?
+            assert !std.sys.Fs.exists(std.path.join(cache_dir.clone(), rafiq.domain.recitation_temp_path(8u32)))?
+            assert !is_cached(cache_dir.clone(), 8u32)?
+        }
+    }
+}
+
+test "permanent interruption reports failure and removes the partial file" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-recitation-partial")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let cache_dir: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(cache_dir.clone(), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), RecitationFetch.Fake } {
+            rafiq.store.initialize_schema()?
+            RecitationFetchCtrl.set_partial(dl_url(8u32), dl_partial(), .Transport { message: "connection reset" })
+            let tag: str = try { let _outcome = ensure_cached(cache_dir.clone(), 8u32, "2026-12-01T11:00:00Z", 2u64)?; "ok" } catch { RecitationError.FetchFailed { .. } => "fetch", _ => "other" }
+            assert tag == "fetch"
+            assert !std.sys.Fs.exists(std.path.join(cache_dir.clone(), rafiq.domain.recitation_temp_path(8u32)))?
+            assert !std.sys.Fs.exists(std.path.join(cache_dir.clone(), rafiq.domain.recitation_cache_path(8u32)))?
+        }
+    }
+}
+
+test "empty download and invalid ayahs are rejected before caching" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-recitation-invalid")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let cache_dir: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(cache_dir.clone(), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), RecitationFetch.Fake } {
+            rafiq.store.initialize_schema()?
+            RecitationFetchCtrl.set_bytes(dl_url(8u32), Vec.new())
+            let empty_tag: str = try { let _outcome = ensure_cached(cache_dir.clone(), 8u32, "2026-12-01T11:00:00Z", 1u64)?; "ok" } catch { RecitationError.EmptyDownload { .. } => "empty", _ => "other" }
+            assert empty_tag == "empty"
+            let zero_tag: str = try { let _outcome = ensure_cached(cache_dir.clone(), 0u32, "2026-12-01T11:00:00Z", 1u64)?; "ok" } catch { RecitationError.InvalidAyah { .. } => "invalid", _ => "other" }
+            assert zero_tag == "invalid"
+            let over_tag: str = try { let _outcome = ensure_cached(cache_dir.clone(), 6237u32, "2026-12-01T11:00:00Z", 1u64)?; "ok" } catch { RecitationError.InvalidAyah { .. } => "invalid", _ => "other" }
+            assert over_tag == "invalid"
+            assert !is_cached(cache_dir.clone(), 8u32)?
+        }
+    }
+}
+
+test "delete refuses the playing ayah then succeeds after stop" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-recitation-delete")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let cache_dir: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(cache_dir.clone(), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), RecitationFetch.Fake } {
+            rafiq.store.initialize_schema()?
+            RecitationFetchCtrl.set_bytes(dl_url(1u32), dl_bytes())
+            let _cached: EnsureOutcome = ensure_cached(cache_dir.clone(), 1u32, "2026-12-01T11:00:00Z", 1u64)?
+            let tag: str = try { let _deleted = delete_cached(cache_dir.clone(), 1u32, 1u32)?; "ok" } catch { RecitationError.FileInUse { .. } => "in-use", _ => "other" }
+            assert tag == "in-use"
+            assert is_cached(cache_dir.clone(), 1u32)?
+            assert delete_cached(cache_dir.clone(), 1u32, 0u32)?
+            assert !is_cached(cache_dir.clone(), 1u32)?
+            assert !delete_cached(cache_dir.clone(), 1u32, 0u32)?
+        }
+    }
+}
+
+test "per-surah delete is blocked by its playing ayah and frees bytes" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-recitation-surah-delete")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let cache_dir: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(cache_dir.clone(), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), RecitationFetch.Fake } {
+            rafiq.store.initialize_schema()?
+            RecitationFetchCtrl.set_bytes(dl_url(1u32), dl_bytes())
+            RecitationFetchCtrl.set_bytes(dl_url(8u32), dl_bytes())
+            RecitationFetchCtrl.set_bytes(dl_url(9u32), dl_bytes_six())
+            let _a: EnsureOutcome = ensure_cached(cache_dir.clone(), 1u32, "2026-12-01T11:00:00Z", 1u64)?
+            let _b: EnsureOutcome = ensure_cached(cache_dir.clone(), 8u32, "2026-12-01T11:00:00Z", 1u64)?
+            let _c: EnsureOutcome = ensure_cached(cache_dir.clone(), 9u32, "2026-12-01T11:00:00Z", 1u64)?
+            let tag: str = try { let _report = delete_surah_cached(cache_dir.clone(), 2u8, 8u32)?; "ok" } catch { RecitationError.FileInUse { .. } => "in-use", _ => "other" }
+            assert tag == "in-use"
+            assert cache_usage()?.entry_count == 3u64
+            let report: DeleteReport = delete_surah_cached(cache_dir.clone(), 2u8, 0u32)?
+            assert report.surah_id == 2u8
+            assert report.deleted_count == 2u64
+            assert report.freed_bytes == 10u64
+            assert is_cached(cache_dir.clone(), 1u32)?
+            assert !is_cached(cache_dir.clone(), 8u32)?
+            assert !is_cached(cache_dir.clone(), 9u32)?
+        }
+    }
+}
+
+test "clear all requires confirmation and refuses while playing" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-recitation-clear")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let cache_dir: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(cache_dir.clone(), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), RecitationFetch.Fake } {
+            rafiq.store.initialize_schema()?
+            RecitationFetchCtrl.set_bytes(dl_url(1u32), dl_bytes())
+            RecitationFetchCtrl.set_bytes(dl_url(8u32), dl_bytes())
+            let _a: EnsureOutcome = ensure_cached(cache_dir.clone(), 1u32, "2026-12-01T11:00:00Z", 1u64)?
+            let _b: EnsureOutcome = ensure_cached(cache_dir.clone(), 8u32, "2026-12-01T11:00:00Z", 1u64)?
+            let confirm_tag: str = try { let _report = clear_all_cached(cache_dir.clone(), 0u32, false)?; "ok" } catch { RecitationError.ConfirmationRequired => "confirm", _ => "other" }
+            assert confirm_tag == "confirm"
+            let inuse_tag: str = try { let _report = clear_all_cached(cache_dir.clone(), 1u32, true)?; "ok" } catch { RecitationError.FileInUse { .. } => "in-use", _ => "other" }
+            assert inuse_tag == "in-use"
+            assert cache_usage()?.entry_count == 2u64
+            let report: DeleteReport = clear_all_cached(cache_dir.clone(), 0u32, true)?
+            assert report.deleted_count == 2u64
+            assert report.freed_bytes == 8u64
+            assert cache_usage()?.entry_count == 0u64
+            assert cache_usage()?.total_bytes == 0u64
+        }
+    }
+}
+
+test "cache usage reports totals and per-surah bytes" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-recitation-usage")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let cache_dir: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(cache_dir.clone(), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), RecitationFetch.Fake } {
+            rafiq.store.initialize_schema()?
+            RecitationFetchCtrl.set_bytes(dl_url(1u32), dl_bytes())
+            RecitationFetchCtrl.set_bytes(dl_url(8u32), dl_bytes())
+            RecitationFetchCtrl.set_bytes(dl_url(9u32), dl_bytes_six())
+            let _a: EnsureOutcome = ensure_cached(cache_dir.clone(), 1u32, "2026-12-01T11:00:00Z", 1u64)?
+            let _b: EnsureOutcome = ensure_cached(cache_dir.clone(), 8u32, "2026-12-01T11:00:00Z", 1u64)?
+            let _c: EnsureOutcome = ensure_cached(cache_dir.clone(), 9u32, "2026-12-01T11:00:00Z", 1u64)?
+            let usage: CacheUsage = cache_usage()?
+            assert usage.total_bytes == 14u64
+            assert usage.entry_count == 3u64
+            assert usage.per_surah.len() == 114u64
+            assert usage.per_surah[0u64].surah_id == 1u8
+            assert usage.per_surah[0u64].bytes == 4u64
+            assert usage.per_surah[0u64].ayah_count == 7u32
+            assert usage.per_surah[1u64].surah_id == 2u8
+            assert usage.per_surah[1u64].bytes == 10u64
+            assert usage.per_surah[1u64].ayah_count == 286u32
+        }
+    }
+}

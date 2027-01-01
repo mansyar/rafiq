@@ -1,0 +1,459 @@
+namespace rafiq.platform;
+
+// Windows Live host (P8.T2/T3/T4, FR-15/17/19/20).
+//
+// `Host.Live` is the real Win32 implementation of the portable `Host`
+// service. It lives under `blood/platform/win/**` with `win_sys.blood`:
+// the only place Win32 symbols are referenced. Every operation guards
+// directly on `std.os.target() is .Windows` before touching `WinSys`, so
+// selecting Live on a non-Windows target fails with typed `Unsupported`
+// and non-Windows compilation prunes the FFI calls. The app shell is
+// expected to provide Stub instead on non-Windows (see host.blood).
+//
+// What is real here:
+// - Audio: full MCI playback (`mciSendStringW`, winmm) — open/play/
+//   pause/resume/stop/close/volume/speed/seek/position/duration/mode.
+// - Links: `ShellExecuteW` (shell32) for `open_url` / `reveal_path`,
+//   with the shared scheme validator from host.blood.
+// - Single instance: named mutex (`CreateMutexW`, kernel32) plus
+//   FindWindow/ShowWindow/SetForegroundWindow (user32) focus.
+// - Autostart: HKCU `Run` key via advapi32.
+// - Paths: the portable resolver in paths.blood (via std.sys.Env).
+//
+// Tray + notifications (P9, FR-16) are implemented in notify_win.blood:
+// a hidden STATIC message window (`HWND_MESSAGE`) subclassed with a
+// Blood `@c_fn` WndProc receives `Shell_NotifyIconW` callbacks
+// (click-to-focus), and balloons use `NIF_INFO`. The window belongs
+// to the calling thread, so each tray/notify op pumps the message
+// queue non-blockingly before returning; the app shell should also
+// call `win_tray_pump_messages()` from its own loop. Failures are
+// typed (`Failed` naming the Win32 step); nothing is faked.
+//
+// Remaining documented gap:
+// - Updater: the legacy `updater_check` op still returns typed
+//   `Unsupported`; the real update flow is the portable updater core
+//   in `../updater.blood` over the `Fetcher` seam, whose live layer
+//   is `Fetcher.Live` in `updater_win.blood` (app shell composes the
+//   `http.Client` stack).
+
+struct LiveState {
+    audio: AudioPlayerState = audio_player_new()
+    mutex_handle: u64 = 0
+    tray_hwnd: u64 = 0
+    tray_icon: u64 = 0
+    tray_visible: bool = false
+}
+
+fn empty_live_state() -> LiveState {
+    LiveState { audio: audio_player_new(), mutex_handle: 0, tray_hwnd: 0, tray_icon: 0, tray_visible: false }
+}
+
+fn tray_icon_candidates() -> Vec<str> {
+    let candidates: Vec<str> = Vec.new()
+    candidates.push("assets\\icons\\icon.ico")
+    candidates.push("blood\\assets\\icons\\icon.ico")
+    candidates
+}
+
+fn live_guard(op: str) fails { HostError } {
+    if !(std.os.target() is .Windows) { fail .Unsupported { op: op.clone() } }
+}
+
+fn shell_open(file: str) needs { WinSys } fails { HostError } {
+    if !(std.os.target() is .Windows) { fail .Unsupported { op: "shell_open" } }
+    let verb: Vec<u16> = win_wide_z("open")
+    let target: Vec<u16> = win_wide_z(file)
+    let rc: u64 = WinSys.shell_execute(0, verb.view_of(), target.view_of(), .None, .None, WIN_SW_SHOWNORMAL)
+    if rc <= 32 {
+        fail .Failed { message: "ShellExecuteW failed ($rc)" }
+    }
+}
+
+fn registry_run_key(access: u32) -> (u64, i32) needs { WinSys } fails { HostError } {
+    if !(std.os.target() is .Windows) { fail .Unsupported { op: "registry" } }
+    let subkey: Vec<u16> = win_wide_z(WIN_RUN_KEY_PATH)
+    let key: u64 = 0
+    let rc: i32 = WinSys.reg_open_key_ex(WIN_HKEY_CURRENT_USER, subkey.view_of(), 0, access, mut key)
+    (key, rc)
+}
+
+// R2.T5 (N5): the Run-value write/read parameterized by value name so
+// live tests can exercise a distinct test value instead of the
+// production `RafiqBlood` autostart registration.
+fn autostart_set_value(value_name: str, enabled: bool, exe_path: str) needs { WinSys } fails { HostError } {
+    live_guard("autostart_set")?
+    if enabled {
+        unwrap_host_result(validate_local_path(exe_path.clone()))?
+        if !win_autostart_exe_path_valid(exe_path.clone()) {
+            fail .InvalidInput { message: "autostart executable path is not registrable" }
+        }
+    }
+    let (key, open_rc): (u64, i32) = registry_run_key(WIN_KEY_SET_VALUE)?
+    if open_rc != 0 || key == 0 {
+        fail .Failed { message: "RegOpenKeyExW failed ($open_rc)" }
+    }
+    defer WinSys.reg_close_key(key)
+    let name: Vec<u16> = win_wide_z(value_name)
+    if enabled {
+        let data: Vec<u16> = win_wide_z(win_autostart_command(exe_path.clone()))
+        let byte_len: u32 = (data.len() * 2).to_u32()
+        let rc: i32 = WinSys.reg_set_value_ex(key, name.view_of(), 0, WIN_REG_SZ, data.view_of(), byte_len)
+        if rc != 0 {
+            fail .Failed { message: "RegSetValueExW failed ($rc)" }
+        }
+    } else {
+        let rc: i32 = WinSys.reg_delete_value(key, name.view_of())
+        if rc != 0 && rc != 2 {
+            fail .Failed { message: "RegDeleteValueW failed ($rc)" }
+        }
+    }
+}
+
+fn autostart_value_is_enabled(value_name: str, exe_path: str) -> bool needs { WinSys } fails { HostError } {
+    live_guard("autostart_is_enabled")?
+    let (key, open_rc): (u64, i32) = registry_run_key(WIN_KEY_QUERY_VALUE)?
+    if open_rc != 0 {
+        return false
+    }
+    defer WinSys.reg_close_key(key)
+    let name: Vec<u16> = win_wide_z(value_name)
+    let buf: Vec<u16> = win_wide_buffer(1024)
+    let ty: u32 = 0
+    let byte_len: u32 = 2048
+    let rc: i32 = WinSys.reg_query_value_ex(key, name.view_of(), 0, mut ty, mut buf, mut byte_len)
+    if rc == 2 {
+        return false
+    }
+    if rc != 0 {
+        fail .Failed { message: "RegQueryValueExW failed ($rc)" }
+    }
+    // REG_SZ data is NUL-terminated; decode to the first NUL so
+    // the trailing terminator cannot break the exact match.
+    let stored: str = win_decode_wide(buf.view_of())
+    win_autostart_value_matches(stored, exe_path)
+}
+
+pub const WIN_TEST_AUTOSTART_VALUE_NAME: str = "RafiqBloodTest"
+
+pub fn win_test_autostart_set(enabled: bool, exe_path: str) needs { WinSys } fails { HostError } {
+    autostart_set_value(WIN_TEST_AUTOSTART_VALUE_NAME, enabled, exe_path)?
+}
+
+pub fn win_test_autostart_is_enabled(exe_path: str) -> bool needs { WinSys } fails { HostError } {
+    autostart_value_is_enabled(WIN_TEST_AUTOSTART_VALUE_NAME, exe_path)?
+}
+
+pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
+    let state: Shared<Mutex<LiveState>> = Shared.new_mutex(empty_live_state())
+
+    // --- Tray icon + balloon notifications (notify_win.blood) ---
+    fn tray_show(tip: str) fails { HostError } {
+        live_guard("tray_show")?
+        unwrap_host_result(validate_host_text(tip.clone(), "tray tip"))?
+        win_tray_pump_messages()
+        let hwnd: u64 = state.with_mutex { mut st => st.tray_hwnd }
+        let icon: u64 = state.with_mutex { mut st => st.tray_icon }
+        let visible: bool = state.with_mutex { mut st => st.tray_visible }
+        if hwnd == 0u64 {
+            hwnd = win_tray_ensure_window()?
+        }
+        if icon == 0u64 {
+            icon = win_tray_load_icon(tray_icon_candidates())?
+        }
+        let ok: bool = if visible {
+            win_tray_modify_tip(hwnd, tip.clone())?
+        } else {
+            win_tray_add(hwnd, icon, tip.clone())?
+        }
+        if !ok {
+            fail .Failed { message: "Shell_NotifyIconW tray_show failed" }
+        }
+        state.with_mutex { mut st =>
+            st.tray_hwnd = hwnd
+            st.tray_icon = icon
+            st.tray_visible = true
+        }
+        win_tray_pump_messages()
+    }
+
+    fn tray_update_tip(tip: str) fails { HostError } {
+        live_guard("tray_update_tip")?
+        unwrap_host_result(validate_host_text(tip.clone(), "tray tip"))?
+        let hwnd: u64 = state.with_mutex { mut st => st.tray_hwnd }
+        let visible: bool = state.with_mutex { mut st => st.tray_visible }
+        if !visible || hwnd == 0u64 {
+            fail .Failed { message: "tray icon is not visible" }
+        }
+        if !win_tray_modify_tip(hwnd, tip.clone())? {
+            fail .Failed { message: "Shell_NotifyIconW tray_update_tip failed" }
+        }
+        win_tray_pump_messages()
+    }
+
+    fn tray_hide() fails { HostError } {
+        live_guard("tray_hide")?
+        let hwnd: u64 = state.with_mutex { mut st => st.tray_hwnd }
+        let visible: bool = state.with_mutex { mut st => st.tray_visible }
+        if visible && hwnd != 0u64 {
+            if !win_tray_remove(hwnd)? {
+                fail .Failed { message: "Shell_NotifyIconW tray_hide failed" }
+            }
+        }
+        state.with_mutex { mut st => st.tray_visible = false }
+        win_tray_pump_messages()
+    }
+
+    // --- Notifications: balloon via the tray icon (NIF_INFO) ---
+    fn notify(note: Notification) fails { HostError } {
+        live_guard("notify")?
+        unwrap_host_result(validate_host_text(note.title.clone(), "notification title"))?
+        unwrap_host_result(validate_host_text(note.body.clone(), "notification body"))?
+        win_tray_pump_messages()
+        let hwnd: u64 = state.with_mutex { mut st => st.tray_hwnd }
+        let icon: u64 = state.with_mutex { mut st => st.tray_icon }
+        let visible: bool = state.with_mutex { mut st => st.tray_visible }
+        if hwnd == 0u64 {
+            hwnd = win_tray_ensure_window()?
+        }
+        if icon == 0u64 {
+            icon = win_tray_load_icon(tray_icon_candidates())?
+        }
+        if !visible {
+            if !win_tray_add(hwnd, icon, note.title.clone())? {
+                fail .Failed { message: "Shell_NotifyIconW notify (add) failed" }
+            }
+            state.with_mutex { mut st =>
+                st.tray_hwnd = hwnd
+                st.tray_icon = icon
+                st.tray_visible = true
+            }
+        }
+        if !win_tray_notify(hwnd, icon, note.clone())? {
+            fail .Failed { message: "Shell_NotifyIconW balloon failed" }
+        }
+        win_tray_pump_messages()
+    }
+
+    // --- Audio (MCI, winmm) ---
+    fn audio_open(source: str) fails { HostError } {
+        live_guard("audio_open")?
+        unwrap_host_result(validate_local_path(source))?
+        if source.contains("\"") {
+            fail .InvalidInput { message: "audio source contains a double quote" }
+        }
+        let was_open: bool = state.with_mutex { mut st => st.audio.state != .Empty }
+        if was_open {
+            let _ = win_mci_send_noreply(mci_close_command())?
+        }
+        // MCI open needs an absolute backslash path (live-verified);
+        // content_base can be relative for dev launches.
+        let abs_source: str = win_mci_absolute_path(source.clone(), win_current_dir())
+        win_mci_send_noreply(mci_open_command(abs_source.clone()))?
+        let current_volume: u32 = state.with_mutex { mut st => st.audio.volume_0_100 }
+        // Best-effort reapply: the Media Foundation mpegvideo
+        // provider rejects `setaudio volume` (MCI rc 284, live
+        // verified R1.T4) for MP3 sources, so a failure here must
+        // not block playback. The requested volume remains
+        // recorded in player state (see audio_set_volume).
+        let vol_sent: bool = try { win_mci_send_noreply(mci_set_volume_command(current_volume))?; true } catch { _ => false }
+        let _ = vol_sent
+        state.with_mutex { mut st =>
+            st.audio = unwrap_audio_result(audio_open_source(st.audio, abs_source.clone(), 0))?
+        }
+    }
+
+    fn audio_play() fails { HostError } {
+        live_guard("audio_play")?
+        let current: AudioPlayerState = state.with_mutex { mut st => st.audio.clone() }
+        let next: AudioPlayerState = unwrap_audio_result(audio_play_state(current))?
+        win_mci_send_noreply(mci_play_command())?
+        state.with_mutex { mut st => st.audio = next }
+    }
+
+    fn audio_pause() fails { HostError } {
+        live_guard("audio_pause")?
+        let current: AudioPlayerState = state.with_mutex { mut st => st.audio.clone() }
+        let next: AudioPlayerState = unwrap_audio_result(audio_pause_state(current))?
+        win_mci_send_noreply(mci_pause_command())?
+        state.with_mutex { mut st => st.audio = next }
+    }
+
+    fn audio_resume() fails { HostError } {
+        live_guard("audio_resume")?
+        let current: AudioPlayerState = state.with_mutex { mut st => st.audio.clone() }
+        let next: AudioPlayerState = unwrap_audio_result(audio_play_state(current))?
+        win_mci_send_noreply(mci_play_command())?
+        state.with_mutex { mut st => st.audio = next }
+    }
+
+    fn audio_stop() fails { HostError } {
+        live_guard("audio_stop")?
+        let current: AudioPlayerState = state.with_mutex { mut st => st.audio.clone() }
+        let next: AudioPlayerState = unwrap_audio_result(audio_stop_state(current))?
+        win_mci_send_noreply(mci_stop_command())?
+        state.with_mutex { mut st => st.audio = next }
+    }
+
+    fn audio_close() fails { HostError } {
+        live_guard("audio_close")?
+        let current: AudioPlayerState = state.with_mutex { mut st => st.audio.clone() }
+        let next: AudioPlayerState = unwrap_audio_result(audio_close_state(current))?
+        win_mci_send_noreply(mci_close_command())?
+        state.with_mutex { mut st => st.audio = next }
+    }
+
+    fn audio_set_volume(volume_0_100: u32) fails { HostError } {
+        live_guard("audio_set_volume")?
+        unwrap_host_result(validate_volume(volume_0_100))?
+        let current: AudioPlayerState = state.with_mutex { mut st => st.audio.clone() }
+        let next: AudioPlayerState = unwrap_audio_result(audio_set_volume_state(current, volume_0_100))?
+        let is_open: bool = next.state != .Empty
+        state.with_mutex { mut st => st.audio = next }
+        if is_open {
+            // Best-effort (see audio_open): MF mpegvideo rejects
+            // `setaudio volume` with rc 284 for MP3, so the device
+            // keeps its default output volume; the requested value
+            // stays recorded in player state and no error surfaces.
+            let vol_sent: bool = try { win_mci_send_noreply(mci_set_volume_command(volume_0_100))?; true } catch { _ => false }
+            let _ = vol_sent
+        }
+    }
+
+    fn audio_set_rate(rate_x1000: u32) fails { HostError } {
+        live_guard("audio_set_rate")?
+        unwrap_host_result(validate_rate(rate_x1000))?
+        let current: AudioPlayerState = state.with_mutex { mut st => st.audio.clone() }
+        let next: AudioPlayerState = unwrap_audio_result(audio_set_rate_state(current, rate_x1000))?
+        let is_open: bool = next.state != .Empty
+        state.with_mutex { mut st => st.audio = next }
+        if is_open {
+            win_mci_send_noreply(mci_set_speed_command(rate_x1000))?
+        }
+    }
+
+    fn audio_seek(position_ms: u64) fails { HostError } {
+        live_guard("audio_seek")?
+        let current: AudioPlayerState = state.with_mutex { mut st => st.audio.clone() }
+        let next: AudioPlayerState = unwrap_audio_result(audio_seek_state(current, position_ms))?
+        win_mci_send_noreply(mci_seek_command(position_ms))?
+        state.with_mutex { mut st => st.audio = next }
+    }
+
+    fn audio_snapshot() -> AudioSnapshot fails { HostError } {
+        live_guard("audio_snapshot")?
+        let current: AudioPlayerState = state.with_mutex { mut st => st.audio.clone() }
+        if current.state == .Empty {
+            return audio_snapshot_of(current)
+        }
+        let next: AudioPlayerState = current.clone()
+        let mode_reply: str = win_mci_send(mci_status_command("mode"))?
+        next.state = parse_mci_mode(mode_reply, current.state)
+        match parse_mci_u64(win_mci_send(mci_status_command("position"))?) {
+            .Some(p) => next.position_ms = p,
+            .None => {}
+        }
+        match parse_mci_u64(win_mci_send(mci_status_command("length"))?) {
+            .Some(d) => next.duration_ms = d,
+            .None => {}
+        }
+        state.with_mutex { mut st => st.audio = next.clone() }
+        audio_snapshot_of(next)
+    }
+
+    // --- Autostart (HKCU Run key, advapi32) ---
+    fn autostart_set(enabled: bool, exe_path: str) fails { HostError } {
+        autostart_set_value(WIN_AUTOSTART_VALUE_NAME, enabled, exe_path)?
+    }
+
+    fn autostart_is_enabled(exe_path: str) -> bool fails { HostError } {
+        autostart_value_is_enabled(WIN_AUTOSTART_VALUE_NAME, exe_path)?
+    }
+
+    // --- Single instance (kernel32 mutex + user32 focus) ---
+    fn single_instance_acquire(name: str) -> SingleInstanceResult fails { HostError } {
+        live_guard("single_instance_acquire")?
+        unwrap_host_result(validate_host_text(name, "single-instance name"))?
+        let held: u64 = state.with_mutex { mut st => st.mutex_handle }
+        if held != 0 {
+            return .AlreadyRunning
+        }
+        let wide_name: Vec<u16> = win_wide_z(name)
+        // R1.T8 (live-smoke corrected): existence is proven two
+        // ways. (1) OpenMutexW with SYNCHRONIZE succeeds iff another
+        // instance holds the named mutex. (2) Backstop: create with
+        // initial ownership TRUE — a mutex we just created is owned
+        // by us so a zero-timeout wait succeeds, while a mutex
+        // another instance created (and owns) reports WAIT_TIMEOUT.
+        // Creating with initial ownership FALSE (the old code) left
+        // the mutex unowned, so any wait acquired it and a second
+        // instance wrongly proceeded to the database. The kernel
+        // releases ownership when the owning process exits.
+        let probe: u64 = WinSys.open_mutex(1048576, 0, wide_name.view_of())
+        if probe != 0 {
+            let _ = WinSys.close_handle(probe)
+            return .AlreadyRunning
+        }
+        let handle: u64 = WinSys.create_mutex(0, 1, wide_name.view_of())
+        if handle == 0 {
+            let err: u32 = WinSys.get_last_error()
+            fail .Failed { message: "CreateMutexW failed ($err)" }
+        }
+        if WinSys.wait_for_single_object(handle, 0) == WIN_WAIT_TIMEOUT {
+            let _ = WinSys.close_handle(handle)
+            return .AlreadyRunning
+        }
+        state.with_mutex { mut st => st.mutex_handle = handle }
+        .Acquired
+    }
+
+    fn single_instance_focus_existing(window_title: str) fails { HostError } {
+        live_guard("single_instance_focus_existing")?
+        unwrap_host_result(validate_host_text(window_title, "window title"))?
+        let wide_title: Vec<u16> = win_wide_z(window_title)
+        // R1.T8: title-only lookup missed the live window in smoke
+        // (FindWindowW returned 0 for the exact title), so try the
+        // ui window class ("BloodUiWindowClass", verified live via
+        // GetClassNameW on the running app) with and without the
+        // title before falling back to the title-only probe.
+        let wide_class: Vec<u16> = win_wide_z("BloodUiWindowClass")
+        let hwnd: u64 = WinSys.find_window_class(wide_class.view_of(), Option.Some(wide_title.view_of()))
+        if hwnd == 0 {
+            hwnd = WinSys.find_window_class(wide_class.view_of(), Option.None)
+        }
+        if hwnd == 0 {
+            hwnd = WinSys.find_window(0, wide_title.view_of())
+        }
+        if hwnd == 0 || WinSys.is_window(hwnd) == 0 {
+            fail .Failed { message: "existing Rafiq window not found" }
+        }
+        let _ = WinSys.show_window(hwnd, WIN_SW_RESTORE)
+        let _ = WinSys.bring_window_to_top(hwnd)
+        let _ = WinSys.set_foreground_window(hwnd)
+    }
+
+    // --- Links (shell32) ---
+    fn open_url(url: str) fails { HostError } {
+        live_guard("open_url")?
+        unwrap_host_result(validate_external_url(url))?
+        shell_open(url)?
+    }
+
+    fn reveal_path(path: str) fails { HostError } {
+        live_guard("reveal_path")?
+        unwrap_host_result(validate_local_path(path))?
+        shell_open(path)?
+    }
+
+    // --- Updater: see Fetcher seam (updater.blood / updater_win.blood) ---
+    fn updater_check() -> str fails { HostError } {
+        live_guard("updater_check")?
+        fail .Unsupported { op: "updater_check" }
+    }
+
+    // --- Paths: portable resolver (std.sys.Env is in the layer needs) ---
+    fn data_dir() -> str fails { HostError } {
+        // Portable on every target: paths.blood resolution needs only
+        // std.sys.Env (declared in this layer's needs), no Win32 call.
+        resolve_data_dir()
+    }
+}

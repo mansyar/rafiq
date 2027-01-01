@@ -1,0 +1,386 @@
+/// Prayer-log domain rules: on-time/qada classification against the day's
+/// prayer windows, streaks, and monthly summaries.
+///
+/// Mirrors crates/rafiq-core/src/log/mod.rs semantics in pure form:
+/// half-open windows [start, end), a day is complete at five logged
+/// entries (status-agnostic, duplicates count as logged), streaks walk
+/// back from today or yesterday, and monthly percentages are f64
+/// computed multiply-before-divide. Instants are Unix epoch seconds (UTC);
+/// converting a logged instant to its local log day is the caller's job
+/// (see location.prayer_log_day_in_zone).
+namespace rafiq.domain
+
+@derive(std.Eq, std.Hash, Copy)
+pub enum LogPrayer {
+    Fajr,
+    Dhuhr,
+    Asr,
+    Maghrib,
+    Isha,
+}
+
+pub fn log_prayer_name(prayer: LogPrayer) -> str {
+    match prayer {
+        .Fajr => "fajr",
+        .Dhuhr => "dhuhr",
+        .Asr => "asr",
+        .Maghrib => "maghrib",
+        .Isha => "isha",
+    }
+}
+
+pub fn parse_log_prayer(text: str) -> Option<LogPrayer> {
+    match text {
+        "fajr" => Option.Some(LogPrayer.Fajr),
+        "dhuhr" => Option.Some(LogPrayer.Dhuhr),
+        "asr" => Option.Some(LogPrayer.Asr),
+        "maghrib" => Option.Some(LogPrayer.Maghrib),
+        "isha" => Option.Some(LogPrayer.Isha),
+        _ => Option.None,
+    }
+}
+
+@derive(std.Eq, std.Hash, Copy)
+pub enum LogStatus {
+    OnTime,
+    Qada,
+}
+
+pub fn log_status_name(status: LogStatus) -> str {
+    match status {
+        .OnTime => "on_time",
+        .Qada => "qada",
+    }
+}
+
+pub fn parse_log_status(text: str) -> Option<LogStatus> {
+    match text {
+        "on_time" => Option.Some(LogStatus.OnTime),
+        "qada" => Option.Some(LogStatus.Qada),
+        _ => Option.None,
+    }
+}
+
+@derive(std.Eq, Copy)
+pub struct LogEntry {
+    log_date: CivilDate,
+    prayer: LogPrayer,
+    logged_at: i64,
+    status: LogStatus,
+}
+
+/// The seven boundary instants of one local prayer day (epoch seconds).
+@derive(std.Eq, Copy)
+pub struct DayWindows {
+    fajr: i64,
+    sunrise: i64,
+    dhuhr: i64,
+    asr: i64,
+    maghrib: i64,
+    isha: i64,
+    next_fajr: i64,
+}
+
+pub enum LogError {
+    InvalidTime { name: str, text: str },
+    InvalidMonth { year: i32, month: u8 },
+    FutureMonth { year: i32, month: u8 },
+}
+
+fn fmt_year4(year: i32) -> str {
+    let text: str = "$year"
+    if year >= 0i32 {
+        match text.len() {
+            1u64 => "000$text",
+            2u64 => "00$text",
+            3u64 => "0$text",
+            _ => text.clone(),
+        }
+    } else {
+        text.clone()
+    }
+}
+
+fn fmt_month_label(year: i32, month: u8) -> str {
+    "${fmt_year4(year)}-${pad2(month.to_u64())}"
+}
+
+pub fn log_error_message(error: LogError) -> str {
+    match error {
+        .InvalidTime { name, text } => "invalid $name time '$text': malformed timestamp",
+        .InvalidMonth { year, month } => "invalid selected month: ${fmt_month_label(year, month)}",
+        .FutureMonth { year, month } => "future selected month is not available: ${fmt_month_label(year, month)}",
+    }
+}
+
+fn parse_int_part(text: str) -> Option<i64> {
+    try { Option.Some(std.num.parse_i64(text)?) } catch { Malformed { .. } => Option.None, std.Overflow { .. } => Option.None }
+}
+
+/// Parses an RFC3339 instant (`Z` or `±HH:MM` offset, optional fractional
+/// seconds) to Unix epoch seconds. None when malformed.
+pub fn parse_instant_secs(text: str) -> Option<i64> {
+    if text.len() < 20u64 { return Option.None }
+    if text.byte(4u64) != 45u8 || text.byte(7u64) != 45u8 || text.byte(10u64) != 84u8 || text.byte(13u64) != 58u8 || text.byte(16u64) != 58u8 {
+        return Option.None
+    }
+    let date_part: str = text[0u64..10u64]
+    let date: CivilDate = parse_civil_date(date_part)?
+    let hour: i64 = parse_int_part(text[11u64..13u64])?
+    let minute: i64 = parse_int_part(text[14u64..16u64])?
+    let second: i64 = parse_int_part(text[17u64..19u64])?
+    if hour < 0i64 || hour > 23i64 || minute < 0i64 || minute > 59i64 || second < 0i64 || second > 60i64 {
+        return Option.None
+    }
+    let rest: str = text[19u64..text.len()]
+    let offset: i64 = 0i64
+    let idx: u64 = 0u64
+    if rest.starts_with(".") {
+        idx = 1u64
+        loop (at: u64 = idx) {
+            if at >= rest.len() { return Option.None }
+            let byte: u8 = rest.byte(at)
+            if byte == 90u8 || byte == 43u8 || byte == 45u8 { break }
+            if byte < 48u8 || byte > 57u8 { return Option.None }
+            continue(at + 1u64)
+        }
+        idx = loop (at: u64 = idx) {
+            if at >= rest.len() { break at }
+            let byte: u8 = rest.byte(at)
+            if byte == 90u8 || byte == 43u8 || byte == 45u8 { break at }
+            continue(at + 1u64)
+        }
+    }
+    let tail: str = rest[idx..rest.len()]
+    if tail == "Z" {
+        offset = 0i64
+    } else if tail.len() == 6u64 && (tail.starts_with("+") || tail.starts_with("-")) && tail.byte(3u64) == 58u8 {
+        let sign: i64 = if tail.starts_with("-") { -1i64 } else { 1i64 }
+        let oh: i64 = parse_int_part(tail[1u64..3u64])?
+        let om: i64 = parse_int_part(tail[4u64..6u64])?
+        if oh < 0i64 || oh > 23i64 || om < 0i64 || om > 59i64 { return Option.None }
+        offset = sign * (oh * 3600i64 + om * 60i64)
+    } else {
+        return Option.None
+    }
+    Option.Some(days_from_civil(date.year, date.month, date.day) * 86400i64 + hour * 3600i64 + minute * 60i64 + second - offset)
+}
+
+fn parse_window_field(name: str, text: str) -> i64 fails { LogError } {
+    match parse_instant_secs(text) {
+        .Some(secs) => secs,
+        .None => fail LogError.InvalidTime { name: name.clone(), text: text.clone() },
+    }
+}
+
+/// Builds day windows from RFC3339 strings (baseline error naming).
+pub fn windows_from_rfc3339(fajr: str, sunrise: str, dhuhr: str, asr: str, maghrib: str, isha: str, next_fajr: str) -> DayWindows fails { LogError } {
+    DayWindows {
+        fajr: parse_window_field("fajr", fajr)?,
+        sunrise: parse_window_field("sunrise", sunrise)?,
+        dhuhr: parse_window_field("dhuhr", dhuhr)?,
+        asr: parse_window_field("asr", asr)?,
+        maghrib: parse_window_field("maghrib", maghrib)?,
+        isha: parse_window_field("isha", isha)?,
+        next_fajr: parse_window_field("next fajr", next_fajr)?,
+    }
+}
+
+/// Builds day windows from calculated prayer times plus tomorrow's Fajr.
+pub fn windows_from_times(today: PrayerTimes, tomorrow_fajr: i64) -> DayWindows {
+    DayWindows {
+        fajr: today.fajr,
+        sunrise: today.sunrise,
+        dhuhr: today.dhuhr,
+        asr: today.asr,
+        maghrib: today.maghrib,
+        isha: today.isha,
+        next_fajr: tomorrow_fajr,
+    }
+}
+
+/// On-time iff the instant falls in the prayer's half-open window.
+pub fn classify(windows: DayWindows, prayer: LogPrayer, logged_at: i64) -> LogStatus {
+    let in_window: bool = match prayer {
+        .Fajr => logged_at >= windows.fajr && logged_at < windows.sunrise,
+        .Dhuhr => logged_at >= windows.dhuhr && logged_at < windows.asr,
+        .Asr => logged_at >= windows.asr && logged_at < windows.maghrib,
+        .Maghrib => logged_at >= windows.maghrib && logged_at < windows.isha,
+        .Isha => logged_at >= windows.isha && logged_at < windows.next_fajr,
+    }
+    if in_window { LogStatus.OnTime } else { LogStatus.Qada }
+}
+
+pub fn log_entry_on_day(date: CivilDate, prayer: LogPrayer, logged_at: i64, windows: DayWindows) -> LogEntry {
+    LogEntry { log_date: date, prayer, logged_at, status: classify(windows, prayer, logged_at) }
+}
+
+pub fn count_entries_on(entries: Vec<LogEntry>, date: CivilDate) -> u64 {
+    let count: u64 = 0u64
+    for entry in entries.view_of() {
+        if entry.log_date == date { count = count + 1u64 }
+    }
+    count
+}
+
+fn complete_day_numbers(entries: Vec<LogEntry>) -> Vec<i64> {
+    let days: Vec<i64> = Vec.new()
+    let counts: Vec<u64> = Vec.new()
+    for entry in entries.view_of() {
+        let day_number: i64 = days_from_civil(entry.log_date.year, entry.log_date.month, entry.log_date.day)
+        let found: bool = loop (index: u64 = 0u64) {
+            if index >= days.len() { break false }
+            if (days.get_cloned(index) ?? 0i64) == day_number {
+                let current: u64 = counts.get_cloned(index) ?? 0u64
+                counts.replace(index, current + 1u64) ?? current
+                break true
+            }
+            continue(index + 1u64)
+        }
+        if !found {
+            days.push(day_number)
+            counts.push(1u64)
+        }
+    }
+    let complete: Vec<i64> = Vec.new()
+    for index in 0u64..days.len() {
+        if (counts.get_cloned(index) ?? 0u64) >= 5u64 {
+            complete.push(days.get_cloned(index) ?? 0i64)
+        }
+    }
+    complete.sort_by(|a, b| {
+        if a < b { std.Ordering.Less } else if a > b { std.Ordering.Greater } else { std.Ordering.Equal }
+    })
+    complete
+}
+
+@derive(std.Eq, Copy)
+pub struct Streaks {
+    current: u64,
+    best: u64,
+}
+
+/// Current streak walks back from today (or yesterday when today is not
+/// yet complete); best is the longest run of complete days.
+pub fn compute_streaks(entries: Vec<LogEntry>, today: CivilDate) -> Streaks {
+    let complete: Vec<i64> = complete_day_numbers(entries)
+    let today_number: i64 = days_from_civil(today.year, today.month, today.day)
+    let start_number: i64 = if complete.contains(today_number) { today_number } else { today_number - 1i64 }
+    let current: u64 = loop (at: i64 = start_number, count: u64 = 0u64) {
+        if !complete.contains(at) { break count }
+        continue(at - 1i64, count + 1u64)
+    }
+    let best: u64 = 0u64
+    let run: u64 = 0u64
+    let prev: i64 = 0i64
+    let have_prev: bool = false
+    for day_number in complete.clone() {
+        if have_prev && day_number == prev + 1i64 {
+            run = run + 1u64
+        } else {
+            run = 1u64
+        }
+        if run > best { best = run }
+        prev = day_number
+        have_prev = true
+    }
+    Streaks { current, best }
+}
+
+pub struct MonthlySummary {
+    days_elapsed: u64,
+    complete_days: u64,
+    completion_pct: f64,
+    on_time: u64,
+    qada: u64,
+    missed: u64,
+    on_time_pct: f64,
+    qada_pct: f64,
+    missed_pct: f64,
+}
+
+@derive(std.Eq, Copy)
+pub struct MonthWindow {
+    pub start: CivilDate,
+    pub end: CivilDate,
+}
+
+/// Inclusive window for a selected month: past months are whole, the
+/// current month ends today, future months fail.
+pub fn selected_month_window(year: i32, month: u8, today: CivilDate) -> MonthWindow fails { LogError } {
+    if month == 0u8 || month > 12u8 || !civil_is_valid(year, month, 1u8) {
+        fail LogError.InvalidMonth { year, month }
+    }
+    let start: CivilDate = CivilDate { year, month, day: 1u8 }
+    let current_start: CivilDate = CivilDate { year: today.year, month: today.month, day: 1u8 }
+    if days_from_civil(start.year, start.month, start.day) > days_from_civil(current_start.year, current_start.month, current_start.day) {
+        fail LogError.FutureMonth { year, month }
+    }
+    let next_start: CivilDate = if month == 12u8 {
+        CivilDate { year: year + 1i32, month: 1u8, day: 1u8 }
+    } else {
+        CivilDate { year, month: month + 1u8, day: 1u8 }
+    }
+    if !civil_is_valid(next_start.year, next_start.month, 1u8) {
+        fail LogError.InvalidMonth { year, month }
+    }
+    let month_end: CivilDate = date_add_days(next_start, -1i64)
+    let end: CivilDate = if start == current_start { today } else { month_end }
+    MonthWindow { start, end }
+}
+
+fn summary_for_range(entries: Vec<LogEntry>, window: MonthWindow) -> MonthlySummary {
+    let start_number: i64 = days_from_civil(window.start.year, window.start.month, window.start.day)
+    let end_number: i64 = days_from_civil(window.end.year, window.end.month, window.end.day)
+    let days_elapsed: u64 = (end_number - start_number + 1i64).to_u64()
+    let total_slots: u64 = days_elapsed * 5u64
+    let on_time: u64 = 0u64
+    let qada: u64 = 0u64
+    let in_range: Vec<LogEntry> = Vec.new()
+    for entry in entries.view_of() {
+        let day_number: i64 = days_from_civil(entry.log_date.year, entry.log_date.month, entry.log_date.day)
+        if day_number >= start_number && day_number <= end_number {
+            match entry.status {
+                .OnTime => on_time = on_time + 1u64,
+                .Qada => qada = qada + 1u64,
+            }
+            in_range.push(entry)
+        }
+    }
+    let complete_numbers: Vec<i64> = complete_day_numbers(in_range)
+    let complete_days: u64 = complete_numbers.len()
+    let logged: u64 = on_time + qada
+    let missed: u64 = if logged >= total_slots { 0u64 } else { total_slots - logged }
+    let slots_f64: f64 = total_slots.to_f64()
+    MonthlySummary {
+        days_elapsed,
+        complete_days,
+        completion_pct: complete_days.to_f64() * 100.0 / days_elapsed.to_f64(),
+        on_time,
+        qada,
+        missed,
+        on_time_pct: on_time.to_f64() * 100.0 / slots_f64,
+        qada_pct: qada.to_f64() * 100.0 / slots_f64,
+        missed_pct: missed.to_f64() * 100.0 / slots_f64,
+    }
+}
+
+/// Summary for the month containing `today` (1st through today).
+pub fn monthly_summary(entries: Vec<LogEntry>, today: CivilDate) -> MonthlySummary {
+    let window: MonthWindow = MonthWindow { start: CivilDate { year: today.year, month: today.month, day: 1u8 }, end: today }
+    summary_for_range(entries, window)
+}
+
+/// Summary for any current-or-past selected month.
+pub fn selected_month_summary(entries: Vec<LogEntry>, year: i32, month: u8, today: CivilDate) -> MonthlySummary fails { LogError } {
+    summary_for_range(entries, selected_month_window(year, month, today)?)
+}
+
+pub struct LogAnalytics {
+    streaks: Streaks,
+    month: MonthlySummary,
+}
+
+pub fn log_analytics(entries: Vec<LogEntry>, today: CivilDate) -> LogAnalytics {
+    LogAnalytics { streaks: compute_streaks(entries, today), month: monthly_summary(entries, today) }
+}

@@ -1,0 +1,126 @@
+/// Fixture-driven tests for the Umm al-Qura Hijri calendar.
+/// Expectations mirror blood/testdata/hijri.json and the Rust baseline
+/// (crates/rafiq-core/src/hijri/mod.rs), including the anchor
+/// 1447-12-10 = 2026-05-27 (a Wednesday, weekday index 3 with Sunday = 0).
+namespace rafiq.domain
+
+fn greg_or_none(year: i32, month: u8, day: u8) -> Option<GregorianDate> {
+    try { Option.Some(hijri_to_gregorian(year, month, day)?) } catch { HijriError.InvalidHijri { .. } | HijriError.InvalidMonth { .. } | HijriError.InvalidGregorian { .. } => Option.None }
+}
+
+fn hijri_or_none(year: i32, month: u8, day: u8) -> Option<HijriDate> {
+    try { Option.Some(gregorian_to_hijri(year, month, day)?) } catch { HijriError.InvalidHijri { .. } | HijriError.InvalidMonth { .. } | HijriError.InvalidGregorian { .. } => Option.None }
+}
+
+fn len_or_none(year: i32, month: u8) -> Option<u8> {
+    try { Option.Some(days_in_hijri_month(year, month)?) } catch { HijriError.InvalidHijri { .. } | HijriError.InvalidMonth { .. } | HijriError.InvalidGregorian { .. } => Option.None }
+}
+
+test "hijri anchors match the fixture" {
+    let a: HijriDate = gregorian_to_hijri(2026, 6, 16)?
+    assert a.year == 1448i32 && a.month == 1u8 && a.day == 1u8
+    let b: HijriDate = gregorian_to_hijri(2026, 6, 18)?
+    assert b.year == 1448i32 && b.month == 1u8 && b.day == 3u8
+    let c: HijriDate = gregorian_to_hijri(2026, 5, 27)?
+    assert c.year == 1447i32 && c.month == 12u8 && c.day == 10u8
+    let g: GregorianDate = hijri_to_gregorian(1447, 12, 10)?
+    assert g.year == 2026i32 && g.month == 5u8 && g.day == 27u8
+    assert g.weekday == 3u8
+    let g2: GregorianDate = hijri_to_gregorian(1448, 1, 1)?
+    assert g2.year == 2026i32 && g2.month == 6u8 && g2.day == 16u8
+    assert g2.weekday == 2u8
+}
+
+test "hijri round trips over the fixture ranges" {
+    for year in 1444i32..1451i32 {
+        for month in 1u8..13u8 {
+            for day in 1u8..31u8 {
+                let g_opt: Option<GregorianDate> = greg_or_none(year, month, day)
+                if g_opt is .Some(g) {
+                    let back: HijriDate = gregorian_to_hijri(g.year, g.month, g.day)?
+                    assert back.year == year && back.month == month && back.day == day
+                }
+            }
+        }
+    }
+    let start: CivilDate = CivilDate { year: 2022i32, month: 1u8, day: 1u8 }
+    let end: CivilDate = CivilDate { year: 2029i32, month: 12u8, day: 31u8 }
+    let total: i64 = civil_diff_days(start, end)
+    let first_fail: str = loop (offset: i64 = 0i64, fail: str = "") {
+        if offset > total { break fail }
+        let d: CivilDate = date_add_days(start, offset)
+        let h_opt: Option<HijriDate> = hijri_or_none(d.year, d.month, d.day)
+        let next_fail: str = match h_opt {
+            .Some(h) => {
+                let g_opt: Option<GregorianDate> = greg_or_none(h.year, h.month, h.day)
+                match g_opt {
+                    .Some(g) => if g.year == d.year && g.month == d.month && g.day == d.day { fail } else { "mismatch ${d.year}-${d.month}-${d.day} -> ${h.year}-${h.month}-${h.day} -> ${g.year}-${g.month}-${g.day}" },
+                    .None => "greg failed for ${h.year}-${h.month}-${h.day} from ${d.year}-${d.month}-${d.day}",
+                }
+            },
+            .None => "hijri failed for ${d.year}-${d.month}-${d.day}",
+        }
+        continue(offset + 3i64, if fail == "" { next_fail } else { fail })
+    }
+    std.test.assert_eq("first round trip failure", first_fail, "")
+}
+
+test "hijri month lengths are 29 or 30 for 1440 to 1460" {
+    for year in 1440i32..1461i32 {
+        for month in 1u8..13u8 {
+            let len: u8 = days_in_hijri_month(year, month)?
+            assert len == 29u8 || len == 30u8
+        }
+    }
+}
+
+test "hijri month grid contiguity and today marking" {
+    let today: CivilDate = CivilDate { year: 2026i32, month: 6u8, day: 18u8 }
+    let grid: MonthGrid = hijri_month_grid(1448, 1, today)?
+    assert grid.hijri_year == 1448i32 && grid.hijri_month == 1u8
+    assert grid.day_count == grid.days.len().to_u8()
+    let first: GridDay = grid.days.get_cloned(0u64) ?? GridDay { hijri_day: 0u8, gregorian_year: 0i32, gregorian_month: 1u8, gregorian_day: 1u8, weekday: 0u8, is_today: false, event_id: Option.None, event_estimated: false }
+    assert first.gregorian_year == 2026i32 && first.gregorian_month == 6u8 && first.gregorian_day == 16u8
+    assert first.weekday == 2u8
+    let marked: u64 = 0u64
+    let marked_day: u8 = 0u8
+    for day in grid.days.view_of() {
+        if day.is_today {
+            marked = marked + 1u64
+            marked_day = day.hijri_day
+        }
+        assert day.event_id.is_none()
+    }
+    assert marked == 1u64 && marked_day == 3u8
+    let next: MonthGrid = hijri_month_grid(1448, 2, today)?
+    let next_first: GridDay = next.days.get_cloned(0u64) ?? first
+    assert next_first.gregorian_year == 2026i32
+    assert next_first.gregorian_month == 7u8
+    assert next_first.gregorian_day == 15u8 || next_first.gregorian_day == 16u8
+    let jan: CivilDate = CivilDate { year: 2027i32, month: 1u8, day: 1u8 }
+    let none_grid: MonthGrid = hijri_month_grid(1448, 1, jan)?
+    let any: bool = false
+    for day in none_grid.days.view_of() {
+        if day.is_today { any = true }
+    }
+    assert !any
+    let prev: MonthGrid = hijri_month_grid(1447, 12, today)?
+    let prev_last: GridDay = prev.days.get_cloned(prev.days.len() - 1u64) ?? first
+    assert prev_last.gregorian_year == 2026i32 && prev_last.gregorian_month == 6u8 && prev_last.gregorian_day == 15u8
+}
+
+test "hijri invalid dates fail and far dates convert" {
+    assert greg_or_none(1448, 13, 1).is_none()
+    assert greg_or_none(1448, 1, 31).is_none()
+    assert greg_or_none(1448, 0, 1).is_none()
+    assert hijri_or_none(2026, 13, 1).is_none()
+    assert hijri_or_none(2026, 2, 30).is_none()
+    assert len_or_none(1448, 0).is_none()
+    assert len_or_none(1448, 13).is_none()
+    let far_h: HijriDate = gregorian_to_hijri(2200, 1, 1)?
+    assert far_h.year > 1600i32
+    let far_g: GregorianDate = hijri_to_gregorian(1500, 1, 1)?
+    assert far_g.year > 2000i32 && far_g.year < 2100i32
+    let back: HijriDate = gregorian_to_hijri(far_g.year, far_g.month, far_g.day)?
+    assert back.year == 1500i32 && back.month == 1u8 && back.day == 1u8
+}

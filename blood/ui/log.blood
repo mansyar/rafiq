@@ -1,0 +1,238 @@
+namespace rafiq.ui.log
+
+// Prayer log screen (P7.T1): today's five prayers with on-time/qada
+// controls (missed is the derived unlogged state, mirroring the domain
+// baseline), streaks, and daily/weekly/monthly progress. Day boundaries
+// follow the effective timezone: the caller passes the local date for
+// the injected clock instant at the shell's UTC offset.
+//
+// Pure transitions operate on plain entry lists; persistence helpers at
+// the bottom are the composition-root seam (`needs { sql.Db }`), so
+// `apply_msg` stays pure and handle-free.
+
+pub struct PrayerRowVm {
+    pub prayer: rafiq.domain.LogPrayer,
+    pub name: str,
+    pub title: str,
+    pub status_text: str,
+    pub logged: bool,
+    pub clock_text: str,
+}
+
+pub struct WeeklySummary {
+    pub complete_days: u64,
+    pub logged: u64,
+    pub total: u64,
+    pub on_time: u64,
+    pub qada: u64,
+    pub missed: u64,
+}
+
+pub struct LogVm {
+    pub date_line: str,
+    pub rows: Vec<PrayerRowVm>,
+    pub is_empty: bool,
+    pub streak_current: u64,
+    pub streak_best: u64,
+    pub today_logged: u64,
+    pub weekly: WeeklySummary,
+    pub month: rafiq.domain.MonthlySummary,
+}
+
+/// The local calendar date an instant falls on at `utc_offset_secs`.
+/// This is the timezone-boundary rule for the log screen.
+pub fn day_boundary_date(instant_secs: i64, utc_offset_secs: i64) -> rafiq.domain.CivilDate {
+    rafiq.domain.local_date_at_offset(instant_secs, utc_offset_secs)
+}
+
+pub fn entry_for(entries: Vec<rafiq.domain.LogEntry>, date: rafiq.domain.CivilDate, prayer: rafiq.domain.LogPrayer) -> Option<rafiq.domain.LogEntry> {
+    for entry in entries.view_of() {
+        if entry.log_date == date && entry.prayer == prayer { return Option.Some(entry) }
+    }
+    Option.None
+}
+
+fn without_entry(entries: Vec<rafiq.domain.LogEntry>, date: rafiq.domain.CivilDate, prayer: rafiq.domain.LogPrayer) -> Vec<rafiq.domain.LogEntry> {
+    let out: Vec<rafiq.domain.LogEntry> = Vec.new()
+    for entry in entries.view_of() {
+        if !(entry.log_date == date && entry.prayer == prayer) { out.push(entry) }
+    }
+    out
+}
+
+/// Log `prayer` now: classified on-time inside its half-open window,
+/// qada outside it. Re-logging the same day replaces the old entry.
+pub fn apply_log_now(entries: Vec<rafiq.domain.LogEntry>, date: rafiq.domain.CivilDate, windows: rafiq.domain.DayWindows, prayer: rafiq.domain.LogPrayer, logged_at: i64) -> Vec<rafiq.domain.LogEntry> {
+    let out: Vec<rafiq.domain.LogEntry> = without_entry(entries, date, prayer)
+    out.push(rafiq.domain.log_entry_on_day(date, prayer, logged_at, windows))
+    out
+}
+
+/// Change the status of today's `prayer` entry, keeping its original
+/// logged instant when one exists.
+pub fn apply_set_status(entries: Vec<rafiq.domain.LogEntry>, date: rafiq.domain.CivilDate, prayer: rafiq.domain.LogPrayer, status: rafiq.domain.LogStatus, logged_at: i64) -> Vec<rafiq.domain.LogEntry> {
+    let existing: Option<rafiq.domain.LogEntry> = entry_for(entries.clone(), date, prayer)
+    let stamp: i64 = match existing {
+        Option.Some(e) => e.logged_at,
+        Option.None => logged_at,
+    }
+    let out: Vec<rafiq.domain.LogEntry> = without_entry(entries, date, prayer)
+    out.push(rafiq.domain.LogEntry { log_date: date, prayer, logged_at: stamp, status })
+    out
+}
+
+pub fn apply_remove(entries: Vec<rafiq.domain.LogEntry>, date: rafiq.domain.CivilDate, prayer: rafiq.domain.LogPrayer) -> Vec<rafiq.domain.LogEntry> {
+    without_entry(entries, date, prayer)
+}
+
+/// Palette/shell mask for one local day, recomputed from entries.
+pub fn today_mask(entries: Vec<rafiq.domain.LogEntry>, date: rafiq.domain.CivilDate) -> u64 {
+    let mask: u64 = 0u64
+    for entry in entries.view_of() {
+        if entry.log_date == date { mask = mask | rafiq.ui.palette.prayer_bit(entry.prayer) }
+    }
+    mask
+}
+
+pub fn is_complete_day(entries: Vec<rafiq.domain.LogEntry>, date: rafiq.domain.CivilDate) -> bool {
+    rafiq.domain.count_entries_on(entries, date) >= 5u64
+}
+
+/// Seven-day window ending `today` (inclusive): complete days, logged
+/// count out of 35 slots, and the on-time/qada/missed split.
+pub fn weekly_summary(entries: Vec<rafiq.domain.LogEntry>, today: rafiq.domain.CivilDate) -> WeeklySummary {
+    let start: rafiq.domain.CivilDate = rafiq.domain.date_add_days(today, -6i64)
+    let logged: u64 = 0u64
+    let on_time: u64 = 0u64
+    let qada: u64 = 0u64
+    for entry in entries.view_of() {
+        let n: i64 = rafiq.domain.days_from_civil(entry.log_date.year, entry.log_date.month, entry.log_date.day)
+        let lo: i64 = rafiq.domain.days_from_civil(start.year, start.month, start.day)
+        let hi: i64 = rafiq.domain.days_from_civil(today.year, today.month, today.day)
+        if n >= lo && n <= hi {
+            logged = logged + 1u64
+            match entry.status {
+                rafiq.domain.LogStatus.OnTime => { on_time = on_time + 1u64 }
+                rafiq.domain.LogStatus.Qada => { qada = qada + 1u64 }
+            }
+        }
+    }
+    let complete_days: u64 = 0u64
+    let step: i64 = 0i64
+    loop {
+        if step > 6i64 { break complete_days }
+        let d: rafiq.domain.CivilDate = rafiq.domain.date_add_days(start, step)
+        if is_complete_day(entries, d) { complete_days = complete_days + 1u64 }
+        step = step + 1i64
+    }
+    let total: u64 = 35u64
+    let missed: u64 = if logged >= total { 0u64 } else { total - logged }
+    WeeklySummary { complete_days, logged, total, on_time, qada, missed }
+}
+
+fn status_text(c: rafiq.ui.i18n.Catalog, entry: Option<rafiq.domain.LogEntry>) -> str {
+    match entry {
+        Option.None => c.log_status_missed.clone(),
+        Option.Some(e) => match e.status {
+            rafiq.domain.LogStatus.OnTime => c.log_status_on_time.clone(),
+            rafiq.domain.LogStatus.Qada => c.log_status_qada.clone(),
+        },
+    }
+}
+
+pub fn build_vm(c: rafiq.ui.i18n.Catalog, entries: Vec<rafiq.domain.LogEntry>, today: rafiq.domain.CivilDate, utc_offset_secs: i64) -> LogVm {
+    let rows: Vec<PrayerRowVm> = Vec.new()
+    for prayer in rafiq.ui.palette.all_prayers().view_of() {
+        let entry: Option<rafiq.domain.LogEntry> = entry_for(entries, today, prayer)
+        let clock_text: str = match entry {
+            Option.Some(e) => rafiq.ui.today_controller.format_clock(e.logged_at, utc_offset_secs),
+            Option.None => "",
+        }
+        rows.push(PrayerRowVm {
+            prayer,
+            name: rafiq.domain.log_prayer_name(prayer),
+            title: rafiq.ui.i18n.prayer_name(c, prayer),
+            status_text: status_text(c, entry),
+            logged: entry.is_some(),
+            clock_text,
+        })
+    }
+    let streaks: rafiq.domain.Streaks = rafiq.domain.compute_streaks(entries.clone(), today)
+    LogVm {
+        date_line: rafiq.domain.format_civil_date(today),
+        rows,
+        is_empty: entries.is_empty(),
+        streak_current: streaks.current,
+        streak_best: streaks.best,
+        today_logged: rafiq.domain.count_entries_on(entries.clone(), today),
+        weekly: weekly_summary(entries.clone(), today),
+        month: rafiq.domain.monthly_summary(entries.clone(), today),
+    }
+}
+
+pub fn draw(
+    mut v: ui.View<rafiq.ui.shell.Msg>,
+    c: rafiq.ui.i18n.Catalog,
+    vm: LogVm,
+    body_st: ui.StyleId,
+    muted_st: ui.StyleId,
+    primary_st: ui.StyleId,
+    idle_st: ui.StyleId,
+    active_st: ui.StyleId,
+) {
+    v.text("log_date_line", vm.date_line.clone(), muted_st)
+    if vm.is_empty {
+        v.text("log_empty", c.log_empty.clone(), body_st)
+    }
+    for row in vm.rows.view_of() {
+        let prayer: rafiq.domain.LogPrayer = row.prayer
+        let name: str = row.name.clone()
+        let st: ui.StyleId = if row.logged { active_st } else { idle_st }
+        let label: str = if row.logged {
+            "${row.title}: ${row.status_text} ${row.clock_text}"
+        } else {
+            rafiq.ui.i18n.log_prayer_label(c, prayer)
+        }
+        v.button_box("log_${name}", label, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 34.0 }, st, rafiq.ui.shell.Msg.LogPrayer(prayer))
+        rafiq.ui.a11y.mark_selected(mut v, row.logged)
+        if row.logged {
+            v.row("log_row_status_${name}", ui.Box { gap: 8.0 }, |mut v| {
+                v.button_styled("log_on_time_${name}", c.log_set_on_time.clone(), idle_st, rafiq.ui.shell.Msg.LogSetStatus { prayer, status: rafiq.domain.LogStatus.OnTime })
+                v.button_styled("log_qada_${name}", c.log_set_qada.clone(), idle_st, rafiq.ui.shell.Msg.LogSetStatus { prayer, status: rafiq.domain.LogStatus.Qada })
+                v.button_styled("log_remove_${name}", c.log_remove.clone(), idle_st, rafiq.ui.shell.Msg.LogRemove(prayer))
+            })
+        }
+    }
+    v.text("log_streak_current", "${c.log_streak_current}: ${vm.streak_current}", body_st)
+    v.text("log_streak_best", "${c.log_streak_best}: ${vm.streak_best}", body_st)
+    v.text("log_today_progress", "${c.log_today_progress}: ${vm.today_logged}/5", body_st)
+    v.text("log_weekly_progress", "${c.log_weekly_progress}: ${vm.weekly.logged}/${vm.weekly.total} (${vm.weekly.complete_days} ${c.log_complete_days})", body_st)
+    let pct: str = "${vm.month.completion_pct.to_i64()}%"
+    v.text("log_monthly_progress", "${c.log_monthly_progress}: ${vm.month.complete_days}/${vm.month.days_elapsed} ($pct)", body_st)
+    v.text("log_monthly_split", "${c.log_status_on_time}: ${vm.month.on_time} · ${c.log_status_qada}: ${vm.month.qada} · ${c.log_status_missed}: ${vm.month.missed}", muted_st)
+}
+
+// --- Persistence seam (composition root provides `sql.Db`) ---
+
+pub fn load_entries() -> Vec<rafiq.domain.LogEntry> needs { sql.Db } fails { rafiq.store.StoreError } {
+    rafiq.store.log_entries()?
+}
+
+pub fn add_entry(entry: rafiq.domain.LogEntry) -> i64 needs { sql.Db } fails { rafiq.store.StoreError } {
+    rafiq.store.add_log_entry(entry)?
+}
+
+/// Replace today's entry for one prayer: delete any stored row for the
+/// date/prayer, then insert the new one.
+pub fn replace_entry(entry: rafiq.domain.LogEntry) -> i64 needs { sql.Db } fails { rafiq.store.StoreError } {
+    delete_entry(entry.log_date, entry.prayer)?
+    rafiq.store.add_log_entry(entry)?
+}
+
+pub fn delete_entry(date: rafiq.domain.CivilDate, prayer: rafiq.domain.LogPrayer) -> () needs { sql.Db } fails { rafiq.store.StoreError } {
+    let _deleted: i64 = rafiq.store.exec_mapped(
+        "DELETE FROM prayer_log WHERE log_date = ? AND prayer = ?",
+        [sql.text(rafiq.domain.format_civil_date(date)), sql.text(rafiq.domain.log_prayer_name(prayer))],
+    )?
+    ()
+}

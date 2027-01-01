@@ -1,0 +1,324 @@
+namespace rafiq.platform;
+
+// Phase 9 updater tests (P9.T4, FR-19): semver, manifest validation
+// (HTTPS + SHA-256 shape), the pure state machine, check/download/
+// stage/apply flows against Fetcher.Fake and a temp directory. No
+// network, no self-replacement: apply runs on sentinel temp files.
+
+fn updater_test_bytes(text: str) -> Vec<u8> {
+    let bytes: Vec<u8> = Vec.new()
+    for byte in std.bytes.of_str(text) {
+        bytes.push(byte)
+    }
+    bytes
+}
+
+fn updater_test_manifest(version: str, url: str, sha256: str) -> UpdateManifest {
+    UpdateManifest { version: version.clone(), url: url.clone(), sha256: sha256.clone(), notes: "release notes" }
+}
+
+fn updater_error_tag(error: FetchError) -> str {
+    match error {
+        .Http { status } => "http-$status",
+        .Transport { .. } => "transport",
+        .Malformed { .. } => "malformed",
+        .ConsentRequired => "consent",
+        .ChecksumMismatch { .. } => "checksum",
+    }
+}
+
+fn updater_check_tag(result: Result<(UpdaterStatus, UpdateManifest), FetchError>) -> str {
+    match result {
+        .Ok(pair) => {
+            match pair.0.state {
+                .Available => "available",
+                .UpToDate => "up-to-date",
+                _ => "other-state",
+            }
+        }
+        .Err(error) => updater_error_tag(error),
+    }
+}
+
+fn updater_outcome_tag(result: Result<UpdaterOutcome, FetchError>) -> str {
+    match result {
+        .Ok(outcome) => {
+            match outcome.status.state {
+                .Staged => "staged",
+                .ApplyPendingOnRestart => "apply-pending",
+                .Idle => "idle",
+                _ => "other-state",
+            }
+        }
+        .Err(error) => updater_error_tag(error),
+    }
+}
+
+fn updater_expect_outcome(result: Result<UpdaterOutcome, FetchError>) -> UpdaterOutcome {
+    match result {
+        .Ok(outcome) => outcome.clone(),
+        .Err(_) => UpdaterOutcome { status: updater_status_new(.Error, "expected ok"), staged_path: "" },
+    }
+}
+
+test "semver parse compare and newer checks" {
+    match parse_semver("1.2.3") {
+        .Some(version) => assert version.major == 1u64 && version.minor == 2u64 && version.patch == 3u64,
+        .None => assert false,
+    }
+    match parse_semver("1.2") {
+        .Some(_) => assert false,
+        .None => {}
+    }
+    match parse_semver("1.2.3.4") {
+        .Some(_) => assert false,
+        .None => {}
+    }
+    match parse_semver("a.b.c") {
+        .Some(_) => assert false,
+        .None => {}
+    }
+    match parse_semver("-1.0.0") {
+        .Some(_) => assert false,
+        .None => {}
+    }
+    assert updater_is_newer("1.2.0", "1.1.9")
+    assert updater_is_newer("2.0.0", "1.9.9")
+    assert updater_is_newer("1.0.1", "1.0.0")
+    assert !updater_is_newer("1.0.0", "1.0.0")
+    assert !updater_is_newer("0.9.9", "1.0.0")
+    assert !updater_is_newer("junk", "1.0.0")
+    assert !updater_is_newer("1.2.0", "junk")
+}
+
+test "sha256 hex matches the known empty digest" {
+    let empty_bytes: Vec<u8> = Vec.new()
+    assert updater_sha256_hex(empty_bytes.clone()) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    assert updater_sha256_hex(updater_test_bytes("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+}
+
+test "manifest validation requires semver https url and 64 hex sha256" {
+    let good_sha: str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    assert updater_validate_manifest(updater_test_manifest("1.2.0", "https://example.com/rafiq.exe", good_sha.clone())) == ""
+    assert updater_validate_manifest(updater_test_manifest("1.2.0", "http://example.com/rafiq.exe", good_sha.clone())) == "manifest url must be https"
+    assert updater_validate_manifest(updater_test_manifest("1.2.0", "ftp://example.com/rafiq.exe", good_sha.clone())) != ""
+    assert updater_validate_manifest(updater_test_manifest("1.2", "https://example.com/rafiq.exe", good_sha.clone())) != ""
+    assert updater_validate_manifest(updater_test_manifest("1.2.0", "https://example.com/rafiq.exe", "abc")) != ""
+    assert updater_validate_manifest(updater_test_manifest("1.2.0", "https://example.com/rafiq.exe", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")) != ""
+}
+
+test "updater state machine walks the happy path and refuses improvisation" {
+    let s0: UpdaterStatus = updater_status_new(.Idle, "")
+    let s1: UpdaterStatus = updater_advance(s0.clone(), .CheckStarted)
+    assert s1.state == .Checking
+    let s2: UpdaterStatus = updater_advance(s1.clone(), .CheckFoundNewer)
+    assert s2.state == .Available
+    let s3: UpdaterStatus = updater_advance(s2.clone(), .DownloadStarted)
+    assert s3.state == .Downloading
+    let s4: UpdaterStatus = updater_advance(s3.clone(), .DownloadFinished)
+    assert s4.state == .Verifying
+    let s5: UpdaterStatus = updater_advance(s4.clone(), .VerifyPassed)
+    assert s5.state == .Staged
+    assert s5.progress_percent == 100u64
+    let s6: UpdaterStatus = updater_advance(s5.clone(), .ApplyPrepared)
+    assert s6.state == .ApplyPendingOnRestart
+    let failed: UpdaterStatus = updater_advance(s3.clone(), .Failed)
+    assert failed.state == .Error
+    let refused: UpdaterStatus = updater_advance(s0.clone(), .DownloadStarted)
+    assert refused.state == .Error
+    let verify_failed: UpdaterStatus = updater_advance(s4.clone(), .VerifyFailed)
+    assert verify_failed.state == .Error
+}
+
+test "updater check compares versions through the fake fetcher" {
+    provide { Fetcher.Fake } {
+        let url: str = "https://example.com/rafiq/manifest.json"
+        let sha: str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        FetcherCtrl.set_text(url.clone(), "{\"version\":\"1.2.0\",\"url\":\"https://example.com/rafiq.exe\",\"sha256\":\"$sha\",\"notes\":\"fixes\"}".clone())
+        assert updater_check_tag(updater_check(url.clone(), "1.0.0")) == "available"
+        assert updater_check_tag(updater_check(url.clone(), "1.2.0")) == "up-to-date"
+        assert updater_check_tag(updater_check(url.clone(), "2.0.0")) == "up-to-date"
+        assert FetcherCtrl.request_count() == 3u64
+        assert FetcherCtrl.requested_urls()[0u64] == url
+    }
+}
+
+test "updater check aborts typed on transport http and malformed manifest" {
+    provide { Fetcher.Fake } {
+        let url: str = "https://example.com/rafiq/manifest.json"
+        assert updater_check_tag(updater_check(url.clone(), "1.0.0")) == "transport"
+        FetcherCtrl.set_error(url.clone(), .Http { status: 503u16 })
+        assert updater_check_tag(updater_check(url.clone(), "1.0.0")) == "http-503"
+        FetcherCtrl.clear_routes()
+        FetcherCtrl.set_text(url.clone(), "not json at all")
+        assert updater_check_tag(updater_check(url.clone(), "1.0.0")) == "malformed"
+        FetcherCtrl.clear_routes()
+        FetcherCtrl.set_text(url.clone(), "{\"version\":\"9.9\",\"url\":\"https://example.com/x.exe\",\"sha256\":\"abc\",\"notes\":\"\"}")
+        assert updater_check_tag(updater_check(url.clone(), "1.0.0")) == "malformed"
+    }
+}
+
+test "updater check refuses plain http manifest url without fetching" {
+    provide { Fetcher.Fake } {
+        let url: str = "http://example.com/rafiq/manifest.json"
+        FetcherCtrl.set_text(url.clone(), "{\"version\":\"9.9.9\",\"url\":\"https://example.com/x.exe\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"notes\":\"\"}")
+        assert updater_check_tag(updater_check(url.clone(), "1.0.0")) == "malformed"
+        assert FetcherCtrl.request_count() == 0u64
+    }
+}
+
+test "download and stage verifies checksum then renames into place" {
+    provide { Fetcher.Fake, std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-updater-stage")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let dest_dir: str = std.r#test.TempDir.path(dir)
+        let payload: Vec<u8> = updater_test_bytes("fake-exe-bytes")
+        let manifest: UpdateManifest = updater_test_manifest("1.2.0", "https://example.com/rafiq-update.exe", updater_sha256_hex(payload.clone()))
+        FetcherCtrl.set_bytes("https://example.com/rafiq-update.exe", payload.clone())
+        let outcome: UpdaterOutcome = updater_expect_outcome(updater_download_and_stage(manifest.clone(), dest_dir.clone(), true))
+        assert outcome.status.state == .Staged
+        assert outcome.status.progress_percent == 100u64
+        let expected_path: str = std.path.join(dest_dir.clone(), "rafiq-update-1.2.0.exe")
+        assert outcome.staged_path == expected_path
+        assert std.sys.Fs.exists(expected_path.clone())?
+        assert std.sys.Fs.read_text(expected_path.clone())? == "fake-exe-bytes"
+        assert !std.sys.Fs.exists("$expected_path.part".clone())?
+    }
+}
+
+test "download without consent stages nothing and never fetches" {
+    provide { Fetcher.Fake, std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-updater-consent")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let dest_dir: str = std.r#test.TempDir.path(dir)
+        let payload: Vec<u8> = updater_test_bytes("fake-exe-bytes")
+        let manifest: UpdateManifest = updater_test_manifest("1.2.0", "https://example.com/rafiq-update.exe", updater_sha256_hex(payload.clone()))
+        FetcherCtrl.set_bytes("https://example.com/rafiq-update.exe", payload.clone())
+        assert updater_outcome_tag(updater_download_and_stage(manifest.clone(), dest_dir.clone(), false)) == "consent"
+        assert FetcherCtrl.request_count() == 0u64
+        assert !std.sys.Fs.exists(std.path.join(dest_dir.clone(), "rafiq-update-1.2.0.exe"))?
+    }
+}
+
+test "download checksum mismatch aborts and removes the part file" {
+    provide { Fetcher.Fake, std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-updater-checksum")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let dest_dir: str = std.r#test.TempDir.path(dir)
+        let payload: Vec<u8> = updater_test_bytes("fake-exe-bytes")
+        let wrong_sha: str = updater_sha256_hex(updater_test_bytes("someone-elses-bytes"))
+        let manifest: UpdateManifest = updater_test_manifest("1.2.0", "https://example.com/rafiq-update.exe", wrong_sha.clone())
+        FetcherCtrl.set_bytes("https://example.com/rafiq-update.exe", payload.clone())
+        assert updater_outcome_tag(updater_download_and_stage(manifest.clone(), dest_dir.clone(), true)) == "checksum"
+        let final_path: str = std.path.join(dest_dir.clone(), "rafiq-update-1.2.0.exe")
+        assert !std.sys.Fs.exists(final_path.clone())?
+        assert !std.sys.Fs.exists("$final_path.part".clone())?
+    }
+}
+
+test "download aborts typed on http failure and leaves no files" {
+    provide { Fetcher.Fake, std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-updater-http")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let dest_dir: str = std.r#test.TempDir.path(dir)
+        let manifest: UpdateManifest = updater_test_manifest("1.2.0", "https://example.com/rafiq-update.exe", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        FetcherCtrl.set_error("https://example.com/rafiq-update.exe", .Http { status: 404u16 })
+        assert updater_outcome_tag(updater_download_and_stage(manifest.clone(), dest_dir.clone(), true)) == "http-404"
+        assert !std.sys.Fs.exists(std.path.join(dest_dir.clone(), "rafiq-update-1.2.0.exe"))?
+    }
+}
+
+test "prepare and apply on restart swap sentinel exe contents safely" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-updater-apply")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let dir_path: str = std.r#test.TempDir.path(dir)
+        let staged: str = std.path.join(dir_path.clone(), "rafiq-update-1.2.0.exe")
+        let target: str = std.path.join(dir_path.clone(), "rafiq.exe")
+        std.sys.Fs.write(staged.clone(), updater_test_bytes("new-exe-bytes"))?
+        std.sys.Fs.write(target.clone(), updater_test_bytes("old-exe-bytes"))?
+        assert updater_pending_path(target.clone()) == "$target.pending".clone()
+        let prepared: UpdaterOutcome = updater_expect_outcome(updater_prepare_apply(staged.clone(), target.clone()))
+        assert prepared.status.state == .ApplyPendingOnRestart
+        assert std.sys.Fs.read_text(target.clone())? == "old-exe-bytes"
+        assert std.sys.Fs.exists(updater_pending_path(target.clone()))?
+        let applied: UpdaterOutcome = updater_expect_outcome(updater_apply_pending(target.clone()))
+        assert applied.status.state == .Staged
+        assert std.sys.Fs.read_text(target.clone())? == "new-exe-bytes"
+        assert !std.sys.Fs.exists(updater_pending_path(target.clone()))?
+        let again: UpdaterOutcome = updater_expect_outcome(updater_apply_pending(target.clone()))
+        assert again.status.state == .Idle
+        assert again.staged_path == ""
+        assert std.sys.Fs.read_text(target.clone())? == "new-exe-bytes"
+    }
+}
+
+test "deferred apply helper script moves pending over target and relaunches" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-updater-helper")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let dir_path: str = std.r#test.TempDir.path(dir)
+        let target: str = std.path.join(dir_path.clone(), "rafiq.exe")
+        assert !updater_pending_exists(target.clone())
+        std.sys.Fs.write(target.clone(), updater_test_bytes("old-exe-bytes"))?
+        std.sys.Fs.write(updater_pending_path(target.clone()), updater_test_bytes("new-exe-bytes"))?
+        assert updater_pending_exists(target.clone())
+        let script: str = updater_apply_helper_script(target.clone())
+        assert script.contains("move /y")
+        assert script.contains(updater_pending_path(target.clone()))
+        assert script.contains(target.clone())
+        assert script.contains("start")
+        assert script.contains("del")
+        // R2.T1 (N1/N10): on give-up the helper must write the
+        // failure marker next to the target, then delete itself;
+        // the moved branch must exit before it can fall into the
+        // failure block.
+        let marker: str = updater_apply_failure_marker_path(target.clone())
+        assert marker == "$target.apply-failed".clone()
+        assert script.contains(":failed")
+        assert script.contains("echo apply-failed>\"$marker\"".clone())
+        assert script.contains("exit /b 0")
+        assert !script.contains("goto finish")
+    }
+}
+
+test "startup action decision: pending plus marker opens normally (N1)" {
+    assert updater_startup_action(false, false) == .None
+    assert updater_startup_action(false, true) == .None
+    assert updater_startup_action(true, false) == .ApplyViaHelper
+    assert updater_startup_action(true, true) == .PreviouslyFailed
+}
+
+test "prepare apply clears a stale failure marker so retry re-arms (N1)" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-updater-marker")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let dir_path: str = std.r#test.TempDir.path(dir)
+        let staged: str = std.path.join(dir_path.clone(), "rafiq-update-1.3.0.exe")
+        let target: str = std.path.join(dir_path.clone(), "rafiq.exe")
+        let marker: str = updater_apply_failure_marker_path(target.clone())
+        std.sys.Fs.write(target.clone(), updater_test_bytes("old-exe-bytes"))?
+        std.sys.Fs.write(marker.clone(), updater_test_bytes("apply-failed"))?
+        assert updater_apply_failure_marker_exists(target.clone())
+        std.sys.Fs.write(staged.clone(), updater_test_bytes("new-exe-bytes"))?
+        let prepared: UpdaterOutcome = updater_expect_outcome(updater_prepare_apply(staged.clone(), target.clone()))
+        assert prepared.status.state == .ApplyPendingOnRestart
+        assert updater_pending_exists(target.clone())
+        assert !updater_apply_failure_marker_exists(target.clone())
+        assert updater_startup_action(true, updater_apply_failure_marker_exists(target.clone())) == .ApplyViaHelper
+    }
+}
+
+test "prepare apply abort leaves target untouched when staged file is missing" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-updater-abort")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let dir_path: str = std.r#test.TempDir.path(dir)
+        let staged: str = std.path.join(dir_path.clone(), "rafiq-update-9.9.9.exe")
+        let target: str = std.path.join(dir_path.clone(), "rafiq.exe")
+        std.sys.Fs.write(target.clone(), updater_test_bytes("old-exe-bytes"))?
+        assert updater_outcome_tag(updater_prepare_apply(staged.clone(), target.clone())) == "transport"
+        assert std.sys.Fs.read_text(target.clone())? == "old-exe-bytes"
+        assert !std.sys.Fs.exists(updater_pending_path(target.clone()))?
+    }
+}

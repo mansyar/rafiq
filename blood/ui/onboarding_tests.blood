@@ -1,0 +1,169 @@
+namespace rafiq.ui.onboarding_tests
+
+// Onboarding cases (P5.T4, AC-9): full flow EN/ID, skip defaults, manual
+// coordinate validation, method explanations, summary, re-run from
+// Settings, and persistence through the store on a temp database.
+
+fn content_key(id: str) -> ui.Id {
+    ui.key("root").child("main").child("content").child(id)
+}
+
+fn draft_with(lat: str, lng: str) -> rafiq.ui.onboarding.Draft {
+    rafiq.ui.onboarding.Draft {
+        language: "en",
+        city_id: "",
+        city_label: "",
+        manual_lat: lat.clone(),
+        manual_lng: lng.clone(),
+        method_code: "muslim_world_league",
+    }
+}
+
+test "manual coordinates are optional but must be valid pairs" {
+    assert rafiq.ui.onboarding.manual_valid(draft_with("", ""))
+    assert !rafiq.ui.onboarding.manual_valid(draft_with("-6.2", ""))
+    assert !rafiq.ui.onboarding.manual_valid(draft_with("", "106.8"))
+    assert !rafiq.ui.onboarding.manual_valid(draft_with("abc", "106.8"))
+    assert !rafiq.ui.onboarding.manual_valid(draft_with("91", "106.8"))
+    assert !rafiq.ui.onboarding.manual_valid(draft_with("-6.2", "181"))
+    assert rafiq.ui.onboarding.manual_valid(draft_with("-6.2", "106.8"))
+    match rafiq.ui.onboarding.manual_coords(draft_with("-6.2", "106.8")) {
+        Option.Some((lat, lng)) => {
+            assert lat == -6.2
+            assert lng == 106.8
+        }
+        Option.None => assert false,
+    }
+}
+
+test "draft folds into sanitized settings with method fallback" {
+    let draft: rafiq.ui.onboarding.Draft = rafiq.ui.onboarding.Draft {
+        language: "id",
+        city_id: "",
+        city_label: "",
+        manual_lat: "",
+        manual_lng: "",
+        method_code: "umm_al_qura",
+    }
+    let settings: rafiq.domain.AppSettings = rafiq.ui.onboarding.settings_from_draft(rafiq.domain.default_settings(), draft)
+    assert settings.language == "id"
+    assert settings.method == rafiq.domain.CalcMethod.UmmAlQura
+    let fallback: rafiq.ui.onboarding.Draft = rafiq.ui.onboarding.Draft {
+        language: "fr",
+        city_id: "",
+        city_label: "",
+        manual_lat: "",
+        manual_lng: "",
+        method_code: "nonsense",
+    }
+    let settings2: rafiq.domain.AppSettings = rafiq.ui.onboarding.settings_from_draft(rafiq.domain.default_settings(), fallback)
+    assert settings2.language == "en"
+    assert settings2.method == rafiq.domain.CalcMethod.MuslimWorldLeague
+}
+
+test "method explanations name the default and umm al-qura" {
+    let c_en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    assert rafiq.ui.onboarding.method_explanation(c_en.clone(), "umm_al_qura") == c_en.onboarding_method_umm
+    assert rafiq.ui.onboarding.method_explanation(c_en.clone(), "muslim_world_league") == c_en.onboarding_method_mwl
+    assert rafiq.ui.onboarding.method_explanation(c_en, "isna") == c_en.onboarding_method_mwl
+}
+
+test "onboarding settings and city persist on a temp database" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-onboarding-persist")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}) } {
+            rafiq.store.initialize_schema()?
+            let draft: rafiq.ui.onboarding.Draft = rafiq.ui.onboarding.Draft {
+                language: "id",
+                city_id: "jakarta",
+                city_label: "Jakarta, Indonesia",
+                manual_lat: "-6.2088",
+                manual_lng: "106.8456",
+                method_code: "umm_al_qura",
+            }
+            let settings: rafiq.domain.AppSettings = rafiq.ui.onboarding.settings_from_draft(rafiq.domain.default_settings(), draft)
+            let city: rafiq.domain.City = rafiq.domain.City {
+                id: "jakarta",
+                name: "Jakarta",
+                country: "Indonesia",
+                country_code: "ID",
+                latitude: -6.2088,
+                longitude: 106.8456,
+                timezone: "Asia/Jakarta",
+            }
+            let saved: rafiq.domain.AppSettings = rafiq.ui.onboarding.persist(settings, Option.Some(city))?
+            assert saved.language == "id"
+            assert saved.method == rafiq.domain.CalcMethod.UmmAlQura
+            let loaded: rafiq.domain.AppSettings = rafiq.store.load_settings()?
+            assert loaded.language == "id"
+            assert loaded.method == rafiq.domain.CalcMethod.UmmAlQura
+            match rafiq.store.load_saved_city()? {
+                Option.Some(saved_city) => assert saved_city.name == "Jakarta",
+                Option.None => assert false,
+            }
+        }
+    }
+}
+
+test "full onboarding flow validates coordinates and finishes" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert h.app.screen == rafiq.ui.shell.Screen.Onboarding
+    assert rafiq.ui.harness.node_exists(h, content_key("onboarding_header").child("onboarding_skip"))
+    // Welcome -> language.
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_footer").child("onboarding_next"))
+    assert h.app.ob_step == 1u64
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_locales").child("locale_id"))
+    assert h.app.locale == rafiq.ui.i18n.Locale.Id
+    // Language -> location.
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_footer").child("onboarding_next"))
+    assert h.app.ob_step == 2u64
+    // Invalid manual coordinates block progress.
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.OnboardingManualLat("abc"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.OnboardingManualLng("106.8"))
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_footer").child("onboarding_next"))
+    assert h.app.ob_step == 2u64
+    assert h.app.ob_error == "invalid"
+    assert rafiq.ui.harness.node_exists(h, content_key("onboarding_error"))
+    // Valid coordinates unblock; pick Umm al-Qura; summary; finish.
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.OnboardingManualLat("-6.2"))
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_footer").child("onboarding_next"))
+    assert h.app.ob_step == 3u64
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_methods").child("onboarding_method_umm"))
+    assert h.app.ob_method == "umm_al_qura"
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_footer").child("onboarding_next"))
+    assert h.app.ob_step == 4u64
+    assert rafiq.ui.harness.node_exists(h, content_key("onboarding_summary_method"))
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_footer").child("onboarding_finish"))
+    assert h.app.onboarded
+    assert h.app.screen == rafiq.ui.shell.Screen.Today
+    assert h.app.settings.language == "id"
+    assert h.app.settings.method == rafiq.domain.CalcMethod.UmmAlQura
+    assert h.app.loc_label.contains("-6.2")
+}
+
+test "skipping onboarding applies language and mw-l defaults" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
+    rafiq.ui.harness.activate(mut h, content_key("onboarding_header").child("onboarding_skip"))
+    assert h.app.onboarded
+    assert h.app.screen == rafiq.ui.shell.Screen.Today
+    assert h.app.settings.language == "id"
+    assert h.app.settings.method == rafiq.domain.CalcMethod.MuslimWorldLeague
+    assert h.app.loc_label == rafiq.ui.onboarding.DEFAULT_CITY_LABEL
+    assert h.app.loc_set
+    assert h.app.tz_label == "UTC+07:00"
+}
+
+test "onboarding reruns from settings" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.Settings))
+    assert rafiq.ui.harness.node_exists(h, content_key("settings_rerun_onboarding"))
+    rafiq.ui.harness.activate(mut h, content_key("settings_rerun_onboarding"))
+    assert h.app.screen == rafiq.ui.shell.Screen.Onboarding
+    assert h.app.ob_step == 0u64
+}

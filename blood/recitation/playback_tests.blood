@@ -1,0 +1,207 @@
+namespace rafiq.recitation
+
+// Phase 10 (P10.T2) playback controller tests: speed presets mapped
+// to host rate_x1000, repeat ayah/surah + auto-advance transitions
+// (including surah 114 stopping), cached-only recitation playback
+// with per-surah position persistence, pause/resume/stop, adhan
+// volume handling, and the locked `audio` package level/WAV helpers
+// that back volume scaling. Host effects run against Host.Fake.
+
+fn pb_bytes() -> Vec<u8> {
+    let bytes: Vec<u8> = Vec.new()
+    bytes.push(255u8)
+    bytes.push(82u8)
+    bytes.push(65u8)
+    bytes.push(81u8)
+    bytes
+}
+
+fn pb_settings() -> rafiq.domain.AppSettings {
+    let settings: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+    settings.volume = 40u64
+    settings.recitation_speed = 1.5
+    settings.repeat_mode = rafiq.domain.RepeatMode.Off
+    settings.auto_advance = true
+    settings
+}
+
+fn pb_write_cached(cache_dir: str, global_ayah: u32) -> str needs { sql.Db, std.sys.Fs } {
+    let relative: str = rafiq.domain.recitation_cache_path(global_ayah)
+    let file_path: str = std.path.join(cache_dir.clone(), relative.clone())
+    let made: Result<(), std.sys.IoError> = try std.sys.Fs.make_dir_all(std.path.join(cache_dir.clone(), "recitation"))
+    match made {
+        .Ok(()) => (),
+        .Err(_err) => (),
+    }
+    let written: Result<(), std.sys.IoError> = try std.sys.Fs.write(file_path.clone(), pb_bytes())
+    match written {
+        .Ok(()) => (),
+        .Err(_err) => (),
+    }
+    let indexed: Result<(), rafiq.store.StoreError> = try rafiq.store.put_recitation_cache(rafiq.domain.RecitationCacheEntry { global_ayah: global_ayah, file_path: relative.clone(), size_bytes: 4u64, fetched_at: "2026-12-01T11:00:00Z" })
+    match indexed {
+        .Ok(()) => (),
+        .Err(_err) => (),
+    }
+    file_path
+}
+
+test "speed presets map onto host rate thousandths and clamp" {
+    assert recitation_rate_presets_x1000().len() == 5u64
+    assert rate_x1000_for_speed(0.75) == 750u32
+    assert rate_x1000_for_speed(1.0) == 1000u32
+    assert rate_x1000_for_speed(1.25) == 1250u32
+    assert rate_x1000_for_speed(1.5) == 1500u32
+    assert rate_x1000_for_speed(2.0) == 2000u32
+    assert rate_x1000_for_speed(1.3) == 1000u32
+    assert clamp_recitation_rate(100u32) == 750u32
+    assert clamp_recitation_rate(5000u32) == 2000u32
+    assert speed_preset_index(1500u32) == .Some(3u64)
+    assert speed_preset_index(1100u32) == .None
+}
+
+test "next ayah and finish transitions honor repeat and auto advance" {
+    assert next_ayah(8u32, 2u8) == .Some(9u32)
+    assert next_ayah(293u32, 2u8) == .None
+    assert next_ayah(6231u32, 114u8) == .Some(6232u32)
+    assert next_ayah(6236u32, 114u8) == .None
+    let playing8: PlaybackState = playback_start(playback_new(), 2u8, 8u32, "recitation/8.mp3", 100u32, 1000u32)
+    assert ayah_after_finish(playing8.clone(), rafiq.domain.RepeatMode.Ayah, false) == .Some(8u32)
+    assert ayah_after_finish(playing8.clone(), rafiq.domain.RepeatMode.Surah, false) == .Some(8u32)
+    assert ayah_after_finish(playing8.clone(), rafiq.domain.RepeatMode.Off, true) == .Some(9u32)
+    assert ayah_after_finish(playing8.clone(), rafiq.domain.RepeatMode.Off, false) == .None
+    let last114: PlaybackState = playback_start(playback_new(), 114u8, 6236u32, "recitation/6236.mp3", 100u32, 1000u32)
+    assert ayah_after_finish(last114.clone(), rafiq.domain.RepeatMode.Off, true) == .None
+    let stopped: PlaybackState = on_ayah_finished(last114.clone(), rafiq.domain.RepeatMode.Off, true)
+    assert stopped.status == .Stopped
+    let advanced: PlaybackState = on_ayah_finished(playing8.clone(), rafiq.domain.RepeatMode.Off, true)
+    assert advanced.status == .Playing
+    assert advanced.global_ayah == 9u32
+}
+
+test "cached recitation plays at settings volume and speed and persists position" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-playback-play")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let cache_dir: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(cache_dir.clone(), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), rafiq.platform.Host.Fake } {
+            rafiq.store.initialize_schema()?
+            let file8: str = pb_write_cached(cache_dir.clone(), 8u32)
+            let state: PlaybackState = playback_start(playback_new(), 2u8, 8u32, "", 100u32, 1000u32)
+            let played: PlaybackState = play_recitation(cache_dir.clone(), state, pb_settings(), "2026-12-01T11:00:00Z")?
+            assert played.status == .Playing
+            assert played.volume_0_100 == 40u32
+            assert played.rate_x1000 == 1500u32
+            assert played.file_path == file8
+            let snap: rafiq.platform.AudioSnapshot = rafiq.platform.FakeCtrl.audio_state()
+            assert snap.state == rafiq.platform.AudioState.Playing
+            assert snap.volume_0_100 == 40u32
+            assert snap.rate_x1000 == 1500u32
+            assert rafiq.platform.FakeCtrl.audio_source() == file8
+            let saved: Option<rafiq.store.RecitationState> = rafiq.store.get_recitation_state(2u8)?
+            assert (saved ?? rafiq.store.RecitationState { surah_id: 0u8, global_ayah: 0u32, updated_at: "" }).global_ayah == 8u32
+            let paused: PlaybackState = pause_playback(played.clone())?
+            assert paused.status == .Paused
+            assert rafiq.platform.FakeCtrl.audio_state().state == rafiq.platform.AudioState.Paused
+            let resumed: PlaybackState = resume_playback(paused.clone())?
+            assert resumed.status == .Playing
+            assert rafiq.platform.FakeCtrl.audio_state().state == rafiq.platform.AudioState.Playing
+            let stopped: PlaybackState = stop_playback(resumed.clone())?
+            assert stopped.status == .Stopped
+            assert rafiq.platform.FakeCtrl.audio_state().state != rafiq.platform.AudioState.Playing
+        }
+    }
+}
+
+test "uncached recitation refuses to play instead of hitting the network" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-playback-missing")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let cache_dir: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(cache_dir.clone(), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), rafiq.platform.Host.Fake } {
+            rafiq.store.initialize_schema()?
+            let state: PlaybackState = playback_start(playback_new(), 2u8, 8u32, "", 100u32, 1000u32)
+            let tag: str = try { let _played = play_recitation(cache_dir.clone(), state.clone(), pb_settings(), "2026-12-01T11:00:00Z")?; "ok" } catch { PlaybackError.NotCached { .. } => "not-cached", _ => "other" }
+            assert tag == "not-cached"
+            assert rafiq.platform.FakeCtrl.audio_state().state != rafiq.platform.AudioState.Playing
+        }
+    }
+}
+
+test "advance after ayah walks cached ayahs then parks on the missing one" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-playback-advance")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let cache_dir: str = std.r#test.TempDir.path(dir)
+        let db_path: str = std.path.join(cache_dir.clone(), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}), rafiq.platform.Host.Fake } {
+            rafiq.store.initialize_schema()?
+            let _f8: str = pb_write_cached(cache_dir.clone(), 8u32)
+            let _f9: str = pb_write_cached(cache_dir.clone(), 9u32)
+            let state: PlaybackState = playback_start(playback_new(), 2u8, 8u32, "", 100u32, 1000u32)
+            let playing: PlaybackState = play_recitation(cache_dir.clone(), state, pb_settings(), "2026-12-01T11:00:00Z")?
+            let next: PlaybackState = advance_after_ayah(cache_dir.clone(), playing.clone(), pb_settings(), "2026-12-01T11:00:01Z")?
+            assert next.status == .Playing
+            assert next.global_ayah == 9u32
+            let saved9: Option<rafiq.store.RecitationState> = rafiq.store.get_recitation_state(2u8)?
+            assert (saved9 ?? rafiq.store.RecitationState { surah_id: 0u8, global_ayah: 0u32, updated_at: "" }).global_ayah == 9u32
+            let parked: PlaybackState = advance_after_ayah(cache_dir.clone(), next.clone(), pb_settings(), "2026-12-01T11:00:02Z")?
+            assert parked.status == .Paused
+            assert parked.global_ayah == 10u32
+            let repeat_settings: rafiq.domain.AppSettings = pb_settings()
+            repeat_settings.repeat_mode = rafiq.domain.RepeatMode.Ayah
+            let looped: PlaybackState = advance_after_ayah(cache_dir.clone(), playing.clone(), repeat_settings, "2026-12-01T11:00:03Z")?
+            assert looped.status == .Playing
+            assert looped.global_ayah == 8u32
+        }
+    }
+}
+
+test "adhan plays at caller volume and stops cleanly" {
+    provide { rafiq.platform.Host.Fake } {
+        let played: PlaybackState = play_adhan("adhan.mp3", 55u32)?
+        assert played.kind == .Adhan
+        assert played.status == .Playing
+        assert played.volume_0_100 == 55u32
+        assert played.rate_x1000 == 1000u32
+        let snap: rafiq.platform.AudioSnapshot = rafiq.platform.FakeCtrl.audio_state()
+        assert snap.state == rafiq.platform.AudioState.Playing
+        assert snap.volume_0_100 == 55u32
+        assert snap.rate_x1000 == 1000u32
+        assert rafiq.platform.FakeCtrl.audio_source() == "adhan.mp3"
+        let stopped: PlaybackState = stop_playback(played.clone())?
+        assert stopped.status == .Stopped
+        let tag: str = try { let _again = play_adhan("adhan.mp3", 101u32)?; "ok" } catch { PlaybackError.HostFailed { .. } => "host", _ => "other" }
+        assert tag == "host"
+    }
+}
+
+test "audio package level and wav helpers back volume scaling" {
+    let tone: Vec<f32> = Vec.new()
+    let i: u64 = 0u64
+    while i < 480u64 {
+        tone.push(0.5f32)
+        tone.push(-0.5f32)
+        i = i + 2u64
+    }
+    assert tone.len() == 480u64
+    let quiet: Vec<f32> = Vec.new()
+    for sample in tone.view_of() {
+        quiet.push(sample * 0.25f32)
+    }
+    let zeros: Vec<f32> = Vec.filled(960u64, 0.0f32)
+    let tone_db: f32 = audio.level_db(tone.view_of())
+    let quiet_db: f32 = audio.level_db(quiet.view_of())
+    let zero_db: f32 = audio.level_db(zeros.view_of())
+    assert tone_db > quiet_db
+    assert quiet_db > zero_db
+    assert tone_db > -20.0f32
+    let silent = audio.Buffer.silent(48000u32, 480u64)
+    assert silent.frames() == 480u64
+    let wav: Vec<u8> = audio.encode_wav_mono_f32(tone.view_of(), 48000u32)?
+    assert wav.len() > 44u64
+    let decoded_ok: bool = try { let _c = audio.decode_wav_mono(wav.view_of())?; true } catch { audio.Error { .. } => false }
+    assert decoded_ok
+}

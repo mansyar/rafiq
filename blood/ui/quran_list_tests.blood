@@ -1,0 +1,125 @@
+namespace rafiq.ui.quran_list_tests
+
+// Surah list cases (P6.T1): full catalog list, localized names, search
+// filtering, empty state, typing suppression, and opening a surah.
+
+fn content_key(id: str) -> ui.Id {
+    ui.key("root").child("main").child("content").child(id)
+}
+
+fn fixture_ayah(number: u16) -> rafiq.domain.Ayah {
+    rafiq.domain.Ayah {
+        number: number,
+        arabic: "بِسْمِ ٱللَّهِ ${number}",
+        sahih: "Rowwad text ${number}",
+        clear: "Clear text ${number}",
+        kemenag: "Teks kemenag ${number}",
+    }
+}
+
+fn fixture_surah(id: u8, arabic: str, transliteration: str, name_en: str, name_id: str, count: u16) -> rafiq.domain.Surah {
+    let ayahs: Vec<rafiq.domain.Ayah> = Vec.new()
+    let n: u16 = 1u16
+    while n <= count {
+        ayahs.push(fixture_ayah(n))
+        n = n + 1u16
+    }
+    rafiq.domain.Surah {
+        id: id,
+        name_ar: arabic.clone(),
+        name_transliteration: transliteration.clone(),
+        name_en: name_en.clone(),
+        name_id: name_id.clone(),
+        ayah_count: count,
+        revelation_type: "meccan",
+        ayahs: ayahs,
+    }
+}
+
+fn fixture_surahs() -> Vec<rafiq.domain.Surah> {
+    let surahs: Vec<rafiq.domain.Surah> = Vec.new()
+    surahs.push(fixture_surah(1u8, "الفاتحة", "Al-Faatiha", "Al-Fatiha", "Al-Fatihah", 7u16))
+    surahs.push(fixture_surah(2u8, "البقرة", "Al-Baqarah", "The Cow", "Sapi Betina", 3u16))
+    surahs.push(fixture_surah(114u8, "الناس", "An-Naas", "Mankind", "Manusia", 6u16))
+    surahs
+}
+
+fn fixture_app() -> rafiq.ui.shell.AppState {
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    app.screen = rafiq.ui.shell.Screen.QuranList
+    app.onboarded = true
+    app.quran_surahs = fixture_surahs()
+    app
+}
+
+test "list vm lists every surah with localized names" {
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let vm_en: rafiq.ui.quran_list.ListVm = rafiq.ui.quran_list.build_vm(fixture_surahs(), "", rafiq.ui.i18n.Locale.En)
+    assert vm_en.rows.len() == 3u64
+    assert vm_en.total == 3u64
+    assert vm_en.rows[0].title.contains("Al-Fatiha")
+    assert vm_en.rows[1].ayah_count == 3u16
+    assert en.quran_list_title.len() > 0u64
+    let vm_id: rafiq.ui.quran_list.ListVm = rafiq.ui.quran_list.build_vm(fixture_surahs(), "", rafiq.ui.i18n.Locale.Id)
+    assert vm_id.rows[0].title.contains("Al-Fatihah")
+    assert vm_id.rows[1].title.contains("Sapi Betina")
+}
+
+test "list vm filters by transliteration and number" {
+    let by_name: rafiq.ui.quran_list.ListVm = rafiq.ui.quran_list.build_vm(fixture_surahs(), "baqarah", rafiq.ui.i18n.Locale.En)
+    assert by_name.rows.len() == 1u64
+    assert by_name.rows[0].id == 2u64
+    let by_number: rafiq.ui.quran_list.ListVm = rafiq.ui.quran_list.build_vm(fixture_surahs(), "114", rafiq.ui.i18n.Locale.En)
+    assert !by_number.rows.is_empty()
+    assert by_number.rows[0].id == 114u64
+    let none: rafiq.ui.quran_list.ListVm = rafiq.ui.quran_list.build_vm(fixture_surahs(), "zzznomatch", rafiq.ui.i18n.Locale.En)
+    assert none.rows.is_empty()
+}
+
+test "headless list renders rows and filters while typing" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.node_exists(h, content_key("quran_list_search"))
+    assert rafiq.ui.harness.node_exists(h, content_key("surah_1").child("open"))
+    assert rafiq.ui.harness.node_exists(h, content_key("surah_2").child("open"))
+    assert rafiq.ui.harness.speak(h, content_key("surah_1").child("open")).contains("Al-Fatiha")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranListQuery("baqarah"))
+    assert h.app.text_editing
+    assert rafiq.ui.harness.node_exists(h, content_key("surah_2").child("open"))
+    assert !rafiq.ui.harness.node_exists(h, content_key("surah_1").child("open"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranListQuery("zzznomatch"))
+    assert rafiq.ui.harness.node_exists(h, content_key("quran_list_empty"))
+}
+
+test "opening a surah resumes its saved progress" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(fixture_app(), 1024.0, 700.0)
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.QuranJumpTo { surah: 1u64, ayah: 5u64 })
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReaderRef { surah: 2u64, ayah: 3u64 })
+    assert h.app.reader_surah == 2u64
+    assert h.app.reader_ayah == 3u64
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.QuranList))
+    rafiq.ui.harness.activate(mut h, content_key("surah_1").child("open"))
+    assert h.app.screen == rafiq.ui.shell.Screen.QuranReader
+    assert h.app.reader_surah == 1u64
+    assert h.app.reader_ayah == 5u64
+    assert !h.app.text_editing
+}
+
+test "bundled list renders all 114 surahs in english and indonesian" {
+    provide { std.sys.Host } {
+        let content: rafiq.content.BundledContent = rafiq.content.load_bundled_content(".")?
+        let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+        app.screen = rafiq.ui.shell.Screen.QuranList
+        app.onboarded = true
+        app.quran_surahs = content.quran
+        let first: rafiq.domain.Surah = rafiq.domain.find_surah(app.quran_surahs.clone(), 1u8) ?? app.quran_surahs[0].clone()
+        let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+        let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+        assert h.app.quran_surahs.len() == 114u64
+        assert rafiq.ui.harness.node_exists(h, content_key("surah_114").child("open"))
+        assert rafiq.ui.harness.speak(h, content_key("surah_1").child("open")).contains(first.name_en.clone())
+        rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
+        assert rafiq.ui.harness.speak(h, content_key("surah_1").child("open")).contains(first.name_id.clone())
+    }
+}

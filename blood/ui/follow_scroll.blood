@@ -1,0 +1,130 @@
+// Follow-scroll controller (Phase 6, P6.T4): pure state transitions for
+// keeping the reader window on the ayah currently being recited.
+//
+// The active ayah is where recitation playback has reached; the visible
+// ayah is where the reader window is anchored. While playing and
+// following, advancing the active ayah moves the visible anchor with it.
+// A manual scroll suspends following: recitation keeps advancing the
+// active ayah but the window stays put, and a jump-back control appears
+// (only while suspended and aimed at a different ayah). Activating it
+// resumes following at the current active ayah. Stopping playback
+// leaves the visible position exactly where it was.
+
+namespace rafiq.ui.follow_scroll
+
+/// Pure follow-scroll state. Positions are (surah, ayah) references in
+/// the shell's u64 form; `0` means unset before the first jump.
+pub struct FollowState {
+    pub playing: bool,
+    pub following: bool,
+    pub active_surah: u64,
+    pub active_ayah: u64,
+    pub visible_surah: u64,
+    pub visible_ayah: u64,
+}
+
+/// Idle state: nothing playing, nothing followed, no position yet.
+pub fn initial() -> FollowState {
+    FollowState {
+        playing: false,
+        following: false,
+        active_surah: 0u64,
+        active_ayah: 0u64,
+        visible_surah: 0u64,
+        visible_ayah: 0u64,
+    }
+}
+
+/// Whether the visible anchor differs from the active ayah.
+pub fn differs(state: FollowState) -> bool {
+    state.visible_surah != state.active_surah || state.visible_ayah != state.active_ayah
+}
+
+/// Whether the jump-back control should be shown: playback is running,
+/// following is suspended by a manual scroll, and the window no longer
+/// shows the active ayah.
+pub fn show_jump_back(state: FollowState) -> bool {
+    state.playing && !state.following && differs(state.clone())
+}
+
+/// Explicit jump (reader navigation, search/bookmark activation, ayah
+/// jump): both anchors land on the target. Following resumes so later
+/// recitation advances keep the window on the active ayah.
+pub fn jump_to(state: FollowState, surah: u64, ayah: u64) -> FollowState {
+    FollowState {
+        playing: state.playing,
+        following: true,
+        active_surah: surah,
+        active_ayah: ayah,
+        visible_surah: surah,
+        visible_ayah: ayah,
+    }
+}
+
+/// Start (or resume) recitation at a position: playing and following,
+/// both anchors on the start ayah.
+pub fn start_playing(state: FollowState, surah: u64, ayah: u64) -> FollowState {
+    FollowState {
+        playing: true,
+        following: true,
+        active_surah: surah,
+        active_ayah: ayah,
+        visible_surah: surah,
+        visible_ayah: ayah,
+    }
+}
+
+/// Recitation advanced the active ayah. While following, the visible
+/// anchor moves with it; while suspended (or stopped), the visible
+/// position stays exactly where the user left it.
+pub fn on_active_ayah(state: FollowState, surah: u64, ayah: u64) -> FollowState {
+    let visible_surah: u64 = if state.following && state.playing { surah } else { state.visible_surah }
+    let visible_ayah: u64 = if state.following && state.playing { ayah } else { state.visible_ayah }
+    FollowState {
+        playing: state.playing,
+        following: state.following,
+        active_surah: surah,
+        active_ayah: ayah,
+        visible_surah: visible_surah,
+        visible_ayah: visible_ayah,
+    }
+}
+
+/// The user scrolled manually: following suspends and the visible
+/// anchor moves to the scrolled-to ayah. Playback state is untouched.
+pub fn on_manual_scroll(state: FollowState, surah: u64, ayah: u64) -> FollowState {
+    FollowState {
+        playing: state.playing,
+        following: false,
+        active_surah: state.active_surah,
+        active_ayah: state.active_ayah,
+        visible_surah: surah,
+        visible_ayah: ayah,
+    }
+}
+
+/// Jump back to the currently reciting ayah: following resumes and the
+/// visible anchor returns to the active ayah.
+pub fn on_jump_back(state: FollowState) -> FollowState {
+    FollowState {
+        playing: state.playing,
+        following: true,
+        active_surah: state.active_surah,
+        active_ayah: state.active_ayah,
+        visible_surah: state.active_surah,
+        visible_ayah: state.active_ayah,
+    }
+}
+
+/// Stop recitation: playback ends and the visible position remains
+/// stable (neither anchor moves).
+pub fn on_stop(state: FollowState) -> FollowState {
+    FollowState {
+        playing: false,
+        following: state.following,
+        active_surah: state.active_surah,
+        active_ayah: state.active_ayah,
+        visible_surah: state.visible_surah,
+        visible_ayah: state.visible_ayah,
+    }
+}

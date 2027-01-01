@@ -1,0 +1,398 @@
+// Quran reader screen (Phase 6, P6.T2/P6.T4): one surah rendered as a
+// bounded window of ayahs around the active ayah, with Arabic Uthmani
+// text, a translation switcher (Rowwad / Clear Quran / Kemenag), an
+// optional parallel all-translations view, bookmark/note actions for the
+// active ayah, a per-surah note, surah prev/next navigation, an ayah
+// jump field, recitation controls, and the follow-scroll jump-back
+// control. Only the window's ayahs are declared, so even Al-Baqarah
+// (286 ayahs) never renders the whole surah in one frame.
+
+namespace rafiq.ui.quran_reader
+
+/// Number of ayahs declared per reader frame.
+pub const WINDOW_SIZE: u64 = 20u64
+
+/// Ayahs kept visible behind the active ayah when the window follows it.
+pub const WINDOW_BACK_CONTEXT: u64 = 5u64
+
+/// Inputs for building the reader view model. `now`-stamped mutations
+/// (bookmarks, notes, progress) happen in the shell message policy via
+/// the pure domain transitions; this module only reads state.
+pub struct ReaderInputs {
+    pub surahs: Vec<rafiq.domain.Surah>,
+    pub surah: u64,
+    pub ayah: u64,
+    pub window_start: u64,
+    pub translation: rafiq.domain.QuranTranslation,
+    pub parallel: bool,
+    pub notes: rafiq.domain.QuranNotesState,
+    pub follow: rafiq.ui.follow_scroll.FollowState,
+    pub note_draft: str,
+    pub surah_note_draft: str,
+    pub note_error: str,
+    pub jump_text: str,
+    pub locale: rafiq.ui.i18n.Locale,
+}
+
+/// One ayah row inside the visible window.
+pub struct AyahRowVm {
+    pub number: u64,
+    pub arabic: str,
+    pub primary_text: str,
+    pub rowwad_text: str,
+    pub clear_text: str,
+    pub kemenag_text: str,
+    pub is_active: bool,
+    pub is_bookmarked: bool,
+    pub note: str,
+}
+
+/// Reader view model for one frame.
+pub struct ReaderVm {
+    pub surah_id: u64,
+    pub surah_title: str,
+    pub surah_arabic: str,
+    pub ayah_count: u64,
+    pub active_ayah: u64,
+    pub window_start: u64,
+    pub window_end: u64,
+    pub translation: rafiq.domain.QuranTranslation,
+    pub parallel: bool,
+    pub rows: Vec<AyahRowVm>,
+    pub active_bookmarked: bool,
+    pub note_draft: str,
+    pub surah_note_draft: str,
+    pub note_error: str,
+    pub jump_text: str,
+    pub show_jump_back: bool,
+    pub playing: bool,
+}
+
+/// Canonical ayah count for a surah (0 when the id is out of range).
+pub fn canonical_ayah_count(surah: u64) -> u64 {
+    if surah < 1u64 || surah > 114u64 {
+        return 0u64
+    }
+    match rafiq.domain.mushaf_surah_ayah_count(surah.to_u8()) {
+        Option.Some(count) => count.to_u64(),
+        Option.None => 0u64,
+    }
+}
+
+/// Ayah count from the injected surahs, falling back to the canonical
+/// Mushaf table when the bundled content has not been injected.
+pub fn surah_ayah_count(surahs: Vec<rafiq.domain.Surah>, surah: u64) -> u64 {
+    match rafiq.domain.find_surah(surahs, surah.to_u8()) {
+        Option.Some(found) => found.ayah_count.to_u64(),
+        Option.None => canonical_ayah_count(surah),
+    }
+}
+
+/// Clamp a (surah, ayah) reference to the Quran bounds for that surah.
+pub fn clamp_ref(surahs: Vec<rafiq.domain.Surah>, surah: u64, ayah: u64) -> (u64, u64) {
+    let s2: u64 = if surah < 1u64 { 1u64 } else if surah > 114u64 { 114u64 } else { surah }
+    let count: u64 = surah_ayah_count(surahs, s2)
+    let a2: u64 = if ayah < 1u64 { 1u64 } else if count > 0u64 && ayah > count { count } else { ayah }
+    (s2, a2)
+}
+
+/// 0-based window start that keeps `active_ayah` inside a bounded
+/// window of `window_size` ayahs, with a few ayahs of back-context
+/// when there is room. The active ayah is always inside the window.
+pub fn window_start_for(active_ayah: u64, ayah_count: u64, window_size: u64) -> u64 {
+    if ayah_count == 0u64 || window_size == 0u64 {
+        return 0u64
+    }
+    let size: u64 = if window_size > ayah_count { ayah_count } else { window_size }
+    let ayah: u64 = if active_ayah < 1u64 { 1u64 } else if active_ayah > ayah_count { ayah_count } else { active_ayah }
+    let index: u64 = ayah - 1u64
+    let start: u64 = if index >= WINDOW_BACK_CONTEXT { index - WINDOW_BACK_CONTEXT } else { 0u64 }
+    if start + size > ayah_count {
+        start = ayah_count - size
+    }
+    if index < start {
+        start = index
+    }
+    start
+}
+
+/// 0-based window start anchored at a manually scrolled-to ayah (the
+/// anchor becomes the first visible ayah, clamped to the last window).
+pub fn anchor_window_start(anchor_ayah: u64, ayah_count: u64, window_size: u64) -> u64 {
+    if ayah_count == 0u64 || window_size == 0u64 {
+        return 0u64
+    }
+    let size: u64 = if window_size > ayah_count { ayah_count } else { window_size }
+    let ayah: u64 = if anchor_ayah < 1u64 { 1u64 } else if anchor_ayah > ayah_count { ayah_count } else { anchor_ayah }
+    let max_start: u64 = ayah_count - size
+    let wanted: u64 = ayah - 1u64
+    if wanted > max_start { max_start } else { wanted }
+}
+
+/// Exclusive end (0-based) of the window starting at `start`.
+pub fn window_end(start: u64, ayah_count: u64, window_size: u64) -> u64 {
+    let end: u64 = start + window_size
+    if end > ayah_count { ayah_count } else { end }
+}
+
+/// Whether `ayah` (1-based) lies inside the window at `start`.
+pub fn window_contains(start: u64, window_size: u64, ayah: u64) -> bool {
+    if ayah < 1u64 {
+        return false
+    }
+    let index: u64 = ayah - 1u64
+    index >= start && index < start + window_size
+}
+
+/// Ayah numbers (1-based) visible in the window.
+pub fn visible_numbers(ayah_count: u64, start: u64, window_size: u64) -> Vec<u64> {
+    let out: Vec<u64> = Vec.new()
+    let end: u64 = window_end(start, ayah_count, window_size)
+    let n: u64 = start
+    while n < end {
+        out.push(n + 1u64)
+        n = n + 1u64
+    }
+    out
+}
+
+/// Localized label for a translation choice.
+pub fn translation_label(c: rafiq.ui.i18n.Catalog, translation: rafiq.domain.QuranTranslation) -> str {
+    match translation {
+        rafiq.domain.QuranTranslation.Sahih => c.reader_translation_rowwad.clone(),
+        rafiq.domain.QuranTranslation.Clear => c.reader_translation_clear.clone(),
+        rafiq.domain.QuranTranslation.Kemenag => c.reader_translation_kemenag.clone(),
+    }
+}
+
+/// All translation choices in switcher order (Rowwad first).
+pub fn all_translations() -> Vec<rafiq.domain.QuranTranslation> {
+    let out: Vec<rafiq.domain.QuranTranslation> = Vec.new()
+    out.push(rafiq.domain.QuranTranslation.Sahih)
+    out.push(rafiq.domain.QuranTranslation.Clear)
+    out.push(rafiq.domain.QuranTranslation.Kemenag)
+    out
+}
+
+/// Previous-surah reference (ayah 1), or the same surah at the bounds.
+pub fn prev_surah_ref(surah: u64) -> (u64, u64) {
+    if surah <= 1u64 { (1u64, 1u64) } else { (surah - 1u64, 1u64) }
+}
+
+/// Next-surah reference (ayah 1), or the same surah at the bounds.
+pub fn next_surah_ref(surah: u64) -> (u64, u64) {
+    if surah >= 114u64 { (114u64, 1u64) } else { (surah + 1u64, 1u64) }
+}
+
+/// Parse an ayah-jump field: trimmed digits only, `None` otherwise.
+pub fn parse_ayah_jump(text: str) -> Option<u64> {
+    let trimmed: str = text.trim()
+    if trimmed.is_empty() {
+        return Option.None
+    }
+    let value: u64 = 0u64
+    let at: u64 = 0u64
+    while at < trimmed.len() {
+        let decoded: std.text.Decoded = std.text.decode_char(trimmed, at)
+        let cp: u64 = decoded.c.to_u64()
+        if cp < 48u64 || cp > 57u64 {
+            return Option.None
+        }
+        value = value * 10u64 + (cp - 48u64)
+        if value > 100000u64 {
+            return Option.None
+        }
+        at = at + decoded.len
+    }
+    Option.Some(value)
+}
+
+fn localized_surah_name(surah: rafiq.domain.Surah, locale: rafiq.ui.i18n.Locale) -> str {
+    match locale {
+        rafiq.ui.i18n.Locale.En => surah.name_en.clone(),
+        rafiq.ui.i18n.Locale.Id => {
+            if surah.name_id.is_empty() { surah.name_en.clone() } else { surah.name_id.clone() }
+        }
+    }
+}
+
+/// Build the reader view model: the bounded window slice of the current
+/// surah around the active ayah, in the selected translation (with all
+/// three texts carried for the parallel view).
+pub fn build_vm(c: rafiq.ui.i18n.Catalog, inp: ReaderInputs) -> ReaderVm {
+    let (surah_id, active): (u64, u64) = clamp_ref(inp.surahs.clone(), inp.surah, inp.ayah)
+    let count: u64 = surah_ayah_count(inp.surahs.clone(), surah_id)
+    let start: u64 = if inp.window_start + WINDOW_SIZE > count && count > WINDOW_SIZE {
+        count - WINDOW_SIZE
+    } else {
+        inp.window_start
+    }
+    let end: u64 = window_end(start, count, WINDOW_SIZE)
+    let active_bookmarked: bool = rafiq.domain.is_bookmarked(inp.notes.clone(), surah_id.to_u8(), active.to_u16())
+    let title: str = "${c.reader_surah} ${surah_id}"
+    let arabic_name: str = ""
+    match rafiq.domain.find_surah(inp.surahs.clone(), surah_id.to_u8()) {
+        Option.Some(surah) => {
+            title = "${surah_id}. ${localized_surah_name(surah.clone(), inp.locale)} (${surah.name_transliteration.clone()})"
+            arabic_name = surah.name_ar.clone()
+        }
+        // No bundled content injected yet: fall back to the Basmala so
+        // the reader header still renders its Arabic line.
+        Option.None => {
+            arabic_name = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
+        }
+    }
+    let rows: Vec<AyahRowVm> = Vec.new()
+    match rafiq.domain.find_surah(inp.surahs.clone(), surah_id.to_u8()) {
+        Option.Some(surah) => {
+            let ix: u64 = start
+            while ix < end && ix < surah.ayahs.len() {
+                let ayah: rafiq.domain.Ayah = surah.ayahs[ix].clone()
+                let number: u64 = ayah.number.to_u64()
+                let bookmark: Option<rafiq.domain.QuranBookmark> = rafiq.domain.get_bookmark(inp.notes, surah_id.to_u8(), ayah.number)
+                let note: str = match bookmark {
+                    Option.Some(b) => {
+                        match b.note {
+                            Option.Some(text) => text.clone(),
+                            Option.None => "",
+                        }
+                    }
+                    Option.None => "",
+                }
+                rows.push(AyahRowVm {
+                    number: number,
+                    arabic: ayah.arabic.clone(),
+                    primary_text: rafiq.domain.ayah_translation_text(ayah.clone(), inp.translation),
+                    rowwad_text: ayah.sahih.clone(),
+                    clear_text: ayah.clear.clone(),
+                    kemenag_text: ayah.kemenag.clone(),
+                    is_active: number == active,
+                    is_bookmarked: rafiq.domain.is_bookmarked(inp.notes, surah_id.to_u8(), ayah.number),
+                    note: note,
+                })
+                ix = ix + 1u64
+            }
+        }
+        Option.None => {}
+    }
+    ReaderVm {
+        surah_id: surah_id,
+        surah_title: title,
+        surah_arabic: arabic_name,
+        ayah_count: count,
+        active_ayah: active,
+        window_start: start,
+        window_end: end,
+        translation: inp.translation,
+        parallel: inp.parallel,
+        rows: rows,
+        active_bookmarked: active_bookmarked,
+        note_draft: inp.note_draft.clone(),
+        surah_note_draft: inp.surah_note_draft.clone(),
+        note_error: inp.note_error.clone(),
+        jump_text: inp.jump_text.clone(),
+        show_jump_back: rafiq.ui.follow_scroll.show_jump_back(inp.follow),
+        playing: inp.follow.playing,
+    }
+}
+
+/// Render the reader screen from its view model.
+pub fn draw(
+    mut v: ui.View<rafiq.ui.shell.Msg>,
+    c: rafiq.ui.i18n.Catalog,
+    vm: ReaderVm,
+    heading_st: ui.StyleId,
+    body_st: ui.StyleId,
+    muted_st: ui.StyleId,
+    primary_st: ui.StyleId,
+    idle_st: ui.StyleId,
+    active_st: ui.StyleId,
+    arabic_st: ui.StyleId,
+    field_st: ui.StyleId,
+) {
+    v.text("reader_surah_title", vm.surah_title.clone(), heading_st)
+    v.describe_heading()
+    if !vm.surah_arabic.is_empty() {
+        rafiq.ui.text.draw(mut v, "reader_arabic", vm.surah_arabic.clone(), arabic_st)
+    }
+    v.text("reader_surah_label", "${c.reader_surah} ${vm.surah_id}", body_st)
+    v.text("reader_ayah_label", "${c.reader_ayah} ${vm.active_ayah}", body_st)
+    v.text("reader_current_ref", "${c.quran_last_read}: ${rafiq.ui.i18n.surah_ayah_ref(vm.surah_id, vm.active_ayah)}", muted_st)
+    v.row("reader_translation_switcher", ui.Box { gap: 8.0 }, |mut v| {
+        for translation in all_translations().view_of() {
+            let chosen: rafiq.domain.QuranTranslation = translation
+            let key: str = rafiq.domain.quran_translation_name(chosen)
+            let selected: bool = chosen == vm.translation && !vm.parallel
+            let st: ui.StyleId = if selected { active_st } else { idle_st }
+            v.button_styled("translation_${key}", translation_label(c.clone(), chosen), st, rafiq.ui.shell.Msg.ReaderSetTranslation(chosen))
+            rafiq.ui.a11y.mark_selected(mut v, selected)
+        }
+        let parallel_st: ui.StyleId = if vm.parallel { active_st } else { idle_st }
+        v.button_styled("reader_parallel_toggle", c.reader_parallel.clone(), parallel_st, rafiq.ui.shell.Msg.ReaderToggleParallel)
+        rafiq.ui.a11y.mark_selected(mut v, vm.parallel)
+    })
+    v.row("reader_surah_nav", ui.Box { gap: 8.0 }, |mut v| {
+        v.button_styled("reader_prev_surah", c.reader_prev_surah.clone(), idle_st, rafiq.ui.shell.Msg.ReaderPrevSurah)
+        v.button_styled("reader_next_surah", c.reader_next_surah.clone(), idle_st, rafiq.ui.shell.Msg.ReaderNextSurah)
+    })
+    v.row("reader_jump_row", ui.Box { gap: 8.0 }, |mut v| {
+        v.field("reader_jump", c.reader_jump_placeholder.clone(), vm.jump_text.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.ReaderJumpQuery(move next))
+        v.button_styled("reader_jump_go", c.common_save.clone(), primary_st, rafiq.ui.shell.Msg.ReaderJumpGo)
+    })
+    v.row("reader_recitation_controls", ui.Box { gap: 8.0 }, |mut v| {
+        v.button_styled("reader_play", c.reader_recitation_play.clone(), idle_st, rafiq.ui.shell.Msg.ReaderPlay)
+        v.button_styled("reader_stop", c.reader_recitation_stop.clone(), idle_st, rafiq.ui.shell.Msg.ReaderStopRecitation)
+    })
+    if vm.playing {
+        v.text("reader_playing", c.reader_recitation_playing.clone(), muted_st)
+    }
+    if vm.show_jump_back {
+        v.button_styled("reader_jump_back", c.reader_jump_back.clone(), primary_st, rafiq.ui.shell.Msg.ReaderJumpBack)
+    }
+    v.row("reader_bookmark_row", ui.Box { gap: 8.0 }, |mut v| {
+        if vm.active_bookmarked {
+            v.text("reader_bookmarked_label", c.reader_bookmarked.clone(), muted_st)
+            v.button_styled("reader_bookmark_remove", c.reader_bookmark_remove.clone(), idle_st, rafiq.ui.shell.Msg.ReaderRemoveBookmark)
+        } else {
+            v.button_styled("reader_bookmark_add", c.reader_bookmark_add.clone(), idle_st, rafiq.ui.shell.Msg.ReaderAddBookmark)
+        }
+    })
+    v.field("reader_bookmark_note", c.reader_note_placeholder.clone(), vm.note_draft.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.ReaderBookmarkNoteQuery(move next))
+    v.button_styled("reader_save_bookmark_note", c.reader_save_note.clone(), idle_st, rafiq.ui.shell.Msg.ReaderSaveBookmarkNote)
+    if !vm.note_error.is_empty() {
+        v.text("reader_note_error", vm.note_error.clone(), muted_st)
+    }
+    v.field("reader_surah_note", c.reader_surah_note_placeholder.clone(), vm.surah_note_draft.clone(), ui.FieldSpec { style: field_st }, |move next| rafiq.ui.shell.Msg.ReaderSurahNoteQuery(move next))
+    v.button_styled("reader_save_surah_note", c.reader_save_surah_note.clone(), idle_st, rafiq.ui.shell.Msg.ReaderSaveSurahNote)
+    for row in vm.rows.view_of() {
+        let number: u64 = row.number
+        let arabic: str = row.arabic.clone()
+        let primary_text: str = row.primary_text.clone()
+        let rowwad_text: str = row.rowwad_text.clone()
+        let clear_text: str = row.clear_text.clone()
+        let kemenag_text: str = row.kemenag_text.clone()
+        let is_active: bool = row.is_active
+        let is_bookmarked: bool = row.is_bookmarked
+        let note: str = row.note.clone()
+        let parallel: bool = vm.parallel
+        let st: ui.StyleId = if is_active { active_st } else { idle_st }
+        v.col("ayah_${number}", ui.Box { gap: 2.0 }, |mut v| {
+            v.button_styled("ayah_${number}", "${c.reader_ayah} ${number}", st, rafiq.ui.shell.Msg.ReaderSetAyah(number))
+            rafiq.ui.a11y.mark_selected(mut v, is_active)
+            rafiq.ui.text.draw(mut v, "arabic", arabic.clone(), arabic_st)
+            if parallel {
+                v.text("translation_rowwad", "${c.reader_translation_rowwad}: ${rowwad_text.clone()}", body_st)
+                v.text("translation_clear", "${c.reader_translation_clear}: ${clear_text.clone()}", body_st)
+                v.text("translation_kemenag", "${c.reader_translation_kemenag}: ${kemenag_text.clone()}", body_st)
+            } else {
+                v.text("translation", primary_text.clone(), body_st)
+            }
+            if is_bookmarked {
+                v.text("bookmarked", c.reader_bookmarked.clone(), muted_st)
+            }
+            if !note.is_empty() {
+                v.text("note", "${c.bookmarks_note_placeholder}: ${note.clone()}", muted_st)
+            }
+        })
+    }
+}

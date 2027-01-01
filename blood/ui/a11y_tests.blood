@@ -1,0 +1,49 @@
+namespace rafiq.ui.a11y_tests
+
+// Accessibility policy cases (P4.T5): shortcut suppression while editing,
+// and the pure focus-trap cycling used by the palette/shortcut sheet.
+// Live headless traversal lives in shell_tests.blood.
+
+test "shortcuts are suppressed while editing or composing" {
+    assert rafiq.ui.a11y.shortcut_suppressed(true, false)
+    assert rafiq.ui.a11y.shortcut_suppressed(false, true)
+    assert rafiq.ui.a11y.shortcut_suppressed(true, true)
+    assert !rafiq.ui.a11y.shortcut_suppressed(false, false)
+}
+
+test "trap cycles forward and backward with wrap around" {
+    let ids: Vec<ui.Id> = rafiq.ui.a11y.palette_tab_order(2u64)
+    assert ids.len() == 3u64
+    assert ids[0u64] == rafiq.ui.a11y.palette_search_id()
+    assert rafiq.ui.a11y.trap_next(ids, rafiq.ui.a11y.palette_search_id(), true) == rafiq.ui.a11y.palette_item_id(0u64)
+    assert rafiq.ui.a11y.trap_next(ids, rafiq.ui.a11y.palette_item_id(0u64), true) == rafiq.ui.a11y.palette_item_id(1u64)
+    assert rafiq.ui.a11y.trap_next(ids, rafiq.ui.a11y.palette_item_id(1u64), true) == rafiq.ui.a11y.palette_search_id()
+    assert rafiq.ui.a11y.trap_next(ids, rafiq.ui.a11y.palette_search_id(), false) == rafiq.ui.a11y.palette_item_id(1u64)
+    assert rafiq.ui.a11y.trap_next(ids, rafiq.ui.a11y.palette_item_id(1u64), false) == rafiq.ui.a11y.palette_item_id(0u64)
+}
+
+test "trap enters at an end when focus is outside the list" {
+    let ids: Vec<ui.Id> = rafiq.ui.a11y.palette_tab_order(1u64)
+    assert rafiq.ui.a11y.trap_next(ids, ui.Id.none(), true) == rafiq.ui.a11y.palette_search_id()
+    assert rafiq.ui.a11y.trap_next(ids, ui.Id.none(), false) == rafiq.ui.a11y.palette_item_id(0u64)
+    let empty: Vec<ui.Id> = Vec.new()
+    assert rafiq.ui.a11y.trap_next(empty, rafiq.ui.a11y.palette_search_id(), true) == rafiq.ui.a11y.palette_search_id()
+}
+
+test "nav tab order follows screen declaration order" {
+    let keys: Vec<str> = Vec.new()
+    for screen in rafiq.ui.shell.all_screens().view_of() {
+        keys.push(rafiq.ui.shell.screen_key(screen))
+    }
+    let order: Vec<ui.Id> = rafiq.ui.a11y.nav_tab_order(keys)
+    assert order.len() == 8u64
+    assert order[0u64] == rafiq.ui.a11y.nav_id("onboarding")
+    assert order[7u64] == rafiq.ui.a11y.nav_id("settings")
+}
+
+test "focus target ids are stable and distinct" {
+    assert rafiq.ui.a11y.nav_id("today") != rafiq.ui.a11y.nav_id("log")
+    assert rafiq.ui.a11y.palette_search_id() != rafiq.ui.a11y.palette_item_id(0u64)
+    assert rafiq.ui.a11y.palette_item_id(0u64) != rafiq.ui.a11y.palette_item_id(1u64)
+    assert rafiq.ui.a11y.shortcuts_close_id() != rafiq.ui.a11y.content_title_id()
+}

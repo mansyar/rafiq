@@ -1,0 +1,146 @@
+/// Deterministic daily ayah + hadith rotation.
+///
+/// The rotation is a pure function of the calendar date: days since the
+/// 2026-01-01 epoch modulo the catalog size (the bundled catalogs hold 365
+/// ayahs and 40 hadiths, so the ayah repeats yearly and the hadith every
+/// 40 days). Dates before the epoch wrap from the end of the catalog.
+/// Catalogs and the Quran are passed in; resolving an ayah reference
+/// against the Quran follows the Rust baseline error messages.
+namespace rafiq.domain
+
+@derive(std.Eq)
+pub struct Hadith {
+    id: str,
+    arabic: str,
+    en: str,
+    id_translation: str,
+    source: str,
+}
+
+@derive(std.Eq)
+pub struct AyahRef {
+    id: str,
+    surah_id: u8,
+    ayah_number: u16,
+}
+
+@derive(std.Eq)
+pub struct DailyAyah {
+    id: str,
+    surah_id: u8,
+    ayah_number: u16,
+    arabic: str,
+    translation: str,
+    surah_name_en: str,
+    surah_name_ar: str,
+}
+
+@derive(std.Eq)
+pub struct DailyEventContent {
+    event_id: str,
+    ayah: DailyAyah,
+    hadith: Hadith,
+}
+
+pub struct DailyContent {
+    date: str,
+    ayah: DailyAyah,
+    hadith: Hadith,
+    event: Option<DailyEventContent>,
+}
+
+pub enum DailyError {
+    CuratedSurahNotFound { id: str, surah_id: u8 },
+    CuratedAyahNotFound { id: str, surah_id: u8, ayah_number: u16 },
+    NoCuratedAyah { index: u64 },
+    NoCuratedHadith,
+    NoEventContent { event_id: str },
+}
+
+pub fn daily_error_message(error: DailyError) -> str {
+    match error {
+        .CuratedSurahNotFound { id, surah_id } => "invalid curated ayah: surah $surah_id not found for $id",
+        .CuratedAyahNotFound { id, surah_id, ayah_number } => "invalid curated ayah: $surah_id:$ayah_number not found in surah $surah_id",
+        .NoCuratedAyah { index } => "no curated ayah at index $index",
+        .NoCuratedHadith => "no curated hadith available",
+        .NoEventContent { event_id } => "no override content defined for event '$event_id'",
+    }
+}
+
+/// Rotation epoch: 2026-01-01 is index 0 for both catalogs.
+pub fn daily_epoch() -> CivilDate {
+    CivilDate { year: 2026i32, month: 1u8, day: 1u8 }
+}
+
+pub fn days_since_epoch(date: CivilDate) -> i64 {
+    civil_diff_days(daily_epoch(), date)
+}
+
+/// `((days % len) + len) % len`, with index 0 for an empty catalog.
+pub fn rotation_index(days: i64, len: u64) -> u64 {
+    if len == 0u64 { 0u64 } else { civil_floor_mod(days, len.to_i64()).to_u64() }
+}
+
+pub fn ayah_index_for_date(date: CivilDate, catalog_len: u64) -> u64 {
+    rotation_index(days_since_epoch(date), catalog_len)
+}
+
+pub fn hadith_index_for_date(date: CivilDate, catalog_len: u64) -> u64 {
+    rotation_index(days_since_epoch(date), catalog_len)
+}
+
+/// Resolves a curated ayah reference against the Quran data.
+pub fn resolve_ayah_ref(surahs: Vec<Surah>, entry: AyahRef, translation: QuranTranslation) -> DailyAyah fails { DailyError } {
+    match find_surah(surahs, entry.surah_id) {
+        .None => fail DailyError.CuratedSurahNotFound { id: entry.id.clone(), surah_id: entry.surah_id },
+        .Some(surah) => {
+            let found: Option<Ayah> = Option.None
+            for ayah in surah.ayahs.view_of() {
+                if ayah.number == entry.ayah_number {
+                    found = Option.Some(ayah.clone())
+                }
+            }
+            match found {
+                .None => fail DailyError.CuratedAyahNotFound { id: entry.id.clone(), surah_id: entry.surah_id, ayah_number: entry.ayah_number },
+                .Some(ayah) => DailyAyah {
+                    id: entry.id.clone(),
+                    surah_id: entry.surah_id,
+                    ayah_number: entry.ayah_number,
+                    arabic: ayah.arabic.clone(),
+                    translation: ayah_translation_text(ayah, translation),
+                    surah_name_en: surah.name_en.clone(),
+                    surah_name_ar: surah.name_ar.clone(),
+                },
+            }
+        }
+    }
+}
+
+pub fn daily_ayah_for_date(surahs: Vec<Surah>, catalog: Vec<AyahRef>, date: CivilDate, translation: QuranTranslation) -> DailyAyah fails { DailyError } {
+    let index: u64 = ayah_index_for_date(date, catalog.len())
+    match catalog.get_cloned(index) {
+        .None => fail DailyError.NoCuratedAyah { index },
+        .Some(entry) => resolve_ayah_ref(surahs, entry, translation)?,
+    }
+}
+
+pub fn daily_hadith_for_date(catalog: Vec<Hadith>, date: CivilDate) -> Hadith fails { DailyError } {
+    if catalog.is_empty() {
+        fail DailyError.NoCuratedHadith
+    }
+    let index: u64 = hadith_index_for_date(date, catalog.len())
+    match catalog.get_cloned(index) {
+        .Some(hadith) => hadith,
+        .None => catalog.get_cloned(0u64) ?? Hadith { id: "", arabic: "", en: "", id_translation: "", source: "" },
+    }
+}
+
+/// The plain rotating content for a date (no observance override).
+pub fn daily_content(surahs: Vec<Surah>, ayah_catalog: Vec<AyahRef>, hadith_catalog: Vec<Hadith>, date: CivilDate, translation: QuranTranslation) -> DailyContent fails { DailyError } {
+    DailyContent {
+        date: format_civil_date(date),
+        ayah: daily_ayah_for_date(surahs, ayah_catalog, date, translation)?,
+        hadith: daily_hadith_for_date(hadith_catalog, date)?,
+        event: Option.None,
+    }
+}

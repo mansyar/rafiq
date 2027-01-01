@@ -1,0 +1,290 @@
+namespace rafiq.domain;
+
+// App settings validation (P2.T6.2), mirroring the Rust baseline
+// `PrayerPreferences` (crates/rafiq-core/src/prayer/preferences.rs) and the
+// frontend rules in src/lib/prayer.ts and src/lib/playback-prefs.ts.
+//
+// Defaults: per-prayer reminder switches on, timezone mode location,
+// high-latitude middle-of-the-night, method muslim_world_league, adhan volume
+// 100, reminder lead off (0), recitation speed 1, repeat off, auto-advance
+// off, autostart off, language en. Sanitizing forces `version` to 1 and
+// clamps/normalizes every field; unknown enum strings fall back to defaults.
+
+/// Per-prayer reminder switches (the five obligatory prayers).
+@derive(std.Eq, Copy)
+pub struct PrayerToggles {
+    pub fajr: bool,
+    pub dhuhr: bool,
+    pub asr: bool,
+    pub maghrib: bool,
+    pub isha: bool,
+}
+
+pub fn default_prayer_toggles() -> PrayerToggles {
+    PrayerToggles { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true }
+}
+
+pub fn toggle_for(toggles: PrayerToggles, prayer: LogPrayer) -> bool {
+    match prayer {
+        LogPrayer.Fajr => toggles.fajr,
+        LogPrayer.Dhuhr => toggles.dhuhr,
+        LogPrayer.Asr => toggles.asr,
+        LogPrayer.Maghrib => toggles.maghrib,
+        LogPrayer.Isha => toggles.isha,
+    }
+}
+
+pub fn set_toggle(toggles: PrayerToggles, prayer: LogPrayer, value: bool) -> PrayerToggles {
+    match prayer {
+        LogPrayer.Fajr => PrayerToggles { fajr: value, dhuhr: toggles.dhuhr, asr: toggles.asr, maghrib: toggles.maghrib, isha: toggles.isha },
+        LogPrayer.Dhuhr => PrayerToggles { fajr: toggles.fajr, dhuhr: value, asr: toggles.asr, maghrib: toggles.maghrib, isha: toggles.isha },
+        LogPrayer.Asr => PrayerToggles { fajr: toggles.fajr, dhuhr: toggles.dhuhr, asr: value, maghrib: toggles.maghrib, isha: toggles.isha },
+        LogPrayer.Maghrib => PrayerToggles { fajr: toggles.fajr, dhuhr: toggles.dhuhr, asr: toggles.asr, maghrib: value, isha: toggles.isha },
+        LogPrayer.Isha => PrayerToggles { fajr: toggles.fajr, dhuhr: toggles.dhuhr, asr: toggles.asr, maghrib: toggles.maghrib, isha: value },
+    }
+}
+
+/// Maximum reminder lead, in minutes (frontend `MAX_REMINDER_LEAD_MINUTES`).
+pub const MAX_REMINDER_LEAD_MINUTES: u64 = 60u64
+
+/// Clamps a raw lead value the way the frontend does: non-finite, negative or
+/// zero becomes 0 (off), fractions truncate, values above 60 clamp to 60.
+pub fn clamp_reminder_lead(minutes: f64) -> u64 {
+    if minutes.is_nan() || minutes.is_infinite() { return 0u64 }
+    if minutes <= 0.0 { return 0u64 }
+    let truncated: f64 = minutes.trunc()
+    if truncated > 60.0 { return 60u64 }
+    truncated.to_u64()
+}
+
+/// Parses a persisted lead value strictly: the trimmed text must be an
+/// integer, so "10.5" and non-numeric text mean off (0).
+pub fn parse_reminder_lead(text: str) -> u64 {
+    let parsed: Option<i64> = try { Option.Some(std.num.parse_i64(trimmed_str(text))?) } catch { Malformed { .. } => Option.None, std.Overflow { .. } => Option.None }
+    match parsed {
+        Option.Some(value) => clamp_reminder_lead(value.to_f64()),
+        Option.None => 0u64,
+    }
+}
+
+pub fn is_reminder_lead_preset(minutes: u64) -> bool {
+    minutes == 5u64 || minutes == 10u64 || minutes == 15u64 || minutes == 30u64
+}
+
+/// Persisted boolean convention from the frontend stores: only "1", "true"
+/// or "enabled" (after trimming) count as true.
+pub fn persisted_bool_true(text: str) -> bool {
+    let t: str = text.trim()
+    t == "1" || t == "true" || t == "enabled"
+}
+
+/// Notification/adhan enabled flag: absent means enabled; a present value
+/// must parse true under the persisted convention, anything else is false.
+pub fn enabled_flag_from(text: Option<str>) -> bool {
+    match text {
+        Option.None => true,
+        Option.Some(value) => persisted_bool_true(value),
+    }
+}
+
+/// Recitation repeat mode.
+@derive(std.Eq, Copy)
+pub enum RepeatMode {
+    Off,
+    Ayah,
+    Surah,
+}
+
+pub fn repeat_mode_name(mode: RepeatMode) -> str {
+    match mode {
+        RepeatMode.Off => "off",
+        RepeatMode.Ayah => "ayah",
+        RepeatMode.Surah => "surah",
+    }
+}
+
+pub fn parse_repeat_mode(text: str) -> RepeatMode {
+    match text {
+        "ayah" => RepeatMode.Ayah,
+        "surah" => RepeatMode.Surah,
+        _ => RepeatMode.Off,
+    }
+}
+
+fn trimmed_str(s: str) -> str {
+    s.trim()
+}
+
+/// Accepted recitation speed presets (src/lib/recitation.ts `SPEED_PRESETS`).
+pub fn recitation_speed_presets() -> Vec<f64> {
+    let presets: Vec<f64> = Vec.new()
+    presets.push(0.75)
+    presets.push(1.0)
+    presets.push(1.25)
+    presets.push(1.5)
+    presets.push(2.0)
+    presets
+}
+
+pub fn normalize_recitation_speed(value: f64) -> f64 {
+    for preset in recitation_speed_presets() {
+        if preset == value { return value }
+    }
+    1.0
+}
+
+/// Auto-advance is stored as the exact string "true".
+pub fn auto_advance_from(text: str) -> bool {
+    text == "true"
+}
+
+/// Volume parsing mirrors `PrayerPreferences::from_json`: truncate toward
+/// zero, clamp to 0..100, and non-finite values fall back to the default 100.
+pub fn parse_volume_value(value: f64) -> u64 {
+    if value.is_nan() || value.is_infinite() { return 100u64 }
+    let truncated: f64 = value.trunc()
+    if truncated <= 0.0 { return 0u64 }
+    if truncated >= 100.0 { return 100u64 }
+    truncated.to_u64()
+}
+
+/// UI language: "id" (Indonesian) or "en" (default for anything else).
+pub fn normalize_language(text: str) -> str {
+    match trimmed_str(text).lower() {
+        "id" => "id",
+        _ => "en",
+    }
+}
+
+pub struct AppSettings {
+    pub version: u64,
+    pub prayers: PrayerToggles,
+    pub volume: u64,
+    pub timezone: TimezonePreference,
+    pub high_latitude_rule: HighLatRule,
+    pub method: CalcMethod,
+    pub reminder_lead_minutes: u64,
+    pub recitation_speed: f64,
+    pub repeat_mode: RepeatMode,
+    pub auto_advance: bool,
+    pub autostart: bool,
+    pub language: str,
+    // Appearance (R1.T6): persisted so the dark/light choice and the
+    // reduced-motion preference survive a restart instead of living
+    // only in transient shell state. Default dark, motion full —
+    // matching the shell's `new_app` appearance.
+    pub dark_mode: bool,
+    pub reduced_motion: bool,
+}
+
+pub fn default_settings() -> AppSettings {
+    AppSettings {
+        version: 1u64,
+        prayers: default_prayer_toggles(),
+        volume: 100u64,
+        timezone: timezone_preference_location(),
+        high_latitude_rule: HighLatRule.MiddleOfTheNight,
+        method: CalcMethod.MuslimWorldLeague,
+        reminder_lead_minutes: 0u64,
+        recitation_speed: 1.0,
+        repeat_mode: RepeatMode.Off,
+        auto_advance: false,
+        autostart: false,
+        language: "en",
+        dark_mode: true,
+        reduced_motion: false,
+    }
+}
+
+/// Normalizes a timezone preference during sanitizing (R1.T6/F11): a
+/// Fixed override whose zone is blank or not a syntactically valid
+/// IANA name must not silently become a working override, so it
+/// downgrades deterministically to the location preference. A valid
+/// fixed zone is kept verbatim (trimmed); membership in the caller's
+/// known-zone list is enforced by `effective_zone`.
+pub fn sanitize_timezone_preference(pref: TimezonePreference) -> TimezonePreference {
+    match pref.mode {
+        TzPrefMode.Location => timezone_preference_location(),
+        TzPrefMode.Fixed => {
+            let zone: str = pref.zone.trim()
+            if zone.is_empty() || !time.is_valid_zone_name(zone) {
+                timezone_preference_location()
+            } else {
+                timezone_preference_fixed(zone)
+            }
+        }
+    }
+}
+
+/// Deterministic UTC offset (seconds) for well-known zones that do
+/// not observe daylight saving, used when a bundled TZif file cannot
+/// be loaded (R1.T6/F11). Zones with DST rules are intentionally
+/// absent: they resolve through their bundled TZif data only, and
+/// callers fall back to the OS offset when that is unavailable.
+pub fn fixed_zone_fallback_offset_secs(zone: str) -> Option<i64> {
+    let z: str = zone.trim()
+    if z == "UTC" || z == "Etc/UTC" { return Option.Some(0i64) }
+    if z == "Asia/Jakarta" || z == "Asia/Bangkok" || z == "Asia/Ho_Chi_Minh" { return Option.Some(25200i64) }
+    if z == "Asia/Makassar" || z == "Asia/Kuala_Lumpur" || z == "Asia/Singapore" || z == "Asia/Manila" || z == "Asia/Shanghai" || z == "Asia/Taipei" || z == "Asia/Ulaanbaatar" || z == "Australia/Perth" { return Option.Some(28800i64) }
+    if z == "Asia/Jayapura" || z == "Asia/Tokyo" || z == "Asia/Seoul" { return Option.Some(32400i64) }
+    if z == "Asia/Riyadh" || z == "Africa/Nairobi" || z == "Europe/Istanbul" { return Option.Some(10800i64) }
+    if z == "Asia/Dubai" { return Option.Some(14400i64) }
+    if z == "Asia/Karachi" { return Option.Some(18000i64) }
+    if z == "Asia/Kolkata" || z == "Asia/Colombo" { return Option.Some(19800i64) }
+    if z == "Asia/Dhaka" { return Option.Some(21600i64) }
+    if z == "Australia/Brisbane" { return Option.Some(36000i64) }
+    if z == "Africa/Lagos" { return Option.Some(3600i64) }
+    if z == "Africa/Johannesburg" { return Option.Some(7200i64) }
+    if z == "America/Phoenix" { return Option.Some(-25200i64) }
+    if z == "Pacific/Honolulu" { return Option.Some(-36000i64) }
+    Option.None
+}
+
+/// Forces `version` to 1 and clamps/normalizes every field, mirroring
+/// `PrayerPreferences::sanitized` plus the frontend lead/playback rules.
+pub fn sanitize_settings(settings: AppSettings) -> AppSettings {
+    let volume: u64 = if settings.volume > 100u64 { 100u64 } else { settings.volume }
+    AppSettings {
+        version: 1u64,
+        prayers: settings.prayers,
+        volume: volume,
+        timezone: sanitize_timezone_preference(settings.timezone.clone()),
+        high_latitude_rule: settings.high_latitude_rule,
+        method: settings.method,
+        reminder_lead_minutes: clamp_reminder_lead(settings.reminder_lead_minutes.to_f64()),
+        recitation_speed: normalize_recitation_speed(settings.recitation_speed),
+        repeat_mode: settings.repeat_mode,
+        auto_advance: settings.auto_advance,
+        autostart: settings.autostart,
+        language: normalize_language(settings.language),
+        dark_mode: settings.dark_mode,
+        reduced_motion: settings.reduced_motion,
+    }
+}
+
+/// Persisted text for the appearance setting: "dark" or "light".
+pub fn appearance_setting_text(dark_mode: bool) -> str {
+    if dark_mode { "dark" } else { "light" }
+}
+
+/// Parses a persisted appearance value; anything other than the
+/// explicit "light" keeps the dark default (matching `new_app`).
+pub fn dark_mode_from_setting(text: str) -> bool {
+    text.trim() != "light"
+}
+
+pub fn settings_timezone_is_valid(settings: AppSettings, known_zones: Vec<str>) -> bool {
+    match settings.timezone.mode {
+        TzPrefMode.Location => true,
+        TzPrefMode.Fixed => !settings.timezone.zone.trim().is_empty() && zone_is_known(known_zones, settings.timezone.zone),
+    }
+}
+
+/// The zone that takes effect: a valid fixed override, otherwise the
+/// location-derived zone.
+pub fn effective_zone(settings: AppSettings, location_zone: str, known_zones: Vec<str>) -> str {
+    match settings.timezone.mode {
+        TzPrefMode.Location => location_zone,
+        TzPrefMode.Fixed => if !settings.timezone.zone.trim().is_empty() && zone_is_known(known_zones, settings.timezone.zone) { settings.timezone.zone.trim().clone() } else { location_zone },
+    }
+}

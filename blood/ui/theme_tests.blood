@@ -1,0 +1,52 @@
+namespace rafiq.ui.theme_tests
+
+// Theme token cases (P4.T2): appearance mapping, shared brand colors,
+// and the reduced-motion policy.
+
+test "appearance toggles between dark and light" {
+    assert rafiq.ui.theme.appearance_from_dark(true) == rafiq.ui.theme.Appearance.Dark
+    assert rafiq.ui.theme.appearance_from_dark(false) == rafiq.ui.theme.Appearance.Light
+    assert rafiq.ui.theme.is_dark(rafiq.ui.theme.Appearance.Dark)
+    assert !rafiq.ui.theme.is_dark(rafiq.ui.theme.Appearance.Light)
+    assert rafiq.ui.theme.toggle_appearance(rafiq.ui.theme.Appearance.Dark) == rafiq.ui.theme.Appearance.Light
+    assert rafiq.ui.theme.toggle_appearance(rafiq.ui.theme.Appearance.Light) == rafiq.ui.theme.Appearance.Dark
+}
+
+test "light and dark palettes share brand colors" {
+    let dark: rafiq.ui.theme.Palette = rafiq.ui.theme.palette(rafiq.ui.theme.Appearance.Dark)
+    let light: rafiq.ui.theme.Palette = rafiq.ui.theme.palette(rafiq.ui.theme.Appearance.Light)
+    assert dark.gold == light.gold
+    assert dark.gold_strong == light.gold_strong
+    assert dark.emerald == light.emerald
+    assert dark.ink == light.ink
+    assert dark.bg != light.bg
+    assert dark.text != light.text
+    assert dark.surface != light.surface
+}
+
+test "motion policy follows the reduced motion flag" {
+    assert rafiq.ui.theme.motion_pref(true) == ui.MotionPref.Reduced
+    assert rafiq.ui.theme.motion_pref(false) == ui.MotionPref.Full
+}
+
+test "brand styles construct for both appearances" {
+    let dark: rafiq.ui.theme.Palette = rafiq.ui.theme.palette(rafiq.ui.theme.Appearance.Dark)
+    let light: rafiq.ui.theme.Palette = rafiq.ui.theme.palette(rafiq.ui.theme.Appearance.Light)
+    let _a: ui.Style = rafiq.ui.theme.root_style(dark)
+    let _b: ui.Style = rafiq.ui.theme.panel_style(dark)
+    let _c: ui.Style = rafiq.ui.theme.heading_style(dark, 22.0)
+    let _d: ui.Style = rafiq.ui.theme.body_style(dark)
+    let _e: ui.Style = rafiq.ui.theme.muted_body_style(dark)
+    let _f: ui.Style = rafiq.ui.theme.nav_button_style(dark, true)
+    let _g: ui.Style = rafiq.ui.theme.nav_button_style(dark, false)
+    let _h: ui.Style = rafiq.ui.theme.primary_button_style(dark)
+    let _i: ui.Style = rafiq.ui.theme.text_field_style(dark)
+    let _j: ui.Style = rafiq.ui.theme.root_style(light)
+    let _k: ui.Style = rafiq.ui.theme.nav_button_style(light, true)
+    let _l: ui.Style = rafiq.ui.theme.primary_button_style(light)
+    assert rafiq.ui.theme.root_style(dark) != rafiq.ui.theme.root_style(light)
+    assert rafiq.ui.theme.nav_button_style(dark, true) != rafiq.ui.theme.nav_button_style(dark, false)
+    assert rafiq.ui.theme.heading_style(dark, 22.0) != rafiq.ui.theme.heading_style(light, 22.0)
+    assert rafiq.ui.theme.text_field_style(dark) != rafiq.ui.theme.text_field_style(light)
+    assert rafiq.ui.theme.heading_style(dark, 22.0) != rafiq.ui.theme.heading_style(dark, 16.0)
+}

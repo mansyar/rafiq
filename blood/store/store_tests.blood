@@ -1,0 +1,363 @@
+namespace rafiq.store;
+
+// Tests for the Blood SQLite store (P3.T2/T3/T4): schema bootstrap on temp
+// databases, repository CRUD + edge cases, and atomic backup/restore.
+// Every test runs against a fresh temp directory — never the real data dir.
+
+fn sample_date(year: i32, month: u8, day: u8) -> rafiq.domain.CivilDate {
+    rafiq.domain.CivilDate { year: year, month: month, day: day }
+}
+
+fn sample_instant(text: str) -> i64 {
+    rafiq.domain.parse_instant_secs(text) ?? 0i64
+}
+
+fn sample_entry(day: u8, prayer: rafiq.domain.LogPrayer, text: str, status: rafiq.domain.LogStatus) -> rafiq.domain.LogEntry {
+    rafiq.domain.LogEntry { log_date: sample_date(2026, 12u8, day), prayer: prayer, logged_at: sample_instant(text), status: status }
+}
+
+fn seed_day_one() -> () needs { sql.Db } fails { StoreError } {
+    add_log_entry(sample_entry(1u8, rafiq.domain.LogPrayer.Fajr, "2026-12-01T04:30:00Z", rafiq.domain.LogStatus.OnTime))?
+    add_log_entry(sample_entry(1u8, rafiq.domain.LogPrayer.Dhuhr, "2026-12-01T12:15:00Z", rafiq.domain.LogStatus.OnTime))?
+    add_log_entry(sample_entry(1u8, rafiq.domain.LogPrayer.Asr, "2026-12-01T15:30:00Z", rafiq.domain.LogStatus.Qada))?
+    add_log_entry(sample_entry(1u8, rafiq.domain.LogPrayer.Maghrib, "2026-12-01T18:45:00Z", rafiq.domain.LogStatus.OnTime))?
+    add_log_entry(sample_entry(1u8, rafiq.domain.LogPrayer.Isha, "2026-12-01T20:05:00Z", rafiq.domain.LogStatus.OnTime))?
+    ()
+}
+
+fn error_message_of_lead() -> str needs { sql.Db } {
+    try { put_reminder_lead(999u64)?; "ok" } catch {
+        err => store_error_message(err),
+    }
+}
+
+fn error_message_of_duplicate(entry: rafiq.domain.LogEntry) -> str needs { sql.Db } {
+    try { add_log_entry(entry)?; "ok" } catch {
+        err => store_error_message(err),
+    }
+}
+
+fn error_message_of_state(surah_id: u8, global_ayah: u32) -> str needs { sql.Db } {
+    try { put_recitation_state(surah_id, global_ayah, "2026-12-01T12:00:00Z")?; "ok" } catch {
+        err => store_error_message(err),
+    }
+}
+
+fn repeat_x(count: u64) -> str {
+    if count == 0u64 { "" } else { "${repeat_x(count - 1u64)}x" }
+}
+
+fn problems_contain(problems: Vec<str>, needle: str) -> bool {
+    for problem in problems.view_of() {
+        if problem.contains(needle) { return true }
+    }
+    false
+}
+
+test "schema bootstrap creates a fresh versioned database idempotently" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-store-schema")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}) } {
+            initialize_schema()?
+            initialize_schema()?
+            assert schema_version()? == SCHEMA_VERSION
+            let names: Vec<str> = table_names()?
+            assert names.len() == 8u64
+            assert names.contains("meta")
+            assert names.contains("settings")
+            assert names.contains("prayer_log")
+            assert names.contains("quran_bookmarks")
+            assert names.contains("quran_surah_notes")
+            assert names.contains("quran_progress")
+            assert names.contains("recitation_state")
+            assert names.contains("recitation_cache")
+        }
+    }
+}
+
+test "settings and location persist with sanitizing round-trip" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-store-settings")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}) } {
+            initialize_schema()?
+            let fresh: rafiq.domain.AppSettings = load_settings()?
+            assert fresh.volume == 100u64
+            assert fresh.method == rafiq.domain.CalcMethod.MuslimWorldLeague
+            let custom: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+            custom.volume = 42u64
+            custom.method = rafiq.domain.CalcMethod.Karachi
+            custom.reminder_lead_minutes = 15u64
+            custom.recitation_speed = 1.5
+            custom.repeat_mode = rafiq.domain.RepeatMode.Ayah
+            custom.auto_advance = true
+            custom.language = "id"
+            custom.timezone = rafiq.domain.timezone_preference_fixed("Asia/Jakarta")
+            custom.prayers.fajr = false
+            save_settings(custom.clone())?
+            let loaded: rafiq.domain.AppSettings = load_settings()?
+            assert loaded.volume == 42u64
+            assert loaded.method == rafiq.domain.CalcMethod.Karachi
+            assert loaded.reminder_lead_minutes == 15u64
+            assert loaded.recitation_speed == 1.5
+            assert loaded.repeat_mode == rafiq.domain.RepeatMode.Ayah
+            assert loaded.auto_advance
+            assert loaded.language == "id"
+            assert !loaded.prayers.fajr
+            assert loaded.prayers.isha
+            put_volume(7u64)?
+            assert load_settings()?.volume == 7u64
+            put_volume(250u64)?
+            assert load_settings()?.volume == 100u64
+            put_reminder_lead(30u64)?
+            assert load_settings()?.reminder_lead_minutes == 30u64
+            assert error_message_of_lead().starts_with("invalid setting reminder_lead_minutes")
+            let city: rafiq.domain.City = rafiq.domain.City { id: "jakarta-id-1", name: "Jakarta", country: "Indonesia", country_code: "ID", latitude: -6.2, longitude: 106.8166667, timezone: "Asia/Jakarta" }
+            save_location(city.clone(), rafiq.domain.timezone_preference_location())?
+            let stored: Option<rafiq.domain.City> = load_saved_city()?
+            assert stored.is_some()
+            assert (stored ?? city.clone()).timezone == "Asia/Jakarta"
+        }
+    }
+}
+
+test "prayer log CRUD, duplicates, boundaries, and monthly analytics" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-store-log")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}) } {
+            initialize_schema()?
+            seed_day_one()?
+            let entries: Vec<rafiq.domain.LogEntry> = log_entries()?
+            assert entries.len() == 5u64
+            assert entries[0].prayer == rafiq.domain.LogPrayer.Fajr
+            assert entries[2].status == rafiq.domain.LogStatus.Qada
+            assert rafiq.domain.format_civil_date(entries[0].log_date) == "2026-12-01"
+            let dup: str = error_message_of_duplicate(sample_entry(1u8, rafiq.domain.LogPrayer.Fajr, "2026-12-01T05:00:00Z", rafiq.domain.LogStatus.OnTime))
+            assert dup.starts_with("database error:")
+            assert log_entries_between(sample_date(2026, 12u8, 1u8), sample_date(2026, 12u8, 1u8))?.len() == 5u64
+            assert log_entries_between(sample_date(2026, 12u8, 2u8), sample_date(2026, 12u8, 3u8))?.is_empty()
+            assert log_entries_between(sample_date(2026, 12u8, 3u8), sample_date(2026, 12u8, 2u8))?.is_empty()
+            let counts: Vec<PrayerMonthlyCount> = monthly_prayer_counts(2026, 12u8)?
+            assert counts.len() == 5u64
+            for count in counts.view_of() {
+                assert count.count == 1u64
+            }
+            assert monthly_prayer_counts(2026, 11u8)?.is_empty()
+            let streaks: rafiq.domain.Streaks = rafiq.domain.compute_streaks(entries.clone(), sample_date(2026, 12u8, 1u8))
+            assert streaks.best == 1u64
+            assert streaks.current == 1u64
+            let extra_id: i64 = add_log_entry(sample_entry(2u8, rafiq.domain.LogPrayer.Fajr, "2026-12-02T04:30:00Z", rafiq.domain.LogStatus.OnTime))?
+            assert log_entries()?.len() == 6u64
+            assert delete_log_entry(extra_id)?
+            assert !delete_log_entry(extra_id)?
+            assert log_entries()?.len() == 5u64
+        }
+    }
+}
+
+test "bookmarks, surah notes, and progress follow domain validation" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-store-notes")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}) } {
+            initialize_schema()?
+            let arabic: str = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+            let bm: rafiq.domain.QuranBookmark = put_bookmark(1u8, 1u16, Option.Some(arabic.clone()), "2026-12-01T04:00:00Z")?
+            assert bm.created_at == "2026-12-01T04:00:00Z"
+            let again: rafiq.domain.QuranBookmark = put_bookmark(1u8, 1u16, Option.None, "2026-12-01T05:00:00Z")?
+            assert again.created_at == "2026-12-01T04:00:00Z"
+            assert again.updated_at == "2026-12-01T05:00:00Z"
+            assert again.note == Option.Some(arabic.clone())
+            assert get_bookmark(1u8, 1u16)?.is_some()
+            assert !get_bookmark(1u8, 2u16)?.is_some()
+            let noted: rafiq.domain.QuranBookmark = put_bookmark_note(1u8, 1u16, Option.Some("  spaced note  "), "2026-12-01T06:00:00Z")?
+            assert noted.note == Option.Some("spaced note")
+            let missing_tag: str = try { put_bookmark_note(9u8, 9u16, Option.Some("x"), "2026-12-01T06:00:00Z")?; "ok" } catch {
+                err => store_error_message(err),
+            }
+            assert missing_tag == "invalid stored row: no bookmark for surah 9 ayah 9"
+            let long_tag: str = try { put_bookmark(1u8, 2u16, Option.Some(repeat_x(501u64)), "2026-12-01T06:00:00Z")?; "ok" } catch {
+                err => store_error_message(err),
+            }
+            assert long_tag.starts_with("invalid stored row: note is 501 characters")
+            let bad_pos: str = try { put_bookmark(1u8, 8u16, Option.None, "2026-12-01T06:00:00Z")?; "ok" } catch {
+                err => store_error_message(err),
+            }
+            assert bad_pos == "invalid stored row: ayah 8 is out of range for surah 1"
+            let note: Option<rafiq.domain.QuranSurahNote> = put_surah_note(1u8, "Reflection on Al-Fatiha", "2026-12-01T07:00:00Z")?
+            assert note.is_some()
+            assert (note ?? rafiq.domain.QuranSurahNote { surah_id: 0u8, note: "", updated_at: "" }).note == "Reflection on Al-Fatiha"
+            let cleared: Option<rafiq.domain.QuranSurahNote> = put_surah_note(1u8, "   ", "2026-12-01T08:00:00Z")?
+            assert cleared.is_none()
+            assert get_surah_note(1u8)?.is_none()
+            put_progress(2u8, 255u16, "2026-12-01T09:00:00Z")?
+            put_progress(1u8, 7u16, "2026-12-01T10:00:00Z")?
+            let progress: Vec<rafiq.domain.QuranProgress> = all_progress()?
+            assert progress.len() == 2u64
+            assert progress[0].surah_id == 1u8
+            assert progress[1].last_ayah == 255u16
+            assert remove_bookmark(1u8, 1u16)?
+            assert !get_bookmark(1u8, 1u16)?.is_some()
+        }
+    }
+}
+
+test "recitation state and cache index round-trip with ownership checks" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-store-recitation")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        provide { sql.sqlite.Open(db_path, .{}) } {
+            initialize_schema()?
+            put_recitation_state(2u8, 8u32, "2026-12-01T11:00:00Z")?
+            assert error_message_of_state(2u8, 7u32).starts_with("invalid stored row: global ayah 7 does not belong to surah 2")
+            assert error_message_of_state(2u8, 0u32).starts_with("invalid stored row: global ayah 0 is outside 1-6236")
+            let state: Option<RecitationState> = get_recitation_state(2u8)?
+            assert state.is_some()
+            assert (state ?? RecitationState { surah_id: 0u8, global_ayah: 0u32, updated_at: "" }).global_ayah == 8u32
+            let e1: rafiq.domain.RecitationCacheEntry = rafiq.domain.RecitationCacheEntry { global_ayah: 8u32, file_path: "recitation/8.mp3", size_bytes: 100u64, fetched_at: "2026-12-01T11:00:00Z" }
+            let e2: rafiq.domain.RecitationCacheEntry = rafiq.domain.RecitationCacheEntry { global_ayah: 293u32, file_path: "recitation/293.mp3", size_bytes: 50u64, fetched_at: "2026-12-01T11:00:00Z" }
+            put_recitation_cache(e1)?
+            put_recitation_cache(e2)?
+            assert get_recitation_cache_entry(8u32)?.is_some()
+            assert get_recitation_cache_entry(9u32)?.is_none()
+            assert recitation_cache_bytes_for_range(8u32, 293u32)? == 150u64
+            assert recitation_cache_bytes_for_range(8u32, 8u32)? == 100u64
+            assert delete_recitation_cache(8u32)?
+            assert recitation_cache_bytes_for_range(8u32, 293u32)? == 50u64
+        }
+    }
+}
+
+test "backup export, preview, tamper rejection, and atomic restore" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-store-backup")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        let snapshots_dir: str = std.path.join(std.r#test.TempDir.path(dir), "snapshots")
+        provide { sql.sqlite.Open(db_path, .{}) } {
+            initialize_schema()?
+            seed_day_one()?
+            let custom: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+            custom.volume = 55u64
+            save_settings(custom.clone())?
+            put_bookmark(1u8, 1u16, Option.Some("Bismillah"), "2026-12-01T00:00:00Z")?
+            put_surah_note(1u8, "Al-Fatiha", "2026-12-01T00:00:00Z")?
+            put_progress(1u8, 3u16, "2026-12-01T00:00:00Z")?
+            put_recitation_state(1u8, 1u32, "2026-12-01T12:00:00Z")?
+            put_recitation_cache(rafiq.domain.RecitationCacheEntry { global_ayah: 1u32, file_path: "recitation/1.mp3", size_bytes: 146830u64, fetched_at: "2026-12-01T12:00:00Z" })?
+            let envelope: rafiq.domain.BackupEnvelope = export_backup("rafiq-blood test", "2026-12-01T12:00:00Z")?
+            assert envelope.format == rafiq.domain.BACKUP_FORMAT
+            assert envelope.schema_version == SCHEMA_VERSION
+            assert envelope.counts.prayer_log == 5u64
+            assert envelope.counts.quran_bookmarks == 1u64
+            assert envelope.counts.recitation == 1u64
+            let preview: BackupPreview = preview_backup(envelope.clone())
+            assert preview.ok
+            assert preview.problems.is_empty()
+            assert preview.counts.settings == envelope.counts.settings
+            assert preview.recitation_state_count == 1u64
+            let json_text: str = encode_backup_envelope(envelope.clone())
+            let decoded: rafiq.domain.BackupEnvelope = decode_backup_envelope(json_text.clone())?
+            assert preview_backup(decoded.clone()).ok
+            assert decoded.payload_sha256 == envelope.payload_sha256
+            let tampered_json: str = json_text.replace("\"Bismillah\"", "\"Bismillax\"")
+            let tampered: rafiq.domain.BackupEnvelope = decode_backup_envelope(tampered_json)?
+            let tamper_preview: BackupPreview = preview_backup(tampered.clone())
+            assert !tamper_preview.ok
+            assert problems_contain(tamper_preview.problems.clone(), "checksum does not match")
+            let restore_tag: str = try { restore_backup(tampered.clone(), snapshots_dir.clone(), "before-tampered-test")?; "ok" } catch {
+                err => store_error_message(err),
+            }
+            assert restore_tag.starts_with("backup rejected:")
+            assert get_bookmark(1u8, 1u16)?.is_some()
+            let newer: rafiq.domain.BackupEnvelope = envelope.clone()
+            newer.schema_version = 99u64
+            let newer_preview: BackupPreview = preview_backup(newer)
+            assert !newer_preview.ok
+            assert problems_contain(newer_preview.problems.clone(), "not compatible")
+            put_volume(11u64)?
+            assert load_settings()?.volume == 11u64
+            restore_backup(envelope.clone(), snapshots_dir.clone(), "before-restore-1.json")?
+            let snapshot_path: str = std.path.join(snapshots_dir.clone(), "before-restore-1.json")
+            assert load_settings()?.volume == 55u64
+            assert std.sys.Fs.exists(snapshot_path.clone())?
+            let snapshot_text: str = std.sys.Fs.read_text(snapshot_path.clone())?
+            let snapshot_envelope: rafiq.domain.BackupEnvelope = decode_backup_envelope(snapshot_text)?
+            assert preview_backup(snapshot_envelope).ok
+            assert log_entries()?.len() == 5u64
+        }
+    }
+}
+
+test "failed restore leaves the live database unchanged and snapshots prune to five" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let dir = std.r#test.TempDir.with_prefix("rafiq-store-rollback")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let db_path: str = std.path.join(std.r#test.TempDir.path(dir), rafiq.platform.DATABASE_FILE_NAME)
+        let snapshots_dir: str = std.path.join(std.r#test.TempDir.path(dir), "snapshots")
+        provide { sql.sqlite.Open(db_path, .{}) } {
+            initialize_schema()?
+            let marker: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+            marker.volume = 77u64
+            save_settings(marker.clone())?
+            seed_day_one()?
+            let good: rafiq.domain.BackupEnvelope = export_backup("rafiq-blood test", "2026-12-01T12:00:00Z")?
+            let broken_json: str = encode_backup_envelope(good.clone()).replace("\"on_time\"", "\"bogus\"")
+            let broken: rafiq.domain.BackupEnvelope = decode_backup_envelope(broken_json)?
+            let tag: str = try { restore_backup(broken.clone(), snapshots_dir.clone(), "before-broken")?; "ok" } catch {
+                err => store_error_message(err),
+            }
+            assert tag.starts_with("backup rejected:")
+            assert load_settings()?.volume == 77u64
+            assert log_entries()?.len() == 5u64
+            let extra_id: i64 = add_log_entry(sample_entry(2u8, rafiq.domain.LogPrayer.Fajr, "2026-12-02T04:30:00Z", rafiq.domain.LogStatus.OnTime))?
+            assert delete_log_entry(extra_id)?
+            let path1: str = write_snapshot(snapshots_dir.clone(), "snap-1.json")?
+            write_snapshot(snapshots_dir.clone(), "snap-2.json")?
+            write_snapshot(snapshots_dir.clone(), "snap-3.json")?
+            write_snapshot(snapshots_dir.clone(), "snap-4.json")?
+            write_snapshot(snapshots_dir.clone(), "snap-5.json")?
+            write_snapshot(snapshots_dir.clone(), "snap-6.json")?
+            let entries: Vec<std.sys.DirEntry> = std.sys.Fs.list(snapshots_dir.clone())?
+            let json_count: u64 = 0u64
+            for entry in entries.view_of() {
+                if entry.name.ends_with(".json") { json_count += 1u64 }
+            }
+            assert json_count == 5u64
+            assert !std.sys.Fs.exists(path1.clone())?
+            let restored: rafiq.domain.BackupEnvelope = good.clone()
+            restore_backup(restored, snapshots_dir.clone(), "before-final-restore")?
+            assert log_entries()?.len() == 5u64
+        }
+    }
+}
+
+test "data directory resolution stays isolated from the tauri database" {
+    let win: str = rafiq.platform.data_dir_for(true, false, "C:\\Users\\x\\AppData\\Local", "", "C:\\Users\\x", "", "")
+    assert win.ends_with("RafiqBlood")
+    assert win.contains("AppData\\Local")
+    let win_db: str = rafiq.platform.database_path_in(win.clone())
+    assert win_db.ends_with("rafiq-blood.db")
+    assert rafiq.platform.is_isolated_database_path(win_db.clone())
+    assert !rafiq.platform.is_isolated_database_path("C:\\Users\\x\\AppData\\Roaming\\com.rafiqcompanion.app\\rafiq.db")
+    assert rafiq.platform.is_tauri_database_path("C:\\Users\\x\\AppData\\Roaming\\com.rafiqcompanion.app\\rafiq.db")
+    assert !rafiq.platform.is_tauri_database_path(win_db.clone())
+    let mac: str = rafiq.platform.data_dir_for(false, true, "", "", "", "/Users/x", "")
+    assert mac.contains("Application Support")
+    assert mac.ends_with("RafiqBlood")
+    let linux: str = rafiq.platform.data_dir_for(false, false, "", "", "/Users/x", "/home/x", "/home/x/.local/share")
+    assert linux.ends_with("RafiqBlood")
+    assert linux.contains(".local/share") || linux.contains(".local\\share")
+    let linux_db: str = rafiq.platform.database_path_in(linux.clone())
+    assert linux_db.ends_with("rafiq-blood.db")
+    assert rafiq.platform.override_data_dir_from(Option.Some("  /tmp/rafiq-test  ")) == Option.Some("/tmp/rafiq-test")
+    assert rafiq.platform.override_data_dir_from(Option.Some("   ")).is_none()
+    assert rafiq.platform.override_data_dir_from(Option.None).is_none()
+}

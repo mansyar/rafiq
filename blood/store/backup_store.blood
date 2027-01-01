@@ -1,0 +1,687 @@
+namespace rafiq.store;
+
+// Backup export, preview, snapshots, and atomic restore (P3.T4).
+///
+/// The on-disk backup is the domain envelope (`rafiq.backup` v1,
+/// `blood/domain/backup.blood`): plaintext JSON with every table plus
+/// settings and a SHA-256 checksum over the canonical payload. This
+/// module binds that envelope to the live database:
+///
+///   * export collects all tables (recitation positions ride along as
+///     `recitation_state.<surah>` settings rows — see store.blood);
+///   * preview verifies format, version, counts, checksum, and schema
+///     compatibility without touching the database;
+///   * restore writes a logical snapshot of the live DB first, prunes
+///     snapshots to the newest five, then applies the backup inside ONE
+///     transaction — any failure rolls back and leaves the live
+///     database byte-for-byte unchanged;
+///   * tampered payloads (checksum mismatch) and backups from a newer
+///     (or older) schema are rejected before anything is written.
+///
+/// Snapshots are logical (a backup-JSON copy of the live data) rather
+/// than file copies: bsqlite holds an exclusive writer lock until the
+/// pool closes and has no `VACUUM INTO`, so a raw file copy taken
+/// mid-session could capture a torn database. The logical snapshot is
+/// itself a restorable backup envelope.
+@derive(std.Json)
+priv struct CountsJson {
+    priv meta: u64,
+    priv prayer_log: u64,
+    priv quran_bookmarks: u64,
+    priv quran_progress: u64,
+    priv quran_surah_notes: u64,
+    priv recitation: u64,
+    priv settings: u64,
+}
+
+@derive(std.Json)
+priv struct MetaJson {
+    priv id: i64,
+    priv schema_version: u64,
+}
+
+@derive(std.Json)
+priv struct SettingJson {
+    priv key: str,
+    priv value: str,
+}
+
+@derive(std.Json)
+priv struct PrayerLogJson {
+    priv id: i64,
+    priv log_date: str,
+    priv prayer: str,
+    priv logged_at: str,
+    priv status: str,
+}
+
+@derive(std.Json)
+priv struct BookmarkJson {
+    priv surah_id: u64,
+    priv ayah_number: u64,
+    priv note: Option<str>,
+    priv created_at: str,
+    priv updated_at: str,
+}
+
+@derive(std.Json)
+priv struct SurahNoteJson {
+    priv surah_id: u64,
+    priv note: str,
+    priv updated_at: str,
+}
+
+@derive(std.Json)
+priv struct ProgressJson {
+    priv surah_id: u64,
+    priv last_ayah: u64,
+    priv updated_at: str,
+}
+
+@derive(std.Json)
+priv struct RecitationJson {
+    priv global_ayah: u64,
+    priv file_path: str,
+    priv size_bytes: u64,
+    priv fetched_at: str,
+}
+
+@derive(std.Json)
+priv struct BackupDataJson {
+    priv meta: Vec<MetaJson>,
+    priv prayer_log: Vec<PrayerLogJson>,
+    priv quran_bookmarks: Vec<BookmarkJson>,
+    priv quran_progress: Vec<ProgressJson>,
+    priv quran_surah_notes: Vec<SurahNoteJson>,
+    priv recitation: Vec<RecitationJson>,
+    priv settings: Vec<SettingJson>,
+}
+
+@derive(std.Json)
+priv struct BackupEnvelopeJson {
+    priv format: str,
+    priv format_version: u64,
+    priv app_version: str,
+    priv schema_version: u64,
+    priv exported_at: str,
+    priv counts: CountsJson,
+    priv payload_sha256: str,
+    priv data: BackupDataJson,
+}
+
+/// UI-facing summary of a backup about to be restored. `ok` is true
+/// exactly when `problems` is empty (checksum, counts, schema, and row
+/// sanity all pass).
+pub struct BackupPreview {
+    pub ok: bool,
+    pub problems: Vec<str>,
+    pub counts: rafiq.domain.BackupCounts,
+    pub recitation_state_count: u64,
+    pub schema_version: u64,
+    pub format_version: u64,
+    pub app_version: str,
+    pub exported_at: str,
+}
+
+// ── Collect: live tables -> domain BackupData ────────────────────────────
+
+/// Snapshots every table into the domain backup payload. Row order is
+/// deterministic (primary-key order; settings by key with recitation
+/// positions appended in surah order) so exports are reproducible.
+pub fn collect_backup_data() -> rafiq.domain.BackupData needs { sql.Db } fails { StoreError } {
+    let meta_rows: Vec<MetaDbRow> = query_mapped<MetaDbRow>(
+        "SELECT id, schema_version FROM meta ORDER BY id ASC",
+        [],
+    )?
+    let meta: Vec<rafiq.domain.MetaRow> = Vec.new()
+    for row in meta_rows.view_of() {
+        if row.schema_version < 0i64 { fail StoreError.InvalidRow { detail: "meta schema_version is negative" } }
+        meta.push(rafiq.domain.MetaRow { id: row.id, schema_version: row.schema_version.to_u64() })
+    }
+
+    let log_rows: Vec<PrayerLogDbRow> = query_mapped<PrayerLogDbRow>(
+        "SELECT id, log_date, prayer, logged_at, status FROM prayer_log ORDER BY id ASC",
+        [],
+    )?
+    let prayer_log: Vec<rafiq.domain.PrayerLogRow> = Vec.new()
+    for row in log_rows.view_of() {
+        prayer_log.push(rafiq.domain.PrayerLogRow {
+            id: row.id,
+            log_date: row.log_date.clone(),
+            prayer: row.prayer.clone(),
+            logged_at: row.logged_at.clone(),
+            status: row.status.clone(),
+        })
+    }
+
+    let bookmark_rows: Vec<BookmarkDbRow> = query_mapped<BookmarkDbRow>(
+        "SELECT surah_id, ayah_number, note, created_at, updated_at FROM quran_bookmarks ORDER BY surah_id ASC, ayah_number ASC",
+        [],
+    )?
+    let bookmarks: Vec<rafiq.domain.QuranBookmarkRow> = Vec.new()
+    for row in bookmark_rows.view_of() {
+        bookmarks.push(rafiq.domain.QuranBookmarkRow {
+            surah_id: row_surah_id(row.surah_id)?,
+            ayah_number: row_ayah_number(row.ayah_number)?,
+            note: row.note.clone(),
+            created_at: row.created_at.clone(),
+            updated_at: row.updated_at.clone(),
+        })
+    }
+
+    let progress_rows: Vec<ProgressDbRow> = query_mapped<ProgressDbRow>(
+        "SELECT surah_id, last_ayah, updated_at FROM quran_progress ORDER BY surah_id ASC",
+        [],
+    )?
+    let progress: Vec<rafiq.domain.QuranProgressRow> = Vec.new()
+    for row in progress_rows.view_of() {
+        progress.push(rafiq.domain.QuranProgressRow {
+            surah_id: row_surah_id(row.surah_id)?,
+            last_ayah: row_ayah_number(row.last_ayah)?,
+            updated_at: row.updated_at.clone(),
+        })
+    }
+
+    let note_rows: Vec<SurahNoteDbRow> = query_mapped<SurahNoteDbRow>(
+        "SELECT surah_id, note, updated_at FROM quran_surah_notes ORDER BY surah_id ASC",
+        [],
+    )?
+    let surah_notes: Vec<rafiq.domain.QuranSurahNoteRow> = Vec.new()
+    for row in note_rows.view_of() {
+        surah_notes.push(rafiq.domain.QuranSurahNoteRow {
+            surah_id: row_surah_id(row.surah_id)?,
+            note: row.note.clone(),
+            updated_at: row.updated_at.clone(),
+        })
+    }
+
+    let cache_rows: Vec<RecitationCacheDbRow> = query_mapped<RecitationCacheDbRow>(
+        "SELECT global_ayah, file_path, size_bytes, fetched_at FROM recitation_cache ORDER BY global_ayah ASC",
+        [],
+    )?
+    let recitation: Vec<rafiq.domain.RecitationRow> = Vec.new()
+    for row in cache_rows.view_of() {
+        if row.global_ayah < 1i64 || row.global_ayah > 6236i64 {
+            fail StoreError.InvalidRow { detail: "recitation_cache global_ayah ${row.global_ayah} is outside 1-6236" }
+        }
+        if row.size_bytes < 0i64 {
+            fail StoreError.InvalidRow { detail: "recitation_cache size_bytes is negative" }
+        }
+        recitation.push(rafiq.domain.RecitationRow {
+            global_ayah: row.global_ayah.to_u32(),
+            file_path: row.file_path.clone(),
+            size_bytes: row.size_bytes.to_u64(),
+            fetched_at: row.fetched_at.clone(),
+        })
+    }
+
+    let settings: Vec<rafiq.domain.SettingRow> = all_settings()?
+    let state_rows: Vec<rafiq.domain.SettingRow> = recitation_states_to_rows(all_recitation_states()?)
+    for row in state_rows.view_of() {
+        settings.push(row.clone())
+    }
+
+    rafiq.domain.BackupData {
+        meta: move meta,
+        prayer_log: move prayer_log,
+        quran_bookmarks: move bookmarks,
+        quran_progress: move progress,
+        quran_surah_notes: move surah_notes,
+        recitation: move recitation,
+        settings: move settings,
+    }
+}
+
+/// Exports the whole database as a backup envelope (checksum computed by
+/// the domain layer over the canonical payload).
+pub fn export_backup(app_version: str, exported_at: str) -> rafiq.domain.BackupEnvelope needs { sql.Db } fails { StoreError } {
+    rafiq.domain.export_backup_envelope(collect_backup_data()?, app_version, SCHEMA_VERSION, exported_at)
+}
+
+// ── Envelope <-> JSON text ───────────────────────────────────────────────
+
+fn envelope_to_json(envelope: rafiq.domain.BackupEnvelope) -> BackupEnvelopeJson {
+    let meta: Vec<MetaJson> = Vec.new()
+    for row in envelope.data.meta.view_of() {
+        meta.push(MetaJson { id: row.id, schema_version: row.schema_version })
+    }
+    let prayer_log: Vec<PrayerLogJson> = Vec.new()
+    for row in envelope.data.prayer_log.view_of() {
+        prayer_log.push(PrayerLogJson {
+            id: row.id,
+            log_date: row.log_date.clone(),
+            prayer: row.prayer.clone(),
+            logged_at: row.logged_at.clone(),
+            status: row.status.clone(),
+        })
+    }
+    let bookmarks: Vec<BookmarkJson> = Vec.new()
+    for row in envelope.data.quran_bookmarks.view_of() {
+        bookmarks.push(BookmarkJson {
+            surah_id: row.surah_id.to_u64(),
+            ayah_number: row.ayah_number.to_u64(),
+            note: row.note.clone(),
+            created_at: row.created_at.clone(),
+            updated_at: row.updated_at.clone(),
+        })
+    }
+    let progress: Vec<ProgressJson> = Vec.new()
+    for row in envelope.data.quran_progress.view_of() {
+        progress.push(ProgressJson {
+            surah_id: row.surah_id.to_u64(),
+            last_ayah: row.last_ayah.to_u64(),
+            updated_at: row.updated_at.clone(),
+        })
+    }
+    let surah_notes: Vec<SurahNoteJson> = Vec.new()
+    for row in envelope.data.quran_surah_notes.view_of() {
+        surah_notes.push(SurahNoteJson {
+            surah_id: row.surah_id.to_u64(),
+            note: row.note.clone(),
+            updated_at: row.updated_at.clone(),
+        })
+    }
+    let recitation: Vec<RecitationJson> = Vec.new()
+    for row in envelope.data.recitation.view_of() {
+        recitation.push(RecitationJson {
+            global_ayah: row.global_ayah.to_u64(),
+            file_path: row.file_path.clone(),
+            size_bytes: row.size_bytes,
+            fetched_at: row.fetched_at.clone(),
+        })
+    }
+    let settings: Vec<SettingJson> = Vec.new()
+    for row in envelope.data.settings.view_of() {
+        settings.push(SettingJson { key: row.key.clone(), value: row.value.clone() })
+    }
+    let c: rafiq.domain.BackupCounts = envelope.counts
+    BackupEnvelopeJson {
+        format: envelope.format.clone(),
+        format_version: envelope.format_version,
+        app_version: envelope.app_version.clone(),
+        schema_version: envelope.schema_version,
+        exported_at: envelope.exported_at.clone(),
+        counts: CountsJson {
+            meta: c.meta,
+            prayer_log: c.prayer_log,
+            quran_bookmarks: c.quran_bookmarks,
+            quran_progress: c.quran_progress,
+            quran_surah_notes: c.quran_surah_notes,
+            recitation: c.recitation,
+            settings: c.settings,
+        },
+        payload_sha256: envelope.payload_sha256.clone(),
+        data: BackupDataJson {
+            meta: move meta,
+            prayer_log: move prayer_log,
+            quran_bookmarks: move bookmarks,
+            quran_progress: move progress,
+            quran_surah_notes: move surah_notes,
+            recitation: move recitation,
+            settings: move settings,
+        },
+    }
+}
+
+fn json_to_envelope(json: BackupEnvelopeJson) -> rafiq.domain.BackupEnvelope fails { StoreError } {
+    let meta: Vec<rafiq.domain.MetaRow> = Vec.new()
+    for row in json.data.meta.view_of() {
+        meta.push(rafiq.domain.MetaRow { id: row.id, schema_version: row.schema_version })
+    }
+    let prayer_log: Vec<rafiq.domain.PrayerLogRow> = Vec.new()
+    for row in json.data.prayer_log.view_of() {
+        prayer_log.push(rafiq.domain.PrayerLogRow {
+            id: row.id,
+            log_date: row.log_date.clone(),
+            prayer: row.prayer.clone(),
+            logged_at: row.logged_at.clone(),
+            status: row.status.clone(),
+        })
+    }
+    let bookmarks: Vec<rafiq.domain.QuranBookmarkRow> = Vec.new()
+    for row in json.data.quran_bookmarks.view_of() {
+        if row.surah_id < 1u64 || row.surah_id > 114u64 {
+            fail StoreError.InvalidRow { detail: "bookmark surah_id ${row.surah_id} is outside 1-114" }
+        }
+        if row.ayah_number < 1u64 || row.ayah_number > 286u64 {
+            fail StoreError.InvalidRow { detail: "bookmark ayah_number ${row.ayah_number} is outside 1-286" }
+        }
+        bookmarks.push(rafiq.domain.QuranBookmarkRow {
+            surah_id: row.surah_id.to_u8(),
+            ayah_number: row.ayah_number.to_u16(),
+            note: row.note.clone(),
+            created_at: row.created_at.clone(),
+            updated_at: row.updated_at.clone(),
+        })
+    }
+    let progress: Vec<rafiq.domain.QuranProgressRow> = Vec.new()
+    for row in json.data.quran_progress.view_of() {
+        if row.surah_id < 1u64 || row.surah_id > 114u64 {
+            fail StoreError.InvalidRow { detail: "progress surah_id ${row.surah_id} is outside 1-114" }
+        }
+        if row.last_ayah < 1u64 || row.last_ayah > 286u64 {
+            fail StoreError.InvalidRow { detail: "progress last_ayah ${row.last_ayah} is outside 1-286" }
+        }
+        progress.push(rafiq.domain.QuranProgressRow {
+            surah_id: row.surah_id.to_u8(),
+            last_ayah: row.last_ayah.to_u16(),
+            updated_at: row.updated_at.clone(),
+        })
+    }
+    let surah_notes: Vec<rafiq.domain.QuranSurahNoteRow> = Vec.new()
+    for row in json.data.quran_surah_notes.view_of() {
+        if row.surah_id < 1u64 || row.surah_id > 114u64 {
+            fail StoreError.InvalidRow { detail: "surah note surah_id ${row.surah_id} is outside 1-114" }
+        }
+        surah_notes.push(rafiq.domain.QuranSurahNoteRow {
+            surah_id: row.surah_id.to_u8(),
+            note: row.note.clone(),
+            updated_at: row.updated_at.clone(),
+        })
+    }
+    let recitation: Vec<rafiq.domain.RecitationRow> = Vec.new()
+    for row in json.data.recitation.view_of() {
+        if row.global_ayah < 1u64 || row.global_ayah > 6236u64 {
+            fail StoreError.InvalidRow { detail: "recitation global_ayah ${row.global_ayah} is outside 1-6236" }
+        }
+        recitation.push(rafiq.domain.RecitationRow {
+            global_ayah: row.global_ayah.to_u32(),
+            file_path: row.file_path.clone(),
+            size_bytes: row.size_bytes,
+            fetched_at: row.fetched_at.clone(),
+        })
+    }
+    let settings: Vec<rafiq.domain.SettingRow> = Vec.new()
+    for row in json.data.settings.view_of() {
+        settings.push(rafiq.domain.SettingRow { key: row.key.clone(), value: row.value.clone() })
+    }
+    rafiq.domain.BackupEnvelope {
+        format: json.format.clone(),
+        format_version: json.format_version,
+        app_version: json.app_version.clone(),
+        schema_version: json.schema_version,
+        exported_at: json.exported_at.clone(),
+        counts: rafiq.domain.BackupCounts {
+            meta: json.counts.meta,
+            prayer_log: json.counts.prayer_log,
+            quran_bookmarks: json.counts.quran_bookmarks,
+            quran_progress: json.counts.quran_progress,
+            quran_surah_notes: json.counts.quran_surah_notes,
+            recitation: json.counts.recitation,
+            settings: json.counts.settings,
+        },
+        payload_sha256: json.payload_sha256.clone(),
+        data: rafiq.domain.BackupData {
+            meta: move meta,
+            prayer_log: move prayer_log,
+            quran_bookmarks: move bookmarks,
+            quran_progress: move progress,
+            quran_surah_notes: move surah_notes,
+            recitation: move recitation,
+            settings: move settings,
+        },
+    }
+}
+
+/// Serializes an envelope to its portable JSON text.
+pub fn encode_backup_envelope(envelope: rafiq.domain.BackupEnvelope) -> str {
+    std.json.encode(envelope_to_json(envelope.clone()))
+}
+
+/// Parses backup JSON text back into a domain envelope. Structural
+/// problems (bad JSON, out-of-range ids) fail here; checksum/count/
+/// schema verification happens in `preview_backup`/`verify`.
+pub fn decode_backup_envelope(text: str) -> rafiq.domain.BackupEnvelope fails { StoreError } {
+    let json: BackupEnvelopeJson = try { std.json.decode(text)? } catch {
+        _ => fail StoreError.BackupRejected { detail: "backup is not valid JSON with the expected envelope shape" },
+    }
+    json_to_envelope(json.clone())?
+}
+
+// ── Preview (pure; never touches the database) ───────────────────────────
+
+fn backup_prayer_row_ok(row: rafiq.domain.PrayerLogRow) -> bool {
+    if rafiq.domain.parse_civil_date(row.log_date.clone()).is_none() { return false }
+    if rafiq.domain.parse_log_prayer(row.prayer.clone()).is_none() { return false }
+    if rafiq.domain.parse_log_status(row.status.clone()).is_none() { return false }
+    if rafiq.domain.parse_instant_secs(row.logged_at.clone()).is_none() { return false }
+    true
+}
+
+fn backup_bookmark_row_ok(row: rafiq.domain.QuranBookmarkRow) -> bool {
+    let valid: bool = try { rafiq.domain.validate_ayah_position(row.surah_id, row.ayah_number)?; true } catch {
+        _ => false,
+    }
+    valid
+}
+
+fn join_problems(problems: Vec<str>) -> str {
+    let out: str = ""
+    let first: bool = true
+    for problem in problems.view_of() {
+        if first {
+            first = false
+        } else {
+            out = "$out; "
+        }
+        out = "$out$problem"
+    }
+    if out.is_empty() { "no problems" } else { out }
+}
+
+/// Verifies an envelope and summarizes it for the restore-confirmation
+/// UI. Pure: reads no database and writes nothing. A backup is restorable
+/// only when format, format version, table counts, payload checksum,
+/// schema version (envelope and meta rows), recitation-state encoding,
+/// and basic row sanity all pass.
+pub fn preview_backup(envelope: rafiq.domain.BackupEnvelope) -> BackupPreview {
+    let problems: Vec<str> = Vec.new()
+    try { rafiq.domain.verify_backup_envelope(envelope.clone())? } catch {
+        err => problems.push(rafiq.domain.backup_error_message(err)),
+    }
+    try { rafiq.domain.check_schema_compatible(envelope.clone(), SCHEMA_VERSION)? } catch {
+        err => problems.push(rafiq.domain.backup_error_message(err)),
+    }
+    for row in envelope.data.meta.view_of() {
+        if row.schema_version != SCHEMA_VERSION {
+            problems.push("meta row schema_version ${row.schema_version} != supported $SCHEMA_VERSION")
+        }
+    }
+    let recitation_state_count: u64 = 0u64
+    match recitation_states_from_rows(envelope.data.settings.clone()) {
+        .Some(states) => { recitation_state_count = states.len() }
+        .None => problems.push("recitation_state settings rows are malformed"),
+    }
+    for row in envelope.data.prayer_log.view_of() {
+        if !backup_prayer_row_ok(row.clone()) {
+            problems.push("prayer_log row ${row.id} is malformed")
+        }
+    }
+    for row in envelope.data.quran_bookmarks.view_of() {
+        if !backup_bookmark_row_ok(row.clone()) {
+            problems.push("bookmark for surah ${row.surah_id} ayah ${row.ayah_number} is out of range")
+        }
+    }
+    let counts: rafiq.domain.BackupCounts = rafiq.domain.backup_counts(envelope.data.clone())
+    let ok: bool = problems.is_empty()
+    BackupPreview {
+        ok: ok,
+        problems: move problems,
+        counts: counts,
+        recitation_state_count: recitation_state_count,
+        schema_version: envelope.schema_version,
+        format_version: envelope.format_version,
+        app_version: envelope.app_version.clone(),
+        exported_at: envelope.exported_at.clone(),
+    }
+}
+
+// ── Snapshots (logical, retention-pruned) ────────────────────────────────
+
+/// Deletes older snapshot files in `dir`, keeping the `keep` newest by
+/// name (snapshot names sort chronologically). Only `*.json` files are
+/// considered; other files are left alone.
+pub fn prune_snapshots(dir: str, keep: u64) -> () needs { std.sys.Fs } fails { StoreError } {
+    let exists: bool = try { std.sys.Fs.exists(dir.clone())? } catch { _ => false }
+    if !exists { return () }
+    let entries: Vec<std.sys.DirEntry> = try { std.sys.Fs.list(dir.clone())? } catch {
+        std.sys.IoError { .. } => fail StoreError.IoFailed { path: dir.clone() },
+    }
+    let names: Vec<str> = Vec.new()
+    for entry in entries.view_of() {
+        if entry.name.ends_with(".json") {
+            names.push(entry.name.clone())
+        }
+    }
+    names.sort()
+    if names.len() <= keep { return () }
+    let excess: u64 = names.len() - keep
+    for i in 0u64..excess {
+        let path: str = std.path.join(dir, names[i])
+        try { std.sys.Fs.remove(path.clone())? } catch {
+            std.sys.IoError { .. } => fail StoreError.IoFailed { path: path },
+        }
+    }
+}
+
+/// Writes a logical snapshot of the live database (as a backup envelope)
+/// to `snapshot_dir/snapshot_name`, prunes the directory to the newest
+/// five snapshots, and returns the snapshot path. The snapshot is taken
+/// BEFORE any restore mutates data; if it cannot be written, restore
+/// must not proceed.
+pub fn write_snapshot(snapshot_dir: str, snapshot_name: str) -> str needs { sql.Db, std.sys.Fs } fails { StoreError } {
+    let envelope: rafiq.domain.BackupEnvelope = export_backup("rafiq-blood snapshot", snapshot_name.clone())?
+    let text: str = encode_backup_envelope(envelope.clone())
+    try { std.sys.Fs.make_dir_all(snapshot_dir.clone())? } catch {
+        std.sys.IoError { .. } => fail StoreError.IoFailed { path: snapshot_dir.clone() },
+    }
+    let path: str = std.path.join(snapshot_dir.clone(), snapshot_name.clone())
+    try { std.sys.write_text(path.clone(), text.clone())? } catch {
+        std.sys.IoError { .. } => fail StoreError.IoFailed { path: path.clone() },
+    }
+    prune_snapshots(snapshot_dir.clone(), 5u64)?
+    path
+}
+
+// ── Atomic restore ───────────────────────────────────────────────────────
+
+fn apply_backup(envelope: rafiq.domain.BackupEnvelope) -> () needs { sql.Db } fails { StoreError } {
+    let states: Vec<RecitationState> = match recitation_states_from_rows(envelope.data.settings.clone()) {
+        .Some(s) => move s,
+        .None => fail StoreError.BackupRejected { detail: "recitation_state settings rows are malformed" },
+    }
+    let data: rafiq.domain.BackupData = envelope.data.clone()
+    try {
+        sql.tx_write(|mut tx: sql.Tx| -> () {
+            let _ = tx.exec(tq("DELETE FROM settings", []))?
+            let _ = tx.exec(tq("DELETE FROM prayer_log", []))?
+            let _ = tx.exec(tq("DELETE FROM quran_bookmarks", []))?
+            let _ = tx.exec(tq("DELETE FROM quran_surah_notes", []))?
+            let _ = tx.exec(tq("DELETE FROM quran_progress", []))?
+            let _ = tx.exec(tq("DELETE FROM recitation_state", []))?
+            let _ = tx.exec(tq("DELETE FROM recitation_cache", []))?
+            let _ = tx.exec(tq("DELETE FROM meta", []))?
+
+            if data.meta.is_empty() {
+                let _ = tx.exec(tq(
+                    "INSERT INTO meta(id, schema_version) VALUES(1, ?)",
+                    [sql.int(SCHEMA_VERSION.to_i64())],
+                ))?
+            }
+            for row in data.meta.view_of() {
+                let _ = tx.exec(tq(
+                    "INSERT INTO meta(id, schema_version) VALUES(?, ?)",
+                    [sql.int(row.id), sql.int(row.schema_version.to_i64())],
+                ))?
+            }
+            for row in data.settings.view_of() {
+                if row.key.starts_with(RECITATION_STATE_PREFIX) { continue }
+                let _ = tx.exec(tq(
+                    "INSERT INTO settings(key, value) VALUES(?, ?)",
+                    [sql.text(row.key.clone()), sql.text(row.value.clone())],
+                ))?
+            }
+            for row in data.prayer_log.view_of() {
+                let _ = tx.exec(tq(
+                    "INSERT INTO prayer_log(id, log_date, prayer, logged_at, status) VALUES(?, ?, ?, ?, ?)",
+                    [
+                        sql.int(row.id),
+                        sql.text(row.log_date.clone()),
+                        sql.text(row.prayer.clone()),
+                        sql.text(row.logged_at.clone()),
+                        sql.text(row.status.clone()),
+                    ],
+                ))?
+            }
+            for row in data.quran_bookmarks.view_of() {
+                let _ = tx.exec(tq(
+                    "INSERT INTO quran_bookmarks(surah_id, ayah_number, note, created_at, updated_at) VALUES(?, ?, ?, ?, ?)",
+                    [
+                        sql.int(row.surah_id.to_i64()),
+                        sql.int(row.ayah_number.to_i64()),
+                        note_param(row.note.clone()),
+                        sql.text(row.created_at.clone()),
+                        sql.text(row.updated_at.clone()),
+                    ],
+                ))?
+            }
+            for row in data.quran_surah_notes.view_of() {
+                let _ = tx.exec(tq(
+                    "INSERT INTO quran_surah_notes(surah_id, note, updated_at) VALUES(?, ?, ?)",
+                    [
+                        sql.int(row.surah_id.to_i64()),
+                        sql.text(row.note.clone()),
+                        sql.text(row.updated_at.clone()),
+                    ],
+                ))?
+            }
+            for row in data.quran_progress.view_of() {
+                let _ = tx.exec(tq(
+                    "INSERT INTO quran_progress(surah_id, last_ayah, updated_at) VALUES(?, ?, ?)",
+                    [
+                        sql.int(row.surah_id.to_i64()),
+                        sql.int(row.last_ayah.to_i64()),
+                        sql.text(row.updated_at.clone()),
+                    ],
+                ))?
+            }
+            for row in data.recitation.view_of() {
+                let _ = tx.exec(tq(
+                    "INSERT INTO recitation_cache(global_ayah, file_path, size_bytes, fetched_at) VALUES(?, ?, ?, ?)",
+                    [
+                        sql.int(row.global_ayah.to_i64()),
+                        sql.text(row.file_path.clone()),
+                        sql.int(row.size_bytes.to_i64()),
+                        sql.text(row.fetched_at.clone()),
+                    ],
+                ))?
+            }
+            for state in states.view_of() {
+                let _ = tx.exec(tq(
+                    "INSERT INTO recitation_state(surah_id, global_ayah, updated_at) VALUES(?, ?, ?)",
+                    [
+                        sql.int(state.surah_id.to_i64()),
+                        sql.int(state.global_ayah.to_i64()),
+                        sql.text(state.updated_at.clone()),
+                    ],
+                ))?
+            }
+        })?
+    } catch {
+        e => fail StoreError.Sql { detail: "restore failed and was rolled back: $e" },
+    }
+}
+
+/// Restores a verified backup atomically: preview first (tamper/newer
+/// schema rejection leaves the database untouched), then a snapshot of
+/// the live data, then one transaction replacing every table. Any
+/// failure during apply rolls the transaction back, leaving the live
+/// database unchanged.
+pub fn restore_backup(envelope: rafiq.domain.BackupEnvelope, snapshot_dir: str, snapshot_name: str) -> () needs { sql.Db, std.sys.Fs } fails { StoreError } {
+    let preview: BackupPreview = preview_backup(envelope.clone())
+    if !preview.ok {
+        fail StoreError.BackupRejected { detail: join_problems(preview.problems.clone()) }
+    }
+    let _snapshot: str = write_snapshot(snapshot_dir.clone(), snapshot_name.clone())?
+    apply_backup(envelope.clone())?
+}

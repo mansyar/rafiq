@@ -1,0 +1,145 @@
+namespace rafiq.content;
+
+// Tests for the bundled-content loader (P3.T1): decode the real assets,
+// verify the catalog invariants (114 surahs / 6236 ayahs / 3 translations),
+// and exercise the graceful failure paths.
+
+fn read_bundled_asset_text(rel: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_text(rel)?
+}
+
+fn decode_error_tag(text: str) -> str {
+    try { decode_quran_text(text)?; "ok" } catch {
+        err => content_error_message(err),
+    }
+}
+
+fn load_error_tag(base_dir: str) -> str needs { std.sys.Fs } {
+    try { load_bundled_content(base_dir)?; "ok" } catch {
+        err => content_error_message(err),
+    }
+}
+
+test "bundled quran asset decodes to 114 surahs and 6236 ayahs" {
+    provide { std.sys.Host } {
+        let text: str = read_bundled_asset_text("assets/quran/quran.json")?
+        let surahs: Vec<rafiq.domain.Surah> = decode_quran_text(text)?
+        assert surahs.len() == 114u64
+        let total: u64 = 0u64
+        let with_sahih: u64 = 0u64
+        let with_clear: u64 = 0u64
+        let with_kemenag: u64 = 0u64
+        for surah in surahs.view_of() {
+            total += surah.ayah_count.to_u64()
+            for ayah in surah.ayahs.view_of() {
+                if !ayah.sahih.trim().is_empty() { with_sahih += 1u64 }
+                if !ayah.clear.trim().is_empty() { with_clear += 1u64 }
+                if !ayah.kemenag.trim().is_empty() { with_kemenag += 1u64 }
+            }
+        }
+        assert total == 6236u64
+        assert with_sahih == 6236u64
+        assert with_clear == 6236u64
+        assert with_kemenag == 6236u64
+        assert surahs[0].id == 1u8
+        assert surahs[0].name_transliteration == "Al-Faatiha"
+        assert surahs[0].ayahs.len() == 7u64
+        assert surahs[113].id == 114u8
+    }
+}
+
+test "bundled cities asset decodes with unique ids and valid coordinates" {
+    provide { std.sys.Host } {
+        let text: str = read_bundled_asset_text("assets/cities.json")?
+        let cities: Vec<rafiq.domain.City> = decode_cities_text(text)?
+        assert !cities.is_empty()
+        assert cities[0].id == "algiers-dz-77"
+        assert cities[0].name == "Algiers"
+        assert cities[0].country_code == "DZ"
+        assert cities[0].timezone == "Africa/Algiers"
+    }
+}
+
+test "bundled daily and hijri assets decode to their catalog sizes" {
+    provide { std.sys.Host } {
+        let ayahs: Vec<rafiq.domain.AyahRef> = decode_daily_ayahs_text(read_bundled_asset_text("assets/daily/ayahs.json")?)?
+        assert ayahs.len() == 365u64
+        assert ayahs[0].id == "daily-001"
+        assert ayahs[0].surah_id == 1u8
+        assert ayahs[0].ayah_number == 1u16
+        let hadiths: Vec<rafiq.domain.Hadith> = decode_hadiths_text(read_bundled_asset_text("assets/daily/hadiths.json")?)?
+        assert hadiths.len() == 40u64
+        assert hadiths[0].id == "nawawi40-01"
+        let events: Vec<rafiq.domain.HijriEventDef> = decode_hijri_events_text(read_bundled_asset_text("assets/hijri-events/events.json")?)?
+        assert events.len() == 8u64
+        assert events[0].id == "islamic_new_year"
+        assert events[4].id == "laylat_al_qadr"
+        assert events[4].estimated
+        let contents: Vec<rafiq.domain.EventContentDef> = decode_event_contents_text(read_bundled_asset_text("assets/hijri-events/content.json")?)?
+        assert contents.len() == 8u64
+        assert contents[0].event_id == "islamic_new_year"
+    }
+}
+
+test "full bundled load passes the integrity self-check" {
+    provide { std.sys.Host } {
+        let content: BundledContent = load_bundled_content(".")?
+        let report: ContentReport = check_bundled_content(content.clone())
+        assert report.ok
+        assert report.problems.is_empty()
+        assert report.surah_count == 114u64
+        assert report.ayah_count == 6236u64
+        assert report.daily_ayah_count == 365u64
+        assert report.hadith_count == 40u64
+        assert report.hijri_event_count == 8u64
+        assert report.event_content_count == 8u64
+        assert report.city_count > 0u64
+        let checked: ContentReport = load_and_check(".")?
+        assert checked.ok
+    }
+}
+
+test "daily content resolves against the bundled quran" {
+    provide { std.sys.Host } {
+        let content: BundledContent = load_bundled_content(".")?
+        let epoch: rafiq.domain.CivilDate = rafiq.domain.parse_civil_date("2026-01-01") ?? rafiq.domain.CivilDate { year: 2026, month: 1u8, day: 1u8 }
+        let daily: rafiq.domain.DailyContent = rafiq.domain.daily_content_for_date(content.clone().quran, content.clone().daily_ayahs, content.clone().hadiths, content.clone().hijri_events, content.clone().event_contents, epoch, rafiq.domain.QuranTranslation.Sahih)?
+        assert !daily.hadith.id.is_empty()
+        let later: rafiq.domain.CivilDate = rafiq.domain.parse_civil_date("2027-01-01") ?? epoch
+        let daily2: rafiq.domain.DailyContent = rafiq.domain.daily_content_for_date(content.clone().quran, content.clone().daily_ayahs, content.clone().hadiths, content.clone().hijri_events, content.clone().event_contents, later, rafiq.domain.QuranTranslation.Sahih)?
+        assert !daily2.hadith.id.is_empty()
+    }
+}
+
+test "malformed quran json is a typed error, not a panic" {
+    assert decode_error_tag("{ not json") == "bundled asset assets/quran/quran.json is malformed: invalid JSON"
+    assert decode_error_tag("{\"surahs\":[]}") == "bundled asset assets/quran/quran.json failed validation: expected 114 surahs, got 0"
+}
+
+test "missing assets fail gracefully with the asset path" {
+    provide { std.sys.Host } {
+        assert load_error_tag("definitely-not-a-real-dir") == "bundled asset is missing or unreadable: definitely-not-a-real-dir/assets/quran/quran.json"
+    }
+}
+
+test "corrupt cities catalog is rejected during decode" {
+    let tag: str = try { decode_cities_text("[{\"id\":\"x\",\"name\":\"X\",\"country\":\"Y\",\"country_code\":\"ZZ\",\"latitude\":999.0,\"longitude\":0.0,\"timezone\":\"UTC\"}]")?; "ok" } catch {
+        err => content_error_message(err),
+    }
+    assert tag == "bundled asset assets/cities.json failed validation: city x: latitude 999 out of range -90..90"
+}
+
+test "self-check flags a catalog whose daily refs do not resolve" {
+    let empty_quran: Vec<rafiq.domain.Surah> = Vec.new()
+    let refs: Vec<rafiq.domain.AyahRef> = Vec.new()
+    refs.push(rafiq.domain.AyahRef { id: "daily-001", surah_id: 1u8, ayah_number: 1u16 })
+    let hadiths: Vec<rafiq.domain.Hadith> = Vec.new()
+    let events: Vec<rafiq.domain.HijriEventDef> = Vec.new()
+    let contents: Vec<rafiq.domain.EventContentDef> = Vec.new()
+    let cities: Vec<rafiq.domain.City> = Vec.new()
+    cities.push(rafiq.domain.City { id: "x", name: "X", country: "Y", country_code: "ZZ", latitude: 0.0, longitude: 0.0, timezone: "UTC" })
+    let content: BundledContent = BundledContent { quran: empty_quran, cities: cities, daily_ayahs: refs, hadiths: hadiths, hijri_events: events, event_contents: contents }
+    let report: ContentReport = check_bundled_content(content)
+    assert !report.ok
+    assert report.problems.len() == 7u64
+}

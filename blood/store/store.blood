@@ -1,0 +1,1079 @@
+namespace rafiq.store;
+
+// Blood SQLite persistence (P3.T2 + P3.T3): the fresh, isolated schema
+/// and repositories for every piece of user data. The database lives at
+/// `rafiq.platform.database_path()` (`rafiq-blood.db` under the
+/// Blood-specific data directory) — never at the Tauri app's `rafiq.db`.
+///
+/// Schema version 1 (this module's `SCHEMA_VERSION`) is the Blood-native
+/// schema; it is what backup envelopes record and what restore checks
+/// against. Tables: meta, settings, prayer_log, quran_bookmarks,
+/// quran_surah_notes, quran_progress, recitation_state (last-played
+/// ayah per surah), recitation_cache (the downloaded-audio index that
+/// backup's `recitation` rows mirror).
+///
+/// All validation that exists in the domain layer (note length limits,
+/// ayah ranges, settings sanitizing, log vocabularies) is reused here so
+/// stored data can never disagree with in-memory rules. Public functions
+/// fail with `StoreError` only; `sql.Error` is mapped at the boundary.
+pub const SCHEMA_VERSION: u64 = 1u64
+
+/// Settings-table key prefix under which per-surah recitation positions
+/// ride inside a backup payload (the domain backup format has no
+/// recitation-state table; see backup_store.blood). Value encoding is
+/// `"<global_ayah>|<updated_at>"`. User settings must not use this
+/// prefix.
+pub const RECITATION_STATE_PREFIX: str = "recitation_state."
+
+pub enum StoreError {
+    Sql { detail: str },
+    InvalidRow { detail: str },
+    InvalidSetting { key: str, value: str },
+    SchemaMismatch { found: u64, supported: u64 },
+    BackupRejected { detail: str },
+    IoFailed { path: str },
+}
+
+pub fn store_error_message(error: StoreError) -> str {
+    match error {
+        .Sql { detail } => "database error: $detail",
+        .InvalidRow { detail } => "invalid stored row: $detail",
+        .InvalidSetting { key, value } => "invalid setting $key: '$value'",
+        .SchemaMismatch { found, supported } => "schema version $found is not supported (expected $supported)",
+        .BackupRejected { detail } => "backup rejected: $detail",
+        .IoFailed { path } => "filesystem operation failed for: $path",
+    }
+}
+
+// ── Row mirrors (column-named, for @derive(sql.Row)) ─────────────────────
+
+@derive(sql.Row)
+pub struct MetaDbRow {
+    pub id: i64,
+    pub schema_version: i64,
+}
+
+@derive(sql.Row)
+pub struct SettingDbRow {
+    pub key: str,
+    pub value: str,
+}
+
+@derive(sql.Row)
+pub struct PrayerLogDbRow {
+    pub id: i64,
+    pub log_date: str,
+    pub prayer: str,
+    pub logged_at: str,
+    pub status: str,
+}
+
+@derive(sql.Row)
+pub struct BookmarkDbRow {
+    pub surah_id: i64,
+    pub ayah_number: i64,
+    pub note: Option<str>,
+    pub created_at: str,
+    pub updated_at: str,
+}
+
+@derive(sql.Row)
+pub struct SurahNoteDbRow {
+    pub surah_id: i64,
+    pub note: str,
+    pub updated_at: str,
+}
+
+@derive(sql.Row)
+pub struct ProgressDbRow {
+    pub surah_id: i64,
+    pub last_ayah: i64,
+    pub updated_at: str,
+}
+
+@derive(sql.Row)
+pub struct RecitationStateDbRow {
+    pub surah_id: i64,
+    pub global_ayah: i64,
+    pub updated_at: str,
+}
+
+@derive(sql.Row)
+pub struct RecitationCacheDbRow {
+    pub global_ayah: i64,
+    pub file_path: str,
+    pub size_bytes: i64,
+    pub fetched_at: str,
+}
+
+@derive(sql.Row)
+pub struct PrayerMonthlyCountRow {
+    pub prayer: str,
+    pub count: i64,
+}
+
+/// One surah's last-played recitation position.
+pub struct RecitationState {
+    pub surah_id: u8,
+    pub global_ayah: u32,
+    pub updated_at: str,
+}
+
+/// Per-prayer entry count for one month (SQL-side log analytics).
+pub struct PrayerMonthlyCount {
+    pub prayer: str,
+    pub count: u64,
+}
+
+// ── SQL boundary helpers: sql.Error -> StoreError.Sql ────────────────────
+
+pub fn exec_mapped(s: str, params: [sql.Val]) -> i64 needs { sql.Db } fails { StoreError } {
+    try { sql.exec(s, params)? } catch {
+        e => fail StoreError.Sql { detail: "$e" },
+    }
+}
+
+pub fn exec_script_mapped(s: str) -> () needs { sql.Db } fails { StoreError } {
+    try { sql.exec_script(s)? } catch {
+        e => fail StoreError.Sql { detail: "$e" },
+    }
+}
+
+pub fn query_mapped<T: sql.Row>(s: str, params: [sql.Val]) -> Vec<T> needs { sql.Db } fails { StoreError } {
+    try { sql.query_as<T>(s, params)? } catch {
+        e => fail StoreError.Sql { detail: "$e" },
+    }
+}
+
+pub fn query_opt_mapped<T: sql.Row>(s: str, params: [sql.Val]) -> Option<T> needs { sql.Db } fails { StoreError } {
+    try { sql.query_opt<T>(s, params)? } catch {
+        e => fail StoreError.Sql { detail: "$e" },
+    }
+}
+
+pub fn scalar_mapped<T: sql.FromVal>(s: str, params: [sql.Val]) -> T needs { sql.Db } fails { StoreError } {
+    try { sql.scalar<T>(s, params)? } catch {
+        e => fail StoreError.Sql { detail: "$e" },
+    }
+}
+
+pub fn returning_one_mapped<T: sql.Row>(s: str, params: [sql.Val]) -> T needs { sql.Db } fails { StoreError } {
+    try { sql.returning_one<T>(s, params)? } catch {
+        e => fail StoreError.Sql { detail: "$e" },
+    }
+}
+
+/// Builds a parameterized `sql.Query` from a `?`-placeholder string, for
+/// use with `tx.exec` inside transaction closures.
+pub fn tq(s: str, params: [sql.Val]) -> sql.Query {
+    let parts: Vec<str> = std.text.split(s, "?")
+    let b: sql.QueryBuilder = sql.begin(params.len(), s.len())
+    for i in 0u64..parts.len() {
+        b.lit(parts[i])
+        if i < params.len() {
+            b.push_val(params[i].clone())
+        }
+    }
+    b.finish()
+}
+
+fn fail_invalid(detail: str) -> () fails { StoreError } {
+    fail StoreError.InvalidRow { detail: detail.clone() }
+}
+
+fn validate_position_or_fail(surah_id: u8, ayah_number: u16) -> () fails { StoreError } {
+    try { rafiq.domain.validate_ayah_position(surah_id, ayah_number)? } catch {
+        err => fail StoreError.InvalidRow { detail: rafiq.domain.notes_error_message(err) },
+    }
+}
+
+fn validate_surah_or_fail(surah_id: u8) -> () fails { StoreError } {
+    try { rafiq.domain.validate_surah_id(surah_id)? } catch {
+        err => fail StoreError.InvalidRow { detail: rafiq.domain.notes_error_message(err) },
+    }
+}
+
+fn normalize_bookmark_or_fail(note: Option<str>) -> Option<str> fails { StoreError } {
+    try { rafiq.domain.normalize_bookmark_note(note)? } catch {
+        err => fail StoreError.InvalidRow { detail: rafiq.domain.notes_error_message(err) },
+    }
+}
+
+fn normalize_surah_or_fail(note: str) -> Option<str> fails { StoreError } {
+    try { rafiq.domain.normalize_surah_note(note)? } catch {
+        err => fail StoreError.InvalidRow { detail: rafiq.domain.notes_error_message(err) },
+    }
+}
+
+fn to_i64_checked(detail: str, value: u64, min: i64, max: i64) -> i64 fails { StoreError } {
+    if value > 9223372036854775807u64 {
+        fail StoreError.InvalidRow { detail: detail.clone() }
+    }
+    let signed: i64 = value.to_i64()
+    if signed < min || signed > max {
+        fail StoreError.InvalidRow { detail: detail.clone() }
+    }
+    signed
+}
+
+fn surah_id_to_i64(surah_id: u8) -> i64 {
+    surah_id.to_i64()
+}
+
+pub fn row_surah_id(value: i64) -> u8 fails { StoreError } {
+    if value < 1i64 || value > 114i64 { fail_invalid("surah_id $value is outside 1-114")? }
+    value.to_u8()
+}
+
+pub fn row_ayah_number(value: i64) -> u16 fails { StoreError } {
+    if value < 1i64 || value > 286i64 { fail_invalid("ayah_number $value is outside 1-286")? }
+    value.to_u16()
+}
+
+// ── Schema bootstrap (P3.T2.2, P3.T2.3) ──────────────────────────────────
+
+fn schema_sql() -> str {
+    """
+    CREATE TABLE IF NOT EXISTS meta (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        schema_version INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS prayer_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        log_date TEXT NOT NULL,
+        prayer TEXT NOT NULL CHECK (prayer IN ('fajr', 'dhuhr', 'asr', 'maghrib', 'isha')),
+        logged_at TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('on_time', 'qada')),
+        UNIQUE (log_date, prayer)
+    );
+    CREATE INDEX IF NOT EXISTS idx_prayer_log_date ON prayer_log(log_date);
+    CREATE TABLE IF NOT EXISTS quran_bookmarks (
+        surah_id INTEGER NOT NULL CHECK (surah_id BETWEEN 1 AND 114),
+        ayah_number INTEGER NOT NULL CHECK (ayah_number BETWEEN 1 AND 286),
+        note TEXT CHECK (note IS NULL OR length(note) <= 500),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (surah_id, ayah_number)
+    );
+    CREATE TABLE IF NOT EXISTS quran_surah_notes (
+        surah_id INTEGER PRIMARY KEY CHECK (surah_id BETWEEN 1 AND 114),
+        note TEXT NOT NULL CHECK (length(note) BETWEEN 1 AND 2000),
+        updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS quran_progress (
+        surah_id INTEGER PRIMARY KEY CHECK (surah_id BETWEEN 1 AND 114),
+        last_ayah INTEGER NOT NULL CHECK (last_ayah BETWEEN 1 AND 286),
+        updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS recitation_state (
+        surah_id INTEGER PRIMARY KEY CHECK (surah_id BETWEEN 1 AND 114),
+        global_ayah INTEGER NOT NULL CHECK (global_ayah BETWEEN 1 AND 6236),
+        updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS recitation_cache (
+        global_ayah INTEGER PRIMARY KEY CHECK (global_ayah BETWEEN 1 AND 6236),
+        file_path TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
+        fetched_at TEXT NOT NULL
+    );
+    """
+}
+
+/// Creates the fresh Blood schema if needed and stamps/verifies the meta
+/// schema version. Idempotent: safe to run on every startup. Fails with
+/// `SchemaMismatch` when an existing database carries a different
+/// version (the caller must not silently migrate or downgrade).
+pub fn initialize_schema() -> () needs { sql.Db } fails { StoreError } {
+    exec_script_mapped(schema_sql())?
+    let existing: Option<MetaDbRow> = query_opt_mapped<MetaDbRow>(
+        "SELECT id, schema_version FROM meta WHERE id = 1",
+        [],
+    )?
+    match existing {
+        .Some(row) => {
+            if row.schema_version != SCHEMA_VERSION.to_i64() {
+                fail StoreError.SchemaMismatch { found: row.schema_version.to_u64(), supported: SCHEMA_VERSION }
+            }
+        }
+        .None => {
+            let _ = exec_mapped(
+                "INSERT INTO meta(id, schema_version) VALUES(1, ?)",
+                [sql.int(SCHEMA_VERSION.to_i64())],
+            )?
+        }
+    }
+}
+
+/// The stored schema version (call `initialize_schema` first).
+pub fn schema_version() -> u64 needs { sql.Db } fails { StoreError } {
+    let row: MetaDbRow = try { sql.query_one<MetaDbRow>("SELECT id, schema_version FROM meta WHERE id = 1", [])? } catch {
+        e => fail StoreError.Sql { detail: "$e" },
+    }
+    if row.schema_version < 0i64 { fail_invalid("meta schema_version is negative")? }
+    row.schema_version.to_u64()
+}
+
+/// Names of the user tables present (smoke checks / diagnostics).
+pub fn table_names() -> Vec<str> needs { sql.Db } fails { StoreError } {
+    let rows: Vec<SettingDbRow> = query_mapped<SettingDbRow>(
+        "SELECT name AS key, '' AS value FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        [],
+    )?
+    let out: Vec<str> = Vec.new()
+    for row in rows.view_of() {
+        out.push(row.key.clone())
+    }
+    out
+}
+
+// ── Settings / location repository (P3.T3.1) ─────────────────────────────
+
+fn bool_setting(value: bool) -> str {
+    if value { "1" } else { "0" }
+}
+
+fn parse_setting_u64(text: str, fallback: u64) -> u64 {
+    try { std.num.parse_u64(text.trim())? } catch { _ => fallback }
+}
+
+fn parse_setting_f64(text: str, fallback: f64) -> f64 {
+    try { std.num.parse_f64(text.trim())? } catch { _ => fallback }
+}
+
+fn canonical_speed(value: f64) -> str {
+    if value == 0.75 { return "0.75" }
+    if value == 1.25 { return "1.25" }
+    if value == 1.5 { return "1.5" }
+    if value == 2.0 { return "2" }
+    "1"
+}
+
+/// Serializes sanitized settings into key/value rows. This mapping is the
+/// on-disk contract; unknown keys written by other versions are preserved
+/// by `save_setting` but ignored by `settings_from_rows`.
+pub fn settings_to_rows(settings: rafiq.domain.AppSettings) -> Vec<rafiq.domain.SettingRow> {
+    let s: rafiq.domain.AppSettings = rafiq.domain.sanitize_settings(settings.clone())
+    let rows: Vec<rafiq.domain.SettingRow> = Vec.new()
+    rows.push(rafiq.domain.SettingRow { key: "settings.version", value: "${s.version}" })
+    rows.push(rafiq.domain.SettingRow { key: "prayer.fajr", value: bool_setting(s.prayers.fajr) })
+    rows.push(rafiq.domain.SettingRow { key: "prayer.dhuhr", value: bool_setting(s.prayers.dhuhr) })
+    rows.push(rafiq.domain.SettingRow { key: "prayer.asr", value: bool_setting(s.prayers.asr) })
+    rows.push(rafiq.domain.SettingRow { key: "prayer.maghrib", value: bool_setting(s.prayers.maghrib) })
+    rows.push(rafiq.domain.SettingRow { key: "prayer.isha", value: bool_setting(s.prayers.isha) })
+    rows.push(rafiq.domain.SettingRow { key: "volume", value: "${s.volume}" })
+    let tz_mode: str = match s.timezone.mode {
+        rafiq.domain.TzPrefMode.Location => "location",
+        rafiq.domain.TzPrefMode.Fixed => "fixed",
+    }
+    rows.push(rafiq.domain.SettingRow { key: "timezone.mode", value: tz_mode })
+    rows.push(rafiq.domain.SettingRow { key: "timezone.zone", value: s.timezone.zone.clone() })
+    rows.push(rafiq.domain.SettingRow { key: "high_latitude_rule", value: rafiq.domain.high_lat_rule_name(s.high_latitude_rule) })
+    rows.push(rafiq.domain.SettingRow { key: "method", value: rafiq.domain.calc_method_name(s.method) })
+    rows.push(rafiq.domain.SettingRow { key: "reminder_lead_minutes", value: "${s.reminder_lead_minutes}" })
+    rows.push(rafiq.domain.SettingRow { key: "recitation_speed", value: canonical_speed(s.recitation_speed) })
+    rows.push(rafiq.domain.SettingRow { key: "repeat_mode", value: rafiq.domain.repeat_mode_name(s.repeat_mode) })
+    rows.push(rafiq.domain.SettingRow { key: "auto_advance", value: if s.auto_advance { "true" } else { "false" } })
+    rows.push(rafiq.domain.SettingRow { key: "autostart", value: bool_setting(s.autostart) })
+    rows.push(rafiq.domain.SettingRow { key: "language", value: s.language.clone() })
+    rows
+}
+
+fn setting_lookup(rows: Vec<rafiq.domain.SettingRow>, key: str) -> Option<str> {
+    for row in rows.view_of() {
+        if row.key == key { return Option.Some(row.value.clone()) }
+    }
+    Option.None
+}
+
+/// Rebuilds settings from key/value rows over the defaults, then applies
+/// domain sanitizing (clamps volume/lead, normalizes speed/language).
+/// Unknown keys (including `recitation_state.*`) are ignored here.
+pub fn settings_from_rows(rows: Vec<rafiq.domain.SettingRow>) -> rafiq.domain.AppSettings {
+    let s: rafiq.domain.AppSettings = rafiq.domain.default_settings()
+    let fajr: Option<str> = setting_lookup(rows.clone(), "prayer.fajr")
+    if fajr.is_some() { s.prayers.fajr = rafiq.domain.persisted_bool_true(fajr ?? "") }
+    let dhuhr: Option<str> = setting_lookup(rows.clone(), "prayer.dhuhr")
+    if dhuhr.is_some() { s.prayers.dhuhr = rafiq.domain.persisted_bool_true(dhuhr ?? "") }
+    let asr: Option<str> = setting_lookup(rows.clone(), "prayer.asr")
+    if asr.is_some() { s.prayers.asr = rafiq.domain.persisted_bool_true(asr ?? "") }
+    let maghrib: Option<str> = setting_lookup(rows.clone(), "prayer.maghrib")
+    if maghrib.is_some() { s.prayers.maghrib = rafiq.domain.persisted_bool_true(maghrib ?? "") }
+    let isha: Option<str> = setting_lookup(rows.clone(), "prayer.isha")
+    if isha.is_some() { s.prayers.isha = rafiq.domain.persisted_bool_true(isha ?? "") }
+    let volume: Option<str> = setting_lookup(rows.clone(), "volume")
+    if volume.is_some() { s.volume = rafiq.domain.parse_volume_value(parse_setting_f64(volume ?? "", 100.0)) }
+    let tz_mode: Option<str> = setting_lookup(rows.clone(), "timezone.mode")
+    if tz_mode.is_some() {
+        if (tz_mode ?? "").trim().lower() == "fixed" {
+            let zone: str = setting_lookup(rows.clone(), "timezone.zone") ?? ""
+            s.timezone = rafiq.domain.timezone_preference_fixed(zone)
+        } else {
+            s.timezone = rafiq.domain.timezone_preference_location()
+        }
+    }
+    let hlr: Option<str> = setting_lookup(rows.clone(), "high_latitude_rule")
+    if hlr.is_some() { s.high_latitude_rule = rafiq.domain.parse_high_lat_rule(hlr ?? "") }
+    let method: Option<str> = setting_lookup(rows.clone(), "method")
+    if method.is_some() { s.method = rafiq.domain.parse_calc_method(method ?? "") }
+    let lead: Option<str> = setting_lookup(rows.clone(), "reminder_lead_minutes")
+    if lead.is_some() { s.reminder_lead_minutes = rafiq.domain.parse_reminder_lead(lead ?? "") }
+    let speed: Option<str> = setting_lookup(rows.clone(), "recitation_speed")
+    if speed.is_some() { s.recitation_speed = rafiq.domain.normalize_recitation_speed(parse_setting_f64(speed ?? "", 1.0)) }
+    let repeat: Option<str> = setting_lookup(rows.clone(), "repeat_mode")
+    if repeat.is_some() { s.repeat_mode = rafiq.domain.parse_repeat_mode(repeat ?? "") }
+    let advance: Option<str> = setting_lookup(rows.clone(), "auto_advance")
+    if advance.is_some() { s.auto_advance = rafiq.domain.auto_advance_from(advance ?? "") }
+    let autostart: Option<str> = setting_lookup(rows.clone(), "autostart")
+    if autostart.is_some() { s.autostart = rafiq.domain.persisted_bool_true(autostart ?? "") }
+    let language: Option<str> = setting_lookup(rows.clone(), "language")
+    if language.is_some() { s.language = rafiq.domain.normalize_language(language ?? "") }
+    rafiq.domain.sanitize_settings(s.clone())
+}
+
+/// Upserts one raw setting key (the escape hatch for keys outside the
+/// typed `AppSettings` surface, e.g. a saved city id).
+pub fn save_setting(key: str, value: str) -> () needs { sql.Db } fails { StoreError } {
+    if key.trim().is_empty() {
+        fail StoreError.InvalidSetting { key: key.clone(), value: value.clone() }
+    }
+    let _ = exec_mapped(
+        "INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [sql.text(key.clone()), sql.text(value.clone())],
+    )?
+}
+
+/// Reads one raw setting key; `None` when absent.
+pub fn get_setting(key: str) -> Option<str> needs { sql.Db } fails { StoreError } {
+    let row: Option<SettingDbRow> = query_opt_mapped<SettingDbRow>(
+        "SELECT key, value FROM settings WHERE key = ?",
+        [sql.text(key.clone())],
+    )?
+    match row {
+        .Some(r) => Option.Some(r.value.clone()),
+        .None => Option.None,
+    }
+}
+
+/// All settings rows, ordered by key (deterministic for backups).
+pub fn all_settings() -> Vec<rafiq.domain.SettingRow> needs { sql.Db } fails { StoreError } {
+    let rows: Vec<SettingDbRow> = query_mapped<SettingDbRow>(
+        "SELECT key, value FROM settings ORDER BY key ASC",
+        [],
+    )?
+    let out: Vec<rafiq.domain.SettingRow> = Vec.new()
+    for row in rows.view_of() {
+        out.push(rafiq.domain.SettingRow { key: row.key.clone(), value: row.value.clone() })
+    }
+    out
+}
+
+/// Persists the typed settings atomically (one transaction) and returns
+/// the sanitized form actually stored.
+pub fn save_settings(settings: rafiq.domain.AppSettings) -> rafiq.domain.AppSettings needs { sql.Db } fails { StoreError } {
+    let clean: rafiq.domain.AppSettings = rafiq.domain.sanitize_settings(settings.clone())
+    let rows: Vec<rafiq.domain.SettingRow> = settings_to_rows(clean.clone())
+    try {
+        sql.tx_write(|mut tx: sql.Tx| -> () {
+            for row in rows.view_of() {
+                let _ = tx.exec(tq(
+                    "INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    [sql.text(row.key.clone()), sql.text(row.value.clone())],
+                ))?
+            }
+        })?
+    } catch {
+        e => fail StoreError.Sql { detail: "$e" },
+    }
+    clean
+}
+
+/// Loads typed settings (defaults for anything absent).
+pub fn load_settings() -> rafiq.domain.AppSettings needs { sql.Db } fails { StoreError } {
+    settings_from_rows(all_settings()?)
+}
+
+// ── Prayer-log repository (P3.T3.1, boundaries + analytics) ──────────────
+
+fn bookmark_from_row(row: BookmarkDbRow) -> rafiq.domain.QuranBookmark fails { StoreError } {
+    let sid: u8 = row_surah_id(row.surah_id)?
+    let num: u16 = row_ayah_number(row.ayah_number)?
+    validate_position_or_fail(sid, num)?
+    rafiq.domain.QuranBookmark {
+        surah_id: sid,
+        ayah_number: num,
+        note: row.note.clone(),
+        created_at: row.created_at.clone(),
+        updated_at: row.updated_at.clone(),
+    }
+}
+
+fn surah_note_from_row(row: SurahNoteDbRow) -> rafiq.domain.QuranSurahNote fails { StoreError } {
+    rafiq.domain.QuranSurahNote {
+        surah_id: row_surah_id(row.surah_id)?,
+        note: row.note.clone(),
+        updated_at: row.updated_at.clone(),
+    }
+}
+
+fn progress_from_row(row: ProgressDbRow) -> rafiq.domain.QuranProgress fails { StoreError } {
+    let sid: u8 = row_surah_id(row.surah_id)?
+    let last: u16 = row_ayah_number(row.last_ayah)?
+    validate_position_or_fail(sid, last)?
+    rafiq.domain.QuranProgress { surah_id: sid, last_ayah: last, updated_at: row.updated_at.clone() }
+}
+
+fn entry_from_row(row: PrayerLogDbRow) -> rafiq.domain.LogEntry fails { StoreError } {
+    let date: rafiq.domain.CivilDate = match rafiq.domain.parse_civil_date(row.log_date.clone()) {
+        .Some(d) => d,
+        .None => fail StoreError.InvalidRow { detail: "prayer_log row ${row.id} has bad log_date '${row.log_date}'" },
+    }
+    let prayer: rafiq.domain.LogPrayer = match rafiq.domain.parse_log_prayer(row.prayer.clone()) {
+        .Some(p) => p,
+        .None => fail StoreError.InvalidRow { detail: "prayer_log row ${row.id} has bad prayer '${row.prayer}'" },
+    }
+    let status: rafiq.domain.LogStatus = match rafiq.domain.parse_log_status(row.status.clone()) {
+        .Some(s) => s,
+        .None => fail StoreError.InvalidRow { detail: "prayer_log row ${row.id} has bad status '${row.status}'" },
+    }
+    let at: i64 = match rafiq.domain.parse_instant_secs(row.logged_at.clone()) {
+        .Some(v) => v,
+        .None => fail StoreError.InvalidRow { detail: "prayer_log row ${row.id} has bad logged_at '${row.logged_at}'" },
+    }
+    rafiq.domain.LogEntry { log_date: date, prayer: prayer, logged_at: at, status: status }
+}
+
+fn entries_from_rows(rows: Vec<PrayerLogDbRow>) -> Vec<rafiq.domain.LogEntry> fails { StoreError } {
+    let out: Vec<rafiq.domain.LogEntry> = Vec.new()
+    for row in rows.view_of() {
+        out.push(entry_from_row(row.clone())?)
+    }
+    out
+}
+
+/// Inserts one typed log entry. `logged_at` (epoch seconds) is stored as
+/// RFC3339 UTC text, the same shape the backup format carries.
+pub fn add_log_entry(entry: rafiq.domain.LogEntry) -> i64 needs { sql.Db } fails { StoreError } {
+    let row: PrayerLogDbRow = returning_one_mapped<PrayerLogDbRow>(
+        "INSERT INTO prayer_log(log_date, prayer, logged_at, status) VALUES(?, ?, ?, ?) RETURNING id, log_date, prayer, logged_at, status",
+        [
+            sql.text(rafiq.domain.format_civil_date(entry.log_date)),
+            sql.text(rafiq.domain.log_prayer_name(entry.prayer)),
+            sql.text(rafiq.domain.format_rfc3339_utc(entry.logged_at)),
+            sql.text(rafiq.domain.log_status_name(entry.status)),
+        ],
+    )?
+    row.id
+}
+
+/// Every log entry, oldest first.
+pub fn log_entries() -> Vec<rafiq.domain.LogEntry> needs { sql.Db } fails { StoreError } {
+    let rows: Vec<PrayerLogDbRow> = query_mapped<PrayerLogDbRow>(
+        "SELECT id, log_date, prayer, logged_at, status FROM prayer_log ORDER BY log_date ASC, logged_at ASC, id ASC",
+        [],
+    )?
+    entries_from_rows(rows.clone())?
+}
+
+/// Entries with `start <= log_date <= end` (inclusive day boundaries).
+pub fn log_entries_between(start: rafiq.domain.CivilDate, end: rafiq.domain.CivilDate) -> Vec<rafiq.domain.LogEntry> needs { sql.Db } fails { StoreError } {
+    let rows: Vec<PrayerLogDbRow> = query_mapped<PrayerLogDbRow>(
+        "SELECT id, log_date, prayer, logged_at, status FROM prayer_log WHERE log_date >= ? AND log_date <= ? ORDER BY log_date ASC, logged_at ASC, id ASC",
+        [
+            sql.text(rafiq.domain.format_civil_date(start)),
+            sql.text(rafiq.domain.format_civil_date(end)),
+        ],
+    )?
+    entries_from_rows(rows.clone())?
+}
+
+/// Count of entries on one log day (five = a complete day, domain rule).
+pub fn log_count_on(date: rafiq.domain.CivilDate) -> u64 needs { sql.Db } fails { StoreError } {
+    let n: i64 = scalar_mapped<i64>(
+        "SELECT count(*) FROM prayer_log WHERE log_date = ?",
+        [sql.text(rafiq.domain.format_civil_date(date))],
+    )?
+    if n < 0i64 { return 0u64 }
+    n.to_u64()
+}
+
+/// Per-prayer counts for one `YYYY-MM` month, computed in SQL.
+pub fn monthly_prayer_counts(year: i32, month: u8) -> Vec<PrayerMonthlyCount> needs { sql.Db } fails { StoreError } {
+    if month < 1u8 || month > 12u8 { fail_invalid("month $month is outside 1-12")? }
+    let month_text: str = "${make_year4(year)}-${pad2_store(month)}"
+    let rows: Vec<PrayerMonthlyCountRow> = query_mapped<PrayerMonthlyCountRow>(
+        "SELECT prayer AS prayer, count(*) AS count FROM prayer_log WHERE substr(log_date, 1, 7) = ? GROUP BY prayer ORDER BY prayer ASC",
+        [sql.text(month_text)],
+    )?
+    let out: Vec<PrayerMonthlyCount> = Vec.new()
+    for row in rows.view_of() {
+        if row.count < 0i64 { fail_invalid("negative prayer count in monthly summary")? }
+        out.push(PrayerMonthlyCount { prayer: row.prayer.clone(), count: row.count.to_u64() })
+    }
+    out
+}
+
+fn make_year4(year: i32) -> str {
+    let text: str = "$year"
+    if year >= 0i32 {
+        match text.len() {
+            1u64 => "000$text",
+            2u64 => "00$text",
+            3u64 => "0$text",
+            _ => text.clone(),
+        }
+    } else {
+        text.clone()
+    }
+}
+
+fn pad2_store(value: u8) -> str {
+    let n: u64 = value.to_u64()
+    if n < 10u64 { "0$n" } else { "$n" }
+}
+
+/// Deletes one log entry by id; true when a row was removed.
+pub fn delete_log_entry(id: i64) -> bool needs { sql.Db } fails { StoreError } {
+    let changed: i64 = exec_mapped("DELETE FROM prayer_log WHERE id = ?", [sql.int(id)])?
+    changed > 0i64
+}
+
+// ── Bookmark / surah-note / progress repositories (P3.T3.1) ──────────────
+
+fn bookmark_row(surah_id: u8, ayah_number: u16) -> Option<BookmarkDbRow> needs { sql.Db } fails { StoreError } {
+    query_opt_mapped<BookmarkDbRow>(
+        "SELECT surah_id, ayah_number, note, created_at, updated_at FROM quran_bookmarks WHERE surah_id = ? AND ayah_number = ?",
+        [sql.int(surah_id_to_i64(surah_id)), sql.int(ayah_number.to_i64())],
+    )?
+}
+
+pub fn note_param(note: Option<str>) -> sql.Val {
+    match note {
+        .Some(text) => sql.text(text.clone()),
+        .None => sql.null(),
+    }
+}
+
+/// Upserts a bookmark with domain semantics: position and note limits are
+/// validated by the domain layer, an existing bookmark keeps `created_at`
+/// and keeps its note when the new note normalizes to none.
+pub fn put_bookmark(surah_id: u8, ayah_number: u16, note: Option<str>, now: str) -> rafiq.domain.QuranBookmark needs { sql.Db } fails { StoreError } {
+    validate_position_or_fail(surah_id, ayah_number)?
+    let normalized: Option<str> = normalize_bookmark_or_fail(note.clone())?
+    let existing: Option<BookmarkDbRow> = bookmark_row(surah_id, ayah_number)?
+    let (created_at, final_note): (str, Option<str>) = match existing {
+        .Some(row) => {
+            let kept: Option<str> = match normalized.clone() {
+                .Some(_) => normalized.clone(),
+                .None => row.note.clone(),
+            }
+            (row.created_at.clone(), kept)
+        }
+        .None => (now.clone(), normalized.clone()),
+    }
+    let _ = exec_mapped(
+        "INSERT INTO quran_bookmarks(surah_id, ayah_number, note, created_at, updated_at) VALUES(?, ?, ?, ?, ?) ON CONFLICT(surah_id, ayah_number) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at",
+        [
+            sql.int(surah_id_to_i64(surah_id)),
+            sql.int(ayah_number.to_i64()),
+            note_param(final_note.clone()),
+            sql.text(created_at.clone()),
+            sql.text(now.clone()),
+        ],
+    )?
+    rafiq.domain.QuranBookmark {
+        surah_id: surah_id,
+        ayah_number: ayah_number,
+        note: final_note,
+        created_at: created_at,
+        updated_at: now.clone(),
+    }
+}
+
+/// Replaces (or clears, with a blank note) the note of an EXISTING
+/// bookmark; fails when no bookmark exists at the position.
+pub fn put_bookmark_note(surah_id: u8, ayah_number: u16, note: Option<str>, now: str) -> rafiq.domain.QuranBookmark needs { sql.Db } fails { StoreError } {
+    validate_position_or_fail(surah_id, ayah_number)?
+    let normalized: Option<str> = normalize_bookmark_or_fail(note.clone())?
+    let existing: Option<BookmarkDbRow> = bookmark_row(surah_id, ayah_number)?
+    let row: BookmarkDbRow = match existing {
+        .Some(r) => r,
+        .None => fail StoreError.InvalidRow { detail: "no bookmark for surah $surah_id ayah $ayah_number" },
+    }
+    let _ = exec_mapped(
+        "UPDATE quran_bookmarks SET note = ?, updated_at = ? WHERE surah_id = ? AND ayah_number = ?",
+        [
+            note_param(normalized.clone()),
+            sql.text(now.clone()),
+            sql.int(surah_id_to_i64(surah_id)),
+            sql.int(ayah_number.to_i64()),
+        ],
+    )?
+    bookmark_from_row(BookmarkDbRow {
+        surah_id: row.surah_id,
+        ayah_number: row.ayah_number,
+        note: normalized,
+        created_at: row.created_at.clone(),
+        updated_at: now.clone(),
+    })?
+}
+
+/// Removes a bookmark; true when one existed.
+pub fn remove_bookmark(surah_id: u8, ayah_number: u16) -> bool needs { sql.Db } fails { StoreError } {
+    let changed: i64 = exec_mapped(
+        "DELETE FROM quran_bookmarks WHERE surah_id = ? AND ayah_number = ?",
+        [sql.int(surah_id_to_i64(surah_id)), sql.int(ayah_number.to_i64())],
+    )?
+    changed > 0i64
+}
+
+/// The bookmark at a position, if any.
+pub fn get_bookmark(surah_id: u8, ayah_number: u16) -> Option<rafiq.domain.QuranBookmark> needs { sql.Db } fails { StoreError } {
+    match bookmark_row(surah_id, ayah_number)? {
+        .Some(row) => Option.Some(bookmark_from_row(row.clone())?),
+        .None => Option.None,
+    }
+}
+
+/// All bookmarks in Mushaf order.
+pub fn all_bookmarks() -> Vec<rafiq.domain.QuranBookmark> needs { sql.Db } fails { StoreError } {
+    let rows: Vec<BookmarkDbRow> = query_mapped<BookmarkDbRow>(
+        "SELECT surah_id, ayah_number, note, created_at, updated_at FROM quran_bookmarks ORDER BY surah_id ASC, ayah_number ASC",
+        [],
+    )?
+    let out: Vec<rafiq.domain.QuranBookmark> = Vec.new()
+    for row in rows.view_of() {
+        out.push(bookmark_from_row(row.clone())?)
+    }
+    out
+}
+
+/// Upserts a per-surah note. A blank note clears the row (domain rule)
+/// and returns `None`; otherwise the stored note is returned.
+pub fn put_surah_note(surah_id: u8, note: str, now: str) -> Option<rafiq.domain.QuranSurahNote> needs { sql.Db } fails { StoreError } {
+    validate_surah_or_fail(surah_id)?
+    let normalized: Option<str> = normalize_surah_or_fail(note.clone())?
+    match normalized {
+        .Some(text) => {
+            let _ = exec_mapped(
+                "INSERT INTO quran_surah_notes(surah_id, note, updated_at) VALUES(?, ?, ?) ON CONFLICT(surah_id) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at",
+                [sql.int(surah_id_to_i64(surah_id)), sql.text(text.clone()), sql.text(now.clone())],
+            )?
+            Option.Some(rafiq.domain.QuranSurahNote { surah_id: surah_id, note: text, updated_at: now.clone() })
+        }
+        .None => {
+            let _ = exec_mapped(
+                "DELETE FROM quran_surah_notes WHERE surah_id = ?",
+                [sql.int(surah_id_to_i64(surah_id))],
+            )?
+            Option.None
+        }
+    }
+}
+
+/// The note for one surah, if any.
+pub fn get_surah_note(surah_id: u8) -> Option<rafiq.domain.QuranSurahNote> needs { sql.Db } fails { StoreError } {
+    let row: Option<SurahNoteDbRow> = query_opt_mapped<SurahNoteDbRow>(
+        "SELECT surah_id, note, updated_at FROM quran_surah_notes WHERE surah_id = ?",
+        [sql.int(surah_id_to_i64(surah_id))],
+    )?
+    match row {
+        .Some(r) => Option.Some(surah_note_from_row(r.clone())?),
+        .None => Option.None,
+    }
+}
+
+/// All surah notes in surah order.
+pub fn all_surah_notes() -> Vec<rafiq.domain.QuranSurahNote> needs { sql.Db } fails { StoreError } {
+    let rows: Vec<SurahNoteDbRow> = query_mapped<SurahNoteDbRow>(
+        "SELECT surah_id, note, updated_at FROM quran_surah_notes ORDER BY surah_id ASC",
+        [],
+    )?
+    let out: Vec<rafiq.domain.QuranSurahNote> = Vec.new()
+    for row in rows.view_of() {
+        out.push(surah_note_from_row(row.clone())?)
+    }
+    out
+}
+
+/// Upserts reading progress for a surah (domain-validated position).
+pub fn put_progress(surah_id: u8, last_ayah: u16, now: str) -> rafiq.domain.QuranProgress needs { sql.Db } fails { StoreError } {
+    validate_position_or_fail(surah_id, last_ayah)?
+    let _ = exec_mapped(
+        "INSERT INTO quran_progress(surah_id, last_ayah, updated_at) VALUES(?, ?, ?) ON CONFLICT(surah_id) DO UPDATE SET last_ayah = excluded.last_ayah, updated_at = excluded.updated_at",
+        [sql.int(surah_id_to_i64(surah_id)), sql.int(last_ayah.to_i64()), sql.text(now.clone())],
+    )?
+    rafiq.domain.QuranProgress { surah_id: surah_id, last_ayah: last_ayah, updated_at: now.clone() }
+}
+
+/// Reading progress for one surah, if any.
+pub fn get_progress(surah_id: u8) -> Option<rafiq.domain.QuranProgress> needs { sql.Db } fails { StoreError } {
+    let row: Option<ProgressDbRow> = query_opt_mapped<ProgressDbRow>(
+        "SELECT surah_id, last_ayah, updated_at FROM quran_progress WHERE surah_id = ?",
+        [sql.int(surah_id_to_i64(surah_id))],
+    )?
+    match row {
+        .Some(r) => Option.Some(progress_from_row(r.clone())?),
+        .None => Option.None,
+    }
+}
+
+/// All progress rows in the domain reading-summary order
+/// (`updated_at` DESC, then `surah_id` ASC).
+pub fn all_progress() -> Vec<rafiq.domain.QuranProgress> needs { sql.Db } fails { StoreError } {
+    let rows: Vec<ProgressDbRow> = query_mapped<ProgressDbRow>(
+        "SELECT surah_id, last_ayah, updated_at FROM quran_progress ORDER BY updated_at DESC, surah_id ASC",
+        [],
+    )?
+    let out: Vec<rafiq.domain.QuranProgress> = Vec.new()
+    for row in rows.view_of() {
+        out.push(progress_from_row(row.clone())?)
+    }
+    out
+}
+
+// ── Recitation state + cache-index repositories (P3.T3.1) ───────────────
+
+fn state_from_row(row: RecitationStateDbRow) -> RecitationState fails { StoreError } {
+    let sid: u8 = row_surah_id(row.surah_id)?
+    if row.global_ayah < 1i64 || row.global_ayah > 6236i64 {
+        fail_invalid("recitation_state global_ayah ${row.global_ayah} is outside 1-6236")?
+    }
+    RecitationState {
+        surah_id: sid,
+        global_ayah: row.global_ayah.to_u32(),
+        updated_at: row.updated_at.clone(),
+    }
+}
+
+fn cache_entry_from_row(row: RecitationCacheDbRow) -> rafiq.domain.RecitationCacheEntry fails { StoreError } {
+    if row.global_ayah < 1i64 || row.global_ayah > 6236i64 {
+        fail_invalid("recitation_cache global_ayah ${row.global_ayah} is outside 1-6236")?
+    }
+    if row.size_bytes < 0i64 {
+        fail_invalid("recitation_cache size_bytes is negative for ayah ${row.global_ayah}")?
+    }
+    rafiq.domain.RecitationCacheEntry {
+        global_ayah: row.global_ayah.to_u32(),
+        file_path: row.file_path.clone(),
+        size_bytes: row.size_bytes.to_u64(),
+        fetched_at: row.fetched_at.clone(),
+    }
+}
+
+fn check_global_in_surah(surah_id: u8, global_ayah: u32) -> () fails { StoreError } {
+    validate_surah_or_fail(surah_id)?
+    if global_ayah < 1u32 || global_ayah > rafiq.domain.TOTAL_AYAHS {
+        fail_invalid("global ayah $global_ayah is outside 1-6236")?
+    }
+    let start: u32 = rafiq.domain.surah_start_global(surah_id) ?? 0u32
+    let count: u32 = (rafiq.domain.mushaf_surah_ayah_count(surah_id) ?? 0u16).to_u32()
+    if start == 0u32 || global_ayah < start || global_ayah >= start + count {
+        fail_invalid("global ayah $global_ayah does not belong to surah $surah_id")?
+    }
+}
+
+/// Records the last-played ayah for a surah. The global ayah must lie
+/// inside the surah's canonical range.
+pub fn put_recitation_state(surah_id: u8, global_ayah: u32, now: str) -> RecitationState needs { sql.Db } fails { StoreError } {
+    check_global_in_surah(surah_id, global_ayah)?
+    let _ = exec_mapped(
+        "INSERT INTO recitation_state(surah_id, global_ayah, updated_at) VALUES(?, ?, ?) ON CONFLICT(surah_id) DO UPDATE SET global_ayah = excluded.global_ayah, updated_at = excluded.updated_at",
+        [sql.int(surah_id_to_i64(surah_id)), sql.int(global_ayah.to_i64()), sql.text(now.clone())],
+    )?
+    RecitationState { surah_id: surah_id, global_ayah: global_ayah, updated_at: now.clone() }
+}
+
+/// Last-played position for one surah, if any.
+pub fn get_recitation_state(surah_id: u8) -> Option<RecitationState> needs { sql.Db } fails { StoreError } {
+    let row: Option<RecitationStateDbRow> = query_opt_mapped<RecitationStateDbRow>(
+        "SELECT surah_id, global_ayah, updated_at FROM recitation_state WHERE surah_id = ?",
+        [sql.int(surah_id_to_i64(surah_id))],
+    )?
+    match row {
+        .Some(r) => Option.Some(state_from_row(r.clone())?),
+        .None => Option.None,
+    }
+}
+
+/// All recitation positions in surah order.
+pub fn all_recitation_states() -> Vec<RecitationState> needs { sql.Db } fails { StoreError } {
+    let rows: Vec<RecitationStateDbRow> = query_mapped<RecitationStateDbRow>(
+        "SELECT surah_id, global_ayah, updated_at FROM recitation_state ORDER BY surah_id ASC",
+        [],
+    )?
+    let out: Vec<RecitationState> = Vec.new()
+    for row in rows.view_of() {
+        out.push(state_from_row(row.clone())?)
+    }
+    out
+}
+
+/// Upserts one entry of the downloaded-audio cache index.
+pub fn put_recitation_cache(entry: rafiq.domain.RecitationCacheEntry) -> () needs { sql.Db } fails { StoreError } {
+    if entry.global_ayah < 1u32 || entry.global_ayah > rafiq.domain.TOTAL_AYAHS {
+        fail_invalid("global ayah ${entry.global_ayah} is outside 1-6236")?
+    }
+    if entry.file_path.trim().is_empty() {
+        fail_invalid("recitation cache file_path is empty for ayah ${entry.global_ayah}")?
+    }
+    let size: i64 = to_i64_checked("size_bytes ${entry.size_bytes} does not fit", entry.size_bytes, 0i64, 9223372036854775807i64)?
+    let _ = exec_mapped(
+        "INSERT INTO recitation_cache(global_ayah, file_path, size_bytes, fetched_at) VALUES(?, ?, ?, ?) ON CONFLICT(global_ayah) DO UPDATE SET file_path = excluded.file_path, size_bytes = excluded.size_bytes, fetched_at = excluded.fetched_at",
+        [
+            sql.int(entry.global_ayah.to_i64()),
+            sql.text(entry.file_path.clone()),
+            sql.int(size),
+            sql.text(entry.fetched_at.clone()),
+        ],
+    )?
+}
+
+/// Cache-index row for one global ayah, if present.
+pub fn get_recitation_cache_entry(global_ayah: u32) -> Option<rafiq.domain.RecitationCacheEntry> needs { sql.Db } fails { StoreError } {
+    let row: Option<RecitationCacheDbRow> = query_opt_mapped<RecitationCacheDbRow>(
+        "SELECT global_ayah, file_path, size_bytes, fetched_at FROM recitation_cache WHERE global_ayah = ?",
+        [sql.int(global_ayah.to_i64())],
+    )?
+    match row {
+        .Some(r) => Option.Some(cache_entry_from_row(r.clone())?),
+        .None => Option.None,
+    }
+}
+
+/// Every cache-index row in global-ayah order.
+pub fn all_recitation_cache_entries() -> Vec<rafiq.domain.RecitationCacheEntry> needs { sql.Db } fails { StoreError } {
+    let rows: Vec<RecitationCacheDbRow> = query_mapped<RecitationCacheDbRow>(
+        "SELECT global_ayah, file_path, size_bytes, fetched_at FROM recitation_cache ORDER BY global_ayah ASC",
+        [],
+    )?
+    let out: Vec<rafiq.domain.RecitationCacheEntry> = Vec.new()
+    for row in rows.view_of() {
+        out.push(cache_entry_from_row(row.clone())?)
+    }
+    out
+}
+
+/// Drops one cache-index row; true when one existed.
+pub fn delete_recitation_cache(global_ayah: u32) -> bool needs { sql.Db } fails { StoreError } {
+    let changed: i64 = exec_mapped(
+        "DELETE FROM recitation_cache WHERE global_ayah = ?",
+        [sql.int(global_ayah.to_i64())],
+    )?
+    changed > 0i64
+}
+
+// ── Recitation-state settings encoding (shared with backup) ──────────────
+
+/// Encodes recitation positions as synthetic settings rows for the
+/// backup payload (see `RECITATION_STATE_PREFIX`).
+pub fn recitation_states_to_rows(states: Vec<RecitationState>) -> Vec<rafiq.domain.SettingRow> {
+    let out: Vec<rafiq.domain.SettingRow> = Vec.new()
+    for state in states.view_of() {
+        out.push(rafiq.domain.SettingRow {
+            key: "$RECITATION_STATE_PREFIX${state.surah_id}",
+            value: "${state.global_ayah}|${state.updated_at}",
+        })
+    }
+    out
+}
+
+/// Parses recitation positions back out of settings rows. Returns `None`
+/// when any `recitation_state.*` row is malformed (bad surah, bad global
+/// ayah, missing separator) so preview/restore can reject the backup.
+pub fn recitation_states_from_rows(rows: Vec<rafiq.domain.SettingRow>) -> Option<Vec<RecitationState>> {
+    let prefix_len: u64 = RECITATION_STATE_PREFIX.len()
+    let out: Vec<RecitationState> = Vec.new()
+    for row in rows.view_of() {
+        if !row.key.starts_with(RECITATION_STATE_PREFIX) { continue }
+        let suffix: str = row.key[prefix_len..row.key.len()]
+        let surah_parsed: Option<u64> = try { Option.Some(std.num.parse_u64(suffix.trim())?) } catch { _ => Option.None }
+        let surah_raw: u64 = match surah_parsed {
+            .Some(v) => v,
+            .None => return Option.None,
+        }
+        if surah_raw < 1u64 || surah_raw > 114u64 { return Option.None }
+        let parts: Vec<str> = row.value.split("|")
+        if parts.len() != 2u64 { return Option.None }
+        let global_parsed: Option<u64> = try { Option.Some(std.num.parse_u64(parts[0].trim())?) } catch { _ => Option.None }
+        let global_raw: u64 = match global_parsed {
+            .Some(v) => v,
+            .None => return Option.None,
+        }
+        if global_raw < 1u64 || global_raw > 6236u64 { return Option.None }
+        out.push(RecitationState {
+            surah_id: surah_raw.to_u8(),
+            global_ayah: global_raw.to_u32(),
+            updated_at: parts[1].clone(),
+        })
+    }
+    Option.Some(out)
+}
+
+/// Sets the playback volume (0..100; values above 100 clamp, mirroring
+/// domain `parse_volume_value`).
+pub fn put_volume(volume: u64) -> () needs { sql.Db } fails { StoreError } {
+    let clamped: u64 = if volume > 100u64 { 100u64 } else { volume }
+    save_setting("volume", "$clamped")?
+}
+
+/// Sets the reminder lead in minutes. The domain caps this at 60, so a
+/// larger value is rejected rather than silently clamped.
+pub fn put_reminder_lead(minutes: u64) -> () needs { sql.Db } fails { StoreError } {
+    if minutes > 60u64 {
+        fail StoreError.InvalidSetting { key: "reminder_lead_minutes", value: "$minutes" }
+    }
+    save_setting("reminder_lead_minutes", "$minutes")?
+}
+
+/// Persists the selected bundled city (and the timezone preference mode)
+/// as location.* settings rows.
+pub fn save_location(city: rafiq.domain.City, pref: rafiq.domain.TimezonePreference) -> () needs { sql.Db } fails { StoreError } {
+    let valid: bool = try { rafiq.domain.validate_city_coordinates(city.latitude, city.longitude)?; true } catch { _ => false }
+    if !valid { fail StoreError.InvalidRow { detail: "invalid coordinates for city ${city.id}" } }
+    let mode: str = match pref.mode {
+        .Location => "location",
+        .Fixed => "fixed",
+    }
+    save_setting("location.city_id", city.id.clone())?
+    save_setting("location.name", city.name.clone())?
+    save_setting("location.country", city.country.clone())?
+    save_setting("location.country_code", city.country_code.clone())?
+    save_setting("location.latitude", "${city.latitude}")?
+    save_setting("location.longitude", "${city.longitude}")?
+    save_setting("location.timezone", city.timezone.clone())?
+    save_setting("location.timezone_mode", mode)?
+    ()
+}
+
+/// The saved city, if a location was ever persisted.
+pub fn load_saved_city() -> Option<rafiq.domain.City> needs { sql.Db } fails { StoreError } {
+    let id: Option<str> = get_setting("location.city_id")?
+    if id.is_none() { return Option.None }
+    Option.Some(rafiq.domain.City {
+        id: id ?? "",
+        name: get_setting("location.name")? ?? "",
+        country: get_setting("location.country")? ?? "",
+        country_code: get_setting("location.country_code")? ?? "",
+        latitude: parse_setting_f64(get_setting("location.latitude")? ?? "", 0.0),
+        longitude: parse_setting_f64(get_setting("location.longitude")? ?? "", 0.0),
+        timezone: get_setting("location.timezone")? ?? "",
+    })
+}
+
+/// Total downloaded-audio bytes for ayahs in `[first, last]` (0 when the
+/// range is empty or inverted).
+pub fn recitation_cache_bytes_for_range(first: u32, last: u32) -> u64 needs { sql.Db } fails { StoreError } {
+    let total: u64 = 0u64
+    if first > last { return total }
+    let entries: Vec<rafiq.domain.RecitationCacheEntry> = all_recitation_cache_entries()?
+    for entry in entries.view_of() {
+        if entry.global_ayah >= first && entry.global_ayah <= last {
+            total += entry.size_bytes
+        }
+    }
+    total
+}

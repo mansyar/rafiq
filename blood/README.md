@@ -108,3 +108,32 @@ manifest's `grants:` block (currently only `http` → `schedule`/`tls`/
 `main_tests.blood` asserts every fixture parses and carries the expected
 top-level shape/counts, so a corrupted fixture fails `blood test` loudly.
 Later phases consume the vectors directly as conformance tests.
+
+## Storage, backups, and privacy (Phase 3)
+
+The Blood build keeps all user data in its own isolated directory —
+never the Tauri app's `rafiq.db`, which is not read, migrated, or
+written:
+
+| OS | Data directory |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\RafiqBlood` (fallback `%APPDATA%`, then `%USERPROFILE%`) |
+| macOS | `~/Library/Application Support/RafiqBlood` |
+| Linux/other | `$XDG_DATA_HOME/RafiqBlood`, else `~/.local/share/RafiqBlood` |
+
+Set `RAFIQ_BLOOD_DATA_DIR` to override the location (tests and portable
+installs). Inside it: `rafiq-blood.db` (SQLite via `sql`/`sql.sqlite`,
+schema version 1) and `snapshots/` (pre-restore safety copies, newest
+five `*.json` kept). Bundled read-only content (Quran, cities, daily
+ayah/hadith, Hijri events) loads from `assets/` via `content/` and is
+validated at startup; no network is needed for it.
+
+Backups are single plaintext JSON files (`rafiq.backup` format v1)
+containing every table plus settings, with a SHA-256 payload checksum
+for tamper detection (integrity, not encryption — a backup reveals
+settings, location, prayer log, bookmarks, and notes to anyone who can
+read the file). Restore always previews first (format/version/count/
+checksum/schema checks), writes a snapshot of the live database, then
+applies all tables in one transaction: a failed restore leaves the
+live database unchanged, and tampered or newer-schema backups are
+rejected before any write.

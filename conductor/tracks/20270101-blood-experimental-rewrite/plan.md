@@ -377,15 +377,19 @@
 - **Covers:** N1, N2, N3, N4, N5, N6, N7, N8, N9, N10
 - **Touches:** blood/main.blood, blood/main_tests.blood, blood/platform/updater.blood, blood/platform/updater_tests.blood, blood/platform/scheduler.blood, blood/platform/win/**, blood/domain/**, blood/ui/**, blood/i18n/**, blood/PARITY.md, blood/README.md, blood/package.blood (only if a minimal FFI symbol is genuinely required, no new deps/caps/libs), blood/**/*_tests.blood
 - **Verification:** cd blood && blood check && blood lint && blood test && blood build rafiq.main -o build/rafiq.exe
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **R2.T1: Safe deferred updater apply failure handling (N1)** - covers: N1
-- [ ] **R2.T2: Stop recitation cleanly at natural end of playback/surah 114 (N2)** - covers: N2
-- [ ] **R2.T3: Single tokenized heartbeat chain with 2s playing / 30s idle cadence (N3)** - covers: N3
-- [ ] **R2.T4: Cache known zones/location/effective zone so per-message timezone refresh is cheap (N4)** - covers: N4
-- [ ] **R2.T5: Gate live OS tests behind opt-in env and use a distinct test registry value (N5)** - covers: N5
-- [ ] **R2.T6: Make recitation download progress observable or document bounded synchronous limit accurately (N6)** - covers: N6
-- [ ] **R2.T7: Verify single-instance focus live and correct README/PARITY claims (N7)** - covers: N7
-- [ ] **R2.T8: Make backup export filenames unique within a second (N8)** - covers: N8
-- [ ] **R2.T9: Localize new backup/adhan status messages with EN/ID parity (N9)** - covers: N9
-- [ ] **R2.T10: Close evidence/test gaps for updater failure, adhan tick failure, tzdata coverage, and asset root (N10)** - covers: N10
+- [x] **R2.T1: Safe deferred updater apply failure handling (N1)** - covers: N1
+- [x] **R2.T2: Stop recitation cleanly at natural end of playback/surah 114 (N2)** - covers: N2
+- [x] **R2.T3: Single tokenized heartbeat chain with 2s playing / 30s idle cadence (N3)** - covers: N3
+- [x] **R2.T4: Cache known zones/location/effective zone so per-message timezone refresh is cheap (N4)** - covers: N4
+- [x] **R2.T5: Gate live OS tests behind opt-in env and use a distinct test registry value (N5)** - covers: N5
+- [x] **R2.T6: Make recitation download progress observable or document bounded synchronous limit accurately (N6)** - covers: N6
+- [x] **R2.T7: Verify single-instance focus live and correct README/PARITY claims (N7)** - covers: N7
+- [x] **R2.T8: Make backup export filenames unique within a second (N8)** - covers: N8
+- [x] **R2.T9: Localize new backup/adhan status messages with EN/ID parity (N9)** - covers: N9
+- [x] **R2.T10: Close evidence/test gaps for updater failure, adhan tick failure, tzdata coverage, and asset root (N10)** - covers: N10
+
+**Result:** verified - N1-N10 resolved (N11 metadata aligned); gate check/lint/test 347 passed/build green; opt-in live tests + focus probe recorded; documented platform/download limitations remain honest
+**Checkpoint:** df740cd
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-R2.md

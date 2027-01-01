@@ -211,3 +211,43 @@ The track is well-structured: 11 verified phases, 184/184 tasks, honest per-phas
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | BLOCK | 0 | 4 | 7 | 0 | 0 |
+
+## Round 2 Delta Review (2027-01-01)
+
+Delta re-review of Phase R1 (git diff 3214621..a2a283a -- . ':!conductor', code head 2a283a, state 73993d7) returned **BLOCK**: one new High (N1), six new Medium (N2-N7), and five Low (N8-N11 plus N10/Low count: N8, N9, N10, N11) findings. Prior findings F1, F4, F5, F6, F10, F11 resolved; F2 original defect resolved but regression N1; F3/F7/F8 partially resolved; F9 resolved as recorded with unexercised items documented.
+
+### Prior findings resolution
+
+| Finding | Status | Note |
+| --- | --- | --- |
+| F1 | Resolved | palette log reconcile + test |
+| F2 | Resolved (original), regression N1 | deferred helper spawns and exits; failure loop needs marker/retry safety |
+| F3 | Partially resolved | polling works while Playing; N2 stale stop state; N3 timer-chain growth |
+| F4 | Resolved | adhan bundled/validated, non-blocking localized notice tested |
+| F5 | Resolved | scheduler sets clamped volume before play |
+| F6 | Resolved | dark mode/reduced motion persisted and hydrated |
+| F7 | Partially resolved | two-phase render exists; N6 still blocks UI/no visible intermediate progress |
+| F8 | Partially resolved | single-instance pre-DB mutex/live exit 0; N7 focus not observed; G3/G5/G11 documented platform gaps remain |
+| F9 | Resolved | live smoke recorded with unexercised items stated honestly |
+| F10 | Resolved | backup export writes+verifies file; N8 filename collision, N9 raw status strings |
+| F11 | Resolved | bundled TZif + hourly DST refresh; N4 hot-path cost, N10 tzdata coverage test |
+
+### New findings (Round 2)
+
+| ID | Severity | File | Issue | Required fix |
+| --- | --- | --- | --- | --- |
+| N1 | High | blood/main.blood:1017-1033, platform/updater.blood:594-597 | Helper gives up leaving .pending then every launch spawns helper and exits 0 with no window (permanent startup loop; read-only/locked target) | Write failure marker on give-up; startup with marker skips spawn+exit and opens current exe normally surfacing update-pending failure; retain pending/quarantine; add tests incl. failure marker/startup outcome |
+| N2 | Medium | blood/main.blood:570-580 | Natural end of surah/114 dispatches RecitationAdvance with last ayah instead of stop, leaving playing/active state and blocking cache delete | When playback Stopped/no next ayah dispatch ReaderStopRecitation only; composition test end of 114 asserts stopped, active_global 0, follow.playing false, reader stays 114:last |
+| N3 | Medium | blood/main.blood:823-827,938-948 | Every ReaderPlay adds another 2s SetSimNow chain; chains never cancelled/coalesced -> unbounded duplicate ticks | Single tokenized/generation heartbeat chain; 2s while Playing/30s idle; remove duplicate Cmds.after in ReaderPlay block; test single active chain |
+| N4 | Medium | blood/main.blood:173-175,214-227,931 | pply_effective_offset clones full AppState/cities and scans known_zones before guard on every message/keystroke/tick | Cache known zones/location zone/effective zone in WrapState; recompute only on cheap key change or hour bucket; pure helper test |
+| N5 | Medium | blood/platform/win/win_tests.blood:47-119 | Live MCI MP3 and HKCU Run RafiqBlood tests run in default lood test; overwrite/delete real autostart value | Gate behind explicit env (e.g. RAFIQ_LIVE_OS_TESTS=1), use distinct test value name (RafiqBloodTest) with cleanup; default gate fake-only; record env-run live evidence |
+| N6 | Medium | blood/main.blood:689-716,828-841; shell_tests.blood:240-256; phase-R1.md:27 | Blocking fetch on UI thread and progress+Done applied in same call, so intermediate progress never renders; evidence overclaims | Deliver progress/Done through scheduled messages if possible for visible frames; otherwise explicitly document bounded sync-fetch limitation (only downloading indicator visible during fetch) in PARITY/README/evidence and add composition ordering test with injectable fake fetch |
+| N7 | Medium | platform/win/win_live.blood:388-411; main.blood:1153-1170; README.md:240-244; phase-R1.md:35 | README claims focus live-verified but evidence only observed second-instance exit 0/no window; focus failures ignored; class/title FindWindowW unverified | Observe/record focus live (e.g. GetForegroundWindow) or native test for class lookup; surface/record focus attempt/failure; correct README/PARITY to observed facts |
+| N8 | Low | blood/main.blood:875 | Backup filename only unix seconds; same-second exports overwrite | Add unique suffix/counter; optional test two exports same second |
+| N9 | Low | blood/main.blood:596,889-899 | Backup/adhan detail statuses rendered without EN/ID catalog localization | Add localized catalog keys/typed detail for new statuses with parity tests |
+| N10 | Low | phase-R1.md:38; updater_tests.blood:256-273 | Evidence overstates updater failure test (only string-matches script); missing tick adhan-error composition test, tzdata coverage test, cwd-independent asset root | Add tests (failure marker/startup, tick failure surfacing, all city zones in tzdata, cwd-independent root) or reword evidence; update doc/test claims accurately |
+| N11 | Low | metadata.json:15-23 | progress totals omit Phase R1 (11/184 while plan has 12 verified phases/195 tasks); review_verdict stale | Align metadata progress/verdict on acceptance (primary) |
+
+### Residual platform limitations
+
+G3/G5/G11 (tray callback/close-to-tray at Blood 0.0.26) remain documented partial FR-15/FR-16 behavior, not raised to High on their own; G2/G6/G14 remain documented. FR-7/FR-14/FR-15/FR-16/FR-17/FR-19/NFR-4/NFR-6/AC-11 remain partial pending R2.

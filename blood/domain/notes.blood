@@ -1,0 +1,464 @@
+/// Quran bookmarks, surah notes, reading progress, and recitation cache
+/// state — pure validation and in-memory state transitions.
+///
+/// Ported from crates/rafiq-core/src/storage/quran_notes.rs limits and
+/// error messages and the cache-state rules in recitation/mod.rs.
+/// Timestamps are passed in; nothing here reads a clock or a database.
+/// State-returning functions take the prior state and return the next
+/// state with the entry upserted or removed.
+namespace rafiq.domain
+
+pub const BOOKMARK_NOTE_MAX_CHARS: u64 = 500u64
+pub const SURAH_NOTE_MAX_CHARS: u64 = 2000u64
+
+@derive(std.Eq)
+pub struct QuranBookmark {
+    surah_id: u8,
+    ayah_number: u16,
+    note: Option<str>,
+    created_at: str,
+    updated_at: str,
+}
+
+@derive(std.Eq)
+pub struct QuranSurahNote {
+    surah_id: u8,
+    note: str,
+    updated_at: str,
+}
+
+@derive(std.Eq)
+pub struct QuranProgress {
+    surah_id: u8,
+    last_ayah: u16,
+    updated_at: str,
+}
+
+@derive(std.Eq)
+pub struct QuranNotesState {
+    bookmarks: Vec<QuranBookmark>,
+    surah_notes: Vec<QuranSurahNote>,
+    progress: Vec<QuranProgress>,
+}
+
+pub enum NotesError {
+    InvalidSurah { surah_id: u8 },
+    InvalidAyah { surah_id: u8, ayah_number: u16 },
+    BookmarkNotFound { surah_id: u8, ayah_number: u16 },
+    NoteTooLong { actual: u64, limit: u64 },
+}
+
+pub fn notes_error_message(error: NotesError) -> str {
+    match error {
+        .InvalidSurah { surah_id } => "surah must be between 1 and 114 (got $surah_id)",
+        .InvalidAyah { surah_id, ayah_number } => "ayah $ayah_number is out of range for surah $surah_id",
+        .BookmarkNotFound { surah_id, ayah_number } => "no bookmark for surah $surah_id ayah $ayah_number",
+        .NoteTooLong { actual, limit } => "note is $actual characters; the limit is $limit",
+    }
+}
+
+/// Canonical Mushaf ayah counts per surah (total 6236).
+pub fn mushaf_surah_ayah_count(surah_id: u8) -> Option<u16> {
+    match surah_id {
+        1u8 => Option.Some(7u16),
+        2u8 => Option.Some(286u16),
+        3u8 => Option.Some(200u16),
+        4u8 => Option.Some(176u16),
+        5u8 => Option.Some(120u16),
+        6u8 => Option.Some(165u16),
+        7u8 => Option.Some(206u16),
+        8u8 => Option.Some(75u16),
+        9u8 => Option.Some(129u16),
+        10u8 => Option.Some(109u16),
+        11u8 => Option.Some(123u16),
+        12u8 => Option.Some(111u16),
+        13u8 => Option.Some(43u16),
+        14u8 => Option.Some(52u16),
+        15u8 => Option.Some(99u16),
+        16u8 => Option.Some(128u16),
+        17u8 => Option.Some(111u16),
+        18u8 => Option.Some(110u16),
+        19u8 => Option.Some(98u16),
+        20u8 => Option.Some(135u16),
+        21u8 => Option.Some(112u16),
+        22u8 => Option.Some(78u16),
+        23u8 => Option.Some(118u16),
+        24u8 => Option.Some(64u16),
+        25u8 => Option.Some(77u16),
+        26u8 => Option.Some(227u16),
+        27u8 => Option.Some(93u16),
+        28u8 => Option.Some(88u16),
+        29u8 => Option.Some(69u16),
+        30u8 => Option.Some(60u16),
+        31u8 => Option.Some(34u16),
+        32u8 => Option.Some(30u16),
+        33u8 => Option.Some(73u16),
+        34u8 => Option.Some(54u16),
+        35u8 => Option.Some(45u16),
+        36u8 => Option.Some(83u16),
+        37u8 => Option.Some(182u16),
+        38u8 => Option.Some(88u16),
+        39u8 => Option.Some(75u16),
+        40u8 => Option.Some(85u16),
+        41u8 => Option.Some(54u16),
+        42u8 => Option.Some(53u16),
+        43u8 => Option.Some(89u16),
+        44u8 => Option.Some(59u16),
+        45u8 => Option.Some(37u16),
+        46u8 => Option.Some(35u16),
+        47u8 => Option.Some(38u16),
+        48u8 => Option.Some(29u16),
+        49u8 => Option.Some(18u16),
+        50u8 => Option.Some(45u16),
+        51u8 => Option.Some(60u16),
+        52u8 => Option.Some(49u16),
+        53u8 => Option.Some(62u16),
+        54u8 => Option.Some(55u16),
+        55u8 => Option.Some(78u16),
+        56u8 => Option.Some(96u16),
+        57u8 => Option.Some(29u16),
+        58u8 => Option.Some(22u16),
+        59u8 => Option.Some(24u16),
+        60u8 => Option.Some(13u16),
+        61u8 => Option.Some(14u16),
+        62u8 => Option.Some(11u16),
+        63u8 => Option.Some(11u16),
+        64u8 => Option.Some(18u16),
+        65u8 => Option.Some(12u16),
+        66u8 => Option.Some(12u16),
+        67u8 => Option.Some(30u16),
+        68u8 => Option.Some(52u16),
+        69u8 => Option.Some(52u16),
+        70u8 => Option.Some(44u16),
+        71u8 => Option.Some(28u16),
+        72u8 => Option.Some(28u16),
+        73u8 => Option.Some(20u16),
+        74u8 => Option.Some(56u16),
+        75u8 => Option.Some(40u16),
+        76u8 => Option.Some(31u16),
+        77u8 => Option.Some(50u16),
+        78u8 => Option.Some(40u16),
+        79u8 => Option.Some(46u16),
+        80u8 => Option.Some(42u16),
+        81u8 => Option.Some(29u16),
+        82u8 => Option.Some(19u16),
+        83u8 => Option.Some(36u16),
+        84u8 => Option.Some(25u16),
+        85u8 => Option.Some(22u16),
+        86u8 => Option.Some(17u16),
+        87u8 => Option.Some(19u16),
+        88u8 => Option.Some(26u16),
+        89u8 => Option.Some(30u16),
+        90u8 => Option.Some(20u16),
+        91u8 => Option.Some(15u16),
+        92u8 => Option.Some(21u16),
+        93u8 => Option.Some(11u16),
+        94u8 => Option.Some(8u16),
+        95u8 => Option.Some(8u16),
+        96u8 => Option.Some(19u16),
+        97u8 => Option.Some(5u16),
+        98u8 => Option.Some(8u16),
+        99u8 => Option.Some(8u16),
+        100u8 => Option.Some(11u16),
+        101u8 => Option.Some(11u16),
+        102u8 => Option.Some(8u16),
+        103u8 => Option.Some(3u16),
+        104u8 => Option.Some(9u16),
+        105u8 => Option.Some(5u16),
+        106u8 => Option.Some(4u16),
+        107u8 => Option.Some(7u16),
+        108u8 => Option.Some(3u16),
+        109u8 => Option.Some(6u16),
+        110u8 => Option.Some(3u16),
+        111u8 => Option.Some(5u16),
+        112u8 => Option.Some(4u16),
+        113u8 => Option.Some(5u16),
+        114u8 => Option.Some(6u16),
+        _ => Option.None,
+    }
+}
+
+pub fn validate_surah_id(surah_id: u8) -> () fails { NotesError } {
+    if surah_id == 0u8 || surah_id > 114u8 {
+        fail NotesError.InvalidSurah { surah_id }
+    }
+}
+
+pub fn validate_ayah_position(surah_id: u8, ayah_number: u16) -> () fails { NotesError } {
+    validate_surah_id(surah_id)?
+    match mushaf_surah_ayah_count(surah_id) {
+        .Some(count) => {
+            if ayah_number == 0u16 || ayah_number > count {
+                fail NotesError.InvalidAyah { surah_id, ayah_number }
+            }
+        }
+        .None => fail NotesError.InvalidSurah { surah_id },
+    }
+}
+
+/// Trims a bookmark note; blank becomes None, over 500 chars fails.
+pub fn normalize_bookmark_note(note: Option<str>) -> Option<str> fails { NotesError } {
+    match note {
+        .None => Option.None,
+        .Some(text) => {
+            let trimmed: str = text.trim()
+            if trimmed.is_empty() {
+                Option.None
+            } else {
+                let chars: u64 = std.text.char_count(trimmed)
+                if chars > BOOKMARK_NOTE_MAX_CHARS {
+                    fail NotesError.NoteTooLong { actual: chars, limit: BOOKMARK_NOTE_MAX_CHARS }
+                }
+                Option.Some(trimmed.clone())
+            }
+        }
+    }
+}
+
+/// Trims a one-per-surah note; blank clears it, over 2000 chars fails.
+pub fn normalize_surah_note(note: str) -> Option<str> fails { NotesError } {
+    let trimmed: str = note.trim()
+    if trimmed.is_empty() {
+        Option.None
+    } else {
+        let chars: u64 = std.text.char_count(trimmed)
+        if chars > SURAH_NOTE_MAX_CHARS {
+            fail NotesError.NoteTooLong { actual: chars, limit: SURAH_NOTE_MAX_CHARS }
+        }
+        Option.Some(trimmed.clone())
+    }
+}
+
+pub fn empty_notes_state() -> QuranNotesState {
+    QuranNotesState { bookmarks: Vec.new(), surah_notes: Vec.new(), progress: Vec.new() }
+}
+
+pub fn get_bookmark(state: QuranNotesState, surah_id: u8, ayah_number: u16) -> Option<QuranBookmark> {
+    for bookmark in state.bookmarks.view_of() {
+        if bookmark.surah_id == surah_id && bookmark.ayah_number == ayah_number {
+            return Option.Some(bookmark.clone())
+        }
+    }
+    Option.None
+}
+
+pub fn is_bookmarked(state: QuranNotesState, surah_id: u8, ayah_number: u16) -> bool {
+    get_bookmark(state, surah_id, ayah_number).is_some()
+}
+
+/// Upserts a bookmark: keeps created_at on update, replaces the note only
+/// when one is supplied.
+pub fn set_bookmark(state: QuranNotesState, surah_id: u8, ayah_number: u16, note: Option<str>, now: str) -> QuranNotesState fails { NotesError } {
+    validate_ayah_position(surah_id, ayah_number)?
+    let normalized: Option<str> = normalize_bookmark_note(note)?
+    let bookmarks: Vec<QuranBookmark> = Vec.new()
+    let found: bool = false
+    for bookmark in state.bookmarks.view_of() {
+        if bookmark.surah_id == surah_id && bookmark.ayah_number == ayah_number {
+            found = true
+            let kept_note: Option<str> = match normalized {
+                .Some(text) => Option.Some(text.clone()),
+                .None => bookmark.note.clone(),
+            }
+            bookmarks.push(QuranBookmark { surah_id, ayah_number, note: kept_note, created_at: bookmark.created_at.clone(), updated_at: now.clone() })
+        } else {
+            bookmarks.push(bookmark.clone())
+        }
+    }
+    if !found {
+        bookmarks.push(QuranBookmark { surah_id, ayah_number, note: normalized, created_at: now.clone(), updated_at: now.clone() })
+    }
+    QuranNotesState { bookmarks, surah_notes: state.surah_notes.clone(), progress: state.progress.clone() }
+}
+
+/// Replaces (or clears, when None) the note of an existing bookmark.
+pub fn set_bookmark_note(state: QuranNotesState, surah_id: u8, ayah_number: u16, note: Option<str>, now: str) -> QuranNotesState fails { NotesError } {
+    validate_ayah_position(surah_id, ayah_number)?
+    let normalized: Option<str> = normalize_bookmark_note(note)?
+    if get_bookmark(state, surah_id, ayah_number).is_none() {
+        fail NotesError.BookmarkNotFound { surah_id, ayah_number }
+    }
+    let bookmarks: Vec<QuranBookmark> = Vec.new()
+    for bookmark in state.bookmarks.view_of() {
+        if bookmark.surah_id == surah_id && bookmark.ayah_number == ayah_number {
+            bookmarks.push(QuranBookmark { surah_id, ayah_number, note: normalized.clone(), created_at: bookmark.created_at.clone(), updated_at: now.clone() })
+        } else {
+            bookmarks.push(bookmark.clone())
+        }
+    }
+    QuranNotesState { bookmarks, surah_notes: state.surah_notes.clone(), progress: state.progress.clone() }
+}
+
+pub fn remove_bookmark(state: QuranNotesState, surah_id: u8, ayah_number: u16) -> QuranNotesState {
+    let bookmarks: Vec<QuranBookmark> = Vec.new()
+    for bookmark in state.bookmarks.view_of() {
+        if !(bookmark.surah_id == surah_id && bookmark.ayah_number == ayah_number) {
+            bookmarks.push(bookmark.clone())
+        }
+    }
+    QuranNotesState { bookmarks, surah_notes: state.surah_notes.clone(), progress: state.progress.clone() }
+}
+
+pub fn get_surah_note(state: QuranNotesState, surah_id: u8) -> Option<QuranSurahNote> {
+    for entry in state.surah_notes.view_of() {
+        if entry.surah_id == surah_id {
+            return Option.Some(entry.clone())
+        }
+    }
+    Option.None
+}
+
+/// Upserts the one note per surah; a blank note clears the entry.
+pub fn set_surah_note(state: QuranNotesState, surah_id: u8, note: str, now: str) -> QuranNotesState fails { NotesError } {
+    validate_surah_id(surah_id)?
+    let normalized: Option<str> = normalize_surah_note(note)?
+    let surah_notes: Vec<QuranSurahNote> = Vec.new()
+    let handled: bool = false
+    for entry in state.surah_notes.view_of() {
+        if entry.surah_id == surah_id {
+            handled = true
+            match normalized.clone() {
+                .Some(text) => surah_notes.push(QuranSurahNote { surah_id, note: text, updated_at: now.clone() }),
+                .None => (),
+            }
+        } else {
+            surah_notes.push(entry.clone())
+        }
+    }
+    if !handled {
+        match normalized {
+            .Some(text) => surah_notes.push(QuranSurahNote { surah_id, note: text, updated_at: now.clone() }),
+            .None => (),
+        }
+    }
+    QuranNotesState { bookmarks: state.bookmarks.clone(), surah_notes, progress: state.progress.clone() }
+}
+
+pub fn get_progress(state: QuranNotesState, surah_id: u8) -> Option<QuranProgress> {
+    for entry in state.progress.view_of() {
+        if entry.surah_id == surah_id {
+            return Option.Some(entry.clone())
+        }
+    }
+    Option.None
+}
+
+/// Upserts the last-read ayah for a surah.
+pub fn set_progress(state: QuranNotesState, surah_id: u8, last_ayah: u16, now: str) -> QuranNotesState fails { NotesError } {
+    validate_ayah_position(surah_id, last_ayah)?
+    let progress: Vec<QuranProgress> = Vec.new()
+    let handled: bool = false
+    for entry in state.progress.view_of() {
+        if entry.surah_id == surah_id {
+            handled = true
+            progress.push(QuranProgress { surah_id, last_ayah, updated_at: now.clone() })
+        } else {
+            progress.push(entry.clone())
+        }
+    }
+    if !handled {
+        progress.push(QuranProgress { surah_id, last_ayah, updated_at: now.clone() })
+    }
+    QuranNotesState { bookmarks: state.bookmarks.clone(), surah_notes: state.surah_notes.clone(), progress }
+}
+
+/// Progress rows ordered as the baseline reading summary: most recently
+/// updated first (updated_at DESC), then surah_id ASC.
+pub fn reading_summary_order(entries: Vec<QuranProgress>) -> Vec<QuranProgress> {
+    let sorted: Vec<QuranProgress> = Vec.new()
+    for entry in entries.view_of() { sorted.push(entry.clone()) }
+    sorted.sort_by(|a, b| {
+        if a.updated_at != b.updated_at {
+            if a.updated_at > b.updated_at { std.Ordering.Less } else { std.Ordering.Greater }
+        } else if a.surah_id < b.surah_id {
+            std.Ordering.Less
+        } else if a.surah_id > b.surah_id {
+            std.Ordering.Greater
+        } else {
+            std.Ordering.Equal
+        }
+    })
+    sorted
+}
+
+// ---- Recitation cache state (pure rules from recitation/mod.rs) ----
+
+pub const RECITER_NAME: str = "Mishary Rashid Alafasy"
+pub const RECITER_EDITION: str = "ar.alafasy"
+pub const RECITER_BITRATE: str = "128"
+pub const TOTAL_AYAHS: u32 = 6236u32
+
+@derive(std.Eq, Copy)
+pub enum CacheStatus {
+    Cached,
+    Missing,
+}
+
+pub fn cache_status_name(status: CacheStatus) -> str {
+    match status {
+        .Cached => "cached",
+        .Missing => "missing",
+    }
+}
+
+@derive(std.Eq)
+pub struct RecitationCacheEntry {
+    global_ayah: u32,
+    file_path: str,
+    size_bytes: u64,
+    fetched_at: str,
+}
+
+/// Cached only when an index row exists and the file is non-empty.
+pub fn recitation_cache_state(has_index_row: bool, file_size: Option<u64>) -> CacheStatus {
+    if !has_index_row { return CacheStatus.Missing }
+    match file_size {
+        .Some(size) => if size > 0u64 { CacheStatus.Cached } else { CacheStatus.Missing },
+        .None => CacheStatus.Missing,
+    }
+}
+
+pub fn ayah_audio_url(global_ayah: u32) -> Option<str> {
+    if global_ayah >= 1u32 && global_ayah <= TOTAL_AYAHS {
+        Option.Some("https://cdn.islamic.network/quran/audio/128/ar.alafasy/$global_ayah.mp3")
+    } else {
+        Option.None
+    }
+}
+
+pub fn recitation_cache_path(global_ayah: u32) -> str {
+    "recitation/$global_ayah.mp3"
+}
+
+pub fn recitation_temp_path(global_ayah: u32) -> str {
+    "recitation/$global_ayah.mp3.part"
+}
+
+/// Empty downloads are rejected by the baseline fetcher.
+pub fn recitation_download_error(size_bytes: u64) -> Option<str> {
+    if size_bytes == 0u64 { Option.Some("downloaded file is empty") } else { Option.None }
+}
+
+/// Global ayah number (1-based) of a surah's first ayah.
+pub fn surah_start_global(surah_id: u8) -> Option<u32> {
+    if surah_id == 0u8 || surah_id > 114u8 { return Option.None }
+    let total: u32 = loop (at: u8 = 1u8, sum: u32 = 1u32) {
+        if at >= surah_id { break sum }
+        continue(at + 1u8, sum + (mushaf_surah_ayah_count(at) ?? 0u16).to_u32())
+    }
+    Option.Some(total)
+}
+
+/// Bytes cached for one surah from index entries; None for unknown surah.
+pub fn cache_bytes_for_surah(entries: Vec<RecitationCacheEntry>, surah_id: u8) -> Option<u64> {
+    let start: u32 = surah_start_global(surah_id)?
+    let count: u32 = (mushaf_surah_ayah_count(surah_id)?).to_u32()
+    let end: u32 = start + count - 1u32
+    let bytes: u64 = 0u64
+    for entry in entries.view_of() {
+        if entry.global_ayah >= start && entry.global_ayah <= end {
+            bytes = bytes + entry.size_bytes
+        }
+    }
+    Option.Some(bytes)
+}

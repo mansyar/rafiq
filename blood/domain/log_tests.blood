@@ -1,0 +1,234 @@
+namespace rafiq.domain;
+
+// Fixture cases transcribed from blood/testdata/log.json (Rust log tests)
+// plus classification and RFC3339 parsing checks.
+
+fn log_entry_on(year: i32, month: u8, day: u8, prayer: LogPrayer, status: LogStatus) -> LogEntry {
+    LogEntry { log_date: CivilDate { year: year, month: month, day: day }, prayer: prayer, logged_at: 0i64, status: status }
+}
+
+fn all_five_prayers() -> Vec<LogPrayer> {
+    let prayers: Vec<LogPrayer> = Vec.new()
+    prayers.push(LogPrayer.Fajr)
+    prayers.push(LogPrayer.Dhuhr)
+    prayers.push(LogPrayer.Asr)
+    prayers.push(LogPrayer.Maghrib)
+    prayers.push(LogPrayer.Isha)
+    prayers
+}
+
+fn complete_day_on(year: i32, month: u8, day: u8, status: LogStatus) -> Vec<LogEntry> {
+    let entries: Vec<LogEntry> = Vec.new()
+    for prayer in all_five_prayers() {
+        entries.push(log_entry_on(year, month, day, prayer, status))
+    }
+    entries
+}
+
+fn extend_entries(target: Vec<LogEntry>, extra: Vec<LogEntry>) -> Vec<LogEntry> {
+    let merged: Vec<LogEntry> = target.clone()
+    for entry in extra {
+        merged.push(entry)
+    }
+    merged
+}
+
+fn today_2026_08_20() -> CivilDate {
+    CivilDate { year: 2026, month: 8u8, day: 20u8 }
+}
+
+fn complete_range(first_day: u8, last_day: u8) -> Vec<LogEntry> {
+    let entries: Vec<LogEntry> = Vec.new()
+    for day in first_day..last_day + 1u8 {
+        entries = extend_entries(entries, complete_day_on(2026, 8u8, day, LogStatus.OnTime))
+    }
+    entries
+}
+
+test "log streak fixture cases" {
+    let today: CivilDate = today_2026_08_20()
+    let empty: Vec<LogEntry> = Vec.new()
+    assert compute_streaks(empty.clone(), today) == Streaks { current: 0u64, best: 0u64 }
+
+    let today_complete: Vec<LogEntry> = complete_day_on(2026, 8u8, 20u8, LogStatus.OnTime)
+    assert compute_streaks(today_complete.clone(), today) == Streaks { current: 1u64, best: 1u64 }
+
+    let two_days: Vec<LogEntry> = complete_range(19u8, 20u8)
+    assert compute_streaks(two_days.clone(), today) == Streaks { current: 2u64, best: 2u64 }
+
+    let with_partial_today: Vec<LogEntry> = {
+        let entries: Vec<LogEntry> = complete_range(18u8, 19u8)
+        entries.push(log_entry_on(2026, 8u8, 20u8, LogPrayer.Fajr, LogStatus.OnTime))
+        entries
+    }
+    assert compute_streaks(with_partial_today.clone(), today) == Streaks { current: 2u64, best: 2u64 }
+
+    let gap: Vec<LogEntry> = complete_day_on(2026, 8u8, 17u8, LogStatus.OnTime)
+    assert compute_streaks(gap.clone(), today) == Streaks { current: 0u64, best: 1u64 }
+
+    let multi: Vec<LogEntry> = {
+        let entries: Vec<LogEntry> = complete_range(1u8, 3u8)
+        extend_entries(entries, complete_range(10u8, 14u8))
+    }
+    assert compute_streaks(multi.clone(), today) == Streaks { current: 0u64, best: 5u64 }
+
+    let qada_day: Vec<LogEntry> = complete_day_on(2026, 8u8, 20u8, LogStatus.Qada)
+    assert compute_streaks(qada_day.clone(), today) == Streaks { current: 1u64, best: 1u64 }
+
+    let incomplete: Vec<LogEntry> = {
+        let entries: Vec<LogEntry> = Vec.new()
+        entries.push(log_entry_on(2026, 8u8, 19u8, LogPrayer.Fajr, LogStatus.OnTime))
+        entries.push(log_entry_on(2026, 8u8, 19u8, LogPrayer.Dhuhr, LogStatus.OnTime))
+        entries.push(log_entry_on(2026, 8u8, 19u8, LogPrayer.Asr, LogStatus.OnTime))
+        entries.push(log_entry_on(2026, 8u8, 20u8, LogPrayer.Fajr, LogStatus.OnTime))
+        entries
+    }
+    assert compute_streaks(incomplete.clone(), today) == Streaks { current: 0u64, best: 0u64 }
+}
+
+test "log monthly fixture cases" {
+    let today: CivilDate = today_2026_08_20()
+
+    let empty: Vec<LogEntry> = Vec.new()
+    let s0: MonthlySummary = monthly_summary(empty.clone(), today)
+    assert s0.days_elapsed == 20u64
+    assert s0.complete_days == 0u64
+    assert s0.completion_pct == 0.0
+    assert s0.on_time == 0u64
+    assert s0.qada == 0u64
+    assert s0.missed == 100u64
+    assert s0.on_time_pct == 0.0
+    assert s0.qada_pct == 0.0
+    assert s0.missed_pct == 100.0
+
+    let partial: Vec<LogEntry> = {
+        let entries: Vec<LogEntry> = Vec.new()
+        entries.push(log_entry_on(2026, 8u8, 20u8, LogPrayer.Fajr, LogStatus.OnTime))
+        entries.push(log_entry_on(2026, 8u8, 20u8, LogPrayer.Dhuhr, LogStatus.OnTime))
+        entries.push(log_entry_on(2026, 8u8, 20u8, LogPrayer.Asr, LogStatus.OnTime))
+        entries.push(log_entry_on(2026, 8u8, 20u8, LogPrayer.Maghrib, LogStatus.Qada))
+        entries.push(log_entry_on(2026, 8u8, 20u8, LogPrayer.Isha, LogStatus.Qada))
+        entries
+    }
+    let s1: MonthlySummary = monthly_summary(partial.clone(), today)
+    assert s1.days_elapsed == 20u64
+    assert s1.complete_days == 1u64
+    assert s1.completion_pct == 5.0
+    assert s1.on_time == 3u64
+    assert s1.qada == 2u64
+    assert s1.missed == 95u64
+    assert s1.on_time_pct == 3.0
+    assert s1.qada_pct == 2.0
+    assert s1.missed_pct == 95.0
+
+    let mixed: Vec<LogEntry> = {
+        let entries: Vec<LogEntry> = complete_range(1u8, 10u8)
+        entries.push(log_entry_on(2026, 8u8, 11u8, LogPrayer.Fajr, LogStatus.OnTime))
+        entries.push(log_entry_on(2026, 8u8, 11u8, LogPrayer.Dhuhr, LogStatus.OnTime))
+        entries.push(log_entry_on(2026, 8u8, 11u8, LogPrayer.Asr, LogStatus.Qada))
+        entries.push(log_entry_on(2026, 8u8, 11u8, LogPrayer.Maghrib, LogStatus.Qada))
+        entries.push(log_entry_on(2026, 8u8, 11u8, LogPrayer.Isha, LogStatus.Qada))
+        entries
+    }
+    let s2: MonthlySummary = monthly_summary(mixed.clone(), today)
+    assert s2.complete_days == 11u64
+    assert s2.completion_pct == 55.0
+    assert s2.on_time == 52u64
+    assert s2.qada == 3u64
+    assert s2.missed == 45u64
+    assert s2.on_time_pct == 52.0
+    assert s2.qada_pct == 3.0
+    assert s2.missed_pct == 45.0
+
+    let outside: Vec<LogEntry> = {
+        let entries: Vec<LogEntry> = complete_day_on(2026, 7u8, 31u8, LogStatus.OnTime)
+        extend_entries(entries, complete_day_on(2026, 8u8, 21u8, LogStatus.OnTime))
+        entries.push(log_entry_on(2026, 8u8, 1u8, LogPrayer.Fajr, LogStatus.OnTime))
+        entries
+    }
+    let s3: MonthlySummary = monthly_summary(outside.clone(), today)
+    assert s3.complete_days == 0u64
+    assert s3.on_time == 1u64
+    assert s3.missed == 99u64
+    assert s3.missed_pct == 99.0
+
+    let full_today: CivilDate = CivilDate { year: 2026, month: 8u8, day: 31u8 }
+    let full_month: Vec<LogEntry> = complete_range(1u8, 31u8)
+    let s4: MonthlySummary = monthly_summary(full_month.clone(), full_today)
+    assert s4.days_elapsed == 31u64
+    assert s4.complete_days == 31u64
+    assert s4.completion_pct == 100.0
+    assert s4.on_time == 155u64
+    assert s4.missed == 0u64
+    assert s4.missed_pct == 0.0
+}
+
+fn window_message(windows: DayWindows, prayer: LogPrayer, logged_at: i64) -> LogStatus {
+    classify(windows, prayer, logged_at)
+}
+
+test "log classify half-open windows" {
+    let w: DayWindows = DayWindows { fajr: 1000i64, sunrise: 2000i64, dhuhr: 3000i64, asr: 4000i64, maghrib: 5000i64, isha: 6000i64, next_fajr: 7000i64 }
+    assert window_message(w, LogPrayer.Fajr, 999i64) == LogStatus.Qada
+    assert window_message(w, LogPrayer.Fajr, 1000i64) == LogStatus.OnTime
+    assert window_message(w, LogPrayer.Fajr, 1999i64) == LogStatus.OnTime
+    assert window_message(w, LogPrayer.Fajr, 2000i64) == LogStatus.Qada
+    assert window_message(w, LogPrayer.Dhuhr, 3000i64) == LogStatus.OnTime
+    assert window_message(w, LogPrayer.Dhuhr, 4000i64) == LogStatus.Qada
+    assert window_message(w, LogPrayer.Asr, 4500i64) == LogStatus.OnTime
+    assert window_message(w, LogPrayer.Maghrib, 5000i64) == LogStatus.OnTime
+    assert window_message(w, LogPrayer.Isha, 6000i64) == LogStatus.OnTime
+    assert window_message(w, LogPrayer.Isha, 6999i64) == LogStatus.OnTime
+    assert window_message(w, LogPrayer.Isha, 7000i64) == LogStatus.Qada
+}
+
+test "log prayer and status parsing" {
+    assert parse_log_prayer("fajr") == Option.Some(LogPrayer.Fajr)
+    assert parse_log_prayer("isha") == Option.Some(LogPrayer.Isha)
+    assert parse_log_prayer("sunrise") == Option.None
+    assert parse_log_prayer("Fajr") == Option.None
+    assert parse_log_status("on_time") == Option.Some(LogStatus.OnTime)
+    assert parse_log_status("qada") == Option.Some(LogStatus.Qada)
+    assert parse_log_status("late") == Option.None
+    assert log_prayer_name(LogPrayer.Dhuhr) == "dhuhr"
+    assert log_status_name(LogStatus.Qada) == "qada"
+}
+
+test "log instant rfc3339 parsing" {
+    assert parse_instant_secs("1970-01-01T00:00:00Z") == Option.Some(0i64)
+    assert parse_instant_secs("1970-01-01T01:00:00+01:00") == Option.Some(0i64)
+    assert parse_instant_secs("1970-01-01T00:00:00-01:00") == Option.Some(3600i64)
+    assert parse_instant_secs("2015-07-12T08:21:00Z") == Option.Some(1436689260i64)
+    assert parse_instant_secs("not-a-time").is_none()
+    assert parse_instant_secs("2015-07-12 08:21:00Z").is_none()
+    assert parse_instant_secs("2015-13-12T08:21:00Z").is_none()
+    assert parse_instant_secs("2015-07-12T08:21:00").is_none()
+}
+
+fn window_parse_message(fajr: str) -> str {
+    try { windows_from_rfc3339(fajr, "2026-08-20T06:00:00Z", "2026-08-20T12:00:00Z", "2026-08-20T15:30:00Z", "2026-08-20T18:45:00Z", "2026-08-20T20:00:00Z", "2026-08-21T04:30:00Z")?; "ok" } catch { LogError.InvalidTime { name, text } => "invalid $name time '$text'", _ => "other" }
+}
+
+test "log windows from rfc3339 fields" {
+    assert window_parse_message("2026-08-20T04:30:00Z") == "ok"
+    assert window_parse_message("garbage") == "invalid fajr time 'garbage'"
+}
+
+fn window_or_none(year: i32, month: u8, today: CivilDate) -> Option<MonthWindow> {
+    try { Option.Some(selected_month_window(year, month, today)?) } catch { LogError.InvalidMonth { .. } => Option.None, LogError.FutureMonth { .. } => Option.None, LogError.InvalidTime { .. } => Option.None }
+}
+
+test "log selected month window rules" {
+    let today: CivilDate = today_2026_08_20()
+    let current: MonthWindow = window_or_none(2026, 8u8, today) ?? MonthWindow { start: today, end: today }
+    assert current.start == CivilDate { year: 2026, month: 8u8, day: 1u8 }
+    assert current.end == CivilDate { year: 2026, month: 8u8, day: 20u8 }
+    let past: MonthWindow = window_or_none(2026, 2u8, today) ?? MonthWindow { start: today, end: today }
+    assert past.start == CivilDate { year: 2026, month: 2u8, day: 1u8 }
+    assert past.end == CivilDate { year: 2026, month: 2u8, day: 28u8 }
+    let december: MonthWindow = window_or_none(2025, 12u8, today) ?? MonthWindow { start: today, end: today }
+    assert december.end == CivilDate { year: 2025, month: 12u8, day: 31u8 }
+    assert window_or_none(2026, 9u8, today).is_none()
+    assert window_or_none(2026, 13u8, today).is_none()
+    assert window_or_none(2026, 0u8, today).is_none()
+}

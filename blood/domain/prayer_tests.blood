@@ -1,0 +1,140 @@
+/// Fixture-driven tests for the prayer calculator.
+/// Expectations mirror blood/testdata/prayer.json and the Rust baseline
+/// frozen snapshot (Raleigh MWL exact instants) in
+/// crates/rafiq-core/src/prayer/mod.rs.
+namespace rafiq.domain
+
+fn utc_secs(year: i32, month: u8, day: u8, hour: i64, minute: i64, second: i64) -> i64 {
+    days_from_civil(year, month, day) * 86400i64 + hour * 3600i64 + minute * 60i64 + second
+}
+
+fn calc_opt(lat: f64, lon: f64, date: CivilDate, params: PrayerParams) -> Option<PrayerTimes> {
+    try { Option.Some(calculate_prayer_times(lat, lon, date, params)?) } catch { PrayerError.InvalidLatitude | PrayerError.InvalidLongitude | PrayerError.InvalidYear | PrayerError.InvalidMonth | PrayerError.InvalidDay | PrayerError.CalculationFailed => Option.None }
+}
+
+fn qibla_opt(lat: f64, lon: f64) -> Option<f64> {
+    try { Option.Some(qibla_direction(lat, lon)?) } catch { PrayerError.InvalidLatitude | PrayerError.InvalidLongitude | PrayerError.InvalidYear | PrayerError.InvalidMonth | PrayerError.InvalidDay | PrayerError.CalculationFailed => Option.None }
+}
+
+fn validation_message(lat: f64, lon: f64) -> str {
+    try { validate_coordinates(lat, lon)?; "ok" } catch { PrayerError.InvalidLatitude => "latitude must be a finite value between -90 and 90", PrayerError.InvalidLongitude => "longitude must be a finite value between -180 and 180", _ => "other" }
+}
+
+fn date_of(year: i32, month: u8, day: u8) -> CivilDate {
+    CivilDate { year, month, day }
+}
+
+test "prayer raleigh MWL exact snapshot" {
+    let params: PrayerParams = PrayerParams { method: CalcMethod.MuslimWorldLeague, high_latitude_rule: HighLatRule.MiddleOfTheNight, asr: AsrMethod.Standard }
+    let times: PrayerTimes = calculate_prayer_times(35.7750, -78.6336, date_of(2015, 7, 12), params)?
+    assert times.fajr == utc_secs(2015, 7, 12, 8, 21, 0)
+    assert times.sunrise == utc_secs(2015, 7, 12, 10, 7, 0)
+    assert times.dhuhr == utc_secs(2015, 7, 12, 17, 21, 0)
+    assert times.asr == utc_secs(2015, 7, 12, 21, 9, 0)
+    assert times.maghrib == utc_secs(2015, 7, 13, 0, 32, 0)
+    assert times.isha == utc_secs(2015, 7, 13, 2, 11, 0)
+    assert format_rfc3339_utc(times.fajr) == "2015-07-12T08:21:00Z"
+    assert format_rfc3339_utc(times.isha) == "2015-07-13T02:11:00Z"
+}
+
+test "prayer singapore all seven methods produce ordered times" {
+    let methods: Vec<CalcMethod> = Vec.new()
+    methods.push(CalcMethod.MuslimWorldLeague)
+    methods.push(CalcMethod.Isna)
+    methods.push(CalcMethod.Egyptian)
+    methods.push(CalcMethod.UmmAlQura)
+    methods.push(CalcMethod.Karachi)
+    methods.push(CalcMethod.Tehran)
+    methods.push(CalcMethod.Jafari)
+    for method in methods {
+        let params: PrayerParams = PrayerParams { method, high_latitude_rule: HighLatRule.MiddleOfTheNight, asr: AsrMethod.Standard }
+        let times: PrayerTimes = calculate_prayer_times(1.3521, 103.8198, date_of(2024, 3, 20), params)?
+        assert times.fajr < times.sunrise
+        assert times.sunrise < times.dhuhr
+        assert times.dhuhr < times.asr
+        assert times.asr < times.maghrib
+        assert times.maghrib < times.isha
+        assert format_rfc3339_utc(times.fajr).len() == 20u64
+        assert format_rfc3339_utc(times.isha).len() == 20u64
+    }
+    assert calc_method_names().len() == 7u64
+    assert calc_method_name(CalcMethod.MuslimWorldLeague) == "muslim_world_league"
+    assert parse_calc_method("umm_al_qura") == CalcMethod.UmmAlQura
+    assert parse_calc_method("bogus") == CalcMethod.MuslimWorldLeague
+}
+
+test "prayer default params equal explicit MWL middle-of-night standard" {
+    let a: PrayerTimes = calculate_prayer_times(35.7750, -78.6336, date_of(2015, 7, 12), default_prayer_params())?
+    let b: PrayerTimes = calculate_prayer_times(35.7750, -78.6336, date_of(2015, 7, 12), PrayerParams { method: CalcMethod.MuslimWorldLeague, high_latitude_rule: HighLatRule.MiddleOfTheNight, asr: AsrMethod.Standard })?
+    assert a == b
+}
+
+test "prayer high latitude rules differ at Tromso and agree at low latitude" {
+    let rules: Vec<HighLatRule> = Vec.new()
+    rules.push(HighLatRule.MiddleOfTheNight)
+    rules.push(HighLatRule.SeventhOfTheNight)
+    rules.push(HighLatRule.TwilightAngle)
+    let fajrs: Vec<i64> = Vec.new()
+    let ishas: Vec<i64> = Vec.new()
+    for rule in rules {
+        let params: PrayerParams = PrayerParams { method: CalcMethod.MuslimWorldLeague, high_latitude_rule: rule, asr: AsrMethod.Standard }
+        let times: PrayerTimes = calculate_prayer_times(69.6492, 18.9553, date_of(2024, 6, 21), params)?
+        assert times.fajr < times.sunrise && times.sunrise < times.dhuhr && times.dhuhr < times.asr && times.asr < times.maghrib && times.maghrib < times.isha
+        fajrs.push(times.fajr)
+        ishas.push(times.isha)
+    }
+    let all_fajr_equal: bool = fajrs.get_cloned(0u64) == fajrs.get_cloned(1u64) && fajrs.get_cloned(1u64) == fajrs.get_cloned(2u64)
+    let all_isha_equal: bool = ishas.get_cloned(0u64) == ishas.get_cloned(1u64) && ishas.get_cloned(1u64) == ishas.get_cloned(2u64)
+    assert !all_fajr_equal
+    assert !all_isha_equal
+    let low_a: PrayerTimes = calculate_prayer_times(1.3521, 103.8198, date_of(2024, 3, 20), PrayerParams { method: CalcMethod.MuslimWorldLeague, high_latitude_rule: HighLatRule.MiddleOfTheNight, asr: AsrMethod.Standard })?
+    let low_b: PrayerTimes = calculate_prayer_times(1.3521, 103.8198, date_of(2024, 3, 20), PrayerParams { method: CalcMethod.MuslimWorldLeague, high_latitude_rule: HighLatRule.SeventhOfTheNight, asr: AsrMethod.Standard })?
+    let low_c: PrayerTimes = calculate_prayer_times(1.3521, 103.8198, date_of(2024, 3, 20), PrayerParams { method: CalcMethod.MuslimWorldLeague, high_latitude_rule: HighLatRule.TwilightAngle, asr: AsrMethod.Standard })?
+    assert low_a == low_b
+    assert low_b == low_c
+    assert high_lat_rule_name(HighLatRule.MiddleOfTheNight) == "middle_of_the_night"
+    assert parse_high_lat_rule("twilight_angle") == HighLatRule.TwilightAngle
+    assert parse_high_lat_rule("MiddleOfTheNight") == HighLatRule.MiddleOfTheNight
+}
+
+test "prayer validation messages and invalid dates" {
+    assert validation_message(91.0, 0.0) == "latitude must be a finite value between -90 and 90"
+    assert validation_message(0.0, 181.0) == "longitude must be a finite value between -180 and 180"
+    assert validation_message(std.f64.NAN, 0.0) == "latitude must be a finite value between -90 and 90"
+    assert validation_message(0.0, std.f64.INFINITY) == "longitude must be a finite value between -180 and 180"
+    assert validation_message(90.0, 180.0) == "ok"
+    assert calc_opt(0.0, 0.0, date_of(2026, 13, 1), default_prayer_params()).is_none()
+    assert calc_opt(0.0, 0.0, date_of(2026, 2, 30), default_prayer_params()).is_none()
+    assert calc_opt(91.0, 0.0, date_of(2026, 1, 1), default_prayer_params()).is_none()
+}
+
+test "prayer asr hanafi is later than standard" {
+    let std_times: PrayerTimes = calculate_prayer_times(35.7750, -78.6336, date_of(2015, 7, 12), PrayerParams { method: CalcMethod.MuslimWorldLeague, high_latitude_rule: HighLatRule.MiddleOfTheNight, asr: AsrMethod.Standard })?
+    let hanafi_times: PrayerTimes = calculate_prayer_times(35.7750, -78.6336, date_of(2015, 7, 12), PrayerParams { method: CalcMethod.MuslimWorldLeague, high_latitude_rule: HighLatRule.MiddleOfTheNight, asr: AsrMethod.Hanafi })?
+    assert hanafi_times.asr > std_times.asr
+    assert hanafi_times.fajr == std_times.fajr
+    assert hanafi_times.isha == std_times.isha
+}
+
+test "prayer timezone aware formatting at fixed offsets" {
+    let times: PrayerTimes = calculate_prayer_times(35.7750, -78.6336, date_of(2015, 7, 12), default_prayer_params())?
+    let local: LocalPrayerTimeStrings = prayer_times_at_offset(times, -14400i64)
+    assert local.fajr == "2015-07-12T04:21:00-04:00"
+    assert local.maghrib == "2015-07-12T20:32:00-04:00"
+    let jakarta: LocalPrayerTimeStrings = prayer_times_at_offset(times, 25200i64)
+    assert jakarta.fajr == "2015-07-12T15:21:00+07:00"
+    assert jakarta.maghrib == "2015-07-13T07:32:00+07:00"
+    assert format_instant_at_offset(utc_secs(2024, 3, 10, 6, 30, 0), -18000i64) == "2024-03-10T01:30:00-05:00"
+    assert format_instant_at_offset(utc_secs(2024, 3, 10, 7, 30, 0), -14400i64) == "2024-03-10T03:30:00-04:00"
+}
+
+test "prayer qibla bearings match known cities" {
+    let nyc: f64 = qibla_direction(40.7128, -74.0060)?
+    assert (nyc - 58.4817635).abs() < 0.01
+    let london: f64 = qibla_direction(51.5074, -0.1278)?
+    assert (london - 118.9872189).abs() < 0.01
+    let sydney: f64 = qibla_direction(-33.8688, 151.2093)?
+    assert (sydney - 277.4996044487399).abs() < 0.01
+    assert qibla_opt(91.0, 0.0).is_none()
+    assert qibla_opt(40.7128, -74.0060).is_some()
+}

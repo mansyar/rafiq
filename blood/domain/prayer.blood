@@ -1,0 +1,577 @@
+/// Prayer-time calculation: the seven prominent calculation methods with
+/// their Fajr/Isha angles and adjustments, high-latitude night-portion rules,
+/// Asr juristic method, polar-day resolution, Qibla bearing, and RFC3339
+/// formatting.
+///
+/// This is a faithful port of the adhaan 0.3.0 solar model that the Rust
+/// baseline (crates/rafiq-core) delegates to, including its minute rounding
+/// (Fajr/Sunrise truncate, the rest round to nearest) so the frozen Raleigh
+/// MWL snapshot matches. Times are carried as Unix epoch seconds (UTC);
+/// a local date plus a fixed offset (resolved by the location module, e.g.
+/// at local noon) gives timezone-aware wall times via the offset helpers.
+///
+/// Pure: date and coordinates are passed in; no clock is read.
+namespace rafiq.domain
+
+@derive(std.Eq, Copy)
+pub enum CalcMethod {
+    MuslimWorldLeague,
+    Isna,
+    Egyptian,
+    UmmAlQura,
+    Karachi,
+    Tehran,
+    Jafari,
+}
+
+@derive(std.Eq, Copy)
+pub enum HighLatRule {
+    MiddleOfTheNight,
+    SeventhOfTheNight,
+    TwilightAngle,
+}
+
+@derive(std.Eq, Copy)
+pub enum AsrMethod {
+    Standard,
+    Hanafi,
+}
+
+pub struct PrayerParams {
+    method: CalcMethod,
+    high_latitude_rule: HighLatRule,
+    asr: AsrMethod,
+}
+
+pub fn default_prayer_params() -> PrayerParams {
+    PrayerParams { method: CalcMethod.MuslimWorldLeague, high_latitude_rule: HighLatRule.MiddleOfTheNight, asr: AsrMethod.Standard }
+}
+
+/// The seven method identifiers, in baseline order. Default is MWL.
+pub fn calc_method_names() -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    out.push("muslim_world_league")
+    out.push("isna")
+    out.push("egyptian")
+    out.push("umm_al_qura")
+    out.push("karachi")
+    out.push("tehran")
+    out.push("jafari")
+    out
+}
+
+pub fn calc_method_name(method: CalcMethod) -> str {
+    match method {
+        .MuslimWorldLeague => "muslim_world_league",
+        .Isna => "isna",
+        .Egyptian => "egyptian",
+        .UmmAlQura => "umm_al_qura",
+        .Karachi => "karachi",
+        .Tehran => "tehran",
+        .Jafari => "jafari",
+    }
+}
+
+/// Parses a persisted method identifier; unknown values fall back to the
+/// Muslim World League default (as the baseline does).
+pub fn parse_calc_method(text: str) -> CalcMethod {
+    match text.trim() {
+        "muslim_world_league" => CalcMethod.MuslimWorldLeague,
+        "isna" => CalcMethod.Isna,
+        "egyptian" => CalcMethod.Egyptian,
+        "umm_al_qura" => CalcMethod.UmmAlQura,
+        "karachi" => CalcMethod.Karachi,
+        "tehran" => CalcMethod.Tehran,
+        "jafari" => CalcMethod.Jafari,
+        _ => CalcMethod.MuslimWorldLeague,
+    }
+}
+
+pub fn high_lat_rule_name(rule: HighLatRule) -> str {
+    match rule {
+        .MiddleOfTheNight => "middle_of_the_night",
+        .SeventhOfTheNight => "seventh_of_the_night",
+        .TwilightAngle => "twilight_angle",
+    }
+}
+
+/// Parses a persisted high-latitude rule by its exact snake_case name;
+/// anything else falls back to the default (middle of the night).
+pub fn parse_high_lat_rule(text: str) -> HighLatRule {
+    match text {
+        "seventh_of_the_night" => HighLatRule.SeventhOfTheNight,
+        "twilight_angle" => HighLatRule.TwilightAngle,
+        _ => HighLatRule.MiddleOfTheNight,
+    }
+}
+
+pub enum PrayerError {
+    InvalidLatitude,
+    InvalidLongitude,
+    InvalidYear,
+    InvalidMonth,
+    InvalidDay,
+    CalculationFailed,
+}
+
+pub fn prayer_error_message(error: PrayerError) -> str {
+    match error {
+        .InvalidLatitude => "latitude must be a finite value between -90 and 90",
+        .InvalidLongitude => "longitude must be a finite value between -180 and 180",
+        .InvalidYear => "date year is out of range",
+        .InvalidMonth => "date month is out of range",
+        .InvalidDay => "date day is out of range",
+        .CalculationFailed => "could not calculate prayer times",
+    }
+}
+
+pub fn validate_coordinates(latitude: f64, longitude: f64) -> bool fails { PrayerError } {
+    if !latitude.is_finite() || latitude < -90.0 || latitude > 90.0 {
+        fail PrayerError.InvalidLatitude
+    }
+    if !longitude.is_finite() || longitude < -180.0 || longitude > 180.0 {
+        fail PrayerError.InvalidLongitude
+    }
+    true
+}
+
+fn validate_prayer_date(date: CivilDate) -> bool fails { PrayerError } {
+    if date.year < -9999i32 || date.year > 9999i32 {
+        fail PrayerError.InvalidYear
+    }
+    if date.month < 1u8 || date.month > 12u8 {
+        fail PrayerError.InvalidMonth
+    }
+    if date.day < 1u8 || date.day > civil_days_in_month(date.year, date.month) {
+        fail PrayerError.InvalidDay
+    }
+    true
+}
+
+/// The six prayer times as Unix epoch seconds (UTC, whole minutes).
+@derive(std.Eq, Copy)
+pub struct PrayerTimes {
+    fajr: i64,
+    sunrise: i64,
+    dhuhr: i64,
+    asr: i64,
+    maghrib: i64,
+    isha: i64,
+}
+
+fn pad2u(v: u64) -> str {
+    if v < 10u64 { "0$v" } else { "$v" }
+}
+
+fn pad4u(v: u64) -> str {
+    if v < 10u64 { "000$v" } else if v < 100u64 { "00$v" } else if v < 1000u64 { "0$v" } else { "$v" }
+}
+
+/// Formats epoch seconds at a fixed UTC offset as `YYYY-MM-DDTHH:MM:SS`
+/// followed by `Z` when the offset is zero, else a `+HH:MM`/`-HH:MM` suffix.
+pub fn format_instant_at_offset(unix_secs: i64, offset_secs: i64) -> str {
+    let local: i64 = unix_secs + offset_secs
+    let days: i64 = civil_floor_div(local, 86400i64)
+    let sod: i64 = civil_floor_mod(local, 86400i64)
+    let date: CivilDate = civil_from_days(days)
+    let y: str = if date.year >= 0i32 { pad4u(date.year.to_u64()) } else { "${date.year}" }
+    let base: str = "$y-${pad2u(date.month.to_u64())}-${pad2u(date.day.to_u64())}T${pad2u((sod / 3600i64).to_u64())}:${pad2u(((sod % 3600i64) / 60i64).to_u64())}:${pad2u((sod % 60i64).to_u64())}"
+    if offset_secs == 0i64 {
+        "${base}Z"
+    } else {
+        let sign: str = if offset_secs < 0i64 { "-" } else { "+" }
+        let abs_off: i64 = if offset_secs < 0i64 { -offset_secs } else { offset_secs }
+        "$base$sign${pad2u((abs_off / 3600i64).to_u64())}:${pad2u(((abs_off % 3600i64) / 60i64).to_u64())}"
+    }
+}
+
+/// Formats epoch seconds as RFC3339 UTC (`...Z`), the baseline's output.
+pub fn format_rfc3339_utc(unix_secs: i64) -> str {
+    format_instant_at_offset(unix_secs, 0i64)
+}
+
+/// The six prayer times as wall-clock strings at a fixed offset.
+pub struct LocalPrayerTimeStrings {
+    fajr: str,
+    sunrise: str,
+    dhuhr: str,
+    asr: str,
+    maghrib: str,
+    isha: str,
+}
+
+pub fn prayer_times_at_offset(times: PrayerTimes, offset_secs: i64) -> LocalPrayerTimeStrings {
+    LocalPrayerTimeStrings {
+        fajr: format_instant_at_offset(times.fajr, offset_secs),
+        sunrise: format_instant_at_offset(times.sunrise, offset_secs),
+        dhuhr: format_instant_at_offset(times.dhuhr, offset_secs),
+        asr: format_instant_at_offset(times.asr, offset_secs),
+        maghrib: format_instant_at_offset(times.maghrib, offset_secs),
+        isha: format_instant_at_offset(times.isha, offset_secs),
+    }
+}
+
+// ---- solar model (port of adhaan astrolabe ops/solar) ----
+
+fn deg_to_rad(deg: f64) -> f64 {
+    deg * std.f64.PI / 180.0
+}
+
+fn rad_to_deg(rad: f64) -> f64 {
+    rad * 180.0 / std.f64.PI
+}
+
+/// Angle unwound into [0, 360).
+fn angle_unwound(deg: f64) -> f64 {
+    deg - 360.0 * (deg / 360.0).floor()
+}
+
+/// Angle shifted into [-180, 180] when outside it.
+fn angle_quadrant_shifted(deg: f64) -> f64 {
+    if deg >= -180.0 && deg <= 180.0 { deg } else { deg - 360.0 * (deg / 360.0).round() }
+}
+
+fn julian_century_from_days(days: i64) -> f64 {
+    let date: CivilDate = civil_from_days(days)
+    let year: i64 = date.year.to_i64()
+    let month: i64 = date.month.to_i64()
+    let day: i64 = date.day.to_i64()
+    let adjusted_year: i64 = if month > 2i64 { year } else { year - 1i64 }
+    let adjusted_month: i64 = if month > 2i64 { month } else { month + 12i64 }
+    let a: i64 = adjusted_year / 100i64
+    let b: i64 = 2i64 - a + a / 4i64
+    let i0: i64 = (adjusted_year + 4716i64) * 1461i64 / 4i64
+    let i1: i64 = (adjusted_month + 1i64) * 306001i64 / 10000i64
+    let julian_day: f64 = (i0 + i1 + day + b).to_f64() - 1524.5
+    (julian_day - 2451545.0) / 36525.0
+}
+
+fn sun_mean_solar_longitude(t: f64) -> f64 {
+    angle_unwound(280.4664567 + 36000.76983 * t + 0.0003032 * t * t)
+}
+
+fn sun_mean_lunar_longitude(t: f64) -> f64 {
+    angle_unwound(218.3165 + 481267.8813 * t)
+}
+
+fn sun_ascending_lunar_node(t: f64) -> f64 {
+    angle_unwound(125.04452 - 1934.136261 * t + 0.0020708 * t * t + t * t * t / 450000.0)
+}
+
+fn sun_mean_solar_anomaly(t: f64) -> f64 {
+    angle_unwound(357.52911 + 35999.05029 * t - 0.0001537 * t * t)
+}
+
+fn sun_equation_of_center(t: f64, mean_anomaly_deg: f64) -> f64 {
+    let m: f64 = deg_to_rad(mean_anomaly_deg)
+    (1.914602 - 0.004817 * t - 0.000014 * t * t) * m.sin() + (0.019993 - 0.000101 * t) * (2.0 * m).sin() + 0.000289 * (3.0 * m).sin()
+}
+
+fn sun_apparent_longitude(t: f64, mean_longitude_deg: f64) -> f64 {
+    let longitude: f64 = mean_longitude_deg + sun_equation_of_center(t, sun_mean_solar_anomaly(t))
+    let omega_rad: f64 = deg_to_rad(125.04 - 1934.136 * t)
+    angle_unwound(longitude - 0.00569 - 0.00478 * omega_rad.sin())
+}
+
+fn sun_mean_obliquity(t: f64) -> f64 {
+    23.439291 - 0.013004167 * t - 0.0000001639 * t * t + 0.0000005036 * t * t * t
+}
+
+fn sun_apparent_obliquity(t: f64, mean_obliquity_deg: f64) -> f64 {
+    mean_obliquity_deg + 0.00256 * deg_to_rad(125.04 - 1934.136 * t).cos()
+}
+
+fn sun_mean_sidereal_time(t: f64) -> f64 {
+    let julian_day: f64 = t * 36525.0 + 2451545.0
+    angle_unwound(280.46061837 + 360.98564736629 * (julian_day - 2451545.0) + 0.000387933 * t * t - t * t * t / 38710000.0)
+}
+
+fn sun_nutation_longitude(solar_deg: f64, lunar_deg: f64, node_deg: f64) -> f64 {
+    let node: f64 = deg_to_rad(node_deg)
+    let solar: f64 = deg_to_rad(solar_deg)
+    let lunar: f64 = deg_to_rad(lunar_deg)
+    (-17.2 / 3600.0) * node.sin() - (1.32 / 3600.0) * (2.0 * solar).sin() - (0.23 / 3600.0) * (2.0 * lunar).sin() + (0.21 / 3600.0) * (2.0 * node).sin()
+}
+
+fn sun_nutation_obliquity(solar_deg: f64, lunar_deg: f64, node_deg: f64) -> f64 {
+    let node: f64 = deg_to_rad(node_deg)
+    let solar: f64 = deg_to_rad(solar_deg)
+    let lunar: f64 = deg_to_rad(lunar_deg)
+    (9.2 / 3600.0) * node.cos() + (0.57 / 3600.0) * (2.0 * solar).cos() + (0.10 / 3600.0) * (2.0 * lunar).cos() - (0.09 / 3600.0) * (2.0 * node).cos()
+}
+
+@derive(Copy)
+struct SolarCoords {
+    declination_deg: f64,
+    right_ascension_deg: f64,
+    sidereal_deg: f64,
+}
+
+fn solar_coords_for_day(days: i64) -> SolarCoords {
+    let t: f64 = julian_century_from_days(days)
+    let mean_longitude: f64 = sun_mean_solar_longitude(t)
+    let mean_lunar: f64 = sun_mean_lunar_longitude(t)
+    let node: f64 = sun_ascending_lunar_node(t)
+    let apparent_longitude_deg: f64 = sun_apparent_longitude(t, mean_longitude)
+    let mean_sidereal: f64 = sun_mean_sidereal_time(t)
+    let nutation_lon: f64 = sun_nutation_longitude(mean_longitude, mean_lunar, node)
+    let nutation_obliq: f64 = sun_nutation_obliquity(mean_longitude, mean_lunar, node)
+    let mean_obliq: f64 = sun_mean_obliquity(t)
+    let apparent_obliq_deg: f64 = sun_apparent_obliquity(t, mean_obliq)
+    let app_lon_rad: f64 = deg_to_rad(apparent_longitude_deg)
+    let app_obliq_rad: f64 = deg_to_rad(apparent_obliq_deg)
+    let declination: f64 = rad_to_deg((app_obliq_rad.sin() * app_lon_rad.sin()).asin())
+    let right_ascension: f64 = angle_unwound(rad_to_deg(std.f64.atan2(app_obliq_rad.cos() * app_lon_rad.sin(), app_lon_rad.cos())))
+    let sidereal: f64 = mean_sidereal + nutation_lon * deg_to_rad(mean_obliq + nutation_obliq).cos()
+    SolarCoords { declination_deg: declination, right_ascension_deg: right_ascension, sidereal_deg: sidereal }
+}
+
+struct SolarDay {
+    day_number: i64,
+    latitude: f64,
+    longitude: f64,
+    today: SolarCoords,
+    yesterday: SolarCoords,
+    tomorrow: SolarCoords,
+    approx_transit: f64,
+}
+
+fn sun_approximate_transit(longitude_deg: f64, sidereal_deg: f64, right_ascension_deg: f64) -> f64 {
+    let x: f64 = (right_ascension_deg - longitude_deg - sidereal_deg) / 360.0
+    x - x.floor()
+}
+
+fn build_solar_day(day_number: i64, latitude: f64, longitude: f64) -> SolarDay {
+    let today: SolarCoords = solar_coords_for_day(day_number)
+    let yesterday: SolarCoords = solar_coords_for_day(day_number - 1i64)
+    let tomorrow: SolarCoords = solar_coords_for_day(day_number + 1i64)
+    let approx_transit: f64 = sun_approximate_transit(longitude, today.sidereal_deg, today.right_ascension_deg)
+    SolarDay { day_number, latitude, longitude, today, yesterday, tomorrow, approx_transit }
+}
+
+fn interpolate3(value: f64, previous: f64, next: f64, factor: f64) -> f64 {
+    let a: f64 = value - previous
+    let b: f64 = next - value
+    let c: f64 = b - a
+    value + (factor / 2.0) * (a + b + factor * c)
+}
+
+fn interpolate_angles3(value: f64, previous: f64, next: f64, factor: f64) -> f64 {
+    let a: f64 = angle_unwound(value - previous)
+    let b: f64 = angle_unwound(next - value)
+    let c: f64 = b - a
+    value + (factor / 2.0) * (a + b + factor * c)
+}
+
+fn corrected_transit_hours(solar: SolarDay) -> f64 {
+    let plane: f64 = angle_unwound(solar.today.sidereal_deg + 360.985647 * solar.approx_transit)
+    let interpolated_ra: f64 = angle_unwound(interpolate_angles3(solar.today.right_ascension_deg, solar.yesterday.right_ascension_deg, solar.tomorrow.right_ascension_deg, solar.approx_transit))
+    let angles: f64 = angle_quadrant_shifted(plane + solar.longitude - interpolated_ra)
+    (solar.approx_transit + angles / -360.0) * 24.0
+}
+
+fn corrected_hours_for_angle(solar: SolarDay, angle_deg: f64, after_transit: bool) -> f64 {
+    let lat_rad: f64 = deg_to_rad(solar.latitude)
+    let decl_today_rad: f64 = deg_to_rad(solar.today.declination_deg)
+    let term1: f64 = deg_to_rad(angle_deg).sin() - lat_rad.sin() * decl_today_rad.sin()
+    let term2: f64 = lat_rad.cos() * decl_today_rad.cos()
+    let term_angle_deg: f64 = rad_to_deg((term1 / term2).acos())
+    let adjusted_transit: f64 = if after_transit { solar.approx_transit + term_angle_deg / 360.0 } else { solar.approx_transit - term_angle_deg / 360.0 }
+    let plane: f64 = angle_unwound(solar.today.sidereal_deg + 360.985647 * adjusted_transit)
+    let interpolated_ra: f64 = angle_unwound(interpolate_angles3(solar.today.right_ascension_deg, solar.yesterday.right_ascension_deg, solar.tomorrow.right_ascension_deg, adjusted_transit))
+    let declination_i: f64 = interpolate3(solar.today.declination_deg, solar.yesterday.declination_deg, solar.tomorrow.declination_deg, adjusted_transit)
+    let adjusted_angles: f64 = plane + solar.longitude - interpolated_ra
+    let lat_sin: f64 = lat_rad.sin()
+    let decl_rad: f64 = deg_to_rad(declination_i)
+    let altitude_sum: f64 = lat_sin * decl_rad.sin() + lat_rad.cos() * decl_rad.cos() * deg_to_rad(adjusted_angles).cos()
+    let altitude: f64 = rad_to_deg(altitude_sum.asin())
+    let term3: f64 = altitude - angle_deg
+    let term4: f64 = 360.0 * decl_rad.cos() * lat_rad.cos() * deg_to_rad(adjusted_angles).sin()
+    let angle_delta: f64 = term3 / term4
+    (adjusted_transit + angle_delta) * 24.0
+}
+
+/// The sun's geometric altitude at sunrise/sunset used by the baseline.
+pub const SUN_HORIZON_ALTITUDE_DEG: f64 = -5.0 / 6.0
+
+fn hour_angle_is_normal(hours: f64) -> bool {
+    hours.is_finite() && hours != 0.0
+}
+
+fn solar_day_is_valid(solar: SolarDay) -> bool {
+    hour_angle_is_normal(corrected_hours_for_angle(solar, SUN_HORIZON_ALTITUDE_DEG, false)) && hour_angle_is_normal(corrected_hours_for_angle(solar, SUN_HORIZON_ALTITUDE_DEG, true))
+}
+
+/// Epoch seconds for a solar-angle time on `solar`'s date, or None when the
+/// corrected hour angle is not finite (the sun never reaches that angle).
+fn time_for_solar_angle(solar: SolarDay, angle_deg: f64, after_transit: bool) -> Option<f64> {
+    let hours: f64 = corrected_hours_for_angle(solar, angle_deg, after_transit)
+    if hours.is_finite() {
+        Option.Some(solar.day_number.to_f64() * 86400.0 + hours * 3600.0)
+    } else {
+        Option.None
+    }
+}
+
+fn transit_time(solar: SolarDay) -> Option<f64> {
+    let hours: f64 = corrected_transit_hours(solar)
+    if hours.is_finite() {
+        Option.Some(solar.day_number.to_f64() * 86400.0 + hours * 3600.0)
+    } else {
+        Option.None
+    }
+}
+
+fn afternoon_time(solar: SolarDay, shadow_length: f64) -> Option<f64> {
+    let absolute_degrees: f64 = if solar.latitude - solar.today.declination_deg < 0.0 { solar.today.declination_deg - solar.latitude } else { solar.latitude - solar.today.declination_deg }
+    let inverse: f64 = shadow_length + deg_to_rad(absolute_degrees).tan()
+    let angle_deg: f64 = rad_to_deg((1.0 / inverse).atan())
+    time_for_solar_angle(solar, angle_deg, true)
+}
+
+struct ResolvedSolar {
+    today: SolarDay,
+    yesterday: SolarDay,
+    tomorrow: SolarDay,
+}
+
+/// Nearest-city polar resolution (the baseline resolver): when the sun
+/// never rises or sets, step the latitude toward the equator by 0.5 degrees
+/// at a time (never below 65 degrees absolute) until times exist.
+fn resolve_solar(day_number: i64, latitude: f64, longitude: f64) -> ResolvedSolar fails { PrayerError } {
+    let today0: SolarDay = build_solar_day(day_number, latitude, longitude)
+    let yesterday0: SolarDay = build_solar_day(day_number - 1i64, latitude, longitude)
+    let tomorrow0: SolarDay = build_solar_day(day_number + 1i64, latitude, longitude)
+    if solar_day_is_valid(today0) && solar_day_is_valid(yesterday0) && solar_day_is_valid(tomorrow0) {
+        return ResolvedSolar { today: today0, yesterday: yesterday0, tomorrow: tomorrow0 }
+    }
+    let step: f64 = std.f64.copysign(0.5, latitude)
+    let lat: f64 = latitude - step
+    loop (current: f64 = lat, guard: u64 = 0u64) {
+        if guard > 1000u64 {
+            fail PrayerError.CalculationFailed
+        }
+        let t: SolarDay = build_solar_day(day_number, current, longitude)
+        let yday: SolarDay = build_solar_day(day_number - 1i64, current, longitude)
+        let tmw: SolarDay = build_solar_day(day_number + 1i64, current, longitude)
+        if solar_day_is_valid(t) && solar_day_is_valid(yday) && solar_day_is_valid(tmw) {
+            break ResolvedSolar { today: t, yesterday: yday, tomorrow: tmw }
+        }
+        let abs_lat: f64 = if current < 0.0 { -current } else { current }
+        if abs_lat >= 65.0 {
+            continue(current - std.f64.copysign(0.5, current), guard + 1u64)
+        }
+        fail PrayerError.CalculationFailed
+    }
+}
+
+// ---- method configuration ----
+
+struct MethodData {
+    fajr_angle: f64,
+    isha_angle: f64,
+    maghrib_angle: f64,
+    isha_interval_mins: i64,
+    dhuhr_adjustment_mins: i64,
+}
+
+fn method_data(method: CalcMethod) -> MethodData {
+    match method {
+        .MuslimWorldLeague => MethodData { fajr_angle: 18.0, isha_angle: 17.0, maghrib_angle: std.f64.NAN, isha_interval_mins: -1i64, dhuhr_adjustment_mins: 1i64 },
+        .Isna => MethodData { fajr_angle: 15.0, isha_angle: 15.0, maghrib_angle: std.f64.NAN, isha_interval_mins: -1i64, dhuhr_adjustment_mins: 1i64 },
+        .Egyptian => MethodData { fajr_angle: 19.5, isha_angle: 17.5, maghrib_angle: std.f64.NAN, isha_interval_mins: -1i64, dhuhr_adjustment_mins: 1i64 },
+        .UmmAlQura => MethodData { fajr_angle: 18.5, isha_angle: std.f64.NAN, maghrib_angle: std.f64.NAN, isha_interval_mins: 90i64, dhuhr_adjustment_mins: 0i64 },
+        .Karachi => MethodData { fajr_angle: 18.0, isha_angle: 18.0, maghrib_angle: std.f64.NAN, isha_interval_mins: -1i64, dhuhr_adjustment_mins: 1i64 },
+        .Tehran => MethodData { fajr_angle: 17.7, isha_angle: 14.0, maghrib_angle: 4.5, isha_interval_mins: -1i64, dhuhr_adjustment_mins: 0i64 },
+        .Jafari => MethodData { fajr_angle: 16.0, isha_angle: 14.0, maghrib_angle: 4.0, isha_interval_mins: -1i64, dhuhr_adjustment_mins: 1i64 },
+    }
+}
+
+fn trunc_to_minute(secs: f64) -> i64 {
+    ((secs / 60.0).trunc() * 60.0).to_i64()
+}
+
+fn round_to_minute(secs: f64) -> i64 {
+    ((secs / 60.0).round() * 60.0).to_i64()
+}
+
+fn expect_some_time(value: Option<f64>) -> f64 fails { PrayerError } {
+    match value {
+        .Some(v) => v,
+        .None => fail PrayerError.CalculationFailed,
+    }
+}
+
+/// Calculates the six prayer times (epoch seconds, UTC) for a civil date at
+/// the given coordinates under `params`.
+pub fn calculate_prayer_times(latitude: f64, longitude: f64, date: CivilDate, params: PrayerParams) -> PrayerTimes fails { PrayerError } {
+    validate_coordinates(latitude, longitude)?
+    validate_prayer_date(date)?
+    let data: MethodData = method_data(params.method)
+    let day_number: i64 = days_from_civil(date.year, date.month, date.day)
+    let resolved: ResolvedSolar = resolve_solar(day_number, latitude, longitude)?
+    let today: SolarDay = resolved.today
+    let sunrise0: f64 = expect_some_time(time_for_solar_angle(today, SUN_HORIZON_ALTITUDE_DEG, false))?
+    let sunset0: f64 = expect_some_time(time_for_solar_angle(today, SUN_HORIZON_ALTITUDE_DEG, true))?
+    let yesterday_sunset: f64 = expect_some_time(time_for_solar_angle(resolved.yesterday, SUN_HORIZON_ALTITUDE_DEG, true))?
+    let tomorrow_sunrise: f64 = expect_some_time(time_for_solar_angle(resolved.tomorrow, SUN_HORIZON_ALTITUDE_DEG, false))?
+    let tonight: f64 = sunrise0 - yesterday_sunset
+    let next_night: f64 = tomorrow_sunrise - sunset0
+    let portion_fajr: f64 = match params.high_latitude_rule {
+        .MiddleOfTheNight => 0.5,
+        .SeventhOfTheNight => 1.0 / 7.0,
+        .TwilightAngle => data.fajr_angle / 60.0,
+    }
+    let portion_isha: f64 = match params.high_latitude_rule {
+        .MiddleOfTheNight => 0.5,
+        .SeventhOfTheNight => 1.0 / 7.0,
+        .TwilightAngle => data.isha_angle / 60.0,
+    }
+    let fajr_safe: f64 = sunrise0 - tonight * portion_fajr
+    let fajr_raw: f64 = match time_for_solar_angle(today, -data.fajr_angle, false) {
+        .Some(t) => if t > fajr_safe { t } else { fajr_safe },
+        .None => fajr_safe,
+    }
+    let isha_raw: f64 = if params.method == CalcMethod.UmmAlQura {
+        sunset0 + data.isha_interval_mins.to_f64() * 60.0
+    } else {
+        let isha_safe: f64 = sunset0 + next_night * portion_isha
+        match time_for_solar_angle(today, -data.isha_angle, true) {
+            .Some(t) => if t < isha_safe { t } else { isha_safe },
+            .None => isha_safe,
+        }
+    }
+    let dhuhr_raw: f64 = expect_some_time(transit_time(today))?
+    let shadow: f64 = match params.asr {
+        .Standard => 1.0,
+        .Hanafi => 2.0,
+    }
+    let asr_raw: f64 = expect_some_time(afternoon_time(today, shadow))?
+    let maghrib_raw: f64 = if data.maghrib_angle.is_finite() {
+        match time_for_solar_angle(today, -data.maghrib_angle, true) {
+            .Some(t) => t,
+            .None => sunset0,
+        }
+    } else {
+        sunset0
+    }
+    PrayerTimes {
+        fajr: trunc_to_minute(fajr_raw),
+        sunrise: trunc_to_minute(sunrise0),
+        dhuhr: round_to_minute(dhuhr_raw + data.dhuhr_adjustment_mins.to_f64() * 60.0),
+        asr: round_to_minute(asr_raw),
+        maghrib: round_to_minute(maghrib_raw),
+        isha: round_to_minute(isha_raw),
+    }
+}
+
+/// Qibla bearing in degrees clockwise from true north, in [0, 360).
+pub fn qibla_direction(latitude: f64, longitude: f64) -> f64 fails { PrayerError } {
+    validate_coordinates(latitude, longitude)?
+    let makk_lat: f64 = deg_to_rad(21.4225241)
+    let d_lon: f64 = deg_to_rad(39.8261818 - longitude)
+    let lat_rad: f64 = deg_to_rad(latitude)
+    let y: f64 = d_lon.sin()
+    let x: f64 = makk_lat.tan() * lat_rad.cos() - d_lon.cos() * lat_rad.sin()
+    angle_unwound(rad_to_deg(std.f64.atan2(y, x)))
+}

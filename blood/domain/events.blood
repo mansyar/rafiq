@@ -1,0 +1,122 @@
+/// Hijri observances: the eight fixed Umm al-Qura events, date lookup,
+/// upcoming-event listing, and thematic daily-content overrides on event
+/// days. Mirrors crates/rafiq-core/src/hijri_events/mod.rs semantics with
+/// catalogs passed in (no global stores).
+namespace rafiq.domain
+
+@derive(std.Eq)
+pub struct HijriEventDef {
+    id: str,
+    hijri_month: u8,
+    hijri_day: u8,
+    estimated: bool,
+}
+
+@derive(std.Eq)
+pub struct EventContentDef {
+    event_id: str,
+    ayah: AyahRef,
+    hadith: Hadith,
+}
+
+@derive(std.Eq)
+pub struct UpcomingEvent {
+    id: str,
+    hijri_year: i32,
+    gregorian_date: CivilDate,
+    is_today: bool,
+    estimated: bool,
+}
+
+/// The eight observances, in bundled-asset order. Only Laylat al-Qadr is
+/// estimated (its exact night varies by tradition).
+pub fn default_hijri_events() -> Vec<HijriEventDef> {
+    let events: Vec<HijriEventDef> = Vec.new()
+    events.push(HijriEventDef { id: "islamic_new_year", hijri_month: 1u8, hijri_day: 1u8, estimated: false })
+    events.push(HijriEventDef { id: "ashura", hijri_month: 1u8, hijri_day: 10u8, estimated: false })
+    events.push(HijriEventDef { id: "mawlid_an_nabi", hijri_month: 3u8, hijri_day: 12u8, estimated: false })
+    events.push(HijriEventDef { id: "ramadan_begins", hijri_month: 9u8, hijri_day: 1u8, estimated: false })
+    events.push(HijriEventDef { id: "laylat_al_qadr", hijri_month: 9u8, hijri_day: 27u8, estimated: true })
+    events.push(HijriEventDef { id: "eid_al_fitr", hijri_month: 10u8, hijri_day: 1u8, estimated: false })
+    events.push(HijriEventDef { id: "arafah", hijri_month: 12u8, hijri_day: 9u8, estimated: false })
+    events.push(HijriEventDef { id: "eid_al_adha", hijri_month: 12u8, hijri_day: 10u8, estimated: false })
+    events
+}
+
+fn event_hijri_or_none(date: CivilDate) -> Option<HijriDate> {
+    try { Option.Some(gregorian_to_hijri(date.year, date.month, date.day)?) } catch { HijriError.InvalidGregorian { .. } | HijriError.InvalidMonth { .. } | HijriError.InvalidHijri { .. } => Option.None }
+}
+
+fn find_event_def(events: Vec<HijriEventDef>, hijri: HijriDate) -> Option<HijriEventDef> {
+    for def in events.view_of() {
+        if def.hijri_month == hijri.month && def.hijri_day == hijri.day {
+            return Option.Some(def.clone())
+        }
+    }
+    Option.None
+}
+
+/// The observance occurring on a Gregorian date, if any.
+pub fn event_def_for_date(events: Vec<HijriEventDef>, date: CivilDate) -> Option<HijriEventDef> {
+    match event_hijri_or_none(date) {
+        .Some(hijri) => find_event_def(events, hijri),
+        .None => Option.None,
+    }
+}
+
+pub fn event_content_for_id(contents: Vec<EventContentDef>, event_id: str) -> Option<EventContentDef> {
+    for content in contents.view_of() {
+        if content.event_id == event_id {
+            return Option.Some(content.clone())
+        }
+    }
+    Option.None
+}
+
+/// Chronological upcoming observances within a 370-day forward window,
+/// each event at most once (its next occurrence).
+pub fn upcoming_events(events: Vec<HijriEventDef>, today: CivilDate, limit: u64) -> Vec<UpcomingEvent> {
+    let result: Vec<UpcomingEvent> = Vec.new()
+    if limit == 0u64 { return result }
+    let seen: Vec<str> = Vec.new()
+    loop (offset: i64 = 0i64) {
+        if offset > 370i64 || result.len() >= limit { break }
+        let date: CivilDate = date_add_days(today, offset)
+        match event_hijri_or_none(date) {
+            .Some(hijri) => match find_event_def(events, hijri) {
+                .Some(def) => {
+                    if !seen.contains(def.id.clone()) {
+                        seen.push(def.id.clone())
+                        result.push(UpcomingEvent { id: def.id.clone(), hijri_year: hijri.year, gregorian_date: date, is_today: offset == 0i64, estimated: def.estimated })
+                    }
+                }
+                .None => (),
+            },
+            .None => (),
+        }
+        continue(offset + 1i64)
+    }
+    result
+}
+
+/// Daily content with the thematic observance override attached on event
+/// days; the underlying rotation is untouched.
+pub fn daily_content_for_date(surahs: Vec<Surah>, ayah_catalog: Vec<AyahRef>, hadith_catalog: Vec<Hadith>, events: Vec<HijriEventDef>, contents: Vec<EventContentDef>, date: CivilDate, translation: QuranTranslation) -> DailyContent fails { DailyError } {
+    let base: DailyContent = daily_content(surahs, ayah_catalog, hadith_catalog, date, translation)?
+    match event_def_for_date(events, date) {
+        .None => base,
+        .Some(def) => match event_content_for_id(contents, def.id.clone()) {
+            .None => fail DailyError.NoEventContent { event_id: def.id.clone() },
+            .Some(content) => DailyContent {
+                date: base.date.clone(),
+                ayah: base.ayah,
+                hadith: base.hadith,
+                event: Option.Some(DailyEventContent {
+                    event_id: def.id.clone(),
+                    ayah: resolve_ayah_ref(surahs, content.ayah, translation)?,
+                    hadith: content.hadith.clone(),
+                }),
+            },
+        },
+    }
+}

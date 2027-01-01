@@ -1,0 +1,148 @@
+namespace rafiq.domain;
+
+// Settings validation cases: Rust PrayerPreferences defaults/sanitizing and
+// frontend lead/playback rules (src/lib/prayer.ts, playback-prefs.ts).
+
+test "settings defaults match baseline" {
+    let s: AppSettings = default_settings()
+    assert s.version == 1u64
+    assert s.prayers == default_prayer_toggles()
+    assert toggle_for(s.prayers, LogPrayer.Fajr)
+    assert toggle_for(s.prayers, LogPrayer.Dhuhr)
+    assert toggle_for(s.prayers, LogPrayer.Asr)
+    assert toggle_for(s.prayers, LogPrayer.Maghrib)
+    assert toggle_for(s.prayers, LogPrayer.Isha)
+    assert s.volume == 100u64
+    assert s.method == CalcMethod.MuslimWorldLeague
+    assert s.high_latitude_rule == HighLatRule.MiddleOfTheNight
+    assert s.timezone.mode == TzPrefMode.Location
+    assert s.reminder_lead_minutes == 0u64
+    assert s.recitation_speed == 1.0
+    assert s.repeat_mode == RepeatMode.Off
+    assert !s.auto_advance
+    assert !s.autostart
+    assert s.language == "en"
+}
+
+test "settings toggles set per prayer" {
+    let t: PrayerToggles = set_toggle(default_prayer_toggles(), LogPrayer.Asr, false)
+    assert toggle_for(t, LogPrayer.Fajr)
+    assert !toggle_for(t, LogPrayer.Asr)
+    assert toggle_for(t, LogPrayer.Isha)
+    let restored: PrayerToggles = set_toggle(t, LogPrayer.Asr, true)
+    assert restored == default_prayer_toggles()
+}
+
+test "settings volume parsing mirrors baseline" {
+    assert parse_volume_value(101.0) == 100u64
+    assert parse_volume_value(-1.0) == 0u64
+    assert parse_volume_value(55.9) == 55u64
+    assert parse_volume_value(-55.9) == 0u64
+    assert parse_volume_value(0.0) == 0u64
+    assert parse_volume_value(100.0) == 100u64
+    assert parse_volume_value(std.f64.NAN) == 100u64
+    assert parse_volume_value(std.f64.INFINITY) == 100u64
+    assert parse_volume_value(std.f64.NEG_INFINITY) == 100u64
+}
+
+test "settings reminder lead rules" {
+    assert clamp_reminder_lead(0.0) == 0u64
+    assert clamp_reminder_lead(-5.0) == 0u64
+    assert clamp_reminder_lead(10.9) == 10u64
+    assert clamp_reminder_lead(61.0) == 60u64
+    assert clamp_reminder_lead(std.f64.NAN) == 0u64
+    assert clamp_reminder_lead(std.f64.INFINITY) == 0u64
+    assert parse_reminder_lead("10") == 10u64
+    assert parse_reminder_lead(" 15 ") == 15u64
+    assert parse_reminder_lead("10.5") == 0u64
+    assert parse_reminder_lead("abc") == 0u64
+    assert parse_reminder_lead("") == 0u64
+    assert parse_reminder_lead("-3") == 0u64
+    assert parse_reminder_lead("90") == 60u64
+    assert is_reminder_lead_preset(5u64)
+    assert is_reminder_lead_preset(10u64)
+    assert is_reminder_lead_preset(15u64)
+    assert is_reminder_lead_preset(30u64)
+    assert !is_reminder_lead_preset(0u64)
+    assert !is_reminder_lead_preset(7u64)
+    assert !is_reminder_lead_preset(60u64)
+}
+
+test "settings persisted boolean convention" {
+    assert persisted_bool_true("1")
+    assert persisted_bool_true("true")
+    assert persisted_bool_true("enabled")
+    assert persisted_bool_true(" true ")
+    assert !persisted_bool_true("0")
+    assert !persisted_bool_true("false")
+    assert !persisted_bool_true("")
+    assert enabled_flag_from(Option.None)
+    assert enabled_flag_from(Option.Some("true"))
+    assert !enabled_flag_from(Option.Some("off"))
+}
+
+test "settings playback preferences" {
+    assert normalize_recitation_speed(0.75) == 0.75
+    assert normalize_recitation_speed(1.25) == 1.25
+    assert normalize_recitation_speed(2.0) == 2.0
+    assert normalize_recitation_speed(3.0) == 1.0
+    assert normalize_recitation_speed(0.5) == 1.0
+    assert parse_repeat_mode("ayah") == RepeatMode.Ayah
+    assert parse_repeat_mode("surah") == RepeatMode.Surah
+    assert parse_repeat_mode("off") == RepeatMode.Off
+    assert parse_repeat_mode("loop") == RepeatMode.Off
+    assert repeat_mode_name(RepeatMode.Surah) == "surah"
+    assert auto_advance_from("true")
+    assert !auto_advance_from("false")
+    assert !auto_advance_from("1")
+    assert normalize_language("id") == "id"
+    assert normalize_language("ID") == "id"
+    assert normalize_language(" id ") == "id"
+    assert normalize_language("en") == "en"
+    assert normalize_language("fr") == "en"
+    assert normalize_language("") == "en"
+}
+
+test "settings sanitize clamps and normalizes" {
+    let s: AppSettings = default_settings()
+    s.version = 99u64
+    s.volume = 250u64
+    s.reminder_lead_minutes = 90u64
+    s.recitation_speed = 3.0
+    s.language = "ID"
+    s.autostart = true
+    let clean: AppSettings = sanitize_settings(s)
+    assert clean.version == 1u64
+    assert clean.volume == 100u64
+    assert clean.reminder_lead_minutes == 60u64
+    assert clean.recitation_speed == 1.0
+    assert clean.language == "id"
+    assert clean.autostart
+
+    let t: AppSettings = default_settings()
+    t.recitation_speed = 1.5
+    t.language = "fr"
+    let clean_t: AppSettings = sanitize_settings(t)
+    assert clean_t.recitation_speed == 1.5
+    assert clean_t.language == "en"
+}
+
+test "settings effective zone follows fixed override" {
+    let known: Vec<str> = Vec.new()
+    known.push("Asia/Jakarta")
+    known.push("UTC")
+
+    let location: AppSettings = default_settings()
+    assert settings_timezone_is_valid(location.clone(), known.clone())
+    assert effective_zone(location.clone(), "Asia/Jakarta", known.clone()) == "Asia/Jakarta"
+
+    let fixed_valid: AppSettings = default_settings()
+    fixed_valid.timezone = timezone_preference_fixed("Asia/Jakarta")
+    assert settings_timezone_is_valid(fixed_valid.clone(), known.clone())
+    assert effective_zone(fixed_valid.clone(), "UTC", known.clone()) == "Asia/Jakarta"
+
+    let fixed_invalid: AppSettings = default_settings()
+    fixed_invalid.timezone = timezone_preference_fixed("Not/AZone")
+    assert !settings_timezone_is_valid(fixed_invalid.clone(), known.clone())
+    assert effective_zone(fixed_invalid.clone(), "Asia/Jakarta", known.clone()) == "Asia/Jakarta"
+}

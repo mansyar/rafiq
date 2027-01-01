@@ -1,0 +1,410 @@
+namespace rafiq.domain;
+
+// Portable backup envelope (P2.T7), mirroring the Tauri baseline
+// crates/rafiq-core/src/storage/backup.rs: format "rafiq.backup", version 1,
+// counts derived from the rows, and `payload_sha256` = lowercase-hex SHA-256
+// over the canonical JSON encoding of `data` (keys sorted at every level, no
+// whitespace). Export is reproducible for a caller-supplied `exported_at`.
+// The Blood fixture vector (blood/testdata/backup.json) pins the known answer
+// fb65e449984176596733f840bc093081f3cbcb5da2d57d2df61d3ecd932be543.
+
+pub const BACKUP_FORMAT: str = "rafiq.backup"
+
+pub const BACKUP_FORMAT_VERSION: u64 = 1u64
+
+@derive(std.Eq, Copy)
+pub struct MetaRow {
+    pub id: i64,
+    pub schema_version: u64,
+}
+
+@derive(std.Eq)
+pub struct SettingRow {
+    pub key: str,
+    pub value: str,
+}
+
+@derive(std.Eq)
+pub struct PrayerLogRow {
+    pub id: i64,
+    pub log_date: str,
+    pub prayer: str,
+    pub logged_at: str,
+    pub status: str,
+}
+
+@derive(std.Eq)
+pub struct RecitationRow {
+    pub global_ayah: u32,
+    pub file_path: str,
+    pub size_bytes: u64,
+    pub fetched_at: str,
+}
+
+@derive(std.Eq)
+pub struct QuranBookmarkRow {
+    pub surah_id: u8,
+    pub ayah_number: u16,
+    pub note: Option<str>,
+    pub created_at: str,
+    pub updated_at: str,
+}
+
+@derive(std.Eq)
+pub struct QuranSurahNoteRow {
+    pub surah_id: u8,
+    pub note: str,
+    pub updated_at: str,
+}
+
+@derive(std.Eq)
+pub struct QuranProgressRow {
+    pub surah_id: u8,
+    pub last_ayah: u16,
+    pub updated_at: str,
+}
+
+pub struct BackupData {
+    pub meta: Vec<MetaRow>,
+    pub prayer_log: Vec<PrayerLogRow>,
+    pub quran_bookmarks: Vec<QuranBookmarkRow>,
+    pub quran_progress: Vec<QuranProgressRow>,
+    pub quran_surah_notes: Vec<QuranSurahNoteRow>,
+    pub recitation: Vec<RecitationRow>,
+    pub settings: Vec<SettingRow>,
+}
+
+@derive(std.Eq, Copy)
+pub struct BackupCounts {
+    pub meta: u64,
+    pub prayer_log: u64,
+    pub quran_bookmarks: u64,
+    pub quran_progress: u64,
+    pub quran_surah_notes: u64,
+    pub recitation: u64,
+    pub settings: u64,
+}
+
+pub fn backup_counts(data: BackupData) -> BackupCounts {
+    BackupCounts {
+        meta: data.meta.len(),
+        prayer_log: data.prayer_log.len(),
+        quran_bookmarks: data.quran_bookmarks.len(),
+        quran_progress: data.quran_progress.len(),
+        quran_surah_notes: data.quran_surah_notes.len(),
+        recitation: data.recitation.len(),
+        settings: data.settings.len(),
+    }
+}
+
+/// First table (in Rust `Counts::first_mismatch` order) whose recorded count
+/// disagrees with the actual rows, if any.
+pub fn counts_first_mismatch(expected: BackupCounts, actual: BackupCounts) -> Option<str> {
+    if expected.meta != actual.meta { return Option.Some("meta") }
+    if expected.prayer_log != actual.prayer_log { return Option.Some("prayer_log") }
+    if expected.quran_bookmarks != actual.quran_bookmarks { return Option.Some("quran_bookmarks") }
+    if expected.quran_progress != actual.quran_progress { return Option.Some("quran_progress") }
+    if expected.quran_surah_notes != actual.quran_surah_notes { return Option.Some("quran_surah_notes") }
+    if expected.recitation != actual.recitation { return Option.Some("recitation") }
+    if expected.settings != actual.settings { return Option.Some("settings") }
+    Option.None
+}
+
+pub struct BackupEnvelope {
+    pub format: str,
+    pub format_version: u64,
+    pub app_version: str,
+    pub schema_version: u64,
+    pub exported_at: str,
+    pub counts: BackupCounts,
+    pub payload_sha256: str,
+    pub data: BackupData,
+}
+
+pub enum BackupError {
+    BadFormat { found: str },
+    UnsupportedVersion { found: u64 },
+    CountMismatch { table: str },
+    ChecksumMismatch,
+    IncompatibleSchema { found: u64, supported: u64 },
+}
+
+pub fn backup_error_message(err: BackupError) -> str {
+    match err {
+        BackupError.BadFormat { found } => "unsupported backup format: $found",
+        BackupError.UnsupportedVersion { found } => "unsupported backup format version: $found",
+        BackupError.CountMismatch { table } => "backup counts do not match data for table: $table",
+        BackupError.ChecksumMismatch => "backup payload checksum does not match",
+        BackupError.IncompatibleSchema { found, supported } => "backup schema $found is not compatible with supported schema $supported",
+    }
+}
+
+fn push_json_string(mut b: std.bytes.Bytes, text: str) {
+    b.push_byte(34u8)
+    for index in 0u64..text.len() {
+        let byte: u8 = text.byte(index)
+        if byte == 34u8 {
+            b.push_byte(92u8)
+            b.push_byte(34u8)
+        } else if byte == 92u8 {
+            b.push_byte(92u8)
+            b.push_byte(92u8)
+        } else if byte == 8u8 {
+            b.push_str("\\b")
+        } else if byte == 12u8 {
+            b.push_str("\\f")
+        } else if byte == 10u8 {
+            b.push_str("\\n")
+        } else if byte == 13u8 {
+            b.push_str("\\r")
+        } else if byte == 9u8 {
+            b.push_str("\\t")
+        } else if byte < 32u8 {
+            push_hex_byte(mut b, byte)
+        } else {
+            b.push_byte(byte)
+        }
+    }
+    b.push_byte(34u8)
+}
+
+fn push_hex_byte(mut b: std.bytes.Bytes, byte: u8) {
+    b.push_str("\\u00")
+    let hi: u8 = byte / 16u8
+    let lo: u8 = byte % 16u8
+    b.push_byte(hex_digit_byte(hi))
+    b.push_byte(hex_digit_byte(lo))
+}
+
+fn hex_digit_byte(n: u8) -> u8 {
+    if n < 10u8 { 48u8 + n } else { 87u8 + n }
+}
+
+fn push_json_key(mut b: std.bytes.Bytes, key: str) {
+    push_json_string(mut b, key)
+    b.push_byte(58u8)
+}
+
+fn join_separator(mut b: std.bytes.Bytes, first: bool) {
+    if !first {
+        b.push_byte(44u8)
+    }
+}
+
+/// Canonical JSON encoding of the backup data payload: object keys sorted at
+/// every level, no whitespace. This is exactly the byte string hashed into
+/// `payload_sha256`.
+pub fn canonical_backup_data_json(data: BackupData) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(123u8)
+
+    push_json_key(mut b, "meta")
+    b.push_byte(91u8)
+    let first: bool = true
+    for row in data.meta.view_of() {
+        join_separator(mut b, first)
+        first = false
+        b.push_byte(123u8)
+        push_json_key(mut b, "id")
+        b.push_str("${row.id}")
+        b.push_byte(44u8)
+        push_json_key(mut b, "schema_version")
+        b.push_str("${row.schema_version}")
+        b.push_byte(125u8)
+    }
+    b.push_byte(93u8)
+    b.push_byte(44u8)
+
+    push_json_key(mut b, "prayer_log")
+    b.push_byte(91u8)
+    first = true
+    for row in data.prayer_log.view_of() {
+        join_separator(mut b, first)
+        first = false
+        b.push_byte(123u8)
+        push_json_key(mut b, "id")
+        b.push_str("${row.id}")
+        b.push_byte(44u8)
+        push_json_key(mut b, "log_date")
+        push_json_string(mut b, row.log_date)
+        b.push_byte(44u8)
+        push_json_key(mut b, "logged_at")
+        push_json_string(mut b, row.logged_at)
+        b.push_byte(44u8)
+        push_json_key(mut b, "prayer")
+        push_json_string(mut b, row.prayer)
+        b.push_byte(44u8)
+        push_json_key(mut b, "status")
+        push_json_string(mut b, row.status)
+        b.push_byte(125u8)
+    }
+    b.push_byte(93u8)
+    b.push_byte(44u8)
+
+    push_json_key(mut b, "quran_bookmarks")
+    b.push_byte(91u8)
+    first = true
+    for row in data.quran_bookmarks.view_of() {
+        join_separator(mut b, first)
+        first = false
+        b.push_byte(123u8)
+        push_json_key(mut b, "ayah_number")
+        b.push_str("${row.ayah_number}")
+        b.push_byte(44u8)
+        push_json_key(mut b, "created_at")
+        push_json_string(mut b, row.created_at)
+        b.push_byte(44u8)
+        push_json_key(mut b, "note")
+        match row.note {
+            Option.None => b.push_str("null"),
+            Option.Some(note) => push_json_string(mut b, note),
+        }
+        b.push_byte(44u8)
+        push_json_key(mut b, "surah_id")
+        b.push_str("${row.surah_id}")
+        b.push_byte(44u8)
+        push_json_key(mut b, "updated_at")
+        push_json_string(mut b, row.updated_at)
+        b.push_byte(125u8)
+    }
+    b.push_byte(93u8)
+    b.push_byte(44u8)
+
+    push_json_key(mut b, "quran_progress")
+    b.push_byte(91u8)
+    first = true
+    for row in data.quran_progress.view_of() {
+        join_separator(mut b, first)
+        first = false
+        b.push_byte(123u8)
+        push_json_key(mut b, "last_ayah")
+        b.push_str("${row.last_ayah}")
+        b.push_byte(44u8)
+        push_json_key(mut b, "surah_id")
+        b.push_str("${row.surah_id}")
+        b.push_byte(44u8)
+        push_json_key(mut b, "updated_at")
+        push_json_string(mut b, row.updated_at)
+        b.push_byte(125u8)
+    }
+    b.push_byte(93u8)
+    b.push_byte(44u8)
+
+    push_json_key(mut b, "quran_surah_notes")
+    b.push_byte(91u8)
+    first = true
+    for row in data.quran_surah_notes.view_of() {
+        join_separator(mut b, first)
+        first = false
+        b.push_byte(123u8)
+        push_json_key(mut b, "note")
+        push_json_string(mut b, row.note)
+        b.push_byte(44u8)
+        push_json_key(mut b, "surah_id")
+        b.push_str("${row.surah_id}")
+        b.push_byte(44u8)
+        push_json_key(mut b, "updated_at")
+        push_json_string(mut b, row.updated_at)
+        b.push_byte(125u8)
+    }
+    b.push_byte(93u8)
+    b.push_byte(44u8)
+
+    push_json_key(mut b, "recitation")
+    b.push_byte(91u8)
+    first = true
+    for row in data.recitation.view_of() {
+        join_separator(mut b, first)
+        first = false
+        b.push_byte(123u8)
+        push_json_key(mut b, "fetched_at")
+        push_json_string(mut b, row.fetched_at)
+        b.push_byte(44u8)
+        push_json_key(mut b, "file_path")
+        push_json_string(mut b, row.file_path)
+        b.push_byte(44u8)
+        push_json_key(mut b, "global_ayah")
+        b.push_str("${row.global_ayah}")
+        b.push_byte(44u8)
+        push_json_key(mut b, "size_bytes")
+        b.push_str("${row.size_bytes}")
+        b.push_byte(125u8)
+    }
+    b.push_byte(93u8)
+    b.push_byte(44u8)
+
+    push_json_key(mut b, "settings")
+    b.push_byte(91u8)
+    first = true
+    for row in data.settings.view_of() {
+        join_separator(mut b, first)
+        first = false
+        b.push_byte(123u8)
+        push_json_key(mut b, "key")
+        push_json_string(mut b, row.key)
+        b.push_byte(44u8)
+        push_json_key(mut b, "value")
+        push_json_string(mut b, row.value)
+        b.push_byte(125u8)
+    }
+    b.push_byte(93u8)
+
+    b.push_byte(125u8)
+    b.to_str() ?? ""
+}
+
+/// Lowercase-hex SHA-256 of the canonical data JSON.
+pub fn payload_sha256_hex(data: BackupData) -> str {
+    let canonical: str = canonical_backup_data_json(data)
+    let digest: [u8; 32] = std.crypto.sha256(std.bytes.of_str(canonical))
+    let hex: std.bytes.Bytes = std.bytes.Bytes.new()
+    for index in 0u64..32u64 {
+        let byte: u8 = digest[index]
+        hex.push_byte(hex_digit_byte(byte / 16u8))
+        hex.push_byte(hex_digit_byte(byte % 16u8))
+    }
+    hex.to_str() ?? ""
+}
+
+/// Builds a complete envelope for `data` at the caller-supplied export time.
+pub fn export_backup_envelope(data: BackupData, app_version: str, schema_version: u64, exported_at: str) -> BackupEnvelope {
+    BackupEnvelope {
+        format: BACKUP_FORMAT,
+        format_version: BACKUP_FORMAT_VERSION,
+        app_version: app_version.clone(),
+        schema_version: schema_version,
+        exported_at: exported_at.clone(),
+        counts: backup_counts(data.clone()),
+        payload_sha256: payload_sha256_hex(data.clone()),
+        data: data.clone(),
+    }
+}
+
+pub fn has_valid_checksum(envelope: BackupEnvelope) -> bool {
+    payload_sha256_hex(envelope.data.clone()) == envelope.payload_sha256
+}
+
+/// Verifies format, version, row counts and payload checksum, in that order.
+pub fn verify_backup_envelope(envelope: BackupEnvelope) -> () fails { BackupError } {
+    if envelope.format != BACKUP_FORMAT {
+        fail BackupError.BadFormat { found: envelope.format.clone() }
+    }
+    if envelope.format_version != BACKUP_FORMAT_VERSION {
+        fail BackupError.UnsupportedVersion { found: envelope.format_version }
+    }
+    match counts_first_mismatch(envelope.counts, backup_counts(envelope.data.clone())) {
+        Option.Some(table) => fail BackupError.CountMismatch { table: table },
+        Option.None => (),
+    }
+    if !has_valid_checksum(envelope.clone()) {
+        fail BackupError.ChecksumMismatch
+    }
+}
+
+/// Schema compatibility gate for restore: the backup schema must equal the
+/// schema this build supports.
+pub fn check_schema_compatible(envelope: BackupEnvelope, supported_schema: u64) -> () fails { BackupError } {
+    if envelope.schema_version != supported_schema {
+        fail BackupError.IncompatibleSchema { found: envelope.schema_version, supported: supported_schema }
+    }
+}

@@ -1,0 +1,132 @@
+namespace rafiq.domain;
+
+// Fixture-driven backup tests (P2.T7) mirroring blood/testdata/backup.json:
+// seeded example with its known-answer payload hash, empty-database counts,
+// tamper detection, count mismatch ordering, and compatibility checks.
+
+fn seeded_data() -> BackupData {
+    let meta: Vec<MetaRow> = Vec.new()
+    meta.push(MetaRow { id: 1i64, schema_version: 4u64 })
+    let settings: Vec<SettingRow> = Vec.new()
+    settings.push(SettingRow { key: "theme", value: "night" })
+    let prayer_log: Vec<PrayerLogRow> = Vec.new()
+    prayer_log.push(PrayerLogRow { id: 1i64, log_date: "2026-12-01", prayer: "fajr", logged_at: "2026-12-01T04:30:00Z", status: "on_time" })
+    let recitation: Vec<RecitationRow> = Vec.new()
+    recitation.push(RecitationRow { global_ayah: 1u32, file_path: "recitation/1.mp3", size_bytes: 146830u64, fetched_at: "2026-12-01T12:00:00Z" })
+    let quran_bookmarks: Vec<QuranBookmarkRow> = Vec.new()
+    quran_bookmarks.push(QuranBookmarkRow { surah_id: 1u8, ayah_number: 1u16, note: Option.Some("Bismillah"), created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" })
+    let quran_surah_notes: Vec<QuranSurahNoteRow> = Vec.new()
+    quran_surah_notes.push(QuranSurahNoteRow { surah_id: 1u8, note: "Al-Fatiha", updated_at: "2026-12-01T00:00:00Z" })
+    let quran_progress: Vec<QuranProgressRow> = Vec.new()
+    quran_progress.push(QuranProgressRow { surah_id: 1u8, last_ayah: 3u16, updated_at: "2026-12-01T00:00:00Z" })
+    BackupData { meta: meta, prayer_log: prayer_log, quran_bookmarks: quran_bookmarks, quran_progress: quran_progress, quran_surah_notes: quran_surah_notes, recitation: recitation, settings: settings }
+}
+
+fn tampered_data() -> BackupData {
+    let meta: Vec<MetaRow> = Vec.new()
+    meta.push(MetaRow { id: 1i64, schema_version: 4u64 })
+    let settings: Vec<SettingRow> = Vec.new()
+    settings.push(SettingRow { key: "theme", value: "nighu" })
+    let prayer_log: Vec<PrayerLogRow> = Vec.new()
+    prayer_log.push(PrayerLogRow { id: 1i64, log_date: "2026-12-01", prayer: "fajr", logged_at: "2026-12-01T04:30:00Z", status: "on_time" })
+    let recitation: Vec<RecitationRow> = Vec.new()
+    recitation.push(RecitationRow { global_ayah: 1u32, file_path: "recitation/1.mp3", size_bytes: 146830u64, fetched_at: "2026-12-01T12:00:00Z" })
+    let quran_bookmarks: Vec<QuranBookmarkRow> = Vec.new()
+    quran_bookmarks.push(QuranBookmarkRow { surah_id: 1u8, ayah_number: 1u16, note: Option.Some("Bismillah"), created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" })
+    let quran_surah_notes: Vec<QuranSurahNoteRow> = Vec.new()
+    quran_surah_notes.push(QuranSurahNoteRow { surah_id: 1u8, note: "Al-Fatiha", updated_at: "2026-12-01T00:00:00Z" })
+    let quran_progress: Vec<QuranProgressRow> = Vec.new()
+    quran_progress.push(QuranProgressRow { surah_id: 1u8, last_ayah: 3u16, updated_at: "2026-12-01T00:00:00Z" })
+    BackupData { meta: meta, prayer_log: prayer_log, quran_bookmarks: quran_bookmarks, quran_progress: quran_progress, quran_surah_notes: quran_surah_notes, recitation: recitation, settings: settings }
+}
+
+fn empty_data() -> BackupData {
+    let meta: Vec<MetaRow> = Vec.new()
+    meta.push(MetaRow { id: 1i64, schema_version: 4u64 })
+    BackupData { meta: meta, prayer_log: Vec.new(), quran_bookmarks: Vec.new(), quran_progress: Vec.new(), quran_surah_notes: Vec.new(), recitation: Vec.new(), settings: Vec.new() }
+}
+
+fn verify_message(envelope: BackupEnvelope) -> str {
+    try { verify_backup_envelope(envelope)?; "ok" } catch {
+        BackupError.BadFormat { found } => "format:$found",
+        BackupError.UnsupportedVersion { found } => "version:$found",
+        BackupError.CountMismatch { table } => "counts:$table",
+        BackupError.ChecksumMismatch => "checksum",
+        BackupError.IncompatibleSchema { found, supported } => "schema:$found/$supported",
+    }
+}
+
+fn schema_message(envelope: BackupEnvelope, supported: u64) -> str {
+    try { check_schema_compatible(envelope, supported)?; "ok" } catch {
+        BackupError.BadFormat { found } => "format:$found",
+        BackupError.UnsupportedVersion { found } => "version:$found",
+        BackupError.CountMismatch { table } => "counts:$table",
+        BackupError.ChecksumMismatch => "checksum",
+        BackupError.IncompatibleSchema { found, supported } => "schema:$found/$supported",
+    }
+}
+
+test "backup canonical json and known-answer hash" {
+    let data: BackupData = seeded_data()
+    assert canonical_backup_data_json(data.clone()) == "{\"meta\":[{\"id\":1,\"schema_version\":4}],\"prayer_log\":[{\"id\":1,\"log_date\":\"2026-12-01\",\"logged_at\":\"2026-12-01T04:30:00Z\",\"prayer\":\"fajr\",\"status\":\"on_time\"}],\"quran_bookmarks\":[{\"ayah_number\":1,\"created_at\":\"2026-12-01T00:00:00Z\",\"note\":\"Bismillah\",\"surah_id\":1,\"updated_at\":\"2026-12-01T00:00:00Z\"}],\"quran_progress\":[{\"last_ayah\":3,\"surah_id\":1,\"updated_at\":\"2026-12-01T00:00:00Z\"}],\"quran_surah_notes\":[{\"note\":\"Al-Fatiha\",\"surah_id\":1,\"updated_at\":\"2026-12-01T00:00:00Z\"}],\"recitation\":[{\"fetched_at\":\"2026-12-01T12:00:00Z\",\"file_path\":\"recitation/1.mp3\",\"global_ayah\":1,\"size_bytes\":146830}],\"settings\":[{\"key\":\"theme\",\"value\":\"night\"}]}"
+    assert payload_sha256_hex(data.clone()) == "fb65e449984176596733f840bc093081f3cbcb5da2d57d2df61d3ecd932be543"
+}
+
+test "backup export envelope verifies" {
+    let envelope: BackupEnvelope = export_backup_envelope(seeded_data(), "0.1.0", 4u64, "2026-12-04T10:00:00Z")
+    assert envelope.format == BACKUP_FORMAT
+    assert envelope.format_version == BACKUP_FORMAT_VERSION
+    assert envelope.counts.meta == 1u64
+    assert envelope.counts.settings == 1u64
+    assert envelope.counts.prayer_log == 1u64
+    assert envelope.counts.recitation == 1u64
+    assert envelope.counts.quran_bookmarks == 1u64
+    assert envelope.counts.quran_surah_notes == 1u64
+    assert envelope.counts.quran_progress == 1u64
+    assert envelope.exported_at == "2026-12-04T10:00:00Z"
+    assert has_valid_checksum(envelope.clone())
+    assert verify_message(envelope.clone()) == "ok"
+    assert schema_message(envelope.clone(), 4u64) == "ok"
+    assert schema_message(envelope.clone(), 3u64) == "schema:4/3"
+}
+
+test "backup empty database counts and checksum" {
+    let envelope: BackupEnvelope = export_backup_envelope(empty_data(), "0.1.0", 4u64, "2026-12-04T10:00:00Z")
+    assert envelope.counts.meta == 1u64
+    assert envelope.counts.settings == 0u64
+    assert envelope.counts.prayer_log == 0u64
+    assert envelope.counts.recitation == 0u64
+    assert envelope.counts.quran_bookmarks == 0u64
+    assert envelope.counts.quran_surah_notes == 0u64
+    assert envelope.counts.quran_progress == 0u64
+    assert verify_message(envelope.clone()) == "ok"
+}
+
+test "backup tampered payload fails checksum" {
+    let envelope: BackupEnvelope = export_backup_envelope(seeded_data(), "0.1.0", 4u64, "2026-12-04T10:00:00Z")
+    envelope.data = tampered_data()
+    assert !has_valid_checksum(envelope.clone())
+    assert verify_message(envelope.clone()) == "checksum"
+    assert backup_error_message(BackupError.ChecksumMismatch) == "backup payload checksum does not match"
+}
+
+test "backup count mismatch reports first table in order" {
+    let envelope: BackupEnvelope = export_backup_envelope(seeded_data(), "0.1.0", 4u64, "2026-12-04T10:00:00Z")
+    envelope.counts.meta = 2u64
+    envelope.counts.prayer_log = 9u64
+    assert verify_message(envelope.clone()) == "counts:meta"
+    let second: BackupEnvelope = export_backup_envelope(seeded_data(), "0.1.0", 4u64, "2026-12-04T10:00:00Z")
+    second.counts.prayer_log = 9u64
+    assert verify_message(second.clone()) == "counts:prayer_log"
+    let counts: BackupCounts = backup_counts(seeded_data())
+    assert counts_first_mismatch(counts, counts).is_none()
+}
+
+test "backup format and version gates" {
+    let envelope: BackupEnvelope = export_backup_envelope(seeded_data(), "0.1.0", 4u64, "2026-12-04T10:00:00Z")
+    envelope.format = "other.backup"
+    assert verify_message(envelope.clone()) == "format:other.backup"
+    let versioned: BackupEnvelope = export_backup_envelope(seeded_data(), "0.1.0", 4u64, "2026-12-04T10:00:00Z")
+    versioned.format_version = 2u64
+    assert verify_message(versioned.clone()) == "version:2"
+}

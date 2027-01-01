@@ -1,0 +1,156 @@
+/// Tests for bookmark/notes/progress validation and recitation cache
+/// state. Limits and messages mirror
+/// crates/rafiq-core/src/storage/quran_notes.rs and recitation/mod.rs.
+namespace rafiq.domain
+
+fn repeat_ascii(n: u64) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0u64..n { b.push_byte(97u8) }
+    b.to_str() ?? ""
+}
+
+fn repeat_codepoint(cp: u64, n: u64) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0u64..n { push_codepoint(mut b, cp) }
+    b.to_str() ?? ""
+}
+
+fn bookmark_note_message(note: Option<str>) -> str {
+    try { normalize_bookmark_note(note)?; "ok" } catch { NotesError.NoteTooLong { actual, limit } => "note is $actual characters; the limit is $limit", _ => "other" }
+}
+
+fn set_bookmark_message(surah_id: u8, ayah_number: u16) -> str {
+    try { set_bookmark(empty_notes_state(), surah_id, ayah_number, Option.None, "2026-01-01T00:00:00Z")?; "ok" } catch { NotesError.InvalidSurah { surah_id } => "surah must be between 1 and 114 (got $surah_id)", NotesError.InvalidAyah { surah_id, ayah_number } => "ayah $ayah_number is out of range for surah $surah_id", _ => "other" }
+}
+
+test "notes mushaf counts total 6236" {
+    assert mushaf_surah_ayah_count(1u8) == Option.Some(7u16)
+    assert mushaf_surah_ayah_count(2u8) == Option.Some(286u16)
+    assert mushaf_surah_ayah_count(114u8) == Option.Some(6u16)
+    assert mushaf_surah_ayah_count(0u8).is_none()
+    assert mushaf_surah_ayah_count(115u8).is_none()
+    let total: u64 = 0u64
+    for surah_id in 1u8..115u8 {
+        total = total + (mushaf_surah_ayah_count(surah_id) ?? 0u16).to_u64()
+    }
+    assert total == 6236u64
+}
+
+test "notes position validation messages and boundaries" {
+    assert set_bookmark_message(0u8, 1u16) == "surah must be between 1 and 114 (got 0)"
+    assert set_bookmark_message(115u8, 1u16) == "surah must be between 1 and 114 (got 115)"
+    assert set_bookmark_message(1u8, 8u16) == "ayah 8 is out of range for surah 1"
+    assert set_bookmark_message(1u8, 0u16) == "ayah 0 is out of range for surah 1"
+    assert set_bookmark_message(2u8, 287u16) == "ayah 287 is out of range for surah 2"
+    assert set_bookmark_message(2u8, 286u16) == "ok"
+    assert set_bookmark_message(114u8, 6u16) == "ok"
+    assert set_bookmark_message(114u8, 7u16) == "ayah 7 is out of range for surah 114"
+    assert set_bookmark_message(1u8, 7u16) == "ok"
+}
+
+test "notes bookmark note normalization and limits" {
+    assert normalize_bookmark_note(Option.None)? == Option.None
+    assert normalize_bookmark_note(Option.Some("   "))? == Option.None
+    assert normalize_bookmark_note(Option.Some("  hello  "))? == Option.Some("hello")
+    assert normalize_bookmark_note(Option.Some(repeat_ascii(500u64)))?.is_some()
+    assert bookmark_note_message(Option.Some(repeat_ascii(501u64))) == "note is 501 characters; the limit is 500"
+    let astral: str = repeat_codepoint(128512u64, 501u64)
+    assert bookmark_note_message(Option.Some(astral)) == "note is 501 characters; the limit is 500"
+    assert normalize_surah_note("  note  ")? == Option.Some("note")
+    assert normalize_surah_note("   ")? == Option.None
+    assert normalize_surah_note(repeat_ascii(2000u64))?.is_some()
+    let surah_msg: str = try { normalize_surah_note(repeat_ascii(2001u64))?; "ok" } catch { NotesError.NoteTooLong { actual, limit } => "note is $actual characters; the limit is $limit", _ => "other" }
+    assert surah_msg == "note is 2001 characters; the limit is 2000"
+}
+
+test "notes bookmark state transitions" {
+    let t1: str = "2026-01-01T00:00:00Z"
+    let t2: str = "2026-01-02T00:00:00Z"
+    let t3: str = "2026-01-03T00:00:00Z"
+    let s1: QuranNotesState = set_bookmark(empty_notes_state(), 1u8, 5u16, Option.Some(" fav "), t1)?
+    assert s1.bookmarks.len() == 1u64
+    let b1: QuranBookmark = get_bookmark(s1, 1u8, 5u16) ?? QuranBookmark { surah_id: 0u8, ayah_number: 0u16, note: Option.None, created_at: "", updated_at: "" }
+    assert b1.note == Option.Some("fav")
+    assert b1.created_at == t1 && b1.updated_at == t1
+    assert is_bookmarked(s1, 1u8, 5u16)
+    assert !is_bookmarked(s1, 1u8, 6u16)
+    let s2: QuranNotesState = set_bookmark(s1, 1u8, 5u16, Option.None, t2)?
+    let b2: QuranBookmark = get_bookmark(s2, 1u8, 5u16) ?? b1
+    assert b2.note == Option.Some("fav")
+    assert b2.created_at == t1 && b2.updated_at == t2
+    assert s2.bookmarks.len() == 1u64
+    let s3: QuranNotesState = set_bookmark_note(s2, 1u8, 5u16, Option.None, t3)?
+    let b3: QuranBookmark = get_bookmark(s3, 1u8, 5u16) ?? b1
+    assert b3.note.is_none()
+    assert b3.created_at == t1 && b3.updated_at == t3
+    let missing_msg: str = try { set_bookmark_note(s3, 1u8, 6u16, Option.Some("x"), t3)?; "ok" } catch { NotesError.BookmarkNotFound { surah_id, ayah_number } => "no bookmark for surah $surah_id ayah $ayah_number", _ => "other" }
+    assert missing_msg == "no bookmark for surah 1 ayah 6"
+    let s4: QuranNotesState = remove_bookmark(s3, 1u8, 5u16)
+    assert !is_bookmarked(s4, 1u8, 5u16)
+    assert get_bookmark(s4, 1u8, 5u16).is_none()
+    assert s4.bookmarks.len() == 0u64
+}
+
+test "notes surah note upsert and clear" {
+    let t1: str = "2026-01-01T00:00:00Z"
+    let t2: str = "2026-01-02T00:00:00Z"
+    let s1: QuranNotesState = set_surah_note(empty_notes_state(), 2u8, "  my note  ", t1)?
+    let n1: QuranSurahNote = get_surah_note(s1, 2u8) ?? QuranSurahNote { surah_id: 0u8, note: "", updated_at: "" }
+    assert n1.note == "my note"
+    assert n1.updated_at == t1
+    let s2: QuranNotesState = set_surah_note(s1, 2u8, "   ", t2)?
+    assert get_surah_note(s2, 2u8).is_none()
+    assert s2.surah_notes.len() == 0u64
+    let bad_msg: str = try { set_surah_note(s2, 0u8, "x", t2)?; "ok" } catch { NotesError.InvalidSurah { surah_id } => "surah must be between 1 and 114 (got $surah_id)", _ => "other" }
+    assert bad_msg == "surah must be between 1 and 114 (got 0)"
+}
+
+test "notes progress upsert and summary ordering" {
+    let t1: str = "2026-01-01T00:00:00Z"
+    let t2: str = "2026-01-02T00:00:00Z"
+    let s1: QuranNotesState = set_progress(empty_notes_state(), 2u8, 255u16, t1)?
+    let p1: QuranProgress = get_progress(s1, 2u8) ?? QuranProgress { surah_id: 0u8, last_ayah: 0u16, updated_at: "" }
+    assert p1.last_ayah == 255u16
+    let s2: QuranNotesState = set_progress(s1, 2u8, 100u16, t2)?
+    assert s2.progress.len() == 1u64
+    let entries: Vec<QuranProgress> = Vec.new()
+    entries.push(QuranProgress { surah_id: 3u8, last_ayah: 1u16, updated_at: t2.clone() })
+    entries.push(QuranProgress { surah_id: 1u8, last_ayah: 2u16, updated_at: t1 })
+    entries.push(QuranProgress { surah_id: 2u8, last_ayah: 3u16, updated_at: t2 })
+    let ordered: Vec<QuranProgress> = reading_summary_order(entries)
+    assert ordered.len() == 3u64
+    let fallback: QuranProgress = QuranProgress { surah_id: 0u8, last_ayah: 0u16, updated_at: "" }
+    assert (ordered.get_cloned(0u64) ?? fallback).surah_id == 2u8
+    assert (ordered.get_cloned(1u64) ?? fallback).surah_id == 3u8
+    assert (ordered.get_cloned(2u64) ?? fallback).surah_id == 1u8
+}
+
+test "recitation cache state urls and surah ranges" {
+    assert recitation_cache_state(true, Option.Some(10u64)) == CacheStatus.Cached
+    assert recitation_cache_state(true, Option.Some(0u64)) == CacheStatus.Missing
+    assert recitation_cache_state(false, Option.Some(10u64)) == CacheStatus.Missing
+    assert recitation_cache_state(true, Option.None) == CacheStatus.Missing
+    assert cache_status_name(CacheStatus.Cached) == "cached"
+    assert RECITER_NAME == "Mishary Rashid Alafasy"
+    assert RECITER_EDITION == "ar.alafasy"
+    assert RECITER_BITRATE == "128"
+    assert ayah_audio_url(1u32) == Option.Some("https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3")
+    assert ayah_audio_url(6236u32).is_some()
+    assert ayah_audio_url(0u32).is_none()
+    assert ayah_audio_url(6237u32).is_none()
+    assert recitation_cache_path(42u32) == "recitation/42.mp3"
+    assert recitation_temp_path(42u32) == "recitation/42.mp3.part"
+    assert recitation_download_error(0u64) == Option.Some("downloaded file is empty")
+    assert recitation_download_error(5u64).is_none()
+    assert surah_start_global(1u8) == Option.Some(1u32)
+    assert surah_start_global(2u8) == Option.Some(8u32)
+    assert surah_start_global(114u8) == Option.Some(6231u32)
+    assert surah_start_global(0u8).is_none()
+    assert surah_start_global(115u8).is_none()
+    let entries: Vec<RecitationCacheEntry> = Vec.new()
+    entries.push(RecitationCacheEntry { global_ayah: 6231u32, file_path: "recitation/6231.mp3", size_bytes: 10u64, fetched_at: "2026-01-01T00:00:00Z" })
+    entries.push(RecitationCacheEntry { global_ayah: 6236u32, file_path: "recitation/6236.mp3", size_bytes: 5u64, fetched_at: "2026-01-01T00:00:00Z" })
+    entries.push(RecitationCacheEntry { global_ayah: 1u32, file_path: "recitation/1.mp3", size_bytes: 7u64, fetched_at: "2026-01-01T00:00:00Z" })
+    assert cache_bytes_for_surah(entries, 114u8) == Option.Some(15u64)
+    assert cache_bytes_for_surah(entries, 0u8).is_none()
+}

@@ -1,0 +1,158 @@
+/// Pure civil-calendar primitives (proleptic Gregorian) shared by the prayer,
+/// Hijri, daily, and log domain modules.
+///
+/// All functions are pure: dates are passed in as values, never read from a
+/// clock. Day numbers count days since 1970-01-01 (negative before it).
+/// Weekday indexes follow the Rust baseline: 0 = Sunday .. 6 = Saturday.
+namespace rafiq.domain
+
+@derive(std.Eq, std.Ord, std.Hash, Copy)
+pub struct CivilDate {
+    year: i32,
+    month: u8,
+    day: u8,
+}
+
+/// Mathematical floor division for a positive divisor (Blood `/` truncates
+/// toward zero, which the civil algorithms cannot use for negative years).
+pub fn civil_floor_div(a: i64, b: i64) -> i64 {
+    let q: i64 = a / b
+    let r: i64 = a % b
+    if r != 0i64 && r < 0i64 { q - 1i64 } else { q }
+}
+
+/// Mathematical floor remainder for a positive divisor; result in `0..b`.
+pub fn civil_floor_mod(a: i64, b: i64) -> i64 {
+    let r: i64 = a % b
+    if r < 0i64 { r + b } else { r }
+}
+
+pub fn civil_is_leap(year: i32) -> bool {
+    (year % 4i32 == 0i32 && year % 100i32 != 0i32) || year % 400i32 == 0i32
+}
+
+/// Days in a Gregorian month; `0` when `month` is outside `1..=12`.
+pub fn civil_days_in_month(year: i32, month: u8) -> u8 {
+    match month {
+        1u8 => 31u8,
+        2u8 => if civil_is_leap(year) { 29u8 } else { 28u8 },
+        3u8 => 31u8,
+        4u8 => 30u8,
+        5u8 => 31u8,
+        6u8 => 30u8,
+        7u8 => 31u8,
+        8u8 => 31u8,
+        9u8 => 30u8,
+        10u8 => 31u8,
+        11u8 => 30u8,
+        12u8 => 31u8,
+        _ => 0u8,
+    }
+}
+
+pub fn civil_is_valid(year: i32, month: u8, day: u8) -> bool {
+    month >= 1u8 && month <= 12u8 && day >= 1u8 && day <= civil_days_in_month(year, month)
+}
+
+/// Days from 1970-01-01 to the given civil date (Howard Hinnant's algorithm).
+pub fn days_from_civil(year: i32, month: u8, day: u8) -> i64 {
+    let y: i64 = if month <= 2u8 { year.to_i64() - 1i64 } else { year.to_i64() }
+    let era: i64 = civil_floor_div(y, 400i64)
+    let yoe: i64 = y - era * 400i64
+    let mp: i64 = if month > 2u8 { month.to_i64() - 3i64 } else { month.to_i64() + 9i64 }
+    let doy: i64 = (153i64 * mp + 2i64) / 5i64 + day.to_i64() - 1i64
+    let doe: i64 = yoe * 365i64 + yoe / 4i64 - yoe / 100i64 + doy
+    era * 146097i64 + doe - 719468i64
+}
+
+/// Inverse of days_from_civil.
+pub fn civil_from_days(z_in: i64) -> CivilDate {
+    let z: i64 = z_in + 719468i64
+    let era: i64 = civil_floor_div(z, 146097i64)
+    let doe: i64 = z - era * 146097i64
+    let yoe: i64 = (doe - doe / 1460i64 + doe / 36524i64 - doe / 146096i64) / 365i64
+    let y: i64 = yoe + era * 400i64
+    let doy: i64 = doe - (365i64 * yoe + yoe / 4i64 - yoe / 100i64)
+    let mp: i64 = (5i64 * doy + 2i64) / 153i64
+    let day: u8 = (doy - (153i64 * mp + 2i64) / 5i64 + 1i64).to_u8()
+    let month: u8 = if mp < 10i64 { (mp + 3i64).to_u8() } else { (mp - 9i64).to_u8() }
+    let year: i32 = if month <= 2u8 { (y + 1i64).to_i32() } else { y.to_i32() }
+    CivilDate { year, month, day }
+}
+
+/// Weekday index for a day number (days since 1970-01-01, a Thursday):
+/// 0 = Sunday .. 6 = Saturday.
+pub fn weekday_from_days(days: i64) -> u8 {
+    civil_floor_mod(days + 4i64, 7i64).to_u8()
+}
+
+pub fn weekday_of(date: CivilDate) -> u8 {
+    weekday_from_days(days_from_civil(date.year, date.month, date.day))
+}
+
+pub fn civil_to_days(date: CivilDate) -> i64 {
+    days_from_civil(date.year, date.month, date.day)
+}
+
+pub fn date_add_days(date: CivilDate, n: i64) -> CivilDate {
+    civil_from_days(civil_to_days(date) + n)
+}
+
+/// Signed whole days from `a` to `b` (`b - a`).
+pub fn civil_diff_days(a: CivilDate, b: CivilDate) -> i64 {
+    civil_to_days(b) - civil_to_days(a)
+}
+
+pub fn civil_date_eq(a: CivilDate, b: CivilDate) -> bool {
+    a.year == b.year && a.month == b.month && a.day == b.day
+}
+
+fn pad2(v: u64) -> str {
+    if v < 10u64 { "0$v" } else { "$v" }
+}
+
+fn pad4(v: u64) -> str {
+    if v < 10u64 { "000$v" } else if v < 100u64 { "00$v" } else if v < 1000u64 { "0$v" } else { "$v" }
+}
+
+/// `YYYY-MM-DD` with a zero-padded (at least) four-digit year.
+pub fn format_civil_date(date: CivilDate) -> str {
+    let y: str = if date.year >= 0i32 { pad4(date.year.to_u64()) } else { "${date.year}" }
+    "$y-${pad2(date.month.to_u64())}-${pad2(date.day.to_u64())}"
+}
+
+/// Parses a strict `YYYY-MM-DD` date; `Option.None` for anything else
+/// (including dates that do not exist, such as 2026-02-30).
+pub fn parse_civil_date(text: str) -> Option<CivilDate> {
+    let t: str = text.trim()
+    if t.len() != 10u64 { return Option.None }
+    let b: [u8] = t
+    if b[4u64] != 45u8 || b[7u64] != 45u8 { return Option.None }
+    let year: i64 = 0i64
+    let month: i64 = 0i64
+    let day: i64 = 0i64
+    for i in 0u64..10u64 {
+        if i == 4u64 || i == 7u64 { continue }
+        let c: u8 = b[i]
+        if c < 48u8 || c > 57u8 { return Option.None }
+        let digit: i64 = (c - 48u8).to_i64()
+        if i < 4u64 { year = year * 10i64 + digit } else if i < 7u64 { month = month * 10i64 + digit } else { day = day * 10i64 + digit }
+    }
+    let y: i32 = year.to_i32()
+    let m: u8 = month.to_u8()
+    let d: u8 = day.to_u8()
+    if civil_is_valid(y, m, d) { Option.Some(CivilDate { year: y, month: m, day: d }) } else { Option.None }
+}
+
+/// The civil date (`YYYY-MM-DD`) on which the instant `unix_secs` falls at a
+/// fixed UTC offset of `offset_secs` seconds. IANA zones are resolved by the
+/// caller (see the location module) into an offset at the instant.
+pub fn local_date_at_offset(unix_secs: i64, offset_secs: i64) -> CivilDate {
+    civil_from_days(civil_floor_div(unix_secs + offset_secs, 86400i64))
+}
+
+/// Seconds since UTC midnight for an instant at a fixed offset (0..86399 for
+/// ordinary offsets; floor division keeps pre-epoch instants correct).
+pub fn local_secs_of_day(unix_secs: i64, offset_secs: i64) -> i64 {
+    civil_floor_mod(unix_secs + offset_secs, 86400i64)
+}

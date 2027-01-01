@@ -1,0 +1,203 @@
+/// Fixture-driven tests for the Quran model and search.
+/// Expectations mirror blood/testdata/quran.json and the Rust baseline
+/// (crates/rafiq-core/src/quran/mod.rs and search.rs). The sample catalog
+/// uses the real per-surah ayah counts (114 surahs, 6236 ayahs total) with
+/// representative texts in surahs 1, 2, and 4.
+namespace rafiq.domain
+
+fn filler_ayah(number: u16) -> Ayah {
+    Ayah { number, arabic: "نص تجريبي $number", sahih: "sample filler text $number", clear: "sample filler clear $number", kemenag: "sample filler kemenag $number" }
+}
+
+fn sample_ayah(number: u16, arabic: str, sahih: str, clear: str, kemenag: str) -> Ayah {
+    Ayah { number, arabic: arabic.clone(), sahih: sahih.clone(), clear: clear.clone(), kemenag: kemenag.clone() }
+}
+
+fn catalog_surahs() -> Vec<Surah> {
+    let counts: [u16; 114] = [7u16, 286u16, 200u16, 176u16, 120u16, 165u16, 206u16, 75u16, 129u16, 109u16, 123u16, 111u16, 43u16, 52u16, 99u16, 128u16, 111u16, 110u16, 98u16, 135u16, 112u16, 78u16, 118u16, 64u16, 77u16, 227u16, 93u16, 88u16, 69u16, 60u16, 34u16, 30u16, 73u16, 54u16, 45u16, 83u16, 182u16, 88u16, 75u16, 85u16, 54u16, 53u16, 89u16, 59u16, 37u16, 35u16, 38u16, 29u16, 18u16, 45u16, 60u16, 49u16, 62u16, 55u16, 78u16, 96u16, 29u16, 22u16, 24u16, 13u16, 14u16, 11u16, 11u16, 18u16, 12u16, 12u16, 30u16, 52u16, 52u16, 44u16, 28u16, 28u16, 20u16, 56u16, 40u16, 31u16, 50u16, 40u16, 46u16, 42u16, 29u16, 19u16, 36u16, 25u16, 22u16, 17u16, 19u16, 26u16, 30u16, 20u16, 15u16, 21u16, 11u16, 8u16, 8u16, 19u16, 5u16, 8u16, 8u16, 11u16, 11u16, 8u16, 3u16, 9u16, 5u16, 4u16, 7u16, 3u16, 6u16, 3u16, 5u16, 4u16, 5u16, 6u16]
+    let surahs: Vec<Surah> = Vec.new()
+    for i in 0u64..114u64 {
+        let id: u8 = (i + 1u64).to_u8()
+        let ayahs: Vec<Ayah> = Vec.new()
+        if id == 1u8 {
+            ayahs.push(sample_ayah(1u16, "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "In the name of Allah, the Most Gracious, the Most Merciful", "In the name of Allah, the Most Compassionate, the Most Merciful", "Dengan nama Allah Yang Maha Pengasih lagi Maha Penyayang"))
+            ayahs.push(sample_ayah(2u16, "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ", "All praise is due to Allah[1], Lord of the worlds", "All praise belongs to Allah, Lord of all worlds", "Segala puji bagi Allah, Tuhan semesta alam"))
+            ayahs.push(filler_ayah(3u16))
+            ayahs.push(filler_ayah(4u16))
+            ayahs.push(sample_ayah(5u16, "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ", "You alone we worship, and You alone we ask for help", "You alone we worship, and in You alone we seek help", "Hanya kepada-Mu kami menyembah"))
+            ayahs.push(filler_ayah(6u16))
+            ayahs.push(sample_ayah(7u16, "وَاللَّهُ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ", "And Allah is over all things competent", "And Allah has power over all things", "Allah Maha Kuasa atas segala sesuatu"))
+        } else if id == 2u8 {
+            ayahs.push(sample_ayah(1u16, "الم", "Alif Lam Mim", "Alif Lam Mim", "Alif Lam Mim"))
+        } else if id == 4u8 {
+            ayahs.push(sample_ayah(12u16, "أَوِ امْرَأَةٌ فَلَهَا نِصْفُ مَا تَرَكَ", "or a woman, hers is half of what he left", "or a woman, hers is half of what he left", "atau seorang perempuan"))
+        }
+        surahs.push(Surah {
+            id,
+            name_ar: "سورة $id",
+            name_transliteration: if id == 1u8 { "Al-Fatiha" } else { "Surah $id" },
+            name_en: if id == 1u8 { "The Opener" } else { "Chapter $id" },
+            name_id: if id == 1u8 { "Pembukaan" } else { "Bab $id" },
+            ayah_count: counts[i],
+            revelation_type: "makkiyyah",
+            ayahs,
+        })
+    }
+    surahs
+}
+
+fn has_ref(result: AyahSearchResult, surah_id: u8, ayah_number: u16) -> bool {
+    for m in result.matches.view_of() {
+        if m.surah_id == surah_id && m.ayah_number == ayah_number { return true }
+    }
+    false
+}
+
+fn find_match(result: AyahSearchResult, surah_id: u8, ayah_number: u16) -> Option<AyahMatch> {
+    for m in result.matches.view_of() {
+        if m.surah_id == surah_id && m.ayah_number == ayah_number {
+            let fields: Vec<MatchedField> = Vec.new()
+            for f in m.matched_fields.view_of() {
+                fields.push(MatchedField { field: f.field, text: f.text.clone(), spans: f.spans.clone() })
+            }
+            return Option.Some(AyahMatch { surah_id: m.surah_id, surah_name_en: m.surah_name_en.clone(), surah_name_transliteration: m.surah_name_transliteration.clone(), ayah_number: m.ayah_number, matched_fields: fields })
+        }
+    }
+    Option.None
+}
+
+fn translation_message(text: str) -> str {
+    try { parse_quran_translation(text)?; "ok" } catch { QuranError.UnknownTranslation { text } => "unknown quran translation: $text" }
+}
+
+test "quran translation parsing and field access" {
+    assert parse_quran_translation(" Sahih ")? == QuranTranslation.Sahih
+    assert parse_quran_translation("CLEAR")? == QuranTranslation.Clear
+    assert parse_quran_translation("kemenag")? == QuranTranslation.Kemenag
+    assert translation_message("rowwad") == "unknown quran translation: rowwad"
+    assert quran_translation_name(QuranTranslation.Sahih) == "sahih"
+    let surahs: Vec<Surah> = catalog_surahs()
+    assert surahs.len() == 114u64
+    let s1: Surah = find_surah(surahs, 1u8) ?? Surah { id: 0u8, name_ar: "", name_transliteration: "", name_en: "", name_id: "", ayah_count: 0u16, revelation_type: "", ayahs: Vec.new() }
+    let a1: Ayah = s1.ayahs.get_cloned(0u64) ?? filler_ayah(0u16)
+    assert ayah_translation_text(a1, QuranTranslation.Sahih) == "In the name of Allah, the Most Gracious, the Most Merciful"
+    assert ayah_translation_text(a1, QuranTranslation.Kemenag).starts_with("Dengan nama Allah")
+}
+
+test "quran global ayah numbering boundaries" {
+    let surahs: Vec<Surah> = catalog_surahs()
+    assert global_ayah(surahs, 1u8, 1u16) == Option.Some(1u16)
+    assert global_ayah(surahs, 1u8, 7u16) == Option.Some(7u16)
+    assert global_ayah(surahs, 2u8, 1u16) == Option.Some(8u16)
+    assert global_ayah(surahs, 2u8, 286u16) == Option.Some(293u16)
+    assert global_ayah(surahs, 4u8, 12u16) == Option.Some(505u16)
+    assert global_ayah(surahs, 114u8, 6u16) == Option.Some(6236u16)
+    assert global_ayah(surahs, 114u8, 7u16).is_none()
+    assert global_ayah(surahs, 0u8, 1u16).is_none()
+    assert global_ayah(surahs, 115u8, 1u16).is_none()
+    assert global_ayah(surahs, 1u8, 0u16).is_none()
+    assert find_surah(surahs, 9u8).is_some()
+    assert find_surah(surahs, 200u8).is_none()
+}
+
+test "quran ayah search cases mirror the fixture" {
+    let surahs: Vec<Surah> = catalog_surahs()
+    let worlds: AyahSearchResult = search_ayahs(surahs, "the worlds", Option.None)
+    assert has_ref(worlds, 1u8, 2u16)
+    let upper: AyahSearchResult = search_ayahs(surahs, "THE WORLDS", Option.None)
+    assert upper.total_matches == worlds.total_matches
+    let iyyaka: AyahSearchResult = search_ayahs(surahs, "إياك نعبد", Option.None)
+    assert iyyaka.total_matches == 1u64
+    assert has_ref(iyyaka, 1u8, 5u16)
+    let m5: AyahMatch = find_match(iyyaka, 1u8, 5u16) ?? AyahMatch { surah_id: 0u8, surah_name_en: "", surah_name_transliteration: "", ayah_number: 0u16, matched_fields: Vec.new() }
+    let f0: MatchedField = m5.matched_fields.get_cloned(0u64) ?? MatchedField { field: AyahSearchField.Sahih, text: "", spans: Vec.new() }
+    assert f0.field == AyahSearchField.Arabic
+    assert f0.text == "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ"
+    let hamd: AyahSearchResult = search_ayahs(surahs, "الحمد لله", Option.None)
+    assert has_ref(hamd, 1u8, 2u16)
+    let marah: AyahSearchResult = search_ayahs(surahs, "امرأة", Option.None)
+    assert has_ref(marah, 4u8, 12u16)
+    let shay1: AyahSearchResult = search_ayahs(surahs, shay_query(), Option.None)
+    let shay2: AyahSearchResult = search_ayahs(surahs, "شيء", Option.None)
+    assert shay1.total_matches == shay2.total_matches
+    assert shay1.total_matches > 0u64
+    assert search_ayahs(surahs, "Godبسم", Option.None).total_matches == 0u64
+    assert search_ayahs(surahs, "name nama", Option.None).total_matches == 0u64
+    let merciful: AyahSearchResult = search_ayahs(surahs, "Most Merciful", Option.None)
+    assert has_ref(merciful, 1u8, 1u16)
+    let literal: AyahSearchResult = search_ayahs(surahs, "Allah[1]", Option.None)
+    assert literal.total_matches == 1u64
+    assert has_ref(literal, 1u8, 2u16)
+    assert search_ayahs(surahs, "God.*", Option.None).total_matches == 0u64
+    assert search_ayahs(surahs, "", Option.None).total_matches == 0u64
+    assert search_ayahs(surahs, "a", Option.None).total_matches == 0u64
+}
+
+test "quran ayah search limits clamp to 1 through 50" {
+    let surahs: Vec<Surah> = catalog_surahs()
+    let base: AyahSearchResult = search_ayahs(surahs, "the", Option.None)
+    assert base.total_matches == 2u64
+    assert base.matches.len() == 2u64
+    assert search_ayahs(surahs, "the", Option.Some(0u64)).matches.len() == 1u64
+    assert search_ayahs(surahs, "the", Option.Some(1u64)).matches.len() == 1u64
+    assert search_ayahs(surahs, "the", Option.Some(5u64)).matches.len() == 2u64
+    assert search_ayahs(surahs, "the", Option.Some(50u64)).matches.len() == 2u64
+    assert search_ayahs(surahs, "the", Option.Some(999u64)).matches.len() == 2u64
+    assert search_ayahs(surahs, "the", Option.Some(999u64)).total_matches == 2u64
+    let first: AyahMatch = base.matches.get_cloned(0u64) ?? AyahMatch { surah_id: 0u8, surah_name_en: "", surah_name_transliteration: "", ayah_number: 0u16, matched_fields: Vec.new() }
+    assert first.surah_id == 1u8 && first.ayah_number == 1u16
+}
+
+test "quran ayah search highlight spans point into original text" {
+    let surahs: Vec<Surah> = catalog_surahs()
+    let result: AyahSearchResult = search_ayahs(surahs, "Merciful", Option.None)
+    let m: AyahMatch = find_match(result, 1u8, 1u16) ?? AyahMatch { surah_id: 0u8, surah_name_en: "", surah_name_transliteration: "", ayah_number: 0u16, matched_fields: Vec.new() }
+    let sahih_field: Option<MatchedField> = Option.None
+    for f in m.matched_fields.view_of() {
+        if f.field == AyahSearchField.Sahih {
+            sahih_field = Option.Some(MatchedField { field: f.field, text: f.text.clone(), spans: f.spans.clone() })
+        }
+    }
+    assert sahih_field.is_some()
+    let field: MatchedField = sahih_field ?? MatchedField { field: AyahSearchField.Clear, text: "", spans: Vec.new() }
+    assert field.spans.len() == 1u64
+    let span: Span = field.spans.get_cloned(0u64) ?? Span { start: 0u64, end: 0u64 }
+    assert field.text[span.start..span.end] == "Merciful"
+    let the_result: AyahSearchResult = search_ayahs(surahs, "the", Option.None)
+    let m2: AyahMatch = find_match(the_result, 1u8, 1u16) ?? m
+    let the_spans: u64 = 0u64
+    for f in m2.matched_fields.view_of() {
+        if f.field == AyahSearchField.Sahih {
+            the_spans = f.spans.len()
+        }
+    }
+    assert the_spans == 3u64
+}
+
+test "quran surah search scoring and limits" {
+    let surahs: Vec<Surah> = catalog_surahs()
+    let fatiha: Vec<Surah> = search_surahs(surahs, "fatiha", 10u64)
+    assert fatiha.len() == 1u64
+    let first: Surah = fatiha.get_cloned(0u64) ?? Surah { id: 0u8, name_ar: "", name_transliteration: "", name_en: "", name_id: "", ayah_count: 0u16, revelation_type: "", ayahs: Vec.new() }
+    assert first.id == 1u8
+    let by_id: Vec<Surah> = search_surahs(surahs, "1", 10u64)
+    assert by_id.len() >= 2u64
+    let first_id: Surah = by_id.get_cloned(0u64) ?? first
+    assert first_id.id == 10u8
+    assert search_surahs(surahs, "", 10u64).len() == 0u64
+    assert search_surahs(surahs, "fatiha", 0u64).len() == 0u64
+    assert glob_normalize_case() == "x"
+}
+
+fn shay_query() -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    push_codepoint(mut b, 1588u64)
+    push_codepoint(mut b, 1609u64)
+    push_codepoint(mut b, 1569u64)
+    b.to_str() ?? ""
+}
+
+fn glob_normalize_case() -> str {
+    let folded: str = normalize_text("إِيَّاكَ")
+    if folded.contains("اياك") { "x" } else { "y" }
+}

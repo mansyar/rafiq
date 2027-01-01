@@ -1,0 +1,200 @@
+/// Tests for deterministic daily rotation and Hijri observance overrides.
+/// Expectations mirror blood/testdata/daily.json, the bundled events
+/// assets, and crates/rafiq-core/src/daily/mod.rs +
+/// hijri_events/mod.rs.
+namespace rafiq.domain
+
+fn d(year: i32, month: u8, day: u8) -> CivilDate {
+    CivilDate { year, month, day }
+}
+
+fn sample_surahs_daily() -> Vec<Surah> {
+    let surahs: Vec<Surah> = Vec.new()
+    let ayahs1: Vec<Ayah> = Vec.new()
+    for n in 1u64..8u64 {
+        ayahs1.push(Ayah { number: n.to_u16(), arabic: "آية $n", sahih: "SOL $n", clear: "CLEAR $n", kemenag: "KEM $n" })
+    }
+    surahs.push(Surah { id: 1u8, name_ar: "الفاتحة", name_transliteration: "Al-Fatiha", name_en: "The Opener", name_id: "Pembukaan", ayah_count: 7u16, revelation_type: "makkiyyah", ayahs: ayahs1 })
+    let ayahs9: Vec<Ayah> = Vec.new()
+    for n in 1u64..37u64 {
+        ayahs9.push(Ayah { number: n.to_u16(), arabic: "آية $n", sahih: "SOL $n", clear: "CLEAR $n", kemenag: "KEM $n" })
+    }
+    surahs.push(Surah { id: 9u8, name_ar: "التوبة", name_transliteration: "At-Tawba", name_en: "The Repentance", name_id: "Pengampunan", ayah_count: 129u16, revelation_type: "madani", ayahs: ayahs9 })
+    surahs.push(Surah { id: 2u8, name_ar: "البقرة", name_transliteration: "Al-Baqarah", name_en: "The Cow", name_id: "Sapi Betina", ayah_count: 286u16, revelation_type: "madani", ayahs: Vec.new() })
+    surahs
+}
+
+fn ayah_catalog365() -> Vec<AyahRef> {
+    let catalog: Vec<AyahRef> = Vec.new()
+    for i in 0u64..365u64 {
+        catalog.push(AyahRef { id: "a-$i", surah_id: 1u8, ayah_number: (i % 7u64 + 1u64).to_u16() })
+    }
+    catalog
+}
+
+fn hadith_catalog40() -> Vec<Hadith> {
+    let catalog: Vec<Hadith> = Vec.new()
+    for i in 0u64..40u64 {
+        catalog.push(Hadith { id: "h-$i", arabic: "حديث $i", en: "hadith en $i", id_translation: "hadith id $i", source: "source $i" })
+    }
+    catalog
+}
+
+fn sample_event_contents() -> Vec<EventContentDef> {
+    let contents: Vec<EventContentDef> = Vec.new()
+    contents.push(EventContentDef { event_id: "islamic_new_year", ayah: AyahRef { id: "ev-1", surah_id: 9u8, ayah_number: 36u16 }, hadith: Hadith { id: "eh-1", arabic: "x", en: "new year hadith", id_translation: "x", source: "s" } })
+    contents.push(EventContentDef { event_id: "ashura", ayah: AyahRef { id: "ev-2", surah_id: 1u8, ayah_number: 1u16 }, hadith: Hadith { id: "eh-2", arabic: "x", en: "ashura hadith", id_translation: "x", source: "s" } })
+    contents.push(EventContentDef { event_id: "mawlid_an_nabi", ayah: AyahRef { id: "ev-3", surah_id: 1u8, ayah_number: 2u16 }, hadith: Hadith { id: "eh-3", arabic: "x", en: "mawlid hadith", id_translation: "x", source: "s" } })
+    contents.push(EventContentDef { event_id: "ramadan_begins", ayah: AyahRef { id: "ev-4", surah_id: 1u8, ayah_number: 3u16 }, hadith: Hadith { id: "eh-4", arabic: "x", en: "ramadan hadith", id_translation: "x", source: "s" } })
+    contents.push(EventContentDef { event_id: "laylat_al_qadr", ayah: AyahRef { id: "ev-5", surah_id: 1u8, ayah_number: 4u16 }, hadith: Hadith { id: "eh-5", arabic: "x", en: "qadr hadith", id_translation: "x", source: "s" } })
+    contents.push(EventContentDef { event_id: "eid_al_fitr", ayah: AyahRef { id: "ev-6", surah_id: 1u8, ayah_number: 5u16 }, hadith: Hadith { id: "eh-6", arabic: "x", en: "fitr hadith", id_translation: "x", source: "s" } })
+    contents.push(EventContentDef { event_id: "arafah", ayah: AyahRef { id: "ev-7", surah_id: 1u8, ayah_number: 6u16 }, hadith: Hadith { id: "eh-7", arabic: "x", en: "arafah hadith", id_translation: "x", source: "s" } })
+    contents.push(EventContentDef { event_id: "eid_al_adha", ayah: AyahRef { id: "ev-8", surah_id: 1u8, ayah_number: 7u16 }, hadith: Hadith { id: "eh-8", arabic: "x", en: "adha hadith", id_translation: "x", source: "s" } })
+    contents
+}
+
+fn ayah_ref_message(surahs: Vec<Surah>, entry: AyahRef) -> str {
+    try { resolve_ayah_ref(surahs, entry, QuranTranslation.Sahih)?; "ok" } catch { DailyError.CuratedSurahNotFound { id, surah_id } => "invalid curated ayah: surah $surah_id not found for $id", DailyError.CuratedAyahNotFound { id, surah_id, ayah_number } => "invalid curated ayah: $surah_id:$ayah_number not found in surah $surah_id", _ => "other" }
+}
+
+test "daily rotation indices mirror the fixture" {
+    assert ayah_index_for_date(d(2026, 1, 1), 365u64) == 0u64
+    assert hadith_index_for_date(d(2026, 1, 1), 40u64) == 0u64
+    assert days_since_epoch(d(2025, 12, 31)) == -1i64
+    assert ayah_index_for_date(d(2025, 12, 31), 365u64) == 364u64
+    assert hadith_index_for_date(d(2025, 12, 31), 40u64) == 39u64
+    assert ayah_index_for_date(d(2026, 1, 2), 365u64) == 1u64
+    assert hadith_index_for_date(d(2026, 1, 2), 40u64) == 1u64
+    assert ayah_index_for_date(d(2027, 1, 1), 365u64) == 0u64
+    assert hadith_index_for_date(d(2026, 2, 10), 40u64) == 0u64
+    let leap1: u64 = rotation_index(days_since_epoch(d(2028, 2, 28)), 365u64)
+    let leap2: u64 = rotation_index(days_since_epoch(d(2028, 2, 29)), 365u64)
+    let leap3: u64 = rotation_index(days_since_epoch(d(2028, 3, 1)), 365u64)
+    assert leap2 == leap1 + 1u64
+    assert leap3 == leap2 + 1u64
+    assert rotation_index(-1i64, 0u64) == 0u64
+    assert rotation_index(7i64, 5u64) == 2u64
+}
+
+test "daily rotation covers each catalog exactly once per cycle" {
+    let ayahs: Vec<AyahRef> = ayah_catalog365()
+    let hadiths: Vec<Hadith> = hadith_catalog40()
+    let seen_ayahs: Vec<str> = Vec.new()
+    let seen_hadiths: Vec<str> = Vec.new()
+    let epoch: CivilDate = daily_epoch()
+    for offset in 0i64..365i64 {
+        let date: CivilDate = date_add_days(epoch, offset)
+        let idx: u64 = ayah_index_for_date(date, ayahs.len())
+        let entry: AyahRef = ayahs.get_cloned(idx) ?? AyahRef { id: "none", surah_id: 0u8, ayah_number: 0u16 }
+        assert !seen_ayahs.contains(entry.id.clone())
+        seen_ayahs.push(entry.id.clone())
+    }
+    assert seen_ayahs.len() == 365u64
+    for offset in 0i64..40i64 {
+        let date: CivilDate = date_add_days(epoch, offset)
+        let idx: u64 = hadith_index_for_date(date, hadiths.len())
+        let entry: Hadith = hadiths.get_cloned(idx) ?? Hadith { id: "none", arabic: "", en: "", id_translation: "", source: "" }
+        assert !seen_hadiths.contains(entry.id.clone())
+        seen_hadiths.push(entry.id.clone())
+    }
+    assert seen_hadiths.len() == 40u64
+}
+
+test "daily content resolves ayah text and translations" {
+    let surahs: Vec<Surah> = sample_surahs_daily()
+    let content: DailyContent = daily_content(surahs, ayah_catalog365(), hadith_catalog40(), d(2026, 1, 1), QuranTranslation.Sahih)?
+    assert content.date == "2026-01-01"
+    assert content.ayah.id == "a-0"
+    assert content.ayah.surah_id == 1u8 && content.ayah.ayah_number == 1u16
+    assert content.ayah.arabic.len() > 0u64
+    assert content.ayah.translation == "SOL 1"
+    assert content.ayah.surah_name_en == "The Opener"
+    assert content.hadith.id == "h-0"
+    assert content.event.is_none()
+    let clear: DailyContent = daily_content(surahs, ayah_catalog365(), hadith_catalog40(), d(2026, 1, 1), QuranTranslation.Clear)?
+    assert clear.ayah.translation == "CLEAR 1"
+    let rollover: DailyContent = daily_content(surahs, ayah_catalog365(), hadith_catalog40(), d(2027, 1, 1), QuranTranslation.Sahih)?
+    assert rollover.ayah.id == content.ayah.id
+}
+
+test "daily resolution errors mirror the baseline messages" {
+    let surahs: Vec<Surah> = sample_surahs_daily()
+    assert ayah_ref_message(surahs, AyahRef { id: "bad-1", surah_id: 99u8, ayah_number: 1u16 }) == "invalid curated ayah: surah 99 not found for bad-1"
+    assert ayah_ref_message(surahs, AyahRef { id: "bad-2", surah_id: 1u8, ayah_number: 8u16 }) == "invalid curated ayah: 1:8 not found in surah 1"
+    let empty_msg: str = try { daily_ayah_for_date(surahs, Vec.new(), d(2026, 1, 1), QuranTranslation.Sahih)?; "ok" } catch { DailyError.NoCuratedAyah { index } => "no curated ayah at index $index", _ => "other" }
+    assert empty_msg == "no curated ayah at index 0"
+    let hadith_msg: str = try { daily_hadith_for_date(Vec.new(), d(2026, 1, 1))?; "ok" } catch { DailyError.NoCuratedHadith => "no curated hadith available", _ => "other" }
+    assert hadith_msg == "no curated hadith available"
+}
+
+test "hijri events defaults checks and date lookup" {
+    let events: Vec<HijriEventDef> = default_hijri_events()
+    assert events.len() == 8u64
+    let estimated_count: u64 = 0u64
+    let estimated_id: str = ""
+    for def in events.view_of() {
+        if def.estimated {
+            estimated_count = estimated_count + 1u64
+            estimated_id = def.id.clone()
+        }
+    }
+    assert estimated_count == 1u64
+    assert estimated_id == "laylat_al_qadr"
+    let new_year: HijriEventDef = event_def_for_date(events, d(2026, 6, 16)) ?? HijriEventDef { id: "", hijri_month: 0u8, hijri_day: 0u8, estimated: false }
+    assert new_year.id == "islamic_new_year"
+    assert !new_year.estimated
+    let adha: HijriEventDef = event_def_for_date(events, d(2026, 5, 27)) ?? new_year
+    assert adha.id == "eid_al_adha"
+    assert event_def_for_date(events, d(2026, 6, 17)).is_none()
+}
+
+test "hijri upcoming events are chronological deduped and bounded" {
+    let events: Vec<HijriEventDef> = default_hijri_events()
+    let today: CivilDate = d(2026, 6, 16)
+    assert upcoming_events(events, today, 0u64).len() == 0u64
+    let next3: Vec<UpcomingEvent> = upcoming_events(events, today, 3u64)
+    assert next3.len() == 3u64
+    let first: UpcomingEvent = next3.get_cloned(0u64) ?? UpcomingEvent { id: "", hijri_year: 0i32, gregorian_date: today, is_today: false, estimated: false }
+    assert first.id == "islamic_new_year"
+    assert first.is_today
+    assert first.hijri_year == 1448i32
+    assert first.gregorian_date == today
+    let ashura_g: GregorianDate = hijri_to_gregorian(1448, 1, 10)?
+    let second: UpcomingEvent = next3.get_cloned(1u64) ?? first
+    assert second.id == "ashura"
+    assert second.gregorian_date.year == ashura_g.year && second.gregorian_date.month == ashura_g.month && second.gregorian_date.day == ashura_g.day
+    let mawlid_g: GregorianDate = hijri_to_gregorian(1448, 3, 12)?
+    let third: UpcomingEvent = next3.get_cloned(2u64) ?? first
+    assert third.id == "mawlid_an_nabi"
+    assert third.gregorian_date.month == mawlid_g.month && third.gregorian_date.day == mawlid_g.day
+    let all: Vec<UpcomingEvent> = upcoming_events(events, today, 20u64)
+    assert all.len() == 8u64
+    let seen: Vec<str> = Vec.new()
+    for entry in all.view_of() {
+        assert !seen.contains(entry.id.clone())
+        seen.push(entry.id.clone())
+    }
+}
+
+test "daily content attaches observance override on event days only" {
+    let surahs: Vec<Surah> = sample_surahs_daily()
+    let events: Vec<HijriEventDef> = default_hijri_events()
+    let contents: Vec<EventContentDef> = sample_event_contents()
+    let on_event: DailyContent = daily_content_for_date(surahs, ayah_catalog365(), hadith_catalog40(), events, contents, d(2026, 6, 16), QuranTranslation.Sahih)?
+    assert on_event.event.is_some()
+    let plain: DailyContent = daily_content(surahs, ayah_catalog365(), hadith_catalog40(), d(2026, 6, 16), QuranTranslation.Sahih)?
+    assert on_event.ayah.id == plain.ayah.id
+    assert on_event.hadith.id == plain.hadith.id
+    let ev: DailyEventContent = match on_event.event {
+        .Some(content) => content,
+        .None => DailyEventContent { event_id: "", ayah: plain.ayah, hadith: plain.hadith },
+    }
+    assert ev.event_id == "islamic_new_year"
+    assert ev.ayah.surah_id == 9u8 && ev.ayah.ayah_number == 36u16
+    assert ev.ayah.translation == "SOL 36"
+    assert ev.hadith.id == "eh-1"
+    let off_event: DailyContent = daily_content_for_date(surahs, ayah_catalog365(), hadith_catalog40(), events, contents, d(2026, 6, 17), QuranTranslation.Sahih)?
+    assert off_event.event.is_none()
+    let missing_msg: str = try { daily_content_for_date(surahs, ayah_catalog365(), hadith_catalog40(), events, Vec.new(), d(2026, 6, 16), QuranTranslation.Sahih)?; "ok" } catch { DailyError.NoEventContent { event_id } => "no override content defined for event '$event_id'", _ => "other" }
+    assert missing_msg == "no override content defined for event 'islamic_new_year'"
+}

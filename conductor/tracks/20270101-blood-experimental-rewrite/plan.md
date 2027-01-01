@@ -14,23 +14,27 @@
 - **Covers:** FR-3, FR-20, NFR-1, NFR-4, NFR-5, NFR-7, AC-3, AC-10, AC-13
 - **Touches:** `blood/package.blood`, `blood/package.lock`, `blood/main.blood`, `blood/assets/**`, `blood/testdata/**`, `blood/.gitignore`, `blood/README.md`
 - **Verification:** `cd blood && blood check && blood lint && blood test && blood build rafiq.main -o build/rafiq.exe`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P1.T1: Scaffold Blood package and lock first-party dependencies** - covers: NFR-1, FR-20, AC-10
-  - [ ] **P1.T1.1:** Create `blood/package.blood` (package `rafiq`, entry `main`) with only Blood std and first-party `anomalyco/blood` dependencies needed by the track (`ui`, `ui.app`, `ui.desktop`, `sql`, `sql.sqlite`, `bsqlite`, `time`, `http`, `http.tls`, `image`, `svg`, `audio`, `motion`, `json`, `zip`, etc. as required), plus the minimal `main.blood` entry and `blood/.gitignore` for `build/`.
-  - [ ] **P1.T1.2:** Run `blood pkg add`/`blood pkg lock`/`blood pkg fetch` to pin official packages; record the exact resolved dependency list and confirm via `blood pkg why` that no third-party source exists.
-  - [ ] **P1.T1.3:** Verify the toolchain (installed Blood 0.0.26) can fetch/check/build the package; document any API/toolchain gotchas found (e.g., package manifest caps, FFI grants) in `blood/README.md`.
-- [ ] **P1.T2: Import reused content, icons, and attribution** - covers: FR-3, NFR-7
-  - [ ] **P1.T2.1:** Copy `src-tauri/assets/quran/quran.json`, `cities.json`, `daily/ayahs.json`, `daily/hadiths.json`, `hijri-events/content.json`, `hijri-events/events.json` into `blood/assets/` (keeping directory structure) and copy existing attribution files.
-  - [ ] **P1.T2.2:** Copy existing brand/tray icon assets needed by the UI/tray host from `src-tauri/icons/` into `blood/assets/icons/`.
-  - [ ] **P1.T2.3:** Add `blood/assets/ATTRIBUTION.md` (and Quran attribution) documenting provenance and licensing of all reused content; add `blood/README.md` explaining the experimental `blood/` tree.
-- [ ] **P1.T3: Establish parity fixtures in `blood/testdata/`** - covers: FR-1, AC-2, AC-3, AC-4, NFR-4
-  - [ ] **P1.T3.1:** Capture prayer-time fixture vectors (7 methods, high-latitude rules, city/manual coordinates, timezone override/DST) matching existing Rust test expectations into `blood/testdata/prayer.json`.
-  - [ ] **P1.T3.2:** Capture Hijri anchor/round-trip vectors, daily-content selection vectors, Quran counts/search expectations, log/analytics expectations, and backup checksum examples into `blood/testdata/*.json`.
-  - [ ] **P1.T3.3:** Add a small Blood test that loads and sanity-checks each fixture file (parseable, expected keys/counts) so fixture corruption fails early.
-- [ ] **P1.T4: Add package documentation and gate notes** - covers: NFR-4
-  - [ ] **P1.T4.1:** Document build/run/test commands, package layout, and the zero-external-dependency policy in `blood/README.md` (to be expanded in later phases).
-  - [ ] **P1.T4.2:** Ensure `blood check`, `blood lint`, `blood test`, and `blood build rafiq.main -o build/rafiq.exe` all pass on the minimal entry.
+**Result:** verified
+**Checkpoint:** 02c34a5
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-1.md
+
+- [x] **P1.T1: Scaffold Blood package and lock first-party dependencies** - covers: NFR-1, FR-20, AC-10
+  - [x] **P1.T1.1:** Create `blood/package.blood` (package `rafiq`, entry `main`) with only Blood std and first-party `anomalyco/blood` dependencies needed by the track (`ui`, `ui.app`, `ui.desktop`, `sql`, `sql.sqlite`, `bsqlite`, `time`, `http`, `http.tls`, `image`, `svg`, `audio`, `motion`, `json`, `zip`, etc. as required), plus the minimal `main.blood` entry and `blood/.gitignore` for `build/`.
+  - [x] **P1.T1.2:** Run `blood pkg add`/`blood pkg lock`/`blood pkg fetch` to pin official packages; record the exact resolved dependency list and confirm via `blood pkg why` that no third-party source exists.
+  - [x] **P1.T1.3:** Verify the toolchain (installed Blood 0.0.26) can fetch/check/build the package; document any API/toolchain gotchas found (e.g., package manifest caps, FFI grants) in `blood/README.md`.
+- [x] **P1.T2: Import reused content, icons, and attribution** - covers: FR-3, NFR-7
+  - [x] **P1.T2.1:** Copy `src-tauri/assets/quran/quran.json`, `cities.json`, `daily/ayahs.json`, `daily/hadiths.json`, `hijri-events/content.json`, `hijri-events/events.json` into `blood/assets/` (keeping directory structure) and copy existing attribution files.
+  - [x] **P1.T2.2:** Copy existing brand/tray icon assets needed by the UI/tray host from `src-tauri/icons/` into `blood/assets/icons/`.
+  - [x] **P1.T2.3:** Add `blood/assets/ATTRIBUTION.md` (and Quran attribution) documenting provenance and licensing of all reused content; add `blood/README.md` explaining the experimental `blood/` tree.
+- [x] **P1.T3: Establish parity fixtures in `blood/testdata/`** - covers: FR-1, AC-2, AC-3, AC-4, NFR-4
+  - [x] **P1.T3.1:** Capture prayer-time fixture vectors (7 methods, high-latitude rules, city/manual coordinates, timezone override/DST) matching existing Rust test expectations into `blood/testdata/prayer.json`.
+  - [x] **P1.T3.2:** Capture Hijri anchor/round-trip vectors, daily-content selection vectors, Quran counts/search expectations, log/analytics expectations, and backup checksum examples into `blood/testdata/*.json`.
+  - [x] **P1.T3.3:** Add a small Blood test that loads and sanity-checks each fixture file (parseable, expected keys/counts) so fixture corruption fails early.
+- [x] **P1.T4: Add package documentation and gate notes** - covers: NFR-4
+  - [x] **P1.T4.1:** Document build/run/test commands, package layout, and the zero-external-dependency policy in `blood/README.md` (to be expanded in later phases).
+  - [x] **P1.T4.2:** Ensure `blood check`, `blood lint`, `blood test`, and `blood build rafiq.main -o build/rafiq.exe` all pass on the minimal entry.
 
 ## Phase 2: Pure-Blood Domain Core
 

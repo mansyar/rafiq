@@ -69,6 +69,7 @@ pub fn catalog() -> rafiq.ui.i18n.Catalog {
         today_error_title: "Tidak dapat memuat jadwal salat",
         today_retry: "Coba lagi",
         today_adhan_failed_title: "Adzan tidak dapat diputar",
+        today_adhan_unavailable: "Audio azan tidak tersedia",
         today_not_set: "Belum diatur",
         today_location: "Lokasi",
         today_method: "Metode perhitungan",
@@ -213,6 +214,9 @@ pub fn catalog() -> rafiq.ui.i18n.Catalog {
         backup_restore_failed: "Pemulihan gagal; data Anda tidak berubah.",
         backup_restore_confirmed: "Pemulihan dikonfirmasi. Menunggu host menerapkannya.",
         backup_invalid: "Teks ini bukan cadangan yang valid.",
+        backup_export_failed: "Ekspor cadangan gagal.",
+        backup_checksum_failed: "Verifikasi checksum cadangan gagal setelah penulisan.",
+        backup_unverified: "Cadangan tertulis tetapi tidak dapat diverifikasi.",
         cache_title: "Cache tilawah",
         cache_summary: "Audio yang diunduh",
         cache_empty: "Belum ada audio yang di-cache.",
@@ -238,5 +242,6 @@ pub fn catalog() -> rafiq.ui.i18n.Catalog {
         settings_update_available: "Pembaruan tersedia",
         settings_update_uptodate: "Anda menggunakan versi terbaru",
         settings_update_download: "Unduh pembaruan",
+        settings_update_apply_failed: "Pembaruan sebelumnya tidak dapat diterapkan dan masih menunggu; pemeriksaan pembaruan baru akan mencobanya lagi.",
     }
 }

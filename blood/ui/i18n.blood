@@ -102,6 +102,7 @@ pub struct Catalog {
     pub today_error_title: str,
     pub today_retry: str,
     pub today_adhan_failed_title: str,
+    pub today_adhan_unavailable: str,
     pub today_not_set: str,
     pub today_location: str,
     pub today_method: str,
@@ -246,6 +247,9 @@ pub struct Catalog {
     pub backup_restore_failed: str,
     pub backup_restore_confirmed: str,
     pub backup_invalid: str,
+    pub backup_export_failed: str,
+    pub backup_checksum_failed: str,
+    pub backup_unverified: str,
     pub cache_title: str,
     pub cache_summary: str,
     pub cache_empty: str,
@@ -271,6 +275,7 @@ pub struct Catalog {
     pub settings_update_available: str,
     pub settings_update_uptodate: str,
     pub settings_update_download: str,
+    pub settings_update_apply_failed: str,
 }
 
 pub fn catalog_for(locale: Locale) -> Catalog {
@@ -348,6 +353,7 @@ pub fn catalog_keys() -> Vec<str> {
         "today_error_title",
         "today_retry",
         "today_adhan_failed_title",
+        "today_adhan_unavailable",
         "today_not_set",
         "today_location",
         "today_method",
@@ -492,6 +498,9 @@ pub fn catalog_keys() -> Vec<str> {
         "backup_restore_failed",
         "backup_restore_confirmed",
         "backup_invalid",
+        "backup_export_failed",
+        "backup_checksum_failed",
+        "backup_unverified",
         "cache_title",
         "cache_summary",
         "cache_empty",
@@ -517,6 +526,7 @@ pub fn catalog_keys() -> Vec<str> {
         "settings_update_available",
         "settings_update_uptodate",
         "settings_update_download",
+        "settings_update_apply_failed",
     ] {
         out.push(key.clone())
     }
@@ -589,6 +599,7 @@ pub fn catalog_entries(c: Catalog) -> Vec<(str, str)> {
     out.push(("today_error_title", c.today_error_title.clone()))
     out.push(("today_retry", c.today_retry.clone()))
     out.push(("today_adhan_failed_title", c.today_adhan_failed_title.clone()))
+    out.push(("today_adhan_unavailable", c.today_adhan_unavailable.clone()))
     out.push(("today_not_set", c.today_not_set.clone()))
     out.push(("today_location", c.today_location.clone()))
     out.push(("today_method", c.today_method.clone()))
@@ -733,6 +744,9 @@ pub fn catalog_entries(c: Catalog) -> Vec<(str, str)> {
     out.push(("backup_restore_failed", c.backup_restore_failed.clone()))
     out.push(("backup_restore_confirmed", c.backup_restore_confirmed.clone()))
     out.push(("backup_invalid", c.backup_invalid.clone()))
+    out.push(("backup_export_failed", c.backup_export_failed.clone()))
+    out.push(("backup_checksum_failed", c.backup_checksum_failed.clone()))
+    out.push(("backup_unverified", c.backup_unverified.clone()))
     out.push(("cache_title", c.cache_title.clone()))
     out.push(("cache_summary", c.cache_summary.clone()))
     out.push(("cache_empty", c.cache_empty.clone()))
@@ -758,6 +772,7 @@ pub fn catalog_entries(c: Catalog) -> Vec<(str, str)> {
     out.push(("settings_update_available", c.settings_update_available.clone()))
     out.push(("settings_update_uptodate", c.settings_update_uptodate.clone()))
     out.push(("settings_update_download", c.settings_update_download.clone()))
+    out.push(("settings_update_apply_failed", c.settings_update_apply_failed.clone()))
     out
 }
 
@@ -837,6 +852,7 @@ pub fn lookup(locale: Locale, key: str) -> str {
         "today_error_title" => c.today_error_title.clone(),
         "today_retry" => c.today_retry.clone(),
         "today_adhan_failed_title" => c.today_adhan_failed_title.clone(),
+        "today_adhan_unavailable" => c.today_adhan_unavailable.clone(),
         "today_not_set" => c.today_not_set.clone(),
         "today_location" => c.today_location.clone(),
         "today_method" => c.today_method.clone(),
@@ -981,6 +997,9 @@ pub fn lookup(locale: Locale, key: str) -> str {
         "backup_restore_failed" => c.backup_restore_failed.clone(),
         "backup_restore_confirmed" => c.backup_restore_confirmed.clone(),
         "backup_invalid" => c.backup_invalid.clone(),
+        "backup_export_failed" => c.backup_export_failed.clone(),
+        "backup_checksum_failed" => c.backup_checksum_failed.clone(),
+        "backup_unverified" => c.backup_unverified.clone(),
         "cache_title" => c.cache_title.clone(),
         "cache_summary" => c.cache_summary.clone(),
         "cache_empty" => c.cache_empty.clone(),
@@ -1006,6 +1025,7 @@ pub fn lookup(locale: Locale, key: str) -> str {
         "settings_update_available" => c.settings_update_available.clone(),
         "settings_update_uptodate" => c.settings_update_uptodate.clone(),
         "settings_update_download" => c.settings_update_download.clone(),
+        "settings_update_apply_failed" => c.settings_update_apply_failed.clone(),
         _ => key.clone(),
     }
 }

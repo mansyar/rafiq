@@ -68,6 +68,7 @@ pub fn catalog() -> rafiq.ui.i18n.Catalog {
         today_error_title: "Could not load prayer times",
         today_retry: "Retry",
         today_adhan_failed_title: "Adhan could not be played",
+        today_adhan_unavailable: "Adhan audio unavailable",
         today_not_set: "Not set yet",
         today_location: "Location",
         today_method: "Calculation method",
@@ -212,6 +213,9 @@ pub fn catalog() -> rafiq.ui.i18n.Catalog {
         backup_restore_failed: "Restore failed; your data was not changed.",
         backup_restore_confirmed: "Restore confirmed. Waiting for the host to apply it.",
         backup_invalid: "This text is not a valid backup.",
+        backup_export_failed: "Backup export failed.",
+        backup_checksum_failed: "Backup checksum verification failed after write.",
+        backup_unverified: "Backup written but could not be verified.",
         cache_title: "Recitation cache",
         cache_summary: "Downloaded audio",
         cache_empty: "No downloaded audio cached.",
@@ -237,5 +241,6 @@ pub fn catalog() -> rafiq.ui.i18n.Catalog {
         settings_update_available: "An update is available",
         settings_update_uptodate: "You are using the latest version",
         settings_update_download: "Download update",
+        settings_update_apply_failed: "A previous update could not be applied and is still pending; checking for updates again will retry it.",
     }
 }

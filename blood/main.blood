@@ -50,6 +50,23 @@ struct WrapState {
     adhan_ok: bool,
     tz_zone_applied: str,
     tz_applied_bucket: i64,
+    // R2.T4/N4: known zones precomputed once at construction, plus
+    // the cheap scalar cache key for the timezone-offset guard so
+    // the per-message hot path never clones AppState/cities or
+    // rescans the city list.
+    known_zones: Vec<str>,
+    tz_cache_valid: bool,
+    tz_cache_mode: rafiq.domain.TzPrefMode,
+    tz_cache_pref_zone: str,
+    tz_cache_loc_set: bool,
+    tz_cache_lat: f64,
+    tz_cache_lng: f64,
+    tz_cache_zones_len: u64,
+    // R2.T3/N3: heartbeat generation. Only the scheduled
+    // InternalHeartbeat carrying the current generation ticks and
+    // reschedules; stale generations are dropped, so exactly one
+    // heartbeat chain exists at any time.
+    heartbeat_seq: u64,
 }
 
 pub fn greet() -> str {
@@ -170,8 +187,7 @@ fn location_zone_of(app: rafiq.ui.shell.AppState) -> str {
 /// bundled TZif data first (DST-correct via `time.load_from_dir`
 /// against `assets/tzdata`), then the deterministic no-DST fallback
 /// table for fixed zones, then the OS local offset.
-fn effective_offset_secs(w: WrapState, now_secs: i64) -> i64 needs { std.sys.Fs, std.sys.Clock } {
-    let zone: str = rafiq.domain.effective_zone(w.app.settings.clone(), location_zone_of(w.app.clone()), rafiq.ui.settings.known_zones(w.app.cities.clone()))
+fn effective_offset_secs(w: WrapState, zone: str, now_secs: i64) -> i64 needs { std.sys.Fs, std.sys.Clock } {
     let os_offset: i64 = local_offset_secs(w.app.utc_offset_secs)
     if zone.is_empty() {
         return os_offset
@@ -212,12 +228,40 @@ fn offset_refresh_due(zone: str, applied_zone: str, bucket: i64, applied_bucket:
 /// messages, and on every heartbeat tick. `tz_zone_applied` +
 /// `tz_applied_bucket` record the last applied (zone, bucket) key.
 fn apply_effective_offset(mut w: WrapState, now_secs: i64) needs { std.sys.Fs, std.sys.Clock } {
-    let zone: str = rafiq.domain.effective_zone(w.app.settings.clone(), location_zone_of(w.app.clone()), rafiq.ui.settings.known_zones(w.app.cities.clone()))
     let bucket: i64 = offset_bucket(now_secs)
-    if !offset_refresh_due(zone.clone(), w.tz_zone_applied.clone(), bucket, w.tz_applied_bucket) {
+    // R2.T4/N4 hot-path guard: compare only cheap scalars (hour
+    // bucket, timezone-preference mode/zone, location presence and
+    // coordinates, known-zone count) against the last applied key.
+    // A fresh guard returns without cloning AppState/cities or
+    // rescanning known zones on every message.
+    let mode_matches: bool = match w.app.settings.timezone.mode {
+        rafiq.domain.TzPrefMode.Location => match w.tz_cache_mode {
+            rafiq.domain.TzPrefMode.Location => true,
+            _ => false,
+        },
+        rafiq.domain.TzPrefMode.Fixed => match w.tz_cache_mode {
+            rafiq.domain.TzPrefMode.Fixed => true,
+            _ => false,
+        },
+    }
+    if w.tz_cache_valid && bucket == w.tz_applied_bucket && mode_matches && w.tz_cache_pref_zone == w.app.settings.timezone.zone && w.tz_cache_loc_set == w.app.loc_set && w.tz_cache_lat == w.app.loc_lat && w.tz_cache_lng == w.app.loc_lng && w.tz_cache_zones_len == w.known_zones.len() {
         return
     }
-    let next_offset: i64 = effective_offset_secs(w.clone(), now_secs)
+    // Slow path (zone inputs or hour bucket changed): resolve the
+    // effective zone once from the precomputed known-zone list.
+    let zone: str = rafiq.domain.effective_zone(w.app.settings.clone(), location_zone_of(w.app.clone()), w.known_zones.clone())
+    let due: bool = offset_refresh_due(zone.clone(), w.tz_zone_applied.clone(), bucket, w.tz_applied_bucket)
+    w.tz_cache_valid = true
+    w.tz_cache_mode = w.app.settings.timezone.mode
+    w.tz_cache_pref_zone = w.app.settings.timezone.zone.clone()
+    w.tz_cache_loc_set = w.app.loc_set
+    w.tz_cache_lat = w.app.loc_lat
+    w.tz_cache_lng = w.app.loc_lng
+    w.tz_cache_zones_len = w.known_zones.len()
+    if !due {
+        return
+    }
+    let next_offset: i64 = effective_offset_secs(w.clone(), zone.clone(), now_secs)
     w.tz_zone_applied = zone.clone()
     w.tz_applied_bucket = bucket
     if next_offset != w.app.utc_offset_secs {
@@ -570,8 +614,26 @@ fn tick(mut w: WrapState, mut cmds: ui.Cmds<rafiq.ui.shell.Msg>) needs { rafiq.p
                 if !rafiq.recitation.snapshot_is_playing(snap) {
                     let advance_error: str = advance_playback(mut w)
                     if advance_error.is_empty() {
-                        let ayah: u64 = ayah_for_global(w.playback.global_ayah, w.playback.surah_id)
-                        rafiq.ui.shell.apply_msg(mut w.app, rafiq.ui.shell.Msg.RecitationAdvance { surah: w.playback.surah_id.to_u64(), ayah }, mut cmds)
+                        // R2.T2/N2: only a still-active playback
+                        // (Playing, or Paused parked on the next
+                        // ayah awaiting its play) may dispatch
+                        // RecitationAdvance. A natural end lands in
+                        // Stopped with no next ayah: dispatching an
+                        // advance for the last ayah would re-enter
+                        // the active state in the shell, so stop the
+                        // reader recitation instead and leave it on
+                        // the final ayah it finished.
+                        let still_active: bool = match w.playback.status {
+                            rafiq.recitation.PlaybackStatus.Playing => true,
+                            rafiq.recitation.PlaybackStatus.Paused => true,
+                            _ => false,
+                        }
+                        if still_active && w.playback.global_ayah != 0u32 {
+                            let ayah: u64 = ayah_for_global(w.playback.global_ayah, w.playback.surah_id)
+                            rafiq.ui.shell.apply_msg(mut w.app, rafiq.ui.shell.Msg.RecitationAdvance { surah: w.playback.surah_id.to_u64(), ayah }, mut cmds)
+                        } else {
+                            rafiq.ui.shell.apply_msg(mut w.app, rafiq.ui.shell.Msg.ReaderStopRecitation, mut cmds)
+                        }
                     } else {
                         stop_playback_quiet(mut w)
                         rafiq.ui.shell.apply_msg(mut w.app, rafiq.ui.shell.Msg.ReaderStopRecitation, mut cmds)
@@ -593,7 +655,10 @@ fn tick(mut w: WrapState, mut cmds: ui.Cmds<rafiq.ui.shell.Msg>) needs { rafiq.p
                 let source: str = adhan_source(w.content_base.clone())
                 if !w.adhan_ok {
                     // R1.T4: never swallow a missing bundled asset.
-                    w.app.adhan_error = "adhan audio unavailable: $source"
+                    // R2.T9/N9: the headline is localized through
+                    // the catalog; the raw asset path stays as
+                    // documented detail after the colon.
+                    w.app.adhan_error = "${rafiq.ui.i18n.lookup(w.app.locale, "today_adhan_unavailable")}: $source"
                 } else {
                     let started: Result<(), rafiq.platform.HostError> = try rafiq.platform.scheduler_start_due_adhan(out.adhan_due.clone(), settings, source.clone())
                     match started {
@@ -624,7 +689,8 @@ fn tick(mut w: WrapState, mut cmds: ui.Cmds<rafiq.ui.shell.Msg>) needs { rafiq.p
 // 21 SettingsPickCity, 22 SettingsUseCoordinates, 23 OnboardingPickCity,
 // 24 ResizeObserved, 25 RecitationDownloadWork (internal trigger queued
 // by Cmds.send after DownloadCurrent renders, R1.T7),
-// 26 RecitationDownloadProgress, 0 other.
+// 26 RecitationDownloadProgress, 27 InternalHeartbeat (tokenized
+// scheduler heartbeat, R2.T3/N3), 0 other.
 
 fn msg_kind(msg: rafiq.ui.shell.Msg) -> u64 {
     match msg {
@@ -654,6 +720,7 @@ fn msg_kind(msg: rafiq.ui.shell.Msg) -> u64 {
         rafiq.ui.shell.Msg.ResizeObserved(_) => 24u64,
         rafiq.ui.shell.Msg.RecitationDownloadWork => 25u64,
         rafiq.ui.shell.Msg.RecitationDownloadProgress(_) => 26u64,
+        rafiq.ui.shell.Msg.InternalHeartbeat(_) => 27u64,
         _ => 0u64,
     }
 }
@@ -662,11 +729,31 @@ fn draw_wrap(w: WrapState, mut v: ui.View<rafiq.ui.shell.Msg>) {
     rafiq.ui.shell.draw_app(w.app, mut v)
 }
 
+/// Backup export path for a given whole-second stamp (R2.T8/N8):
+/// two exports within the same second must not collide, so when
+/// `rafiq-backup-<secs>.json` already exists the first free
+/// `-2`, `-3`, ... suffix wins.
+fn unique_backup_path(backups_dir: str, stamp_secs: i64) -> str needs { std.sys.Fs } {
+    let path: str = std.path.join(backups_dir, "rafiq-backup-$stamp_secs.json")
+    let exists: bool = try { std.sys.Fs.exists(path)? } catch { _err => false }
+    let n: u64 = 2u64
+    while exists {
+        path = std.path.join(backups_dir, "rafiq-backup-$stamp_secs-$n.json")
+        exists = try { std.sys.Fs.exists(path)? } catch { _err => false }
+        n += 1u64
+    }
+    path
+}
+
 fn wrap_on(mut w: WrapState, move msg: rafiq.ui.shell.Msg, move cmds: ui.Cmds<rafiq.ui.shell.Msg>) -> ui.Cmds<rafiq.ui.shell.Msg> needs { rafiq.platform.Host, rafiq.platform.Fetcher, rafiq.recitation.RecitationFetch, sql.Db, std.sys.Fs, std.sys.Clock } {
     let kind: u64 = msg_kind(msg)
     let sim_now_value: i64 = match msg.clone() {
         rafiq.ui.shell.Msg.SetSimNow(v) => v,
         _ => 0i64,
+    }
+    let heartbeat_value: u64 = match msg.clone() {
+        rafiq.ui.shell.Msg.InternalHeartbeat(seq) => seq,
+        _ => 0u64,
     }
     let cache_surah_value: u64 = match msg.clone() {
         rafiq.ui.shell.Msg.CacheDeleteSurah(v) => v,
@@ -690,12 +777,16 @@ fn wrap_on(mut w: WrapState, move msg: rafiq.ui.shell.Msg, move cmds: ui.Cmds<ra
     // only flips the shell into its downloading state (pure handler
     // below) and queues kind 25 via Cmds.send, so the downloading
     // frame renders BEFORE any network work. The blocking fetch then
-    // runs here on the internal Work trigger; ordered progress
-    // reports are applied after it returns (post-effects). Bounded
-    // limitation at Blood 0.0.26: the RecitationFetch seam is a
-    // whole-body fetch with no streaming progress callback, so
-    // reports arrive as the ordered low-water marks the fetch loop
-    // recorded (100 on success) rather than live per-chunk updates.
+    // runs here on the internal Work trigger; after it returns, the
+    // ordered progress reports and Done are queued back as separate
+    // Cmds.send messages (post-effects, R2.T6/N6) so each renders in
+    // turn instead of being folded into this one call. Bounded
+    // limitation, stated honestly: the RecitationFetch seam is a
+    // whole-body fetch with no streaming progress callback and the
+    // fetch runs on this UI thread, so NO progress can render while
+    // the transfer is in flight — reports arrive after the fetch as
+    // the ordered low-water marks it recorded (100 on success), not
+    // as live per-chunk updates during the transfer.
     let download_reports: Vec<u64> = Vec.new()
     let download_ok: bool = false
     if kind == 25u64 {
@@ -821,9 +912,22 @@ fn wrap_on(mut w: WrapState, move msg: rafiq.ui.shell.Msg, move cmds: ui.Cmds<ra
         w.app.recitation_status = play_error.clone()
     }
     if kind == 2u64 && play_error.is_empty() && w.playback.status == rafiq.recitation.PlaybackStatus.Playing {
-        // Start the short end-of-ayah poll chain promptly (R1.T3);
-        // the heartbeat keeps the short cadence while Playing.
-        ui.Cmds.after(mut cmds, std.time.seconds(2i64), rafiq.ui.shell.Msg.SetSimNow(real_now_secs()))
+        // R2.T3/N3: starting playback invalidates any pending
+        // heartbeat generation and starts the single tokenized
+        // chain at the short end-of-ayah poll cadence (R1.T3).
+        // Repeated play presses bump the generation each time, so
+        // older scheduled ticks go stale instead of accumulating
+        // parallel chains.
+        w.heartbeat_seq += 1u64
+        let play_seq: u64 = w.heartbeat_seq
+        ui.Cmds.after(mut cmds, std.time.seconds(2i64), rafiq.ui.shell.Msg.InternalHeartbeat(play_seq))
+    }
+    if kind == 3u64 || kind == 15u64 {
+        // R2.T3/N3: an explicit stop also rotates the generation
+        // and restarts the single chain at the idle cadence.
+        w.heartbeat_seq += 1u64
+        let stop_seq: u64 = w.heartbeat_seq
+        ui.Cmds.after(mut cmds, std.time.seconds(30i64), rafiq.ui.shell.Msg.InternalHeartbeat(stop_seq))
     }
     if kind == 5u64 {
         // Downloading state was applied by the pure handler above;
@@ -831,10 +935,17 @@ fn wrap_on(mut w: WrapState, move msg: rafiq.ui.shell.Msg, move cmds: ui.Cmds<ra
         ui.Cmds.send(mut cmds, rafiq.ui.shell.Msg.RecitationDownloadWork)
     }
     if kind == 25u64 {
+        // R2.T6/N6: deliver each report (and Done) as its own
+        // scheduled message queued with Cmds.send, so the runtime
+        // applies/renders them one by one after this call instead
+        // of all progress folding into a single wrap_on return.
+        // The fetch itself already blocked above and cannot report
+        // live during the transfer (see the bounded-limitation
+        // note at the kind-25 pre-effect).
         for report in download_reports.view_of() {
-            rafiq.ui.shell.apply_msg(mut w.app, rafiq.ui.shell.Msg.RecitationDownloadProgress(report), mut cmds)
+            ui.Cmds.send(mut cmds, rafiq.ui.shell.Msg.RecitationDownloadProgress(report))
         }
-        rafiq.ui.shell.apply_msg(mut w.app, rafiq.ui.shell.Msg.RecitationDownloadDone(download_ok), mut cmds)
+        ui.Cmds.send(mut cmds, rafiq.ui.shell.Msg.RecitationDownloadDone(download_ok))
         if !download_ok && !play_error.is_empty() {
             w.app.recitation_status = play_error.clone()
         }
@@ -872,8 +983,8 @@ fn wrap_on(mut w: WrapState, move msg: rafiq.ui.shell.Msg, move cmds: ui.Cmds<ra
             // decode (checksum-verifying) before success is claimed.
             let backups_dir: str = w.backups_dir.clone()
             let made: Result<(), std.sys.IoError> = try std.sys.Fs.make_dir_all(backups_dir.clone())
-            let file_name: str = "rafiq-backup-${real_now_secs()}.json"
-            let path: str = std.path.join(backups_dir, file_name)
+            // R2.T8/N8: same-second exports get distinct names.
+            let path: str = unique_backup_path(backups_dir, real_now_secs())
             let written: Result<(), std.sys.IoError> = try std.sys.write_text(path.clone(), backup_text)
             match (made, written) {
                 (.Ok(_), .Ok(_)) => {
@@ -886,17 +997,22 @@ fn wrap_on(mut w: WrapState, move msg: rafiq.ui.shell.Msg, move cmds: ui.Cmds<ra
                                     w.app.bk_status = path.clone()
                                 }
                                 .Err(_) => {
-                                    w.app.bk_status = "backup checksum verification failed after write"
+                                    // R2.T9/N9: localized failure headline.
+                                    w.app.bk_status = rafiq.ui.i18n.lookup(w.app.locale, "backup_checksum_failed")
                                 }
                             }
                         }
                         .None => {
-                            w.app.bk_status = "backup written but could not be verified: $path"
+                            // R2.T9/N9: localized headline; raw path
+                            // remains documented detail.
+                            w.app.bk_status = "${rafiq.ui.i18n.lookup(w.app.locale, "backup_unverified")}: $path"
                         }
                     }
                 }
                 _ => {
-                    w.app.bk_status = "backup export failed: $path"
+                    // R2.T9/N9: localized headline; raw path remains
+                    // documented detail.
+                    w.app.bk_status = "${rafiq.ui.i18n.lookup(w.app.locale, "backup_export_failed")}: $path"
                 }
             }
         } else if !preview_error.is_empty() {
@@ -912,8 +1028,10 @@ fn wrap_on(mut w: WrapState, move msg: rafiq.ui.shell.Msg, move cmds: ui.Cmds<ra
         rafiq.ui.shell.apply_msg(mut w.app, rafiq.ui.shell.Msg.BackupRestoreDone(ok), mut cmds)
     }
 
-    // Persistence (skipped for the synthetic clock/resize messages).
-    if kind != 1u64 && kind != 24u64 {
+    // Persistence (skipped for the synthetic clock/resize messages
+    // and for the heartbeat/download-progress deliveries, which
+    // mutate no persisted state).
+    if kind != 1u64 && kind != 24u64 && kind != 26u64 && kind != 27u64 {
         persist_settings(mut w)
         reconcile_notes(w.app.clone())
         // R1.T1: reconcile the log whenever the mirror changed —
@@ -931,20 +1049,35 @@ fn wrap_on(mut w: WrapState, move msg: rafiq.ui.shell.Msg, move cmds: ui.Cmds<ra
         apply_effective_offset(mut w, real_now_secs())
     }
 
-    // Scheduler heartbeat: the tick itself reschedules; the first
-    // ordinary message (window resize on open) bootstraps the chain.
-    // While recitation plays, the cadence shortens to 2s so the
-    // end-of-ayah poll in `tick` advances promptly (R1.T3).
-    if kind == 1u64 {
+    // Scheduler heartbeat (R2.T3/N3): ONE tokenized chain. The
+    // first ordinary message (window resize on open) bootstraps it;
+    // play/stop transitions rotate the generation (post-effects
+    // above) and schedule the replacement tick; only a heartbeat
+    // carrying the CURRENT generation ticks and reschedules itself
+    // (2s while recitation plays so the end-of-ayah poll in `tick`
+    // advances promptly, R1.T3; 30s idle). Stale generations are
+    // dropped without ticking or rescheduling, so repeated play
+    // presses can never accumulate parallel chains.
+    if kind == 27u64 {
+        if heartbeat_value == w.heartbeat_seq {
+            tick(mut w, mut cmds)
+            let interval: i64 = if w.playback.status == rafiq.recitation.PlaybackStatus.Playing { 2i64 } else { 30i64 }
+            let next_seq: u64 = w.heartbeat_seq
+            ui.Cmds.after(mut cmds, std.time.seconds(interval), rafiq.ui.shell.Msg.InternalHeartbeat(next_seq))
+        }
+    } else if kind == 1u64 {
+        // Deterministic manual-clock path retained for tests and
+        // harnesses; the live composition no longer schedules
+        // SetSimNow (it schedules InternalHeartbeat above).
         if sim_now_value != w.app.sim_now_secs {
             w.app.sim_now_secs = sim_now_value
         }
         tick(mut w, mut cmds)
-        let interval: i64 = if w.playback.status == rafiq.recitation.PlaybackStatus.Playing { 2i64 } else { 30i64 }
-        ui.Cmds.after(mut cmds, std.time.seconds(interval), rafiq.ui.shell.Msg.SetSimNow(real_now_secs()))
     } else if !w.booted {
         w.booted = true
-        ui.Cmds.after(mut cmds, std.time.seconds(5i64), rafiq.ui.shell.Msg.SetSimNow(real_now_secs()))
+        w.heartbeat_seq += 1u64
+        let boot_seq: u64 = w.heartbeat_seq
+        ui.Cmds.after(mut cmds, std.time.seconds(5i64), rafiq.ui.shell.Msg.InternalHeartbeat(boot_seq))
     }
     cmds
 }
@@ -977,6 +1110,38 @@ fn spawn_update_apply_helper(w: WrapState) -> bool needs { std.sys.Fs, std.sys.E
     try { std.sys.Process.run(c)?; true } catch { _ => false }
 }
 
+/// Localized retained-pending notice (R2.T1/N1). Called only after
+/// hydrate has loaded the persisted locale into w.app.locale, so the
+/// text is in the user's language (R2 rework: it was previously set
+/// before hydrate and always rendered in English).
+fn set_apply_failed_notice(mut w: WrapState) {
+    w.app.set_status = rafiq.ui.i18n.lookup(w.app.locale, "settings_update_apply_failed")
+}
+
+/// Diagnostic note written when a second instance fails to focus the
+/// running window (R2 rework, N7 honesty). Focus is best-effort:
+/// Windows foreground rules can deny SetForegroundWindow even when
+/// the window was found and restored, so the second instance exits
+/// 0 either way (verified suppression) but records the outcome here
+/// instead of discarding it. A successful focus removes a stale note.
+fn focus_failure_note_path(data_dir: str) -> str {
+    std.path.join(data_dir, "single-instance-focus-failed.txt")
+}
+
+fn record_focus_outcome(data_dir: str, focused_ok: bool) -> bool needs { std.sys.Fs } {
+    let path: str = focus_failure_note_path(data_dir.clone())
+    if focused_ok {
+        let removed: bool = try { std.sys.Fs.remove(path.clone())?; true } catch { _ => false }
+        removed
+    } else {
+        let written: Result<(), std.sys.IoError> = try std.sys.write_text(path.clone(), "second-instance focus attempt failed\n")
+        match written {
+            .Ok(_) => true,
+            .Err(_) => false,
+        }
+    }
+}
+
 fn run_app(mut w: WrapState, preacquired: bool) -> u8 needs { rafiq.platform.Host, rafiq.platform.Fetcher, rafiq.recitation.RecitationFetch, sql.Db, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, ui.WindowHost } {
     // On Windows main() acquires the single-instance mutex BEFORE
     // opening SQLite (the Open call itself blocks for seconds on
@@ -992,6 +1157,7 @@ fn run_app(mut w: WrapState, preacquired: bool) -> u8 needs { rafiq.platform.Hos
     let existing: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.single_instance_focus_existing(APP_TITLE.clone())
     match existing {
         .Ok(_) => {
+            let _recorded: bool = record_focus_outcome(w.data_dir.clone(), true)
             return 0u8
         }
         .Err(_) => {}
@@ -1008,7 +1174,7 @@ fn run_app(mut w: WrapState, preacquired: bool) -> u8 needs { rafiq.platform.Hos
         }
         .Ok(.AlreadyRunning) => {
             let focused: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.single_instance_focus_existing(APP_TITLE.clone())
-            let _ = focused
+            let _recorded: bool = record_focus_outcome(w.data_dir.clone(), focused.is_ok())
             return 0u8
         }
         .Ok(.Acquired) => {}
@@ -1021,15 +1187,30 @@ fn run_app(mut w: WrapState, preacquired: bool) -> u8 needs { rafiq.platform.Hos
     // relaunches the updated executable. Elsewhere a direct rename
     // is safe and applies inline. Failure leaves the pending file
     // intact and startup continues with the current executable.
-    if rafiq.platform.updater_pending_exists(w.exe_path.clone()) {
-        if std.os.windows() {
-            if spawn_update_apply_helper(w.clone()) {
-                return 0u8
+    // R2.T1/N1: the pure startup action also consults the helper's
+    // failure marker. Pending + marker means a previous helper
+    // already gave up: do NOT spawn-and-exit again (that looped
+    // every launch with no window); open the current executable
+    // normally, retain the pending file, and surface the localized
+    // status. The marker clears on the next successful update
+    // prepare, which re-arms the retry.
+    let startup_action: rafiq.platform.UpdaterStartupAction = rafiq.platform.updater_startup_action(rafiq.platform.updater_pending_exists(w.exe_path.clone()), rafiq.platform.updater_apply_failure_marker_exists(w.exe_path.clone()))
+    let apply_failed: bool = false
+    match startup_action {
+        rafiq.platform.UpdaterStartupAction.ApplyViaHelper => {
+            if std.os.windows() {
+                if spawn_update_apply_helper(w.clone()) {
+                    return 0u8
+                }
+            } else {
+                let applied: Result<rafiq.platform.UpdaterOutcome, rafiq.platform.FetchError> = rafiq.platform.updater_apply_pending(w.exe_path.clone())
+                let _ = applied
             }
-        } else {
-            let applied: Result<rafiq.platform.UpdaterOutcome, rafiq.platform.FetchError> = rafiq.platform.updater_apply_pending(w.exe_path.clone())
-            let _ = applied
         }
+        rafiq.platform.UpdaterStartupAction.PreviouslyFailed => {
+            apply_failed = true
+        }
+        rafiq.platform.UpdaterStartupAction.None => {}
     }
     let schema: Result<(), rafiq.store.StoreError> = try rafiq.store.initialize_schema()
     match schema {
@@ -1039,6 +1220,13 @@ fn run_app(mut w: WrapState, preacquired: bool) -> u8 needs { rafiq.platform.Hos
         .Ok(_) => {}
     }
     hydrate(mut w)
+    // The retained-pending notice is set only AFTER hydrate (R2
+    // rework): hydrate loads the persisted language into
+    // w.app.locale, so an Indonesian user gets the Indonesian text.
+    // Setting it before hydrate used the default English locale.
+    if apply_failed {
+        set_apply_failed_notice(mut w)
+    }
     let reconciled: rafiq.recitation.AutostartApplyOutcome = rafiq.recitation.reconcile_autostart(w.app.settings.clone(), w.exe_path.clone())
     w.app.settings = reconciled.settings.clone()
     if !reconciled.supported && !reconciled.note_key.is_empty() {
@@ -1057,13 +1245,22 @@ fn run_app(mut w: WrapState, preacquired: bool) -> u8 needs { rafiq.platform.Hos
     code
 }
 
-fn pick_content_base(exe_path: str) -> str needs { std.sys.Fs } {
+/// Content roots to probe, exe-relative first (R2.T10/N10): the
+/// directory containing the executable and its parents, with the
+/// process cwd (".") only as a last resort — so an installed exe
+/// finds its bundled assets regardless of the launch directory.
+fn content_base_candidates(exe_path: str) -> Vec<str> {
     let exe_dir: str = parent_dir(exe_path.clone())
     let candidates: Vec<str> = Vec.new()
-    candidates.push(".")
     candidates.push(exe_dir.clone())
-    candidates.push(std.path.join(exe_dir, ".."))
+    candidates.push(std.path.join(exe_dir.clone(), ".."))
     candidates.push(std.path.join(exe_dir, "../.."))
+    candidates.push(".")
+    candidates
+}
+
+fn pick_content_base(exe_path: str) -> str needs { std.sys.Fs } {
+    let candidates: Vec<str> = content_base_candidates(exe_path.clone())
     let chosen: str = "."
     let found: bool = false
     for cand in candidates.view_of() {
@@ -1084,7 +1281,20 @@ fn pick_content_base(exe_path: str) -> str needs { std.sys.Fs } {
 pub fn main() -> u8 {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.SystemProcess } {
         let argv: Vec<str> = std.os.args()
-        let exe_path: str = if argv.len() > 0u64 { argv[0].clone() } else { "rafiq.exe" }
+        let argv_exe_path: str = if argv.len() > 0u64 { argv[0].clone() } else { "rafiq.exe" }
+        // R2.T10/N10: resolve the real module path BEFORE the
+        // content-base pick. argv[0] in a built exe is only the
+        // basename, which made every exe-relative asset candidate
+        // cwd-relative; GetModuleFileNameW gives the install dir
+        // the bundled assets actually live next to.
+        let exe_path: str = if std.os.target_os() == 2u8 {
+            provide { rafiq.platform.WinSys } {
+                let module_path: str = rafiq.platform.win_current_exe_path()
+                if module_path.is_empty() { argv_exe_path.clone() } else { module_path }
+            }
+        } else {
+            argv_exe_path.clone()
+        }
         let data_dir: str = rafiq.platform.resolve_data_dir()
         let recitation_dir: str = std.path.join(data_dir.clone(), "recitation")
         let updates_dir: str = std.path.join(data_dir.clone(), "updates")
@@ -1111,6 +1321,10 @@ pub fn main() -> u8 {
             .Ok(c) => (c.quran.clone(), c.daily_ayahs.clone(), c.hadiths.clone(), c.hijri_events.clone(), c.event_contents.clone(), c.cities.clone(), ""),
             .Err(e) => (Vec.new(), Vec.new(), Vec.new(), Vec.new(), Vec.new(), Vec.new(), rafiq.content.content_error_message(e)),
         }
+
+        // R2.T4/N4: precompute the known-zone list once; the
+        // per-message offset guard never rescans cities again.
+        let known_zones_data: Vec<str> = rafiq.ui.settings.known_zones(cities_data.clone())
 
         let app0: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
         app0.cities = cities_data.clone()
@@ -1141,6 +1355,15 @@ pub fn main() -> u8 {
             adhan_ok,
             tz_zone_applied: "",
             tz_applied_bucket: 0i64,
+            known_zones: known_zones_data.clone(),
+            tz_cache_valid: false,
+            tz_cache_mode: rafiq.domain.TzPrefMode.Location,
+            tz_cache_pref_zone: "",
+            tz_cache_loc_set: false,
+            tz_cache_lat: 0.0,
+            tz_cache_lng: 0.0,
+            tz_cache_zones_len: 0u64,
+            heartbeat_seq: 0u64,
         }
 
         let db_path: str = rafiq.platform.database_path_in(data_dir.clone())
@@ -1154,14 +1377,17 @@ pub fn main() -> u8 {
             provide { rafiq.platform.WinSys, rafiq.platform.Host.Live } {
                 let existing: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.single_instance_focus_existing(APP_TITLE.clone())
                 match existing {
-                    .Ok(_) => Option.Some(0u8),
+                    .Ok(_) => {
+                        let _recorded: bool = record_focus_outcome(data_dir.clone(), true)
+                        Option.Some(0u8)
+                    }
                     .Err(_) => {
                         let acquired: Result<rafiq.platform.SingleInstanceResult, rafiq.platform.HostError> = try rafiq.platform.Host.single_instance_acquire(rafiq.recitation.SINGLE_INSTANCE_NAME.clone())
                         match acquired {
                             .Err(_) => Option.Some(2u8),
                             .Ok(.AlreadyRunning) => {
                                 let focused: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.single_instance_focus_existing(APP_TITLE.clone())
-                                let _ = focused
+                                let _recorded: bool = record_focus_outcome(data_dir.clone(), focused.is_ok())
                                 Option.Some(0u8)
                             }
                             .Ok(.Acquired) => Option.None,

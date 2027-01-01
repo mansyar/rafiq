@@ -539,15 +539,68 @@ pub fn updater_pending_path(target_exe: str) -> str {
     "$target_exe.pending".clone()
 }
 
+/// Sibling marker the Windows deferred-apply helper writes when it
+/// gives up moving `<target>.pending` over the target (R2.T1/N1).
+/// Its presence tells startup a previous apply attempt already
+/// failed, so startup must open the current executable normally
+/// instead of spawning the helper again on every launch.
+pub fn updater_apply_failure_marker_path(target_exe: str) -> str {
+    "$target_exe.apply-failed".clone()
+}
+
+/// True when a previous deferred-apply attempt recorded giving up.
+pub fn updater_apply_failure_marker_exists(target_exe: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(updater_apply_failure_marker_path(target_exe.clone()))? } catch { _err => false }
+}
+
+/// Removes the failure marker (best effort). Called when a new
+/// update is successfully prepared, so the next startup retries
+/// the deferred apply for that fresh pending file.
+pub fn updater_clear_apply_failure_marker(target_exe: str) needs { std.sys.Fs } {
+    let _cleared: bool = try { std.sys.Fs.remove(updater_apply_failure_marker_path(target_exe.clone()))?; true } catch { _err => false }
+}
+
+/// What startup should do about a pending update, decided purely
+/// from the presence of the pending file and the failure marker:
+/// nothing pending -> `None`; pending without a marker -> the
+/// caller applies it (Windows: via the deferred helper);
+/// pending WITH a marker -> a previous attempt already failed, so
+/// startup opens the current executable normally, keeps the
+/// pending file, and surfaces the failure instead of looping.
+@derive(std.Eq, Copy)
+pub enum UpdaterStartupAction {
+    None,
+    ApplyViaHelper,
+    PreviouslyFailed,
+}
+
+pub fn updater_startup_action(pending_exists: bool, failure_marker_exists: bool) -> UpdaterStartupAction {
+    match pending_exists {
+        true => {
+            match failure_marker_exists {
+                true => .PreviouslyFailed,
+                false => .ApplyViaHelper,
+            }
+        }
+        false => .None,
+    }
+}
+
 /// Prepares apply-on-restart: renames the staged update to
 /// `<target>.pending`. Does not touch the running executable.
+/// A successful prepare clears any stale failure marker from a
+/// previous apply attempt, so the fresh pending file is retried
+/// at the next startup (R2.T1/N1).
 pub fn updater_prepare_apply(staged_path: str, target_exe: str) -> Result<UpdaterOutcome, FetchError> needs { std.sys.Fs } {
     let pending: str = updater_pending_path(target_exe.clone())
     match try { std.sys.Fs.rename(staged_path.clone(), pending.clone())?; true } catch { _err => false } {
-        true => .Ok(UpdaterOutcome {
+        true => {
+            updater_clear_apply_failure_marker(target_exe.clone())
+            .Ok(UpdaterOutcome {
             status: UpdaterStatus { state: .ApplyPendingOnRestart, message: "update will apply on next start", progress_percent: 100 },
             staged_path: pending,
-        }),
+            })
+        },
         false => .Err(.Transport { message: "failed to prepare update apply" }),
     }
 }
@@ -589,9 +642,15 @@ pub fn updater_pending_exists(target_exe: str) -> bool needs { std.sys.Fs } {
 /// script, spawns it detached, and exits; after a short wait (this
 /// process gone, image unlocked) the script moves the pending file
 /// over the target and relaunches the updated executable. The move
-/// only runs on the already SHA-256-verified pending file, and a
-/// failed move leaves the pending file in place for the next start.
+/// only runs on the already SHA-256-verified pending file. When
+/// every retry fails (R2.T1/N1) the helper writes the failure
+/// marker next to the target before deleting itself, so the next
+/// startup opens the current executable normally (surfacing the
+/// failed apply) instead of spawning this helper on every launch;
+/// the pending file stays in place for a later retry once a fresh
+/// update prepare clears the marker.
 pub fn updater_apply_helper_script(target_exe: str) -> str {
     let pending: str = updater_pending_path(target_exe.clone())
-    "@echo off\nset /a n=0\n:retry\nmove /y \"${pending}\" \"${target_exe}\">nul 2>&1\nif not errorlevel 1 goto moved\nset /a n+=1\nif %n% geq 10 goto finish\ntimeout /t 1 /nobreak >nul\ngoto retry\n:moved\nstart \"\" \"${target_exe}\"\n:finish\ndel \"%~f0\"\n"
+    let marker: str = updater_apply_failure_marker_path(target_exe.clone())
+    "@echo off\nset /a n=0\n:retry\nmove /y \"${pending}\" \"${target_exe}\">nul 2>&1\nif not errorlevel 1 goto moved\nset /a n+=1\nif %n% geq 10 goto failed\ntimeout /t 1 /nobreak >nul\ngoto retry\n:moved\nstart \"\" \"${target_exe}\"\ndel \"%~f0\"\nexit /b 0\n:failed\necho apply-failed>\"${marker}\"\ndel \"%~f0\"\n"
 }

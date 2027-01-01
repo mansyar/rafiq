@@ -45,24 +45,41 @@ test "tray text truncation leaves room for the nul terminator" {
     assert win_tray_truncate("", 128u64) == ""
 }
 
+// R2.T5 (N5): live OS tests (real MCI audio, real registry writes)
+// are opt-in. The default gate must not open audio devices or touch
+// the registry; set RAFIQ_LIVE_OS_TESTS=1 to run them explicitly.
+fn live_os_tests_enabled() -> bool needs { std.sys.Env } {
+    (std.sys.Env.var("RAFIQ_LIVE_OS_TESTS") ?? "") == "1"
+}
+
 // R1.T4/F9 live smoke (native engine on Windows): the bundled adhan
 // MP3 must open through the real MCI host and report Playing. This
 // is the gate-visible proof that assets/audio/adhan.mp3 is present
 // and playable, not just byte-identical on disk.
 test "live host opens bundled adhan mp3 and reports playing" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, rafiq.platform.WinSys, rafiq.platform.Host.Live } {
-        // Test-process cwd varies (package dir, repo root, runner
-        // temp), so probe the bundled asset under each plausible
-        // relative root plus the dev-machine absolute fallback, and
-        // open the first candidate that exists on the real FS.
-        let profile: str = std.sys.Env.var("USERPROFILE") ?? ""
+        if !live_os_tests_enabled() {
+            return
+        }
+        // R2.T5 (N5): resolve the bundled asset relative to the
+        // test executable's directory (and a few cwd ancestors) —
+        // never a machine-specific absolute home path.
+        let exe: str = win_current_exe_path()
+        let exe_dir_res: Result<str, std.NotFound> = try std.path.parent(exe.clone())
+        let exe_dir: str = match exe_dir_res {
+            .Ok(d) => d,
+            .Err(_e) => exe.clone(),
+        }
         let candidates: Vec<str> = [
             "assets/audio/adhan.mp3",
             "blood/assets/audio/adhan.mp3",
             "../assets/audio/adhan.mp3",
             "../../assets/audio/adhan.mp3",
             "../../../assets/audio/adhan.mp3",
-            std.path.join(profile.clone(), "Projects/muslim-companion/blood/assets/audio/adhan.mp3"),
+            std.path.join(exe_dir.clone(), "assets/audio/adhan.mp3"),
+            std.path.join(exe_dir.clone(), "../assets/audio/adhan.mp3"),
+            std.path.join(exe_dir.clone(), "../../assets/audio/adhan.mp3"),
+            std.path.join(exe_dir.clone(), "../../../assets/audio/adhan.mp3"),
         ]
         let chosen: str = "assets/audio/adhan.mp3"
         let found: bool = false
@@ -101,18 +118,33 @@ test "live host opens bundled adhan mp3 and reports playing" {
 // OS state into Settings, so the toggle write is exercised here.
 test "live host autostart registers and clears HKCU Run value" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, rafiq.platform.WinSys, rafiq.platform.Host.Live } {
+        if !live_os_tests_enabled() {
+            return
+        }
         let exe: str = win_current_exe_path()
         assert exe != ""
-        let enabled_set: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.autostart_set(true, exe.clone())
+        assert WIN_TEST_AUTOSTART_VALUE_NAME == "RafiqBloodTest"
+        assert WIN_TEST_AUTOSTART_VALUE_NAME != WIN_AUTOSTART_VALUE_NAME
+        // Reliable cleanup: clear any leftover test value first,
+        // and clear again at the end, so the production RafiqBlood
+        // registration is never created or modified by this test.
+        let pre_clear: Result<(), rafiq.platform.HostError> = try win_test_autostart_set(false, exe.clone())
+        assert match pre_clear { .Ok(_) => true, .Err(_) => false }
+        let enabled_set: Result<(), rafiq.platform.HostError> = try win_test_autostart_set(true, exe.clone())
         let set_ok: bool = match enabled_set { .Ok(_) => true, .Err(_) => false }
         assert set_ok
-        let after_set: Result<bool, rafiq.platform.HostError> = try rafiq.platform.Host.autostart_is_enabled(exe.clone())
+        let after_set: Result<bool, rafiq.platform.HostError> = try win_test_autostart_is_enabled(exe.clone())
         let is_on: bool = match after_set { .Ok(v) => v, .Err(_) => false }
         assert is_on
-        let disabled_set: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.autostart_set(false, exe.clone())
+        // The production value must still read as unset: the test
+        // wrote only its own distinct value.
+        let prod_set: Result<bool, rafiq.platform.HostError> = try rafiq.platform.Host.autostart_is_enabled(exe.clone())
+        let prod_on: bool = match prod_set { .Ok(v) => v, .Err(_) => false }
+        assert !prod_on
+        let disabled_set: Result<(), rafiq.platform.HostError> = try win_test_autostart_set(false, exe.clone())
         let clear_ok: bool = match disabled_set { .Ok(_) => true, .Err(_) => false }
         assert clear_ok
-        let after_clear: Result<bool, rafiq.platform.HostError> = try rafiq.platform.Host.autostart_is_enabled(exe.clone())
+        let after_clear: Result<bool, rafiq.platform.HostError> = try win_test_autostart_is_enabled(exe.clone())
         let is_off: bool = match after_clear { .Ok(v) => !v, .Err(_) => false }
         assert is_off
     }

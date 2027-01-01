@@ -77,6 +77,72 @@ fn registry_run_key(access: u32) -> (u64, i32) needs { WinSys } fails { HostErro
     (key, rc)
 }
 
+// R2.T5 (N5): the Run-value write/read parameterized by value name so
+// live tests can exercise a distinct test value instead of the
+// production `RafiqBlood` autostart registration.
+fn autostart_set_value(value_name: str, enabled: bool, exe_path: str) needs { WinSys } fails { HostError } {
+    live_guard("autostart_set")?
+    if enabled {
+        unwrap_host_result(validate_local_path(exe_path.clone()))?
+        if !win_autostart_exe_path_valid(exe_path.clone()) {
+            fail .InvalidInput { message: "autostart executable path is not registrable" }
+        }
+    }
+    let (key, open_rc): (u64, i32) = registry_run_key(WIN_KEY_SET_VALUE)?
+    if open_rc != 0 || key == 0 {
+        fail .Failed { message: "RegOpenKeyExW failed ($open_rc)" }
+    }
+    defer WinSys.reg_close_key(key)
+    let name: Vec<u16> = win_wide_z(value_name)
+    if enabled {
+        let data: Vec<u16> = win_wide_z(win_autostart_command(exe_path.clone()))
+        let byte_len: u32 = (data.len() * 2).to_u32()
+        let rc: i32 = WinSys.reg_set_value_ex(key, name.view_of(), 0, WIN_REG_SZ, data.view_of(), byte_len)
+        if rc != 0 {
+            fail .Failed { message: "RegSetValueExW failed ($rc)" }
+        }
+    } else {
+        let rc: i32 = WinSys.reg_delete_value(key, name.view_of())
+        if rc != 0 && rc != 2 {
+            fail .Failed { message: "RegDeleteValueW failed ($rc)" }
+        }
+    }
+}
+
+fn autostart_value_is_enabled(value_name: str, exe_path: str) -> bool needs { WinSys } fails { HostError } {
+    live_guard("autostart_is_enabled")?
+    let (key, open_rc): (u64, i32) = registry_run_key(WIN_KEY_QUERY_VALUE)?
+    if open_rc != 0 {
+        return false
+    }
+    defer WinSys.reg_close_key(key)
+    let name: Vec<u16> = win_wide_z(value_name)
+    let buf: Vec<u16> = win_wide_buffer(1024)
+    let ty: u32 = 0
+    let byte_len: u32 = 2048
+    let rc: i32 = WinSys.reg_query_value_ex(key, name.view_of(), 0, mut ty, mut buf, mut byte_len)
+    if rc == 2 {
+        return false
+    }
+    if rc != 0 {
+        fail .Failed { message: "RegQueryValueExW failed ($rc)" }
+    }
+    // REG_SZ data is NUL-terminated; decode to the first NUL so
+    // the trailing terminator cannot break the exact match.
+    let stored: str = win_decode_wide(buf.view_of())
+    win_autostart_value_matches(stored, exe_path)
+}
+
+pub const WIN_TEST_AUTOSTART_VALUE_NAME: str = "RafiqBloodTest"
+
+pub fn win_test_autostart_set(enabled: bool, exe_path: str) needs { WinSys } fails { HostError } {
+    autostart_set_value(WIN_TEST_AUTOSTART_VALUE_NAME, enabled, exe_path)?
+}
+
+pub fn win_test_autostart_is_enabled(exe_path: str) -> bool needs { WinSys } fails { HostError } {
+    autostart_value_is_enabled(WIN_TEST_AUTOSTART_VALUE_NAME, exe_path)?
+}
+
 pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
     let state: Shared<Mutex<LiveState>> = Shared.new_mutex(empty_live_state())
 
@@ -296,56 +362,11 @@ pub layer Host.Live: Host needs { WinSys, std.sys.Env } {
 
     // --- Autostart (HKCU Run key, advapi32) ---
     fn autostart_set(enabled: bool, exe_path: str) fails { HostError } {
-        live_guard("autostart_set")?
-        if enabled {
-            unwrap_host_result(validate_local_path(exe_path.clone()))?
-            if !win_autostart_exe_path_valid(exe_path.clone()) {
-                fail .InvalidInput { message: "autostart executable path is not registrable" }
-            }
-        }
-        let (key, open_rc): (u64, i32) = registry_run_key(WIN_KEY_SET_VALUE)?
-        if open_rc != 0 || key == 0 {
-            fail .Failed { message: "RegOpenKeyExW failed ($open_rc)" }
-        }
-        defer WinSys.reg_close_key(key)
-        let name: Vec<u16> = win_wide_z(WIN_AUTOSTART_VALUE_NAME)
-        if enabled {
-            let data: Vec<u16> = win_wide_z(win_autostart_command(exe_path.clone()))
-            let byte_len: u32 = (data.len() * 2).to_u32()
-            let rc: i32 = WinSys.reg_set_value_ex(key, name.view_of(), 0, WIN_REG_SZ, data.view_of(), byte_len)
-            if rc != 0 {
-                fail .Failed { message: "RegSetValueExW failed ($rc)" }
-            }
-        } else {
-            let rc: i32 = WinSys.reg_delete_value(key, name.view_of())
-            if rc != 0 && rc != 2 {
-                fail .Failed { message: "RegDeleteValueW failed ($rc)" }
-            }
-        }
+        autostart_set_value(WIN_AUTOSTART_VALUE_NAME, enabled, exe_path)?
     }
 
     fn autostart_is_enabled(exe_path: str) -> bool fails { HostError } {
-        live_guard("autostart_is_enabled")?
-        let (key, open_rc): (u64, i32) = registry_run_key(WIN_KEY_QUERY_VALUE)?
-        if open_rc != 0 {
-            return false
-        }
-        defer WinSys.reg_close_key(key)
-        let name: Vec<u16> = win_wide_z(WIN_AUTOSTART_VALUE_NAME)
-        let buf: Vec<u16> = win_wide_buffer(1024)
-        let ty: u32 = 0
-        let byte_len: u32 = 2048
-        let rc: i32 = WinSys.reg_query_value_ex(key, name.view_of(), 0, mut ty, mut buf, mut byte_len)
-        if rc == 2 {
-            return false
-        }
-        if rc != 0 {
-            fail .Failed { message: "RegQueryValueExW failed ($rc)" }
-        }
-        // REG_SZ data is NUL-terminated; decode to the first NUL so
-        // the trailing terminator cannot break the exact match.
-        let stored: str = win_decode_wide(buf.view_of())
-        win_autostart_value_matches(stored, exe_path)
+        autostart_value_is_enabled(WIN_AUTOSTART_VALUE_NAME, exe_path)?
     }
 
     // --- Single instance (kernel32 mutex + user32 focus) ---

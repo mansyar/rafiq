@@ -127,6 +127,11 @@ pub enum Msg {
     ResizeObserved(f32),
     // Phase 5: Today simulated clock + prompt stop + retry.
     SetSimNow(i64),
+    // R2.T3/N3: tokenized composition-root heartbeat. The payload is
+    // the heartbeat generation the sender believed current; the
+    // composition root ignores stale generations so exactly one
+    // scheduled chain survives. The pure shell ignores it.
+    InternalHeartbeat(u64),
     TodayStop,
     TodayRetry,
     // Phase 5: Calendar navigation/selection.
@@ -1025,6 +1030,11 @@ pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         Msg.SetSimNow(secs) => {
             s.sim_now_secs = secs
+        }
+        Msg.InternalHeartbeat(_seq) => {
+            // Composition-root-only tick token (R2.T3/N3): the pure
+            // shell has no policy for it; main.wrap_on intercepts
+            // current generations and drops stale ones.
         }
         Msg.TodayStop => {
             // Stop silences only the currently sounding prompt: the

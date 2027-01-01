@@ -6,7 +6,7 @@ Blood rewrite in this directory compares with the shipped Tauri app
 feature is mapped to its Blood implementation and tests, or to an
 explicit gap. "Live" below means exercised in the built
 `build/rafiq.exe` during the Phase 11 automated smoke; "headless"
-means proven by `blood test` (314 tests) and/or compiled live layers
+means proven by `blood test` (347 tests) and/or compiled live layers
 but not interactively exercised.
 
 Status key: **Parity** = same user-visible behaviour, tested.
@@ -22,7 +22,7 @@ excluded by the track spec.
 | F2 | Location: bundled city search (~3,800 cities), manual coordinates, IANA timezone + fixed-offset override (`crates/rafiq-core/src/city/`, `prayer/preferences.rs`) | `domain/location.blood`, `assets/cities.json` via `content/content.blood`; onboarding + settings pickers in `ui/shell.blood`; effective-zone offset resolved in `main.blood` from bundled TZif data (`assets/tzdata`, R1.T11) | `domain/location_tests`, `content` tests, `main_tests` (F11) | Parity |
 | F3 | Today dashboard: next prayer, countdown, stop-prompt, loading/error states (`src/` Today view) | `ui/today.blood`, `ui/today_controller.blood`, shell Today screen | `ui/today_tests`, `phase10` shell tests | Parity (headless + live window) |
 | F4 | Pre-prayer + prayer-due notifications, catch-up window, persisted watermark, per-prayer toggles and lead time (`src-tauri/src/scheduler*`) | `platform/scheduler.blood` + `recitation/lifecycle.blood scheduler_tick`, driven live from `main.blood` on a 30 s `Cmds.after` heartbeat; `Host.notify` balloons on Windows | `platform/scheduler_tests`, `recitation/lifecycle_tests` | Partial (G2, G3) |
-| F5 | Adhan audio playback with volume (`crates/rafiq-core/src/recitation/`, `src/assets/audio/adhan.mp3`) | `recitation/playback.blood play_adhan` over `Host` audio (MCI `winmm`); asset bundled byte-exact at `assets/audio/adhan.mp3` (R1.T4) with startup self-check; scheduler applies configured volume after open (R1.T5) and surfaces start failures in Today | `recitation/playback_tests`, `platform/scheduler_tests` (volume), `main_tests` (asset check), `win_tests` (live MP3 open/play) | Partial (G2: MF MCI rejects setaudio volume rc 284 — recorded, device default; G14 human-audible check pending) |
+| F5 | Adhan audio playback with volume (`crates/rafiq-core/src/recitation/`, `src/assets/audio/adhan.mp3`) | `recitation/playback.blood play_adhan` over `Host` audio (MCI `winmm`); asset bundled byte-exact at `assets/audio/adhan.mp3` (R1.T4) with startup self-check; scheduler applies configured volume after open (R1.T5) and surfaces start failures in Today | `recitation/playback_tests`, `platform/scheduler_tests` (volume), `main_tests` (asset check), `win_tests` (live MP3 open/play, opt-in behind `RAFIQ_LIVE_OS_TESTS=1` — see Verification basis) | Partial (G2: MF MCI rejects setaudio volume rc 284 — recorded, device default; G14 human-audible check pending) |
 | F6 | Quran reader: 114 surahs, Arabic text, translations (Sahih/Clear/Kemenag), parallel view, list + ayah search, jump-to-reference (`crates/rafiq-core/src/quran/`) | `domain/quran.blood`, `assets/quran/quran.json`, `ui/quran_list.blood`, `ui/quran_reader.blood`, `ui/quran_search.blood` | `domain/quran_tests`, `ui/quran_*_tests`, `testdata/quran.json` | Parity |
 | F7 | Bookmarks (+notes), surah notes, reading progress, Continue Reading (`crates/rafiq-core/src/quran_notes` storage) | `domain/notes.blood`, `store/store.blood` bookmark/progress repos, reconciled from shell mirrors in `main.blood` | `domain/notes_tests`, `store/store_tests` | Parity (minor: G12) |
 | F8 | Alafasy recitation: per-ayah MP3 download on demand, offline cache, playback with speed/repeat/auto-advance, cache management (`crates/rafiq-core/src/recitation/`) | `recitation/download.blood` (`RecitationFetch.Live` over `http.Client` → Islamic Network CDN), `recitation/playback.blood`, `ui/recitation.blood`, cache screens in `ui/backup.blood`; wired in `main.blood` | `recitation/download_tests`, `playback_tests`, `lifecycle_tests`, `ui/recitation_tests` | Partial (G14: live network/device not exercised in smoke) |
@@ -34,8 +34,8 @@ excluded by the track spec.
 | F14 | Backup export/preview/restore with SHA-256 checksum, pre-restore snapshot (`crates/rafiq-core/src/storage/backup.rs`, `restore.rs`) | `domain/backup.blood`, `ui/backup.blood` (preview VM + capability seams), `store` snapshot dir; export writes `<data_dir>/backups/rafiq-backup-<timestamp>.json` and surfaces the path, checksum-verified on write (R1.T10); restore snapshots then applies transactionally (`main.blood`) | `domain/backup_tests`, `ui/backup_tests`, `testdata/backup.json`, `main_tests` (F10 file round-trip) | Parity (no native save dialog: G7) |
 | F15 | Tray: icon, next-prayer tooltip/countdown, Show/Hide, Stop adhan, Quit; close-to-tray with one-time explainer (`src-tauri/src/tray*`) | `platform/tray.blood` (pure menu/countdown text), `platform/win/notify_win.blood` (live icon/tip/balloon), shown at startup + tip refreshed per tick by `main.blood`; lifecycle command mapping in `recitation/lifecycle.blood` | `platform/tray_tests`, `notify_tests`, `win_tests`, `lifecycle_tests` | Partial (G3, G5, G11) |
 | F16 | Background scheduling while window is open/closed (`src-tauri/src/scheduler*`) | Scheduler tick heartbeat inside the running shell (`main.blood`); pure scheduler + watermark in `platform/scheduler.blood` | `platform/scheduler_tests`, `lifecycle_tests` | Partial (G5: tied to open window) |
-| F17 | Launch at login, off by default, idempotent (`src-tauri` autostart) | `platform/autostart.blood` over `Host.autostart_*` (HKCU `Run` on Windows); toggle intercepted in `main.blood` with typed Unsupported surfaced, never fake success; reconciled at startup | `platform/autostart_tests`, `lifecycle_tests`, `win_tests` (live register/read/clear) | Parity (Windows live layer exercised in R1.T9) |
-| F18 | Single instance with focus hand-off (`src-tauri` single-instance) | `startup_prepare`/mutex in `recitation/lifecycle.blood` + `platform/win/win_live.blood`; main probes for an existing `Rafiq` window first, then acquires (before SQLite open, R1.T8) | `lifecycle_tests` (Fake) | Parity (live focus exit `0` ~250 ms verified R1.T8) |
+| F17 | Launch at login, off by default, idempotent (`src-tauri` autostart) | `platform/autostart.blood` over `Host.autostart_*` (HKCU `Run` on Windows); toggle intercepted in `main.blood` with typed Unsupported surfaced, never fake success; reconciled at startup | `platform/autostart_tests`, `lifecycle_tests`, `win_tests` (live register/read/clear, opt-in behind `RAFIQ_LIVE_OS_TESTS=1` using the distinct `RafiqBloodTest` value — see Verification basis) | Parity (Windows live layer exercised in R1.T9) |
+| F18 | Single instance with focus hand-off (`src-tauri` single-instance) | `startup_prepare`/mutex in `recitation/lifecycle.blood` + `platform/win/win_live.blood`; main probes for an existing `Rafiq` window first, then acquires (before SQLite open, R1.T8) | `lifecycle_tests` (Fake) | Parity (live: exit `0` ~280–350 ms, minimized window restored + foregrounded, R2 probe) |
 | F19 | Self-update: manifest check on demand, consent, SHA-256 verify, staged apply-on-restart, abort without touching the exe (`src-tauri` updater) | `platform/updater.blood` core + `Fetcher.Live` (`platform/win/updater_win.blood`); check/download intercepted in `main.blood`; legacy `Host.updater_check` stays typed Unsupported | `platform/updater_tests`, `lifecycle_tests` | Partial (G6: placeholder manifest URL; G14 live fetch not exercised) |
 | F20 | Content packs: signed `.rafiqpack` install/update/rollback for Quran/cities/daily-Hijri (`crates/rafiq-core/src/packs/`) | — (bundled `assets/` only; freshness checked at startup by `content/check_bundled_content`) | `content` tests | Out of scope (spec: no `.rafiqpack`, no migration compatibility) |
 | F21 | Accessibility + keyboard: accessible names, focus order, shortcuts overlay, palette (`src/` a11y) | `ui/a11y.blood`, `ui/harness.blood` Scene inspection, palette/shortcuts in shell | `ui/a11y_tests`, phase harness-driven shell tests | Parity (headless) |
@@ -99,8 +99,15 @@ typed `Unsupported` instead of faking success.
   which the extern glue clobbers), the window is found by class
   (`BloodUiWindowClass`) and title, and acquisition happens before
   SQLite is opened (opening a second handle on the holder's database
-  blocked for ~5 s and fell through to exit `2`). Live-verified: a
-  second launch exits `0` in ~250 ms with no second window.
+  blocked for ~5 s and fell through to exit `2`). Live-verified (R2
+  probe, `GetForegroundWindow`/`IsIconic` via PowerShell P/Invoke): a
+  second launch exits `0` in ~280–350 ms with no second window, and
+  with the first window minimized the second launch restored it
+  (`IsIconic` true→false) and it became the foreground window. Focus
+  remains best-effort: Windows foreground rules can deny
+  `SetForegroundWindow`, so a failed attempt still exits `0` (verified
+  suppression) and is recorded in `single-instance-focus-failed.txt`
+  under the data dir (R2 rework); a successful focus clears the note.
 - **G5 — Close-to-tray (F15/F16).** `ui.run` at 0.0.26 exposes no
   window-close interception, so closing the window quits the app
   (tray hides, audio stops, exit `0`). The close-to-tray decision
@@ -155,7 +162,9 @@ typed `Unsupported` instead of faking success.
   R1.T9.** Exercised live in R1 (native `Host.Live` tests + built-exe
   smokes, see `verification/phase-R1.md`): bundled-MP3 open/play with
   `Playing` snapshot, HKCU Run autostart register/read/clear,
-  second-instance focus exit `0` (~250 ms), and the deferred updater
+  second-instance focus exit `0` (~280–350 ms, minimized first window
+  restored and foregrounded; re-verified with foreground evidence in
+  R2), and the deferred updater
   apply end-to-end against a local `.pending` fixture (replaced +
   relaunched + helper self-deleted). Still **not** exercised
   interactively: a real recitation download from the CDN, tray-glyph
@@ -166,9 +175,24 @@ typed `Unsupported` instead of faking success.
 
 ## Verification basis
 
+- Default `blood test` is hermetic (fake hosts only: no audio device,
+  no registry writes). The two live OS tests in
+  `platform/win/win_tests.blood` are opt-in behind
+  `RAFIQ_LIVE_OS_TESTS=1` and skip trivially without it:
+
+  ```powershell
+  $env:RAFIQ_LIVE_OS_TESTS="1"; blood test 'rafiq.platform.live host opens bundled adhan mp3 and reports playing' --engine native
+  $env:RAFIQ_LIVE_OS_TESTS="1"; blood test 'rafiq.platform.live host autostart registers and clears HKCU Run value' --engine native
+  ```
+
+  The autostart live test uses the distinct HKCU `Run` value
+  `RafiqBloodTest` (never production `RafiqBlood`), clears it before
+  and after, and the MP3 test resolves the asset cwd/exe-relative.
+  Post-run registry check (R2): both `RafiqBloodTest` and `RafiqBlood`
+  absent from `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 - `blood check` clean; `blood lint` exit 0 with advice-only findings
   (pre-existing baseline; zero warnings in `blood/` sources).
-- `blood test`: 314 passed, 0 failed.
+- `blood test`: 347 passed, 0 failed (R2 rework gate).
 - `blood build rafiq.main -o build/rafiq.exe`: native exe produced
   (~9.5 MB); automated launch/close/second-instance smoke recorded
   in `conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-11.md`.

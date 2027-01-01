@@ -45,6 +45,25 @@ the updater and recitation downloads only run on explicit user action.
 
 `blood check` and `blood test` auto-sync the package cache from disk.
 
+The default `blood test` gate is hermetic — fake hosts only, no audio
+device, no registry writes. Two live OS tests in
+`platform/win/win_tests.blood` are opt-in behind
+`RAFIQ_LIVE_OS_TESTS=1` and return immediately (pass trivially)
+without it. Run them explicitly (PowerShell):
+
+```powershell
+$env:RAFIQ_LIVE_OS_TESTS="1"; blood test 'rafiq.platform.live host opens bundled adhan mp3 and reports playing' --engine native
+$env:RAFIQ_LIVE_OS_TESTS="1"; blood test 'rafiq.platform.live host autostart registers and clears HKCU Run value' --engine native
+```
+
+The MP3 test resolves the bundled asset relative to the cwd or the
+executable directory (no hard-coded user path). The autostart test
+uses the distinct HKCU `Run` value `RafiqBloodTest` — never the
+production `RafiqBlood` — and clears it before and after. After the
+R2 live run, both `RafiqBloodTest` and `RafiqBlood` were verified
+absent from `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`,
+so the test left no residue and never touched the production value.
+
 ## Dependency policy (zero third-party)
 
 Only three kinds of code may be linked: Blood itself (std), first-party
@@ -184,7 +203,9 @@ What Live does today: MP3 playback via MCI (`mciSendStringW`, alias
 via `mciGetErrorStringW`); external links and path reveal via
 `ShellExecuteW`; single-instance via a named mutex (`CreateMutexW`,
 `ERROR_ALREADY_EXISTS` → already-running) with `FindWindowW` +
-restore/foreground focus for the second launch; launch-at-login via
+restore/foreground focus for the second launch (best-effort: Windows
+foreground rules can deny it, and a failed attempt is recorded in
+`single-instance-focus-failed.txt` under the data dir); launch-at-login via
 `HKCU\...\Run` (`RafiqBlood` value, quoted exe path); `data_dir`
 delegates to the portable resolver in `platform/paths.blood`; tray
 icon and balloon notifications via `Shell_NotifyIconW` on a hidden
@@ -238,12 +259,17 @@ Manual Windows smoke checklist (run `build/rafiq.exe` twice):
 
 1. First launch: a `Rafiq` window opens within ~1s and stays
    responsive; closing it exits `0`. Second launch while the first is
-   running: no second window opens, the first window is focused, and
-   the process exits `0` almost immediately (verified live in R1.T8:
-   ~250 ms; see PARITY.md gap G4, resolved).
+   running: no second window opens, the first window is restored and
+   focused on a best-effort basis (a denied focus attempt still exits
+   `0` and is noted in `single-instance-focus-failed.txt` in the data
+   dir), and the process exits `0` almost immediately (verified live,
+   R2 probe: exit `0` in ~280–350 ms; with the first window minimized
+   the second launch restored it and it became the foreground window
+   — see PARITY.md gap G4, resolved).
 2. MP3: the bundled adhan opens and plays through `Host.Live`
-   (native test `live host opens bundled adhan mp3 and reports
-   playing` in `platform/win/win_tests.blood`; R1.T4). Human-audible
+   (opt-in native test `live host opens bundled adhan mp3 and reports
+   playing` in `platform/win/win_tests.blood`, gated behind
+   `RAFIQ_LIVE_OS_TESTS=1` — see Commands above; R1.T4). Human-audible
    confirmation is still a manual check. Note: the Media Foundation
    MCI provider rejects `setaudio volume` for MP3 (rc 284), so the
    configured volume is recorded while the device keeps its default

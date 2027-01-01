@@ -114,26 +114,30 @@
 - **Covers:** FR-4, FR-13, FR-14, NFR-6, AC-5
 - **Touches:** `blood/ui/shell.blood`, `blood/ui/theme.blood`, `blood/ui/text.blood`, `blood/ui/i18n.blood`, `blood/i18n/**`, `blood/ui/palette.blood`, `blood/ui/a11y.blood`, `blood/ui/harness.blood`
 - **Verification:** `cd blood && blood check && blood lint && blood test`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P4.T1: App state, screen router, and layout shell** - covers: FR-4, NFR-6
-  - [ ] **P4.T1.1:** Define top-level App state (settings, content, store handles, route, transient prompts) and the screen enum for Onboarding/Today/QuranList/QuranReader/QuranBookmarks/Log/Calendar/Settings.
-  - [ ] **P4.T1.2:** Implement responsive shell with sidebar/header navigation, active route styling, content container, and placeholder screen builders ready for later phases.
-  - [ ] **P4.T1.3:** Add headless `ui.Scene`/`FakeShell` harness helpers and a first render/navigation test in `blood/ui/harness.blood`.
-- [ ] **P4.T2: Theme tokens, typography, Arabic RTL component, reduced motion** - covers: FR-13, NFR-6, AC-5
-  - [ ] **P4.T2.1:** Implement dark/light theme tokens aligned with Rafiq's visual identity (gold/emerald/ink palette, readable type scale) using `ui.Style`/`ui.kit`.
-  - [ ] **P4.T2.2:** Implement a text component that marks Arabic runs RTL and uses appropriate font sizing; validate Arabic rendering approach on the installed `ui` version and document any platform text-stack limitation.
-  - [ ] **P4.T2.3:** Respect reduced-motion preference in animations/transitions; add headless tests for theme switching, RTL metadata, and motion policy.
-- [ ] **P4.T3: EN/ID localization catalogs with parity enforcement** - covers: FR-14, AC-5
-  - [ ] **P4.T3.1:** Create typed locale catalogs (`blood/i18n/en.blood`, `id.blood` or JSON-backed catalogs) for shared/shell strings and locale switching/formatting helpers.
-  - [ ] **P4.T3.2:** Add a parity test proving identical key sets and non-empty values in both locales; expose a lookup API used by all screens.
-- [ ] **P4.T4: Command palette, shortcut sheet, and key-binding policy** - covers: FR-13, AC-5
-  - [ ] **P4.T4.1:** Implement command palette (`Ctrl/Cmd+K`): filterable command list, keyboard navigation, screen jumps (Today, Quran list/reader/bookmarks, Log, Calendar, Settings, Onboarding), "log today's prayer" actions with required selection, surah/ayah jump, and no silent destructive actions.
-  - [ ] **P4.T4.2:** Implement `?` shortcut sheet, Escape close/return-focus behavior, and shortcut suppression while editable fields/IME are focused.
-  - [ ] **P4.T4.3:** Add headless tests for palette reachability of every screen, shortcut sheet toggle, Escape semantics, and typing suppression.
-- [ ] **P4.T5: Accessibility semantics and focus traversal** - covers: FR-13, AC-5
-  - [ ] **P4.T5.1:** Ensure interactive controls carry accessible names from visible text, visible focus styling, logical tab order, keyboard activation, and dialog/palette focus trap/restore.
-  - [ ] **P4.T5.2:** Add headless tests asserting accessible names/labels and keyboard traversal for the shell and palette.
+**Result:** verified
+**Checkpoint:** bbf84b7
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-4.md
+
+- [x] **P4.T1: App state, screen router, and layout shell** - covers: FR-4, NFR-6
+  - [x] **P4.T1.1:** Define top-level App state (settings, content, store handles, route, transient prompts) and the screen enum for Onboarding/Today/QuranList/QuranReader/QuranBookmarks/Log/Calendar/Settings.
+  - [x] **P4.T1.2:** Implement responsive shell with sidebar/header navigation, active route styling, content container, and placeholder screen builders ready for later phases.
+  - [x] **P4.T1.3:** Add headless `ui.Scene`/`FakeShell` harness helpers and a first render/navigation test in `blood/ui/harness.blood`.
+- [x] **P4.T2: Theme tokens, typography, Arabic RTL component, reduced motion** - covers: FR-13, NFR-6, AC-5
+  - [x] **P4.T2.1:** Implement dark/light theme tokens aligned with Rafiq's visual identity (gold/emerald/ink palette, readable type scale) using `ui.Style`/`ui.kit`.
+  - [x] **P4.T2.2:** Implement a text component that marks Arabic runs RTL and uses appropriate font sizing; validate Arabic rendering approach on the installed `ui` version and document any platform text-stack limitation.
+  - [x] **P4.T2.3:** Respect reduced-motion preference in animations/transitions; add headless tests for theme switching, RTL metadata, and motion policy.
+- [x] **P4.T3: EN/ID localization catalogs with parity enforcement** - covers: FR-14, AC-5
+  - [x] **P4.T3.1:** Create typed locale catalogs (`blood/i18n/en.blood`, `id.blood` or JSON-backed catalogs) for shared/shell strings and locale switching/formatting helpers.
+  - [x] **P4.T3.2:** Add a parity test proving identical key sets and non-empty values in both locales; expose a lookup API used by all screens.
+- [x] **P4.T4: Command palette, shortcut sheet, and key-binding policy** - covers: FR-13, AC-5
+  - [x] **P4.T4.1:** Implement command palette (`Ctrl/Cmd+K`): filterable command list, keyboard navigation, screen jumps (Today, Quran list/reader/bookmarks, Log, Calendar, Settings, Onboarding), "log today's prayer" actions with required selection, surah/ayah jump, and no silent destructive actions.
+  - [x] **P4.T4.2:** Implement `?` shortcut sheet, Escape close/return-focus behavior, and shortcut suppression while editable fields/IME are focused.
+  - [x] **P4.T4.3:** Add headless tests for palette reachability of every screen, shortcut sheet toggle, Escape semantics, and typing suppression.
+- [x] **P4.T5: Accessibility semantics and focus traversal** - covers: FR-13, AC-5
+  - [x] **P4.T5.1:** Ensure interactive controls carry accessible names from visible text, visible focus styling, logical tab order, keyboard activation, and dialog/palette focus trap/restore.
+  - [x] **P4.T5.2:** Add headless tests asserting accessible names/labels and keyboard traversal for the shell and palette.
 
 ## Phase 5: Today, Onboarding, Calendar, and Daily Content Screens
 

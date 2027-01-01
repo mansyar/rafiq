@@ -3,15 +3,15 @@
 - **Track:** `20270101-blood-experimental-rewrite`
 - **Type:** `refactor`
 - **Branch:** `refactor/20270101-blood-experimental-rewrite`
-- **Range:** `12005e0d1ce08e082eafdc1a5100fe13ebe1d137..HEAD` (reviewed HEAD `5baea71`; code head `3dc26a7`, state `8563b3b`; only doc-sync commit `5baea71` after it)
+- **Range:** `12005e0d1ce08e082eafdc1a5100fe13ebe1d137..HEAD` (initial round 1 at `5baea71`; final round-4 PASS at code checkpoint `7c5826e`, state `3b92efc`, integrated evidence `d6524a9`)
 - **Date:** 2027-01-01
-- **Verdict:** `BLOCK`
+- **Verdict:** `PASS` (round 4; rounds 1-3 BLOCK findings all resolved)
 
 ## Summary
 
-The track is well-structured: 11 verified phases, 184/184 tasks, honest per-phase evidence, 314 passing headless/fixture tests, zero third-party dependencies (26 locked `anomalyco/blood` packages), FFI confined to `platform/win/**`, isolated data dir/schema, transactional backup/restore with snapshot/checksum, and a candid PARITY matrix (G1-G14). However, the Phase 11 composition root (`main.blood`) leaves several must-have behaviors unwired or silently failing: palette prayer logging is not persisted; updater apply-on-restart is never invoked and cannot replace the running executable; recitation repeat/auto-advance is never triggered live; and the adhan asset is missing so FR-16 adhan/preview cannot work while its failure is swallowed. Seven Medium findings cover volume application, unpersisted appearance/reduced-motion preferences, synchronous download without progress, documented live glue gaps, incomplete manual smoke, backup export not writing a file, and the ineffective fixed-timezone override.
+Final verdict **PASS** after three review-fix phases (R1, R2, R3): all 11 implementation phases plus R1-R3 are verified (14/14 phases, 211/211 tasks). The experimental Blood rewrite under `blood/` is self-contained (zero third-party dependencies; 26 locked first-party `anomalyco/blood` packages at v0.0.26), has isolated storage/schema, bundled content reuse, healthy checksummed backup/restore, EN/ID parity, and a native Windows executable composition root. Round 1 findings F1-F11 (palette log persistence, safe apply-on-restart updater helper, live snapshot polling/advance, bundled adhan with non-blocking notice, scheduler volume, persisted appearance/reduced motion, observable download state/honest bounded limitation, single-instance pre-DB mutex/focus outcome, live smoke evidence, backup export file, bundled fixed-zone TZif with DST refresh) were resolved in R1; round 2 findings N1-N11 (helper failure marker, natural-end stop, single tokenized heartbeat, cached timezone resolution, opt-in live OS tests with production-safe autostart, download progress ordering/honesty, verified focus probe/docs, unique backup names, EN/ID localization, test gaps, metadata) were resolved in R2; round 3 findings Q1-Q6 (live heartbeat wall-clock refresh regression, download/heartbeat docs, strict 91-zone tzdata test, production-safe autostart test, hydrated-locale notice ordering test) were resolved in R3. Final gate: `blood check` ok, `rtk proxy blood lint` exit 0 advice-only, 350 Blood tests passed, native build + live window/MP3/autostart smoke recorded, existing-app `pnpm verify` 10/10. Documented platform/interactive limitations (G2/G3/G5/G6/G11/G14, bounded synchronous whole-body download, MF MCI volume best-effort) remain recorded honestly in `blood/PARITY.md` and `blood/README.md`, not blockers.
 
-**Volume strategy:** large diff (127 files, ~100.6k insertions, mostly bundled assets/fixtures). Reviewed per-phase checkpoint diffs (`02c34a5` .. `3dc26a7`) plus cross-phase integration diff; generated/lock/binary assets excluded from code review except manifest/source audits; spot-read key modules (`main.blood`, shell, onboarding, recitation, platform host/scheduler/updater/win, store backup, settings, i18n, palette, manifest/lock).
+**Volume strategy:** initially a large diff (127 files, ~100.6k insertions, mostly bundled assets/fixtures); reviewed per-phase checkpoints (`02c34a5` .. `7c5826e`) and each review-fix delta separately; generated/lock/binary assets excluded from code review except manifest/source audits; spot-read key modules (`main.blood`, shell, onboarding, recitation, platform host/scheduler/updater/win, store backup, settings, i18n, palette, manifest/lock).
 
 ## Verification
 
@@ -181,10 +181,10 @@ The track is well-structured: 11 verified phases, 184/184 tasks, honest per-phas
 
 ## Plan compliance
 
-- 11/11 phases verified, 184/184 tasks checked; each `verification/phase-N.md` has Result/Checkpoint/Evidence; checkpoint commits match plan (`02c34a5` .. `3dc26a7`); final state `8563b3b`; integrated verification `bfa5230`.
-- Spot-checked checked tasks implemented; no silently dropped task. `main.blood` is a real composition root, but several effects are incompletely wired (F1-F4).
-- Final non-conductor diff is `blood/**` + root `README.md`/`ATTRIBUTION.md`/`CHANGELOG.md` (doc sync). Extra files are within union of phase Touches or recorded deviations (P1 `.gitattributes`/`AGENTS.md`/`main_tests.blood`/trailing LF, P2 `blood-lint.json`, P3 README storage section, P4-P7/P10 shell/i18n/test additions, P8 README + win test files, P9 FFI symbols/win sys/live, P11 notify_win subclass skip). No undocumented out-of-scope file change.
-- Two claims in P11/PARITY/README overstate behavior: updater apply-on-restart (F2) and appearance/reduced-motion parity (F6).
+- Final state: 14/14 phases verified (11 implementation + R1-R3), 211/211 tasks checked; checkpoints `02c34a5`, `9457747`, `5754b4e`, `bbf84b7`, `5a3f987`, `4a6e6f9`, `5b46bad`, `60943f5`, `e516865`, `8540a8a`, `3dc26a7`, `a2a283a`, `df740cd`, `7c5826e`; state `3b92efc`; integrated verification `d6524a9` refreshed at `7c5826e`.
+- Spot-checked checked tasks implemented; no silently dropped task. Initial Phase 11 gaps F1-F4/F6 were fixed in R1; all review rounds verified through Round 4 PASS.
+- Final non-conductor diff is `blood/**` + root doc sync (`README.md`, `ATTRIBUTION.md`, `CHANGELOG.md`, `conductor/tech-stack.md`). Extra files are within union of phase Touches or recorded deviations (P1 `.gitattributes`/`AGENTS.md`/`main_tests.blood`/trailing LF, P2 `blood-lint.json`, P3 README storage section, P4-P7/P10 shell/i18n/test additions, P8 README + win test files, P9 FFI symbols/win sys/live, P11 notify_win subclass skip, R1 adhan/tzdata/4 FFI symbols, R2/R3 README/PARITY/diagnostic note + test tidy). No undocumented out-of-scope file change.
+- R2 Result/evidence was corrected by R3 for the Q1 live-clock regression; Round 4 confirmed the final code/tests/docs.
 
 ## Out of scope
 
@@ -204,7 +204,7 @@ The track is well-structured: 11 verified phases, 184/184 tasks, honest per-phas
 
 ## Doc sync
 
-`pending` - post-review sync to run after Review Fixes pass.
+`updated` - post-review sync applied after Round 4 PASS: root `ATTRIBUTION.md` corrected for copied adhan/tzdata assets, `CHANGELOG.md` and `conductor/tech-stack.md` updated with final test/build/live-smoke facts; `blood/README.md`/`blood/PARITY.md` were already corrected in R3. No product/product-guidelines contract change.
 
 ## History
 
@@ -213,6 +213,7 @@ The track is well-structured: 11 verified phases, 184/184 tasks, honest per-phas
 | 1 | BLOCK | 0 | 4 | 7 | 0 | 0 |
 | 2 | BLOCK | 0 | 1 | 6 | 4 | 0 (new N1-N11; F1-F11 verified) |
 | 3 | BLOCK | 0 | 1 | 0 | 5 | 0 (N1-N11 resolved; new Q1-Q6) |
+| 4 | PASS | 0 | 0 | 0 | 0 | 12 (Q1-Q6 fixed in R3; no new findings; R1 F1-F11 and R2 N1-N11 confirmed resolved) |
 
 ## Round 2 Delta Review (2027-01-01)
 
@@ -293,3 +294,25 @@ Delta re-review of Phase R2 (`git diff 6e22a56..df740cd -- . ':!conductor'`, cod
 - Plan compliance: R2 tasks checked; scope 13 files under blood/** + evidence; package.blood unchanged; no secrets. R2.T3 implementation incomplete due Q1; Phase R2 Result/evidence must be updated after Q1 fix.
 - Post-verdict refresh needed: integrated verification (currently predates R1/R2: 314 tests, checkpoint 3dc26a7), root docs sync, metadata review_verdict/review_rounds.
 
+
+## Round 4 Delta Review (2027-01-01)
+
+Final delta re-review of Phase R3 (`git diff 9949372..7c5826e -- . ':!conductor'`, code/evidence checkpoint `7c5826e`, state `3b92efc`, integrated evidence `d6524a9`) returned **PASS**. All six Round 3 findings Q1-Q6 are resolved; no new Critical/High/Medium/Low findings were introduced. Independent reviewer re-ran `blood check` and `blood test` at HEAD (`d7524a9` state / code `7c5826e`) matching primary (350 passed, 0 failed, clean worktree); reviewed reused lint/build/live-smoke/opt-in live tests and fresh integrated verification (`pnpm verify` 10/10 in 49.06 s).
+
+### Q1-Q6 resolution
+
+| Finding | Status | Evidence |
+| --- | --- | --- |
+| Q1 (High) | Resolved | `blood/main.blood:90-92,1075-1086` current-generation kind-27 heartbeat calls `apply_live_clock(mut w, real_now_secs())` before `tick`; stale generations dropped; kind-1 `SetSimNow` unchanged; 2 s playing / 30 s idle tokenized chain preserved; regression tests `main_tests.blood:444-469,471-511` prove helper clock feed and `wrap_on` clock advance/tick/seq behavior; live window smoke responded at 6 s and 38 s past idle heartbeat. |
+| Q2 (Low) | Resolved | `blood/README.md:45-48,257-264`, `blood/PARITY.md:24,28`, `blood/main.blood:14-19,1064-1074` accurately describe tokenized heartbeat and bounded synchronous whole-body download; no stale 30 s SetSimNow chain wording. |
+| Q3 (Low) | Resolved | Same docs/comments corrected; code comment at `main.blood:949-956` matches honesty of progress-after-transfer. |
+| Q4 (Low) | Resolved | `main_tests.blood:666-702` strict `time.load_from_dir("assets/tzdata", zone)` test iterates all distinct city/default zones (91), fallback kept separate. |
+| Q5 (Low) | Resolved | `win_tests.blood:118-192` snapshots production `RafiqBlood` value, registers/clears only `RafiqBloodTest`, asserts production snapshot unchanged; no new FFI. |
+| Q6 (Low) | Resolved | `main.blood:1140-1150,1253-1260` extracted `apply_startup_action_notice` called after `hydrate`; `main_tests.blood:724-759` persists `language: id` in TempDir, asserts EN pre-hydrate/ID post-hydrate notice and no cwd DB leak. |
+
+### Requirements final status
+
+- Covered: FR-1..FR-6, FR-8..FR-14, FR-18, FR-20; NFR-1..NFR-5, NFR-7, NFR-8; AC-1..AC-10, AC-12..AC-14; AC-11 covered with documented manual limits.
+- Partial documented acceptable limitations (per `blood/PARITY.md` + `blood/README.md`, not blockers): FR-7 (live network/CDN + G14 not exercised, bounded synchronous download), FR-15/FR-16 (G3/G5/G11 tray/balloon interactive + background-when-closed at Blood 0.0.26), FR-17 (MF MCI volume best-effort G2, audible check G14), FR-19 (G6 live update apply flow, placeholder endpoint), NFR-6 (bounded synchronous download).
+- Plan compliance: Phase R3 tasks R3.T1-R3.T6 checked; scope exactly 5 blood files + evidence; package.blood unchanged; no new deps/caps/FFI/secrets; metadata 14/14 phases, 211/211 tasks, last_checkpoint 7c5826e.
+- Post-PASS actions: root doc sync, metadata verdict/doc_sync, integrated freshness (already at 7c5826e), completion/archive, PR/CI watch.

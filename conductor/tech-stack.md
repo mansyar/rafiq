@@ -44,7 +44,10 @@ the coverage/target layout aligned.
 > isolated data directory (`RafiqBlood/rafiq-blood.db`, schema v1), its own UI
 > shell/i18n catalogs/domain core/store/platform/recitation modules, and its own
 > gate (`cd blood && blood check && blood lint && blood test && blood build
-> rafiq.main -o build/rafiq.exe`). The existing Tauri/Rust/React app is
+> rafiq.main -o build/rafiq.exe`), currently green with 350 Blood tests plus
+> opt-in live Windows checks; bundled copies of the CC0 adhan audio and 91
+> public-domain IANA TZif files support playback and fixed-zone/DST offsets with
+> no extra dependencies. The existing Tauri/Rust/React app is
 > untouched and remains the production app; parity, known gaps (G1-G14), and
 > platform capability matrix are documented in `blood/PARITY.md` and
 > `blood/README.md`. No production stack or existing-app dependency changes.

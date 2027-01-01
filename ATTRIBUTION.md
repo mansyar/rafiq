@@ -246,8 +246,13 @@ track `20270101-blood-experimental-rewrite`. Those files are copies; the
 original Tauri app tree remains canonical and untouched, and the same
 sources, licences, credits, and verification dates recorded above apply
 unchanged to the copies. `blood/assets/ATTRIBUTION.md` and
-`blood/assets/quran/ATTRIBUTION.md` point back to this root record; no new
-third-party content was introduced by the Blood rewrite.
+`blood/assets/quran/ATTRIBUTION.md` point back to this root record. The Blood
+tree additionally bundles a copy of the CC0 adhan audio
+(`blood/assets/audio/adhan.mp3`, credited above and in
+`src/assets/audio/ATTRIBUTION.md`) and 91 public-domain IANA Time Zone Database
+TZif files under `blood/assets/tzdata/` (copied via the Python `tzdata`
+package; see `blood/assets/ATTRIBUTION.md`). No other new third-party content
+was introduced by the Blood rewrite.
 
 ## Compact credit block
 

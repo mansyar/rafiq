@@ -211,6 +211,8 @@ The track is well-structured: 11 verified phases, 184/184 tasks, honest per-phas
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | BLOCK | 0 | 4 | 7 | 0 | 0 |
+| 2 | BLOCK | 0 | 1 | 6 | 4 | 0 (new N1-N11; F1-F11 verified) |
+| 3 | BLOCK | 0 | 1 | 0 | 5 | 0 (N1-N11 resolved; new Q1-Q6) |
 
 ## Round 2 Delta Review (2027-01-01)
 
@@ -251,3 +253,43 @@ Delta re-review of Phase R1 (git diff 3214621..a2a283a -- . ':!conductor', code 
 ### Residual platform limitations
 
 G3/G5/G11 (tray callback/close-to-tray at Blood 0.0.26) remain documented partial FR-15/FR-16 behavior, not raised to High on their own; G2/G6/G14 remain documented. FR-7/FR-14/FR-15/FR-16/FR-17/FR-19/NFR-4/NFR-6/AC-11 remain partial pending R2.
+
+## Round 3 Delta Review (2027-01-01)
+
+Delta re-review of Phase R2 (`git diff 6e22a56..df740cd -- . ':!conductor'`, code checkpoint `df740cd`, state `67f2979`) returned **BLOCK**: N1-N11 are resolved (N1 residual edge only if target dir unwritable after prepare; N6 documented limitation; N7 live probe matches docs), but the tokenized heartbeat rework introduced one new **High** regression (Q1) plus five Low findings (Q2-Q6). R1 fixes F1-F11 show no regression. Documented residuals G3/G5/G11, G6, G7, G14, MF MCI volume best-effort and bounded synchronous whole-body download remain acceptable documented limitations; Q1 is not a residual gap.
+
+### Prior findings resolution (Round 2)
+
+| Finding | Status | Evidence |
+| --- | --- | --- |
+| N1 | Resolved | helper failure marker + 4-row `updater_startup_action`; post-hydrate localized notice; marker cleared on prepare; tests updater_tests:271-310, main_tests:644-661 |
+| N2 | Resolved | tick dispatches stop when Stopped/no ayah; end-of-114 composition test main_tests:368-406 |
+| N3 | Resolved for tokenization; new regression Q1 | single generation chain, 2s playing/30s idle, stale drop; live clock update lost |
+| N4 | Resolved | precomputed known_zones + cheap scalar/bucket guard; F11 tests green |
+| N5 | Resolved | opt-in RAFIQ_LIVE_OS_TESTS=1, RafiqBloodTest cleanup, docs README:48-65/PARITY:176-192; Q5 low nit |
+| N6 | Resolved (Low Q2 docs) | scheduled progress/Done after work, ordered test main_tests:474-511; limitation in code/evidence only |
+| N7 | Resolved | live minimized restore+foreground probe; docs match; focus outcome note file + test |
+| N8 | Resolved | unique_backup_path suffix test main_tests:566-592 |
+| N9 | Resolved | EN/ID keys parity; hydrated locale ordering post-hydrate (Q6 test nit) |
+| N10 | Resolved | marker/startup, tick adhan failure, tzdata coverage (Q4 test strength), asset root tests |
+| N11 | Resolved | metadata 13/13 phases, 205/205 tasks, last_checkpoint df740cd |
+
+### New findings (Round 3)
+
+| ID | Severity | File | Issue | Required fix |
+| --- | --- | --- | --- | --- |
+| Q1 | High | blood/main.blood:1061-1081 | Live tokenized InternalHeartbeat branch calls tick() without refreshing `w.app.sim_now_secs` from wall clock; removed SetSimNow(real_now_secs()) was the only live updater. Built app clock freezes at startup: scheduler/adhan/notifications never fire for later times, Today/tray countdowns frozen, daily/month rollover and log day boundary stay at startup date (FR-5, FR-8, FR-15, FR-16, NFR-4) | Set `w.app.sim_now_secs = real_now_secs()` in current-generation kind-27 branch before tick (keep kind 1 SetSimNow for deterministic tests); add regression test that InternalHeartbeat advances sim_now_secs and fires a due event; re-run gate/live smoke; refresh phase-R2/integrated evidence and stale heartbeat docs |
+| Q2 | Low | blood/PARITY.md:28, blood/README.md:240-256 | Bounded synchronous whole-body download limitation (no progress during transfer; 0->100 after) missing from PARITY F8 and README | Add one sentence to PARITY F8 and README recitation note |
+| Q3 | Low | blood/README.md:253-254, blood/PARITY.md:24, blood/main.blood:14-17 | Stale docs/comments still describe 30s SetSimNow chain instead of tokenized InternalHeartbeat (2s playing/30s idle) | Update wording with Q1 fix |
+| Q4 | Low | blood/main_tests.blood:594-624 | tz_zone_resolvable accepts no-DST fallback, so test does not prove every city/default zone loads from assets/tzdata | Assert time.load_from_dir succeeds for every city/default zone; keep fallback behavior test separate |
+| Q5 | Low | blood/platform/win/win_tests.blood:141-143 | Opt-in live autostart test asserts production RafiqBlood is off; fails if user legitimately enabled it | Snapshot production value before and assert unchanged after (or skip assertion if pre-enabled) |
+| Q6 | Low | blood/main_tests.blood:644-661 | Hydrated-locale notice test sets locale manually/calls setter directly; does not exercise hydrate/run_app ordering | Extract ordering into testable helper or add composition assertion; otherwise rename test |
+
+### Requirements status at Round 3
+
+- Partial due Q1: FR-5, FR-8, FR-15 (tray countdown frozen), FR-16 (live reminders/adhan never fire after startup), AC-11 (live prayer notification), NFR-4 test gap.
+- Partial documented acceptable: FR-7 (N6 bounded sync fetch + Q2 docs), FR-17 (MF MCI volume best-effort), FR-19 (G6/G14), NFR-6 (synchronous whole-body fetch).
+- Covered: FR-1 (Q4 test strength noted), FR-11, FR-12, FR-13, FR-14 (Q6 test nit), FR-18 (Q5 test nit).
+- Plan compliance: R2 tasks checked; scope 13 files under blood/** + evidence; package.blood unchanged; no secrets. R2.T3 implementation incomplete due Q1; Phase R2 Result/evidence must be updated after Q1 fix.
+- Post-verdict refresh needed: integrated verification (currently predates R1/R2: 314 tests, checkpoint 3dc26a7), root docs sync, metadata review_verdict/review_rounds.
+

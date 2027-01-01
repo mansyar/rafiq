@@ -390,7 +390,7 @@
 - [x] **R2.T9: Localize new backup/adhan status messages with EN/ID parity (N9)** - covers: N9
 - [x] **R2.T10: Close evidence/test gaps for updater failure, adhan tick failure, tzdata coverage, and asset root (N10)** - covers: N10
 
-**Result:** verified - N1-N10 resolved (N11 metadata aligned); gate check/lint/test 347 passed/build green; opt-in live tests + focus probe recorded; documented platform/download limitations remain honest
+**Result:** verified - N1-N10 resolved (N11 metadata aligned); gate check/lint/test 347 passed/build green; opt-in live tests + focus probe recorded; documented platform/download limitations remain honest (Q1 live-clock regression introduced by R2.T3 fixed in Phase R3)
 **Checkpoint:** df740cd
 **Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-R2.md
 
@@ -401,11 +401,15 @@
 - **Covers:** Q1, Q2, Q3, Q4, Q5, Q6
 - **Touches:** blood/main.blood, blood/main_tests.blood, blood/README.md, blood/PARITY.md, blood/platform/win/win_tests.blood
 - **Verification:** `cd blood && blood check && blood lint && blood test && blood build rafiq.main -o build/rafiq.exe`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **R3.T1: Restore live wall-clock refresh in the tokenized heartbeat and add a regression test (Q1)** - covers: Q1
-- [ ] **R3.T2: Update README/PARITY/main header for the tokenized heartbeat and bounded synchronous download limitation (Q2, Q3)** - covers: Q2, Q3
-- [ ] **R3.T3: Make the tzdata coverage test strictly require every city/default TZif zone (Q4)** - covers: Q4
-- [ ] **R3.T4: Make the opt-in autostart live test preserve/compare the production RafiqBlood value instead of requiring it off (Q5)** - covers: Q5
-- [ ] **R3.T5: Make the hydrated-locale notice test exercise the post-hydrate ordering helper (Q6)** - covers: Q6
-- [ ] **R3.T6: Re-run the full gate and a live heartbeat/exe smoke, record honest evidence in verification/phase-R3.md** - covers: Q1, Q2, Q3, Q4, Q5, Q6
+- [x] **R3.T1: Restore live wall-clock refresh in the tokenized heartbeat and add a regression test (Q1)** - covers: Q1
+- [x] **R3.T2: Update README/PARITY/main header for the tokenized heartbeat and bounded synchronous download limitation (Q2, Q3)** - covers: Q2, Q3
+- [x] **R3.T3: Make the tzdata coverage test strictly require every city/default TZif zone (Q4)** - covers: Q4
+- [x] **R3.T4: Make the opt-in autostart live test preserve/compare the production RafiqBlood value instead of requiring it off (Q5)** - covers: Q5
+- [x] **R3.T5: Make the hydrated-locale notice test exercise the post-hydrate ordering helper (Q6)** - covers: Q6
+- [x] **R3.T6: Re-run the full gate and a live heartbeat/exe smoke, record honest evidence in verification/phase-R3.md** - covers: Q1, Q2, Q3, Q4, Q5, Q6
+
+**Result:** verified - Q1-Q6 resolved; gate check/lint/test 350 passed/build green; strict 91-zone tzdata test; production-safe opt-in autostart test; live exe smoke 6s/38s responsive + clean exit; residual limitations documented
+**Checkpoint:** 7c5826e
+**Evidence:** conductor/tracks/20270101-blood-experimental-rewrite/verification/phase-R3.md

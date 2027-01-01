@@ -31,3 +31,9 @@ Command: `git diff --name-only 7c5826e..HEAD -- . ':!conductor'`
 All 11 implementation phases plus three review-fix phases (R1, R2, R3) are verified at checkpoints `02c34a5`, `9457747`, `5754b4e`, `bbf84b7`, `5a3f987`, `4a6e6f9`, `5b46bad`, `60943f5`, `e516865`, `8540a8a`, `3dc26a7`, `a2a283a`, `df740cd`, `7c5826e`. The experimental Blood rewrite builds and runs as a native Windows executable with 350 passing Blood tests, zero third-party dependencies, and the existing Tauri app's `pnpm verify` green 10/10. Latest delta review fixes Q1-Q6 restored live heartbeat wall-clock advancement, strict 91-zone tzdata coverage, production-safe opt-in autostart test, hydrated-locale notice ordering test, and honest docs. Documented platform/interactive gaps remain recorded in `blood/PARITY.md` (G1-G14), `blood/README.md`, and per-phase evidence; none block the headless/live-tested experimental slice.
 
 Integrated verification passes.
+
+## Post-review doc sync
+
+- Commit `a7ad531` (`docs(conductor): Synchronize docs after review ...`) updated docs only: root `ATTRIBUTION.md` (copied adhan + 91 public-domain TZif files), `CHANGELOG.md`, `conductor/tech-stack.md`, track `review.md` (Round 4 PASS, final requirements), `metadata.json` (`review_verdict: PASS`, `review_rounds: 4`, `doc_sync: updated`).
+- No implementation, test, manifest, or asset bytes changed after checkpoint `7c5826e`; `git diff --name-only 7c5826e..HEAD -- blood` is empty.
+- Affected existing-app gate re-run after doc sync: `pnpm verify` exit 0, summary `10/10 steps passed in 24.51s` at commit `a7ad531`; Blood layers from checkpoint `7c5826e` remain valid.

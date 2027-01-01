@@ -186,6 +186,16 @@ This deletes build artifacts only (never source, lockfiles, or installed
 dependencies), and the next build will be slower because everything is
 recompiled.
 
+## Experimental Blood rewrite
+
+An experimental rewrite of the app in the [Blood](https://github.com/anomalyco/blood)
+language lives under [`blood/`](blood/README.md). It is self-contained,
+uses only Blood's standard library and first-party Blood packages, and keeps
+all existing Tauri/Rust/React code untouched; the Tauri app remains the
+production app. Build, test, and known-gap details are in
+[`blood/README.md`](blood/README.md), and the feature/platform parity matrix is
+in [`blood/PARITY.md`](blood/PARITY.md).
+
 ## Recommended IDE Setup
 
 - [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)

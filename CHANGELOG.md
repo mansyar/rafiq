@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Experimental Blood rewrite (track `20270101-blood-experimental-rewrite`):** an experimental, self-contained rewrite of the app under [`blood/`](blood/README.md) using only Blood 0.0.26 and first-party Blood packages, with an isolated data directory/schema, bundled-content reuse, and Win32 FFI platform glue. It builds to a native Windows executable and passes its own tests alongside `pnpm verify`, while the existing Tauri app remains untouched and is still the production app. See [`blood/PARITY.md`](blood/PARITY.md) for the parity matrix and documented gaps (experimental; not shipped).
 - **Quran full-text search:** the Quran list now searches ayah text in Arabic and all three bundled translations alongside surah-name search. Results are grouped into labeled surah and ayah sections with highlighted, Unicode-safe excerpts, Arabic excerpts marked `lang="ar"` / `dir="rtl"`, and deep links to `/quran/{surah}?ayah={ayah}`. A 50-result cap shows a refine note, empty/loading/error states are localized in English and Indonesian, and installing or rolling back the Quran content pack invalidates cached search results. The Tauri contract gains `search_ayahs` (57 → 58 commands); SQLite stays schema v4.
 
 ### Fixed

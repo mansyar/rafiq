@@ -238,6 +238,17 @@ unmodified.
   "(estimated)" in the UI.
 - **Verified:** 2026-12-02 (permission 2026-08-24).
 
+## Experimental Blood rewrite assets
+
+The experimental Blood rewrite under `blood/assets/` reuses the bundled
+content and icons from `src-tauri/assets/` and `src-tauri/icons/` for the
+track `20270101-blood-experimental-rewrite`. Those files are copies; the
+original Tauri app tree remains canonical and untouched, and the same
+sources, licences, credits, and verification dates recorded above apply
+unchanged to the copies. `blood/assets/ATTRIBUTION.md` and
+`blood/assets/quran/ATTRIBUTION.md` point back to this root record; no new
+third-party content was introduced by the Blood rewrite.
+
 ## Compact credit block
 
 Use this where space is limited (About screen, store listing, README):

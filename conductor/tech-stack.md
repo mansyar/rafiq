@@ -33,6 +33,22 @@ the coverage/target layout aligned.
 > attributes, and invalidates `['quran-ayah-search']` on Quran pack changes.
 > SQLite stays schema v4 and no dependency is added.
 
+> **Note (2027-01-01):** Track `20270101-blood-experimental-rewrite` adds an
+> experimental rewrite of the whole app in the **Blood** language under
+> `blood/` (Blood 0.0.26, fallback-targeted experimental). It is a separate
+> top-level package using only Blood's standard library and locked first-party
+> packages (`ui`, `ui.app`, `sql`, `sql.sqlite`, `bsqlite`, `time`, `http`,
+> `http.tls`, `image`, `svg`, `audio`, `motion`, `zip` - all from
+> `anomalyco/blood` v0.0.26), with zero npm/Cargo/third-party dependencies and
+> Win32 system-library FFI only for platform glue. The Blood tree has its own
+> isolated data directory (`RafiqBlood/rafiq-blood.db`, schema v1), its own UI
+> shell/i18n catalogs/domain core/store/platform/recitation modules, and its own
+> gate (`cd blood && blood check && blood lint && blood test && blood build
+> rafiq.main -o build/rafiq.exe`). The existing Tauri/Rust/React app is
+> untouched and remains the production app; parity, known gaps (G1-G14), and
+> platform capability matrix are documented in `blood/PARITY.md` and
+> `blood/README.md`. No production stack or existing-app dependency changes.
+
 ## Frontend
 - **Framework:** React + TypeScript (strict mode)
 - **Package manager:** **pnpm**

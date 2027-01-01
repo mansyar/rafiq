@@ -124,12 +124,13 @@ pub fn win_tray_ensure_window() -> u64 needs { WinSys } fails { HostError } {
     if hwnd == 0u64 {
         fail .Failed { message: "CreateWindowExW for tray message window failed" }
     }
-    let proc: std.ffi.CFn<fn(u64, u32, u64, i64) -> i64> = WinSys.tray_wnd_proc_addr()
-    let previous: i64 = WinSys.set_window_long_ptr(hwnd, WIN_GWLP_WNDPROC, proc.raw().to_i64())
-    if previous == 0i64 {
-        let _ = WinSys.destroy_window(hwnd)
-        fail .Failed { message: "SetWindowLongPtrW tray subclass failed" }
-    }
+    // Phase 11 deviation (recorded): resolving the extern CFn for
+    // `rafiq_tray_wnd_proc` traps with assertion_failed in the built
+    // exe (symbol not resolvable from the static module), so the tray
+    // window keeps the STATIC default procedure. Tray icon, tooltip
+    // and balloon notifications work; tray click-to-focus via the
+    // Shell_NotifyIcon callback is a documented parity gap until a
+    // static CFn reference to the callback is wired.
     hwnd
 }
 

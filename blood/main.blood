@@ -1,11 +1,858 @@
 namespace rafiq
 
+// Phase 11 (P11.T1): composition root. Wires the pure shell
+// (`rafiq.ui.shell`) to the locked `ui` 0.0.26 native window, the
+// isolated SQLite store, bundled content, the platform Host
+// (tray/notify/audio/autostart/single-instance), the scheduler tick,
+// and the live Fetcher/RecitationFetch HTTP adapters.
+//
+// The shell stays pure: `wrap_on` intercepts the messages whose real
+// effects live in capability layers (download-on-play, updater
+// check/download, autostart apply, backup export/restore, cache
+// deletion, playback control), runs those effects against the
+// provided services, then delegates to `rafiq.ui.shell.apply_msg` and
+// mirrors outcomes back into the plain AppState fields. A synthetic
+// `SetSimNow` heartbeat (scheduled with `Cmds.after`) drives the
+// scheduler tick + tray countdown every 30 seconds; no network work
+// happens at startup — downloads/updater run only on explicit
+// user action. Exit codes: 0 clean shutdown (including a second
+// instance that focused the first), 2 when the window cannot open
+// or startup preparation fails.
+
+pub const APP_VERSION: str = "0.1.0"
+pub const APP_TITLE: str = "Rafiq"
+
+/// Wrapper state threaded through `ui.run`. `app` is the pure shell
+/// state; everything else is composition-root bookkeeping (playback
+/// controller, scheduler queue, cached update manifest, dirs, and the
+/// bundled content catalogs used to refresh the daily mirrors).
+struct WrapState {
+    app: rafiq.ui.shell.AppState,
+    playback: rafiq.recitation.PlaybackState,
+    queue: rafiq.platform.NotificationQueue,
+    manifest: Option<rafiq.platform.UpdateManifest>,
+    staged_path: str,
+    data_dir: str,
+    exe_path: str,
+    content_base: str,
+    recitation_dir: str,
+    updates_dir: str,
+    snapshots_dir: str,
+    quran: Vec<rafiq.domain.Surah>,
+    daily_refs: Vec<rafiq.domain.AyahRef>,
+    hadiths: Vec<rafiq.domain.Hadith>,
+    events: Vec<rafiq.domain.HijriEventDef>,
+    event_contents: Vec<rafiq.domain.EventContentDef>,
+    content_error: str,
+    booted: bool,
+}
+
 pub fn greet() -> str {
     "hello from rafiq\n"
 }
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out(greet())?
+// --- small helpers ---------------------------------------------------
+
+fn real_now_secs() -> i64 needs { std.sys.Clock } {
+    std.time.wall_ns() / 1000000000i64
+}
+
+/// UTC offset (seconds) of the OS local zone right now, used only to
+/// seed the shell's `utc_offset_secs` (day boundaries + labels). Any
+/// failure keeps the caller's fallback (the Jakarta +07:00 default).
+fn local_offset_secs(fallback: i64) -> i64 needs { std.sys.Clock } {
+    let now: i64 = real_now_secs()
+    let parsed: Result<std.time.Timestamp, std.Malformed> = try std.time.parse_rfc3339(rafiq.domain.format_rfc3339_utc(now))
+    match parsed {
+        .Err(_) => fallback,
+        .Ok(ts) => {
+            let local: Result<std.time.DateTime, std.sys.IoError> = try std.time.local(ts)
+            match local {
+                .Err(_) => fallback,
+                .Ok(dt) => {
+                    let days: i64 = rafiq.domain.days_from_civil(dt.date.year, dt.date.month, dt.date.day)
+                    let secs_of_day: i64 = dt.time.hour.to_i64() * 3600i64 + dt.time.minute.to_i64() * 60i64 + dt.time.second.to_i64()
+                    days * 86400i64 + secs_of_day - now
+                }
+            }
+        }
+    }
+}
+
+fn parent_dir(path: str) -> str {
+    let dir: str = try { std.path.parent(path)? } catch { _ => "." }
+    if dir.is_empty() { "." } else { dir }
+}
+
+fn prayer_name(prayer: rafiq.domain.LogPrayer) -> str {
+    match prayer {
+        rafiq.domain.LogPrayer.Fajr => "Fajr",
+        rafiq.domain.LogPrayer.Dhuhr => "Dhuhr",
+        rafiq.domain.LogPrayer.Asr => "Asr",
+        rafiq.domain.LogPrayer.Maghrib => "Maghrib",
+        rafiq.domain.LogPrayer.Isha => "Isha",
+    }
+}
+
+fn countdown_text(secs: i64) -> str {
+    let total: i64 = if secs < 0i64 { 0i64 } else { secs }
+    let h: i64 = total / 3600i64
+    let m: i64 = (total % 3600i64) / 60i64
+    let s: i64 = total % 60i64
+    let mm: str = if m < 10i64 { "0$m" } else { "$m" }
+    let ss: str = if s < 10i64 { "0$s" } else { "$s" }
+    "$h:$mm:$ss"
+}
+
+fn tray_tip(app: rafiq.ui.shell.AppState) -> str {
+    let inp: rafiq.ui.today_controller.TodayInputs = rafiq.ui.shell.today_inputs(app.clone())
+    let state: rafiq.ui.today_controller.TodayState = rafiq.ui.today_controller.evaluate(inp, app.stopped_prompt_key.clone())
+    if app.loc_label.is_empty() {
+        "Rafiq · ${prayer_name(state.next_kind)} in ${countdown_text(state.countdown_secs)}"
+    } else {
+        "Rafiq · ${app.loc_label} · ${prayer_name(state.next_kind)} in ${countdown_text(state.countdown_secs)}"
+    }
+}
+
+fn scheduler_inputs(app: rafiq.ui.shell.AppState) -> rafiq.platform.SchedulerInputs {
+    let inp: rafiq.ui.today_controller.TodayInputs = rafiq.ui.shell.today_inputs(app.clone())
+    rafiq.platform.SchedulerInputs {
+        now_secs: app.sim_now_secs,
+        settings: app.settings.clone(),
+        today: inp.times_today,
+        tomorrow_fajr_secs: inp.tomorrow_fajr,
+    }
+}
+
+fn adhan_source(content_base: str) -> str {
+    std.path.join(content_base, "assets/audio/adhan.mp3")
+}
+
+// --- daily content mirror --------------------------------------------
+
+fn refresh_daily(mut w: WrapState) {
+    if w.quran.is_empty() {
+        return
+    }
+    let date: rafiq.domain.CivilDate = rafiq.ui.shell.today_local_date(w.app.clone())
+    let daily: Result<rafiq.domain.DailyContent, rafiq.domain.DailyError> = try rafiq.domain.daily_content_for_date(
+        w.quran.clone(),
+        w.daily_refs.clone(),
+        w.hadiths.clone(),
+        w.events.clone(),
+        w.event_contents.clone(),
+        date,
+        rafiq.domain.QuranTranslation.Sahih,
+    )
+    match daily {
+        .Err(_) => {}
+        .Ok(d) => {
+            match d.event {
+                .Some(ev) => {
+                    w.app.daily_arabic = ev.ayah.arabic.clone()
+                    w.app.daily_translation = ev.ayah.translation.clone()
+                    w.app.daily_ref = "${ev.ayah.surah_name_en} ${ev.ayah.surah_id}:${ev.ayah.ayah_number}"
+                    w.app.daily_hadith = ev.hadith.arabic.clone()
+                    w.app.observance_label = ev.event_id.clone()
+                }
+                .None => {
+                    w.app.daily_arabic = d.ayah.arabic.clone()
+                    w.app.daily_translation = d.ayah.translation.clone()
+                    w.app.daily_ref = "${d.ayah.surah_name_en} ${d.ayah.surah_id}:${d.ayah.ayah_number}"
+                    w.app.daily_hadith = d.hadith.arabic.clone()
+                    w.app.observance_label = ""
+                }
+            }
+        }
+    }
+}
+
+// --- hydration + persistence -----------------------------------------
+
+fn note_error(mut w: WrapState, message: str) {
+    if w.app.today_error.is_empty() && !message.is_empty() {
+        w.app.today_error = message.clone()
+    }
+}
+
+fn refresh_cache(mut w: WrapState) needs { sql.Db } {
+    let entries: Result<Vec<rafiq.domain.RecitationCacheEntry>, rafiq.store.StoreError> = try rafiq.store.all_recitation_cache_entries()
+    match entries {
+        .Ok(rows) => {
+            w.app.cache_entries = rows
+        }
+        .Err(_) => {}
+    }
+}
+
+fn hydrate(mut w: WrapState) needs { sql.Db } {
+    let loaded: Result<rafiq.domain.AppSettings, rafiq.store.StoreError> = try rafiq.store.load_settings()
+    match loaded {
+        .Ok(s) => {
+            w.app.settings = s.clone()
+            w.app.locale = rafiq.ui.i18n.locale_from_code(s.language.clone())
+        }
+        .Err(e) => {
+            note_error(mut w, rafiq.store.store_error_message(e))
+        }
+    }
+    // Location: saved city first, then manual coordinates persisted
+    // under location.* by save_location. Either marks onboarding done.
+    let city: Result<Option<rafiq.domain.City>, rafiq.store.StoreError> = try rafiq.store.load_saved_city()
+    match city {
+        .Ok(.Some(c)) => {
+            w.app.loc_lat = c.latitude
+            w.app.loc_lng = c.longitude
+            w.app.loc_label = if c.country.is_empty() { c.name.clone() } else { "${c.name}, ${c.country}" }
+            w.app.loc_set = true
+            w.app.onboarded = true
+            w.app.screen = rafiq.ui.shell.Screen.Today
+        }
+        .Ok(.None) => {
+            let lat_text: Result<Option<str>, rafiq.store.StoreError> = try rafiq.store.get_setting("location.latitude")
+            match lat_text {
+                .Ok(.Some(text)) => {
+                    let parsed: Result<f64, std.Malformed> = try std.num.parse_f64(text.clone())
+                    match parsed {
+                        .Ok(lat) => {
+                            let lng_text: Result<Option<str>, rafiq.store.StoreError> = try rafiq.store.get_setting("location.longitude")
+                            match lng_text {
+                                .Ok(.Some(ltext)) => {
+                                    let parsed_lng: Result<f64, std.Malformed> = try std.num.parse_f64(ltext)
+                                    match parsed_lng {
+                                        .Ok(lng) => {
+                                            w.app.loc_lat = lat
+                                            w.app.loc_lng = lng
+                                            w.app.loc_label = "${lat}, ${lng}"
+                                            w.app.loc_set = true
+                                            w.app.onboarded = true
+                                            w.app.screen = rafiq.ui.shell.Screen.Today
+                                        }
+                                        .Err(_) => {}
+                                    }
+                                }
+                                .Ok(.None) => {}
+                                .Err(_) => {}
+                            }
+                        }
+                        .Err(_) => {}
+                    }
+                }
+                .Ok(.None) => {}
+                .Err(_) => {}
+            }
+        }
+        .Err(e) => {
+            note_error(mut w, rafiq.store.store_error_message(e))
+        }
+    }
+    // Notes/progress/bookmarks mirror.
+    let bookmarks: Result<Vec<rafiq.domain.QuranBookmark>, rafiq.store.StoreError> = try rafiq.store.all_bookmarks()
+    let surah_notes: Result<Vec<rafiq.domain.QuranSurahNote>, rafiq.store.StoreError> = try rafiq.store.all_surah_notes()
+    let progress: Result<Vec<rafiq.domain.QuranProgress>, rafiq.store.StoreError> = try rafiq.store.all_progress()
+    match (bookmarks, surah_notes, progress) {
+        (.Ok(b), .Ok(n), .Ok(p)) => {
+            w.app.notes = rafiq.domain.QuranNotesState { bookmarks: b, surah_notes: n, progress: p }
+        }
+        _ => {}
+    }
+    // Prayer log mirror + today's mask.
+    let entries: Result<Vec<rafiq.domain.LogEntry>, rafiq.store.StoreError> = try rafiq.store.log_entries()
+    match entries {
+        .Ok(rows) => {
+            w.app.log_entries = rows.clone()
+            let today: rafiq.domain.CivilDate = rafiq.ui.shell.today_local_date(w.app.clone())
+            w.app.logged_mask = rafiq.ui.log.today_mask(rows, today)
+        }
+        .Err(e) => {
+            note_error(mut w, rafiq.store.store_error_message(e))
+        }
+    }
+    refresh_cache(mut w)
+    if !w.content_error.is_empty() {
+        note_error(mut w, w.content_error.clone())
+    }
+    refresh_daily(mut w)
+}
+
+fn persist_settings(mut w: WrapState) needs { sql.Db } {
+    let saved: Result<rafiq.domain.AppSettings, rafiq.store.StoreError> = try rafiq.store.save_settings(w.app.settings.clone())
+    match saved {
+        .Ok(s) => {
+            w.app.settings = s
+        }
+        .Err(_) => {}
+    }
+}
+
+fn persist_location(app: rafiq.ui.shell.AppState) needs { sql.Db } {
+    if !app.loc_set {
+        return
+    }
+    for city in app.cities.view_of() {
+        if city.latitude == app.loc_lat && city.longitude == app.loc_lng {
+            let saved: Result<(), rafiq.store.StoreError> = try rafiq.store.save_location(city, app.settings.timezone)
+            let _ = saved
+            return
+        }
+    }
+    let manual: rafiq.domain.City = rafiq.domain.City {
+        id: "manual",
+        name: app.loc_label.clone(),
+        country: "",
+        country_code: "",
+        latitude: app.loc_lat,
+        longitude: app.loc_lng,
+        timezone: "",
+    }
+    let saved_manual: Result<(), rafiq.store.StoreError> = try rafiq.store.save_location(manual, app.settings.timezone)
+    let _ = saved_manual
+}
+
+fn reconcile_notes(app: rafiq.ui.shell.AppState) needs { sql.Db } {
+    let stored: Result<Vec<rafiq.domain.QuranBookmark>, rafiq.store.StoreError> = try rafiq.store.all_bookmarks()
+    match stored {
+        .Ok(rows) => {
+            for row in rows.view_of() {
+                let present: bool = {
+                    let found: bool = false
+                    for b in app.notes.bookmarks.view_of() {
+                        if b.surah_id == row.surah_id && b.ayah_number == row.ayah_number {
+                            found = true
+                        }
+                    }
+                    found
+                }
+                if !present {
+                    let removed: Result<bool, rafiq.store.StoreError> = try rafiq.store.remove_bookmark(row.surah_id, row.ayah_number)
+                    let _ = removed
+                }
+            }
+        }
+        .Err(_) => {}
+    }
+    for b in app.notes.bookmarks.view_of() {
+        let put: Result<rafiq.domain.QuranBookmark, rafiq.store.StoreError> = try rafiq.store.put_bookmark(b.surah_id, b.ayah_number, b.note.clone(), b.updated_at.clone())
+        let _ = put
+    }
+    for n in app.notes.surah_notes.view_of() {
+        let put: Result<Option<rafiq.domain.QuranSurahNote>, rafiq.store.StoreError> = try rafiq.store.put_surah_note(n.surah_id, n.note.clone(), n.updated_at.clone())
+        let _ = put
+    }
+    for p in app.notes.progress.view_of() {
+        let put: Result<rafiq.domain.QuranProgress, rafiq.store.StoreError> = try rafiq.store.put_progress(p.surah_id, p.last_ayah, p.updated_at.clone())
+        let _ = put
+    }
+}
+
+fn reconcile_log(app: rafiq.ui.shell.AppState) needs { sql.Db } {
+    let stored: Result<Vec<rafiq.domain.LogEntry>, rafiq.store.StoreError> = try rafiq.ui.log.load_entries()
+    match stored {
+        .Err(_) => {}
+        .Ok(rows) => {
+            for row in rows.view_of() {
+                let present: bool = {
+                    let found: bool = false
+                    for e in app.log_entries.view_of() {
+                        if e.log_date == row.log_date && e.prayer == row.prayer {
+                            found = true
+                        }
+                    }
+                    found
+                }
+                if !present {
+                    let deleted: Result<(), rafiq.store.StoreError> = try rafiq.ui.log.delete_entry(row.log_date, row.prayer)
+                    let _ = deleted
+                }
+            }
+        }
+    }
+    for e in app.log_entries.view_of() {
+        let replaced: Result<i64, rafiq.store.StoreError> = try rafiq.ui.log.replace_entry(e)
+        let _ = replaced
+    }
+}
+
+// --- playback/download effects ----------------------------------------
+
+/// Download-on-play for one global ayah, then start host playback.
+/// Returns "" on success or the user-visible error message.
+fn ensure_and_play_global(mut w: WrapState, global_ayah: u32, surah_id: u8) -> str needs { rafiq.platform.Host, rafiq.recitation.RecitationFetch, sql.Db, std.sys.Fs } {
+    let stamp: str = rafiq.ui.shell.now_stamp(w.app.clone())
+    let downloaded: Result<rafiq.recitation.EnsureOutcome, rafiq.recitation.RecitationError> = try rafiq.recitation.ensure_cached(w.recitation_dir.clone(), global_ayah, stamp, 3u64)
+    match downloaded {
+        .Err(e) => rafiq.recitation.recitation_error_message(e),
+        .Ok(_) => {
+            refresh_cache(mut w)
+            let volume: u32 = std.num.clamp(w.app.settings.volume, 0u64, 100u64).to_u32()
+            let rate: u32 = rafiq.recitation.rate_x1000_for_speed(w.app.settings.recitation_speed)
+            let start: rafiq.recitation.PlaybackState = rafiq.recitation.playback_start(w.playback.clone(), surah_id, global_ayah, "", volume, rate)
+            let played: Result<rafiq.recitation.PlaybackState, rafiq.recitation.PlaybackError> = try rafiq.recitation.play_recitation(w.recitation_dir.clone(), start, w.app.settings.clone(), stamp)
+            match played {
+                .Ok(st) => {
+                    w.playback = st
+                    ""
+                }
+                .Err(e) => rafiq.recitation.playback_error_message(e),
+            }
+        }
+    }
+}
+
+fn stop_playback_quiet(mut w: WrapState) needs { rafiq.platform.Host } {
+    let stopped: Result<rafiq.recitation.PlaybackState, rafiq.recitation.PlaybackError> = try rafiq.recitation.stop_playback(w.playback.clone())
+    match stopped {
+        .Ok(st) => {
+            w.playback = st
+        }
+        .Err(_) => {}
+    }
+}
+
+// --- scheduler tick -----------------------------------------------------
+
+fn tick(mut w: WrapState) needs { rafiq.platform.Host, sql.Db } {
+    refresh_daily(mut w)
+    let settings: rafiq.domain.AppSettings = w.app.settings.clone()
+    let inp: rafiq.platform.SchedulerInputs = scheduler_inputs(w.app.clone())
+    let outcome: Result<rafiq.recitation.SchedulerTickOutcome, rafiq.recitation.LifecycleError> = try rafiq.recitation.scheduler_tick(inp, w.queue.clone())
+    match outcome {
+        .Err(_) => {}
+        .Ok(out) => {
+            w.queue = out.queue.clone()
+            if !out.adhan_due.is_empty() {
+                let source: str = adhan_source(w.content_base.clone())
+                let started: Result<(), rafiq.platform.HostError> = try rafiq.platform.scheduler_start_due_adhan(out.adhan_due.clone(), settings, source)
+                let _ = started
+            }
+        }
+    }
+    let tip: str = tray_tip(w.app.clone())
+    let shown: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.tray_update_tip(tip)
+    let _ = shown
+}
+
+// --- message kinds for interception --------------------------------------
+// 1 SetSimNow, 2 ReaderPlay, 3 ReaderStopRecitation, 4 RecitationAdvance,
+// 5 RecitationDownloadCurrent, 6 RecitationDeleteCurrent,
+// 7 CacheDeleteSurah, 8 CacheClearConfirm, 9 SettingsPreviewVolume,
+// 10 SettingsCheckUpdates, 11 SettingsDownloadUpdate,
+// 12 SettingsToggleAutostart, 13 BackupExportRequested,
+// 14 BackupConfirmRestore, 15 TodayStop, 16 LogPrayer, 17 LogSetStatus,
+// 18 LogRemove, 19 OnboardingFinish, 20 OnboardingSkip,
+// 21 SettingsPickCity, 22 SettingsUseCoordinates, 23 OnboardingPickCity,
+// 24 ResizeObserved, 0 other.
+
+fn msg_kind(msg: rafiq.ui.shell.Msg) -> u64 {
+    match msg {
+        rafiq.ui.shell.Msg.SetSimNow(_) => 1u64,
+        rafiq.ui.shell.Msg.ReaderPlay => 2u64,
+        rafiq.ui.shell.Msg.ReaderStopRecitation => 3u64,
+        rafiq.ui.shell.Msg.RecitationAdvance { .. } => 4u64,
+        rafiq.ui.shell.Msg.RecitationDownloadCurrent => 5u64,
+        rafiq.ui.shell.Msg.RecitationDeleteCurrent => 6u64,
+        rafiq.ui.shell.Msg.CacheDeleteSurah(_) => 7u64,
+        rafiq.ui.shell.Msg.CacheClearConfirm => 8u64,
+        rafiq.ui.shell.Msg.SettingsPreviewVolume => 9u64,
+        rafiq.ui.shell.Msg.SettingsCheckUpdates => 10u64,
+        rafiq.ui.shell.Msg.SettingsDownloadUpdate => 11u64,
+        rafiq.ui.shell.Msg.SettingsToggleAutostart => 12u64,
+        rafiq.ui.shell.Msg.BackupExportRequested => 13u64,
+        rafiq.ui.shell.Msg.BackupConfirmRestore => 14u64,
+        rafiq.ui.shell.Msg.TodayStop => 15u64,
+        rafiq.ui.shell.Msg.LogPrayer(_) => 16u64,
+        rafiq.ui.shell.Msg.LogSetStatus { .. } => 17u64,
+        rafiq.ui.shell.Msg.LogRemove(_) => 18u64,
+        rafiq.ui.shell.Msg.OnboardingFinish => 19u64,
+        rafiq.ui.shell.Msg.OnboardingSkip => 20u64,
+        rafiq.ui.shell.Msg.SettingsPickCity(_) => 21u64,
+        rafiq.ui.shell.Msg.SettingsUseCoordinates => 22u64,
+        rafiq.ui.shell.Msg.OnboardingPickCity(_) => 23u64,
+        rafiq.ui.shell.Msg.ResizeObserved(_) => 24u64,
+        _ => 0u64,
+    }
+}
+
+fn draw_wrap(w: WrapState, mut v: ui.View<rafiq.ui.shell.Msg>) {
+    rafiq.ui.shell.draw_app(w.app, mut v)
+}
+
+fn wrap_on(mut w: WrapState, move msg: rafiq.ui.shell.Msg, move cmds: ui.Cmds<rafiq.ui.shell.Msg>) -> ui.Cmds<rafiq.ui.shell.Msg> needs { rafiq.platform.Host, rafiq.platform.Fetcher, rafiq.recitation.RecitationFetch, sql.Db, std.sys.Fs, std.sys.Clock } {
+    let kind: u64 = msg_kind(msg)
+    let sim_now_value: i64 = match msg.clone() {
+        rafiq.ui.shell.Msg.SetSimNow(v) => v,
+        _ => 0i64,
+    }
+    let cache_surah_value: u64 = match msg.clone() {
+        rafiq.ui.shell.Msg.CacheDeleteSurah(v) => v,
+        _ => 0u64,
+    }
+
+    // Pre-effects: capability work that must land before the pure
+    // handler reads the mirror (e.g. cached-audio presence).
+    let play_error: str = ""
+    if kind == 2u64 {
+        let g: u32 = rafiq.ui.recitation.global_for(w.app.reader_surah, w.app.reader_ayah)
+        play_error = ensure_and_play_global(mut w, g, w.app.reader_surah.to_u8())
+    }
+    if kind == 3u64 || kind == 15u64 {
+        stop_playback_quiet(mut w)
+    }
+    if kind == 4u64 && w.playback.status == rafiq.recitation.PlaybackStatus.Playing {
+        let stamp: str = rafiq.ui.shell.now_stamp(w.app.clone())
+        let advanced: Result<rafiq.recitation.PlaybackState, rafiq.recitation.PlaybackError> = try rafiq.recitation.advance_after_ayah(w.recitation_dir.clone(), w.playback.clone(), w.app.settings.clone(), stamp)
+        match advanced {
+            .Ok(st) => {
+                w.playback = st.clone()
+                if st.status == rafiq.recitation.PlaybackStatus.Paused && st.global_ayah != 0u32 {
+                    let _err: str = ensure_and_play_global(mut w, st.global_ayah, st.surah_id)
+                }
+            }
+            .Err(_) => {}
+        }
+    }
+    if kind == 5u64 {
+        let g: u32 = rafiq.ui.recitation.global_for(w.app.reader_surah, w.app.reader_ayah)
+        let stamp: str = rafiq.ui.shell.now_stamp(w.app.clone())
+        let downloaded: Result<rafiq.recitation.EnsureOutcome, rafiq.recitation.RecitationError> = try rafiq.recitation.ensure_cached(w.recitation_dir.clone(), g, stamp, 3u64)
+        match downloaded {
+            .Ok(_) => {
+                refresh_cache(mut w)
+                play_error = ""
+            }
+            .Err(e) => {
+                play_error = rafiq.recitation.recitation_error_message(e)
+            }
+        }
+    }
+    if kind == 6u64 {
+        let g: u32 = rafiq.ui.recitation.global_for(w.app.reader_surah, w.app.reader_ayah)
+        let blocked: bool = g != 0u32 && w.app.recitation_active_global == g && w.app.follow.playing
+        if !blocked {
+            let deleted: Result<bool, rafiq.recitation.RecitationError> = try rafiq.recitation.delete_cached(w.recitation_dir.clone(), g, w.app.recitation_active_global)
+            let _ = deleted
+            refresh_cache(mut w)
+        }
+    }
+    if kind == 7u64 {
+        let surah_id: u8 = cache_surah_value.to_u8()
+        let start: u32 = match rafiq.domain.surah_start_global(surah_id) {
+            .Some(v) => v,
+            .None => 0u32,
+        }
+        let count: u32 = match rafiq.domain.mushaf_surah_ayah_count(surah_id) {
+            .Some(v) => v.to_u32(),
+            .None => 0u32,
+        }
+        let g: u32 = w.app.recitation_active_global
+        let blocked: bool = start != 0u32 && g >= start && g < start + count && w.app.follow.playing
+        if !blocked {
+            let deleted: Result<rafiq.recitation.DeleteReport, rafiq.recitation.RecitationError> = try rafiq.recitation.delete_surah_cached(w.recitation_dir.clone(), surah_id, w.app.recitation_active_global)
+            let _ = deleted
+            refresh_cache(mut w)
+        }
+    }
+    if kind == 8u64 {
+        let cleared: Result<rafiq.recitation.DeleteReport, rafiq.recitation.RecitationError> = try rafiq.recitation.clear_all_cached(w.recitation_dir.clone(), w.app.recitation_active_global, true)
+        let _ = cleared
+        refresh_cache(mut w)
+    }
+    let autostart_outcome: Option<rafiq.recitation.AutostartApplyOutcome> = Option.None
+    if kind == 12u64 {
+        autostart_outcome = Option.Some(rafiq.recitation.toggle_autostart(w.app.settings.clone(), w.exe_path.clone()))
+    }
+    let update_outcome: Option<rafiq.recitation.UpdateStepOutcome> = Option.None
+    if kind == 10u64 {
+        let checked: rafiq.recitation.UpdateStepOutcome = rafiq.recitation.check_for_update(rafiq.platform.UPDATER_DEFAULT_MANIFEST_URL.clone(), APP_VERSION.clone())
+        match checked.manifest.clone() {
+            .Some(m) => {
+                w.manifest = Option.Some(m)
+            }
+            .None => {
+                w.manifest = Option.None
+            }
+        }
+        update_outcome = Option.Some(checked)
+    }
+    if kind == 11u64 {
+        match w.manifest.clone() {
+            .Some(m) => {
+                let downloaded: rafiq.recitation.UpdateStepOutcome = rafiq.recitation.download_update(m.clone(), w.updates_dir.clone(), true)
+                match downloaded.staged_path.clone() {
+                    "" => {
+                        update_outcome = Option.Some(downloaded)
+                    }
+                    staged => {
+                        let prepared: rafiq.recitation.UpdateStepOutcome = rafiq.recitation.prepare_update_apply(staged.clone(), w.exe_path.clone())
+                        w.staged_path = prepared.staged_path.clone()
+                        update_outcome = Option.Some(prepared)
+                    }
+                }
+            }
+            .None => {}
+        }
+    }
+    let preview_error: str = ""
+    if kind == 9u64 {
+        let volume: u32 = std.num.clamp(w.app.settings.volume, 0u64, 100u64).to_u32()
+        let played: Result<rafiq.recitation.PlaybackState, rafiq.recitation.PlaybackError> = try rafiq.recitation.play_adhan(adhan_source(w.content_base.clone()), volume)
+        match played {
+            .Ok(st) => {
+                w.playback = st
+            }
+            .Err(e) => {
+                preview_error = rafiq.recitation.playback_error_message(e)
+            }
+        }
+    }
+    let backup_text: str = ""
+    if kind == 13u64 {
+        let stamp: str = rafiq.ui.shell.now_stamp(w.app.clone())
+        let exported: Result<str, rafiq.ui.backup.BackupUiError> = try rafiq.ui.backup.export_backup_text(APP_VERSION.clone(), stamp)
+        match exported {
+            .Ok(text) => {
+                backup_text = text
+            }
+            .Err(e) => {
+                preview_error = rafiq.ui.backup.backup_ui_error_message(e)
+            }
+        }
+    }
+
+    // Pure shell handling.
+    rafiq.ui.shell.apply_msg(mut w.app, move msg, mut cmds)
+
+    // Post-effects: mirror capability outcomes into status fields.
+    if kind == 2u64 && !play_error.is_empty() {
+        w.app.recitation_status = play_error.clone()
+    }
+    if kind == 5u64 {
+        let ok: bool = play_error.is_empty()
+        rafiq.ui.shell.apply_msg(mut w.app, rafiq.ui.shell.Msg.RecitationDownloadDone(ok), mut cmds)
+        if !ok {
+            w.app.recitation_status = play_error.clone()
+        }
+    }
+    if kind == 9u64 {
+        if preview_error.is_empty() {
+            ui.Cmds.after(mut cmds, std.time.seconds(4i64), rafiq.ui.shell.Msg.ReaderStopRecitation)
+        } else {
+            w.app.set_status = preview_error.clone()
+        }
+    }
+    if kind == 10u64 || kind == 11u64 {
+        match update_outcome.clone() {
+            .Some(out) => {
+                w.app.set_status = out.message.clone()
+            }
+            .None => {}
+        }
+    }
+    if kind == 12u64 {
+        match autostart_outcome.clone() {
+            .Some(out) => {
+                w.app.settings = out.settings.clone()
+                w.app.set_autostart_note = if out.supported { "" } else { out.note_key.clone() }
+            }
+            .None => {}
+        }
+    }
+    if kind == 13u64 {
+        if !backup_text.is_empty() {
+            w.app.bk_text = backup_text.clone()
+            w.app.bk_status = ""
+        } else if !preview_error.is_empty() {
+            w.app.bk_status = preview_error.clone()
+        }
+    }
+    if kind == 14u64 && w.app.bk_confirmed && !w.app.bk_pending_text.is_empty() {
+        let text: str = w.app.bk_pending_text.clone()
+        let snap_name: str = "pre-restore-${real_now_secs()}.db"
+        let restored: Result<(), rafiq.ui.backup.BackupUiError> = try rafiq.ui.backup.restore_backup_text(text, w.snapshots_dir.clone(), snap_name)
+        let ok: bool = restored.is_ok()
+        hydrate(mut w)
+        rafiq.ui.shell.apply_msg(mut w.app, rafiq.ui.shell.Msg.BackupRestoreDone(ok), mut cmds)
+    }
+
+    // Persistence (skipped for the synthetic clock/resize messages).
+    if kind != 1u64 && kind != 24u64 {
+        persist_settings(mut w)
+        reconcile_notes(w.app.clone())
+        if kind == 16u64 || kind == 17u64 || kind == 18u64 {
+            reconcile_log(w.app.clone())
+        }
+        if kind == 19u64 || kind == 20u64 || kind == 21u64 || kind == 22u64 || kind == 23u64 {
+            persist_location(w.app.clone())
+        }
+    }
+
+    // Scheduler heartbeat: the tick itself reschedules; the first
+    // ordinary message (window resize on open) bootstraps the chain.
+    if kind == 1u64 {
+        if sim_now_value != w.app.sim_now_secs {
+            w.app.sim_now_secs = sim_now_value
+        }
+        tick(mut w)
+        ui.Cmds.after(mut cmds, std.time.seconds(30i64), rafiq.ui.shell.Msg.SetSimNow(real_now_secs()))
+    } else if !w.booted {
+        w.booted = true
+        ui.Cmds.after(mut cmds, std.time.seconds(5i64), rafiq.ui.shell.Msg.SetSimNow(real_now_secs()))
+    }
+    cmds
+}
+
+// --- run -----------------------------------------------------------------
+
+fn run_app(mut w: WrapState) -> u8 needs { rafiq.platform.Host, rafiq.platform.Fetcher, rafiq.recitation.RecitationFetch, sql.Db, std.sys.Fs, std.sys.Clock, ui.WindowHost } {
+    // Fast handoff probe: if a Rafiq window already exists, focus it
+    // and exit cleanly before touching the database. (The live
+    // mutex already-exists detection relies on GetLastError right
+    // after CreateMutexW, which the extern glue clobbers in the
+    // built exe; see evidence. The probe covers the common case.)
+    let existing: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.single_instance_focus_existing(APP_TITLE.clone())
+    match existing {
+        .Ok(_) => {
+            return 0u8
+        }
+        .Err(_) => {}
+    }
+    // Single-instance first (Phase 11 ordering): `startup_prepare`
+    // initializes the schema before acquiring the mutex, so a second
+    // instance blocks on the locked database for seconds and exits 2
+    // before it can hand off. Acquire here, then schema-init below;
+    // the lifecycle helper remains the tested composition for tests.
+    let acquired: Result<rafiq.platform.SingleInstanceResult, rafiq.platform.HostError> = try rafiq.platform.Host.single_instance_acquire(rafiq.recitation.SINGLE_INSTANCE_NAME.clone())
+    match acquired {
+        .Err(_) => {
+            return 2u8
+        }
+        .Ok(.AlreadyRunning) => {
+            let focused: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.single_instance_focus_existing(APP_TITLE.clone())
+            let _ = focused
+            return 0u8
+        }
+        .Ok(.Acquired) => {}
+    }
+    let schema: Result<(), rafiq.store.StoreError> = try rafiq.store.initialize_schema()
+    match schema {
+        .Err(_) => {
+            return 2u8
+        }
+        .Ok(_) => {}
+    }
+    hydrate(mut w)
+    let reconciled: rafiq.recitation.AutostartApplyOutcome = rafiq.recitation.reconcile_autostart(w.app.settings.clone(), w.exe_path.clone())
+    w.app.settings = reconciled.settings.clone()
+    if !reconciled.supported && !reconciled.note_key.is_empty() {
+        w.app.set_autostart_note = reconciled.note_key.clone()
+    }
+    persist_settings(mut w)
+    let shown: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.tray_show("Rafiq")
+    let _ = shown
+    let backup: WrapState = w.clone()
+    let code: u8 = ui.run(APP_TITLE.clone(), 1100.0f32, 750.0f32, move w, draw_wrap, wrap_on)
+    w = backup
+    let stopped: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.audio_stop()
+    let _ = stopped
+    let hidden: Result<(), rafiq.platform.HostError> = try rafiq.platform.Host.tray_hide()
+    let _ = hidden
+    code
+}
+
+fn pick_content_base(exe_path: str) -> str needs { std.sys.Fs } {
+    let exe_dir: str = parent_dir(exe_path.clone())
+    let candidates: Vec<str> = Vec.new()
+    candidates.push(".")
+    candidates.push(exe_dir.clone())
+    candidates.push(std.path.join(exe_dir, ".."))
+    candidates.push(std.path.join(exe_dir, "../.."))
+    let chosen: str = "."
+    let found: bool = false
+    for cand in candidates.view_of() {
+        if !found {
+            let report: Result<rafiq.content.ContentReport, rafiq.content.ContentError> = try rafiq.content.load_and_check(cand.clone())
+            match report {
+                .Ok(_) => {
+                    chosen = cand.clone()
+                    found = true
+                }
+                .Err(_) => {}
+            }
+        }
+    }
+    chosen
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live } {
+        let argv: Vec<str> = std.os.args()
+        let exe_path: str = if argv.len() > 0u64 { argv[0].clone() } else { "rafiq.exe" }
+        let data_dir: str = rafiq.platform.resolve_data_dir()
+        let recitation_dir: str = std.path.join(data_dir.clone(), "recitation")
+        let updates_dir: str = std.path.join(data_dir.clone(), "updates")
+        let snapshots_dir: str = rafiq.platform.snapshots_dir_in(data_dir.clone())
+        let made: Result<(), std.sys.IoError> = try std.sys.Fs.make_dir_all(data_dir.clone())
+        let _ = made
+        let made_rec: Result<(), std.sys.IoError> = try std.sys.Fs.make_dir_all(recitation_dir.clone())
+        let _ = made_rec
+        let made_upd: Result<(), std.sys.IoError> = try std.sys.Fs.make_dir_all(updates_dir.clone())
+        let _ = made_upd
+        let made_snap: Result<(), std.sys.IoError> = try std.sys.Fs.make_dir_all(snapshots_dir.clone())
+        let _ = made_snap
+
+        let content_base: str = pick_content_base(exe_path.clone())
+        let loaded: Result<rafiq.content.BundledContent, rafiq.content.ContentError> = try rafiq.content.load_bundled_content(content_base.clone())
+        let (quran_data, daily_refs, hadith_data, events_data, event_contents_data, cities_data, content_error): (Vec<rafiq.domain.Surah>, Vec<rafiq.domain.AyahRef>, Vec<rafiq.domain.Hadith>, Vec<rafiq.domain.HijriEventDef>, Vec<rafiq.domain.EventContentDef>, Vec<rafiq.domain.City>, str) = match loaded {
+            .Ok(c) => (c.quran.clone(), c.daily_ayahs.clone(), c.hadiths.clone(), c.hijri_events.clone(), c.event_contents.clone(), c.cities.clone(), ""),
+            .Err(e) => (Vec.new(), Vec.new(), Vec.new(), Vec.new(), Vec.new(), Vec.new(), rafiq.content.content_error_message(e)),
+        }
+
+        let app0: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+        app0.cities = cities_data.clone()
+        app0.quran_surahs = quran_data.clone()
+        app0.sim_now_secs = real_now_secs()
+        app0.utc_offset_secs = local_offset_secs(app0.utc_offset_secs)
+        let w0: WrapState = WrapState {
+            app: app0,
+            playback: rafiq.recitation.playback_new(),
+            queue: rafiq.platform.notification_queue_new(),
+            manifest: Option.None,
+            staged_path: "",
+            data_dir: data_dir.clone(),
+            exe_path: exe_path.clone(),
+            content_base: content_base.clone(),
+            recitation_dir: recitation_dir.clone(),
+            updates_dir: updates_dir.clone(),
+            snapshots_dir: snapshots_dir.clone(),
+            quran: quran_data.clone(),
+            daily_refs: daily_refs.clone(),
+            hadiths: hadith_data.clone(),
+            events: events_data.clone(),
+            event_contents: event_contents_data.clone(),
+            content_error: content_error.clone(),
+            booted: false,
+        }
+
+        let db_path: str = rafiq.platform.database_path_in(data_dir.clone())
+        let is_windows: bool = std.os.target_os() == 2u8
+        let code: Result<u8, sql.Error> = if is_windows {
+            try {
+                provide { http.Client.Host, sql.sqlite.Open(db_path.clone(), .{}), rafiq.platform.WinSys, rafiq.platform.Host.Live, rafiq.platform.Fetcher.Live, rafiq.recitation.RecitationFetch.Live, ui.WindowHost } {
+                    run_app(mut w0)
+                }
+            }
+        } else {
+            try {
+                provide { http.Client.Host, sql.sqlite.Open(db_path.clone(), .{}), rafiq.platform.Host.Stub, rafiq.platform.Fetcher.Live, rafiq.recitation.RecitationFetch.Live, ui.WindowHost } {
+                    run_app(mut w0)
+                }
+            }
+        }
+        match code {
+            .Ok(c) => c,
+            .Err(_) => 2u8,
+        }
+    }
 }
 
 test "greets" {

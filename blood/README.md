@@ -11,7 +11,8 @@ can replace it. Track: `20270101-blood-experimental-rewrite`.
 | Path | What it is |
 | --- | --- |
 | `package.blood` / `package.lock` | Package manifest and pinned resolution. Entry point is `rafiq.main`. |
-| `main.blood` | Minimal native entry (prints a greeting) until the UI phases land. |
+| `main.blood` | Composition root (Phase 11): opens the native window, hydrates settings/location/notes/log/cache from the store and bundled content, intercepts shell messages for persistence, scheduler ticks, recitation download/playback, backup/restore, autostart and updater side effects, and drives tray + shutdown. `greet()` remains as a compatibility helper. |
+| `PARITY.md` | Feature-parity matrix against the Tauri app: every product feature mapped to its Blood implementation/tests or an explicit gap, plus the per-OS capability matrix. |
 | `main_tests.blood` | Fixture sanity tests (see below). |
 | `assets/` | Copies of the Tauri app's bundled content (`quran/`, `daily/`, `hijri-events/`, `cities.json`, `icons/`), byte-identical to the source tree except for a formatter-added trailing newline in `quran/quran.json`. See `assets/ATTRIBUTION.md`; canonical licence record is the repo-root `ATTRIBUTION.md`. `.rafiqpack` files are deliberately **not** copied (out of scope). |
 | `testdata/` | Parity fixture vectors transcribed from the Rust core tests — the conformance targets for the Blood ports. |
@@ -31,6 +32,16 @@ blood test
 blood build rafiq.main -o build/rafiq.exe
 blood run          # run the entry point without a separate build step
 ```
+
+The built app is `build/rafiq.exe` (native Windows executable, ~9.5 MB).
+Launch it from the `blood/` directory or from `build/` itself — bundled
+content under `assets/` is resolved relative to the working directory,
+the executable directory, and its parent until one matches. Exit codes:
+`0` clean close (or a second instance handing off to the first), `2`
+startup/window-open failure. User data lands in `RAFIQ_BLOOD_DATA_DIR`
+or the per-OS data directory above; point the env var at a scratch
+directory for isolated runs. There is no blocking network at startup:
+the updater and recitation downloads only run on explicit user action.
 
 `blood check` and `blood test` auto-sync the package cache from disk.
 
@@ -183,8 +194,7 @@ message-only window (Phase 9, `platform/win/notify_win.blood`).
 notify_win.blood`): `Host.Live` creates a hidden message-only window
 (parent `HWND_MESSAGE`, built-in `STATIC` class — no `RegisterClassExW`,
 whose `WNDCLASSEXW` wide-string class-name pointer cannot be minted
-from user Blood code), subclasses it with a Blood `@c_fn` WndProc
-(`SetWindowLongPtrW`), adds the tray icon with
+from user Blood code), adds the tray icon with
 `NIF_MESSAGE | NIF_ICON | NIF_TIP`, and pumps messages cooperatively
 (non-blocking `PeekMessageW`, no extra OS thread) on `tray_*`/`notify`
 calls. Balloons use `NIF_INFO` with title/body. The WndProc maps
@@ -193,7 +203,11 @@ callback mouse messages via `platform/notify.blood`
 open Today, right-up/context → menu) and focuses the window titled
 `Rafiq` (`FindWindowW`/`ShowWindow`/`SetForegroundWindow`) for focus
 activations; everything else goes to `DefWindowProcW`. No modal
-dialogs anywhere. The pure tray logic stays as before: menu
+dialogs anywhere. **Phase 11 deviation:** in the built exe the extern
+CFn lookup for the `@c_fn` WndProc traps (`assertion_failed`), so the
+subclass step is currently skipped and the tray window keeps the
+`STATIC` default procedure — icon, tooltip and balloons work, tray
+click-to-focus does not yet (see PARITY.md gap G3). The pure tray logic stays as before: menu
 formatting with next-prayer countdown, Show/Hide, Stop-adhan and
 Quit entries (`platform/tray.blood`), and the close-to-tray decision
 with its one-time explainer. Recorded gaps: the icon path resolves
@@ -213,25 +227,33 @@ default. The updater (`platform/updater.blood`) checks a
 configurable HTTPS JSON manifest only on explicit user action,
 verifies SHA-256 before staging a `.part` download, and applies on
 restart via a pending sibling rename; every failure aborts without
-touching the running executable. The app shell still has to compose
-`Fetcher.Live` (`platform/win/updater_win.blood`, needs
-`http.Client`) and drive the scheduler loop.
+touching the running executable. **Phase 11** composes all of it in
+`main.blood`: `Fetcher.Live` + `RecitationFetch.Live` over
+`http.Client`, the scheduler driven by a 30-second `Cmds.after`
+heartbeat (`Msg.SetSimNow` interception), tray show at startup with a
+countdown tip refreshed per tick, and clean shutdown (audio stop +
+tray hide). See `PARITY.md` for the full matrix and honest gaps.
 
 Manual Windows smoke checklist (run `build/rafiq.exe` twice):
 
-1. First launch runs; second launch reports already-running (mutex) and
-   would focus the first window by title once a windowed shell exists.
+1. First launch: a `Rafiq` window opens within ~1s and stays
+   responsive; closing it exits `0`. Second launch while the first is
+   running: no second window opens and the process exits (currently
+   `2` after a few seconds — the live focus handoff has defects, see
+   PARITY.md gap G4).
 2. MP3: wire a build that calls `Host.Live` audio ops with a sample
    MP3 — play/pause/resume/stop/volume/rate/seek audibly respond and
    `audio_snapshot` position advances; a missing/corrupt file returns a
    typed `Failed` with the MCI error text instead of crashing.
 3. Links: `open_url("https://example.com")` opens the browser;
    `reveal_path` opens Explorer.
-4. Tray/notifications (Phase 9, needs a build wired to `Host.Live`):
-   tray icon appears with the next-prayer tooltip; `notify` shows a
-   balloon; left-clicking the tray icon focuses the `Rafiq` window;
-   right-click is reserved for the shell menu. Icon must resolve
-   from `assets\icons\icon.ico` relative to the working directory.
+4. Tray/notifications (Phase 9/11, `Host.Live` wired by `main.blood`):
+   tray icon appears with the next-prayer tooltip, refreshed each
+   scheduler tick; `notify` shows a balloon. Left-click focus and the
+   right-click menu are **not yet live** (PARITY.md gaps G3/G11) — the
+   mapping logic is unit-tested, the live callback is not. Icon must
+   resolve from `assets\icons\icon.ico` relative to the working
+   directory (or `blood\assets\icons\icon.ico`).
 5. Updater manual smoke (never in automated tests): point the
    manifest URL at a test HTTPS host serving
    `{version,url,sha256,notes}`; check → consent → download verifies

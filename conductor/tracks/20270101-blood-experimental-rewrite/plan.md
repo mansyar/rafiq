@@ -344,3 +344,24 @@
 - [x] **P11.T4: Parity matrix and documentation** - covers: AC-13, NFR-7, NFR-8
   - [x] **P11.T4.1:** Write `blood/PARITY.md` mapping every existing product feature (from `conductor/product.md`, pages, commands, core modules) to Blood implementation/tests or an explicit documented gap; include platform capability matrix (Windows/macOS/Linux stubs).
   - [x] **P11.T4.2:** Finalize `blood/README.md` (build/run/test, architecture, storage/privacy, updater format, attribution/provenance, experimental status, known gaps) and update evidence artifacts referenced by the plan.
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1-F11 (palette prayer persistence; updater apply-on-restart; live recitation repeat/auto-advance; adhan asset + failure surfacing; scheduled adhan volume; persisted appearance/reduced-motion; async download progress; live glue/README/single-instance; manual smoke evidence; backup export to file; fixed timezone override).
+- **Depends on:** Phase 11
+- **Covers:** F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11
+- **Touches:** blood/main.blood, blood/platform/scheduler.blood, blood/platform/updater.blood, blood/platform/win/**, blood/domain/settings.blood, blood/store/**, blood/ui/shell.blood, blood/ui/settings.blood, blood/ui/recitation.blood, blood/ui/backup.blood, blood/ui/i18n.blood, blood/i18n/en.blood, blood/i18n/id.blood, blood/assets/audio/**, blood/assets/ATTRIBUTION.md, blood/content/**, blood/PARITY.md, blood/README.md, blood/main_tests.blood, blood/**/*_tests.blood
+- **Verification:** cd blood && blood check && blood lint && blood test && blood build rafiq.main -o build/rafiq.exe
+- **Status:** pending
+
+- [ ] **R1.T1: Persist palette-logged prayers end to end** - covers: F1
+- [ ] **R1.T2: Apply staged updater update safely on restart and invoke from startup** - covers: F2
+- [ ] **R1.T3: Trigger live recitation repeat and auto-advance from host audio end-of-ayah** - covers: F3
+- [ ] **R1.T4: Bundle attributed adhan audio, validate it, surface start failures** - covers: F4
+- [ ] **R1.T5: Apply persisted adhan volume in scheduler and test it** - covers: F5
+- [ ] **R1.T6: Persist appearance and reduced-motion settings with backup hydration and tests** - covers: F6
+- [ ] **R1.T7: Make recitation download show downloading/progress without blocking UI dispatch, with tests** - covers: F7
+- [ ] **R1.T8: Fix single-instance live detection/focus, correct README/Unsupported glue gaps** - covers: F8
+- [ ] **R1.T9: Execute and record manual/live smoke evidence addendum for interactive items** - covers: F9
+- [ ] **R1.T10: Export backup to checksum-verified file under isolated data dir with test** - covers: F10
+- [ ] **R1.T11: Apply persisted fixed IANA timezone offset to live clock/reminders/log boundaries with tests** - covers: F11

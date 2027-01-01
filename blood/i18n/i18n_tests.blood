@@ -1,0 +1,67 @@
+namespace rafiq.i18n.i18n_tests
+
+// Localization catalog cases (P4.T3, AC-5): EN/ID key parity with
+// non-empty values, lookup coverage for every key, locale normalization,
+// and the baseline nav/prayer wording from src/i18n/locales.
+
+test "en and id catalogs have identical keys with non-empty values" {
+    let en: Vec<(str, str)> = rafiq.ui.i18n.catalog_entries(rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En))
+    let id: Vec<(str, str)> = rafiq.ui.i18n.catalog_entries(rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.Id))
+    assert en.len() == id.len()
+    assert en.len() >= 40u64
+    let ix: u64 = 0u64
+    while ix < en.len() {
+        let (en_key, en_value): (str, str) = en[ix]
+        let (id_key, id_value): (str, str) = id[ix]
+        assert en_key == id_key
+        assert en_value != ""
+        assert id_value != ""
+        ix = ix + 1u64
+    }
+}
+
+test "every catalog key resolves in both locales" {
+    for key in rafiq.ui.i18n.catalog_keys().view_of() {
+        assert rafiq.ui.i18n.has_key(key)
+        assert rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, key) != ""
+        assert rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.Id, key) != ""
+    }
+    assert !rafiq.ui.i18n.has_key("nope.notakey")
+    assert rafiq.ui.i18n.lookup(rafiq.ui.i18n.Locale.En, "nope.notakey") == "nope.notakey"
+}
+
+test "locale codes normalize the same way as persisted settings" {
+    assert rafiq.ui.i18n.locale_from_code("en") == rafiq.ui.i18n.Locale.En
+    assert rafiq.ui.i18n.locale_from_code("id") == rafiq.ui.i18n.Locale.Id
+    assert rafiq.ui.i18n.locale_from_code("ID") == rafiq.ui.i18n.Locale.Id
+    assert rafiq.ui.i18n.locale_from_code(" id ") == rafiq.ui.i18n.Locale.Id
+    assert rafiq.ui.i18n.locale_from_code("fr") == rafiq.ui.i18n.Locale.En
+    assert rafiq.ui.i18n.locale_from_code("") == rafiq.ui.i18n.Locale.En
+    assert rafiq.ui.i18n.locale_code(rafiq.ui.i18n.Locale.En) == "en"
+    assert rafiq.ui.i18n.locale_code(rafiq.ui.i18n.Locale.Id) == "id"
+    assert rafiq.ui.i18n.other_locale(rafiq.ui.i18n.Locale.En) == rafiq.ui.i18n.Locale.Id
+    assert rafiq.ui.i18n.other_locale(rafiq.ui.i18n.Locale.Id) == rafiq.ui.i18n.Locale.En
+}
+
+test "prayer names and reference formatting follow the locale" {
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let id: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.Id)
+    assert rafiq.ui.i18n.prayer_name(en, rafiq.domain.LogPrayer.Fajr) == "Fajr"
+    assert rafiq.ui.i18n.prayer_name(en, rafiq.domain.LogPrayer.Dhuhr) == "Dhuhr"
+    assert rafiq.ui.i18n.prayer_name(id, rafiq.domain.LogPrayer.Dhuhr) == "Dzuhur"
+    assert rafiq.ui.i18n.prayer_name(id, rafiq.domain.LogPrayer.Isha) == "Isya"
+    assert rafiq.ui.i18n.log_prayer_label(en, rafiq.domain.LogPrayer.Fajr) == "Log Fajr"
+    assert rafiq.ui.i18n.surah_ayah_ref(2u64, 255u64) == "2:255"
+    assert rafiq.ui.i18n.count_label(3u64, 5u64) == "3/5"
+}
+
+test "baseline navigation wording is preserved" {
+    let en: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let id: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.Id)
+    assert en.nav_today == "Today"
+    assert en.nav_settings == "Settings"
+    assert id.nav_today == "Hari Ini"
+    assert id.nav_log == "Catatan"
+    assert id.nav_calendar == "Kalender"
+    assert id.nav_settings == "Pengaturan"
+}

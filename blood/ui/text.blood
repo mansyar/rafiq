@@ -1,0 +1,92 @@
+namespace rafiq.ui.text
+
+/// Direction-aware text component helpers (P4.T2.2).
+///
+/// Arabic handling on the installed `ui` 0.0.26 text stack: a run is RTL
+/// when it contains Arabic-script codepoints. The component marks such
+/// runs with `ui.Style.direction = RightToLeft`, right alignment, and a
+/// `ar` accessibility locale tag (`View.describe_locale`) so screen
+/// readers pick an Arabic voice. The headless `ui.OutlineText` backend
+/// used by tests does not shape glyphs, so shaping can only be validated
+/// by metadata (direction/style/locale) here; real shaping depends on the
+/// platform text backend (DirectWrite on Windows) arriving with the
+/// native entry point in a later phase. Latin runs stay LTR.
+///
+/// Font note: 0.0.26 exposes only a fixed face set (`FACE_REGULAR` ...
+/// `FACE_USER`); there is no per-script family knob for Noto Naskh /
+/// Amiri, so Arabic runs use the regular face at the requested size and
+/// rely on platform font fallback for the actual Arabic glyphs.
+/// BCP-47 tag attached to Arabic runs for accessibility voices.
+pub const ARABIC_LOCALE_TAG: str = "ar"
+
+/// True when `cp` is in an Arabic script block (Arabic, Arabic Supplement,
+/// Arabic Extended-A, Arabic Presentation Forms-A/B).
+pub fn is_arabic_codepoint(cp: u64) -> bool {
+    (cp >= 0x0600u64 && cp <= 0x06FFu64)
+        || (cp >= 0x0750u64 && cp <= 0x077Fu64)
+        || (cp >= 0x08A0u64 && cp <= 0x08FFu64)
+        || (cp >= 0xFB50u64 && cp <= 0xFDFFu64)
+        || (cp >= 0xFE70u64 && cp <= 0xFEFFu64)
+}
+
+/// True when any codepoint of `text` is Arabic script.
+pub fn contains_arabic(text: str) -> bool {
+    let at: u64 = 0u64
+    while at < text.len() {
+        let decoded: std.text.Decoded = std.text.decode_char(text, at)
+        if is_arabic_codepoint(decoded.c.to_u64()) { return true }
+        at = at + decoded.len
+    }
+    false
+}
+
+/// Layout direction for a text run.
+pub fn direction_for(text: str) -> ui.Direction {
+    if contains_arabic(text) { ui.Direction.RightToLeft } else { ui.Direction.LeftToRight }
+}
+
+/// Inline alignment for a text run (Arabic runs align right).
+pub fn text_align_for(text: str) -> ui.TextAlign {
+    if contains_arabic(text) { ui.TextAlign.Right } else { ui.TextAlign.Left }
+}
+
+/// BCP-47 locale tag for a text run: `"ar"` for Arabic, `""` otherwise
+/// (empty means inherit the pane locale; `describe_locale` ignores it).
+pub fn locale_tag_for(text: str) -> str {
+    if contains_arabic(text) { ARABIC_LOCALE_TAG } else { "" }
+}
+
+/// Style for Arabic display text at `size_pt`: RTL direction, right
+/// alignment, regular face. Pair with `draw` so the accessibility locale
+/// tag is attached as well.
+pub fn arabic_style(p: rafiq.ui.theme.Palette, size_pt: f32) -> ui.Style {
+    ui.Style {
+        direction: ui.Direction.RightToLeft
+        text_align: Option.Some(ui.TextAlign.Right)
+        color: Option.Some(p.text)
+        font: ui.Font.aligned(size_pt, ui.FACE_REGULAR, ui.TextAlign.Right)
+    }
+}
+
+/// Style for a run whose script decides direction/alignment at draw time.
+pub fn aware_style(p: rafiq.ui.theme.Palette, size_pt: f32, text: str) -> ui.Style {
+    if contains_arabic(text) {
+        arabic_style(p, size_pt)
+    } else {
+        ui.Style {
+            direction: ui.Direction.LeftToRight
+            text_align: Option.Some(ui.TextAlign.Left)
+            color: Option.Some(p.text)
+            font: ui.Font.sized(size_pt, ui.FACE_REGULAR)
+        }
+    }
+}
+
+/// Draws `text` under `key` with `style`, attaching the `ar` accessibility
+/// locale tag when the run contains Arabic. Call immediately after
+/// declaring the text in the same scope.
+pub fn draw<Msg>(mut v: ui.View<Msg>, key: str, text: str, style: ui.StyleId) {
+    v.text(key, text, style)
+    let tag: str = locale_tag_for(text)
+    if tag != "" { v.describe_locale(tag) }
+}

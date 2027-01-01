@@ -1,0 +1,42 @@
+namespace rafiq.ui.text_tests
+
+// Arabic/RTL text component cases (P4.T2): script detection and the
+// direction metadata derived from text content. Shaping itself is the
+// platform text backend's job (documented limitation); the app-level
+// contract validated headlessly is direction + alignment + locale tag.
+
+test "arabic codepoint detection covers the script blocks" {
+    assert rafiq.ui.text.is_arabic_codepoint(0x0600u64)
+    assert rafiq.ui.text.is_arabic_codepoint(0x0627u64)
+    assert rafiq.ui.text.is_arabic_codepoint(0x08A1u64)
+    assert rafiq.ui.text.is_arabic_codepoint(0xFB50u64)
+    assert rafiq.ui.text.is_arabic_codepoint(0xFEF0u64)
+    assert !rafiq.ui.text.is_arabic_codepoint(0x0041u64)
+    assert !rafiq.ui.text.is_arabic_codepoint(0x05D0u64)
+}
+
+test "contains arabic detects arabic runs in mixed text" {
+    assert rafiq.ui.text.contains_arabic("بِسْمِ")
+    assert rafiq.ui.text.contains_arabic("Surah: الفاتحة")
+    assert !rafiq.ui.text.contains_arabic("Hello world")
+    assert !rafiq.ui.text.contains_arabic("")
+}
+
+test "direction alignment and locale follow the text" {
+    assert rafiq.ui.text.direction_for("مرحبا بالعالم") == ui.Direction.RightToLeft
+    assert rafiq.ui.text.direction_for("Hello") == ui.Direction.LeftToRight
+    assert rafiq.ui.text.direction_for("") == ui.Direction.LeftToRight
+    assert rafiq.ui.text.text_align_for("مرحبا") == ui.TextAlign.Right
+    assert rafiq.ui.text.text_align_for("Hello") == ui.TextAlign.Left
+    assert rafiq.ui.text.locale_tag_for("مرحبا") == "ar"
+    assert rafiq.ui.text.locale_tag_for("Hello") == ""
+}
+
+test "arabic style constructs with the palette" {
+    let p: rafiq.ui.theme.Palette = rafiq.ui.theme.palette(rafiq.ui.theme.Appearance.Dark)
+    let _s: ui.Style = rafiq.ui.text.arabic_style(p, 24.0)
+    let _t: ui.Style = rafiq.ui.text.arabic_style(p, 16.0)
+    let light: rafiq.ui.theme.Palette = rafiq.ui.theme.palette(rafiq.ui.theme.Appearance.Light)
+    assert rafiq.ui.text.arabic_style(p, 24.0) != rafiq.ui.text.arabic_style(p, 16.0)
+    assert rafiq.ui.text.arabic_style(p, 24.0) != rafiq.ui.text.arabic_style(light, 24.0)
+}

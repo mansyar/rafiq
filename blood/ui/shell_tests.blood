@@ -1,0 +1,240 @@
+namespace rafiq.ui.shell_tests
+
+// Headless shell cases (P4.T1/P4.T4/P4.T5, AC-5): render every screen in
+// EN and ID through ui.Scene/ui.FakeShell, navigate via messages, pointer
+// activation, and keyboard; palette reachability/filtering/activation;
+// shortcut sheet; Escape focus restore; typing/IME suppression.
+
+test "shell renders onboarding with accessible names in en" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _kind: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert h.app.screen == rafiq.ui.shell.Screen.Onboarding
+    assert rafiq.ui.harness.node_exists(h, rafiq.ui.a11y.content_title_id())
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.content_title_id()).contains("Welcome")
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.nav_id("today")).contains("Today")
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.nav_id("settings")).contains("Settings")
+    assert rafiq.ui.harness.speak(h, ui.key("root").child("main").child("nav").child("open_palette")) == "Search commands, button"
+    assert rafiq.ui.harness.decl_count(h) > 10u64
+}
+
+test "shell renders onboarding in indonesian" {
+    let app: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    app.locale = rafiq.ui.i18n.Locale.Id
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app, 1024.0, 700.0)
+    let _kind: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.content_title_id()).contains("Selamat datang")
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.nav_id("today")).contains("Hari Ini")
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.nav_id("settings")).contains("Pengaturan")
+}
+
+test "every screen is reachable and renders its heading in both locales" {
+    for screen in rafiq.ui.shell.all_screens().view_of() {
+        let en: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+        let _k1: ui.engine.FrameKind = rafiq.ui.harness.render(mut en)
+        rafiq.ui.harness.dispatch(mut en, rafiq.ui.shell.Msg.Navigate(screen))
+        assert en.app.screen == screen
+        assert rafiq.ui.harness.node_exists(en, rafiq.ui.a11y.content_title_id())
+        let en_title: str = rafiq.ui.shell.screen_title(rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En), screen)
+        assert rafiq.ui.harness.speak(en, rafiq.ui.a11y.content_title_id()).contains(en_title)
+
+        let app_id: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+        app_id.locale = rafiq.ui.i18n.Locale.Id
+        app_id.screen = screen
+        let id_h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_with(app_id, 1024.0, 700.0)
+        let _k2: ui.engine.FrameKind = rafiq.ui.harness.render(mut id_h)
+        assert rafiq.ui.harness.node_exists(id_h, rafiq.ui.a11y.content_title_id())
+        let id_title: str = rafiq.ui.shell.screen_title(rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.Id), screen)
+        assert rafiq.ui.harness.speak(id_h, rafiq.ui.a11y.content_title_id()).contains(id_title)
+    }
+}
+
+test "onboarding begin switches locale and enters today" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
+    assert h.app.locale == rafiq.ui.i18n.Locale.Id
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.content_title_id()).contains("Selamat datang")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.BeginOnboarding)
+    assert h.app.onboarded
+    assert h.app.screen == rafiq.ui.shell.Screen.Today
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.content_title_id()).contains("Hari Ini")
+}
+
+test "responsive layout switches between sidebar and header" {
+    assert rafiq.ui.shell.is_sidebar_layout(rafiq.ui.shell.new_app())
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ResizeObserved(400.0))
+    assert !rafiq.ui.shell.is_sidebar_layout(h.app)
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.nav_id("today")).contains("Today")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ResizeObserved(1280.0))
+    assert rafiq.ui.shell.is_sidebar_layout(h.app)
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.nav_id("today")).contains("Today")
+
+    let narrow: rafiq.ui.harness.Harness = rafiq.ui.harness.open_narrow()
+    let _k2: ui.engine.FrameKind = rafiq.ui.harness.render(mut narrow)
+    assert rafiq.ui.harness.speak(narrow, rafiq.ui.a11y.nav_id("log")).contains("Log")
+}
+
+test "pointer activation navigates through the nav rail" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.activate(mut h, rafiq.ui.a11y.nav_id("settings"))
+    assert h.app.screen == rafiq.ui.shell.Screen.Settings
+    rafiq.ui.harness.activate(mut h, rafiq.ui.a11y.nav_id("quran_reader"))
+    assert h.app.screen == rafiq.ui.shell.Screen.QuranReader
+    assert rafiq.ui.harness.node_exists(h, ui.key("root").child("main").child("content").child("reader_arabic"))
+}
+
+test "ctrl+k opens the palette and focuses its search field" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Char { ch: 107u32 }, ui.Mods { ctrl: true })
+    assert h.app.palette_open
+    assert rafiq.ui.harness.focused_id(h) == rafiq.ui.a11y.palette_search_id()
+    assert rafiq.ui.harness.node_exists(h, rafiq.ui.a11y.palette_item_id(0u64))
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.palette_item_id(0u64)).contains("Onboarding")
+}
+
+test "palette filters and activates a surah jump to the reader" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.TogglePalette)
+    assert h.app.palette_open
+    assert rafiq.ui.harness.focused_id(h) == rafiq.ui.a11y.palette_search_id()
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.PaletteQuery("2:255"))
+    assert h.app.palette_query == "2:255"
+    assert h.app.palette_cursor == 0u64
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.palette_item_id(0u64)).contains("2:255")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.PaletteActivate)
+    assert !h.app.palette_open
+    assert h.app.screen == rafiq.ui.shell.Screen.QuranReader
+    assert h.app.reader_surah == 2u64
+    assert h.app.reader_ayah == 255u64
+    assert rafiq.ui.harness.focused_id(h) == rafiq.ui.a11y.nav_id("quran_reader")
+    assert rafiq.ui.harness.speak(h, ui.key("root").child("main").child("content").child("reader_surah_label")).contains("2")
+}
+
+test "palette logs today prayer only through its command" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.TogglePalette)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.PaletteQuery("log fajr"))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.PaletteActivate)
+    assert !h.app.palette_open
+    assert rafiq.ui.shell.is_logged(h.app, rafiq.domain.LogPrayer.Fajr)
+    assert !rafiq.ui.shell.is_logged(h.app, rafiq.domain.LogPrayer.Dhuhr)
+    assert rafiq.ui.shell.logged_count(h.app) == 1u64
+}
+
+test "palette arrow keys move the cursor with wrap around" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.TogglePalette)
+    assert h.app.palette_cursor == 0u64
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Down, ui.Mods {})
+    assert h.app.palette_cursor == 1u64
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Down, ui.Mods {})
+    assert h.app.palette_cursor == 2u64
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Up, ui.Mods {})
+    assert h.app.palette_cursor == 1u64
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Up, ui.Mods {})
+    assert h.app.palette_cursor == 0u64
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Up, ui.Mods {})
+    assert h.app.palette_cursor == 13u64
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Down, ui.Mods {})
+    assert h.app.palette_cursor == 0u64
+}
+
+test "escape closes the palette and restores focus to the current route" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.Calendar))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.TogglePalette)
+    assert rafiq.ui.harness.focused_id(h) == rafiq.ui.a11y.palette_search_id()
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Escape, ui.Mods {})
+    assert !h.app.palette_open
+    assert rafiq.ui.harness.focused_id(h) == rafiq.ui.a11y.nav_id("calendar")
+}
+
+test "question mark opens the shortcut sheet and escape closes it" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Char { ch: 63u32 }, ui.Mods { shift: true })
+    assert h.app.shortcuts_open
+    assert rafiq.ui.harness.node_exists(h, rafiq.ui.a11y.shortcuts_title_id())
+    assert rafiq.ui.harness.speak(h, rafiq.ui.a11y.shortcuts_title_id()).contains("Keyboard shortcuts")
+    assert rafiq.ui.harness.focused_id(h) == rafiq.ui.a11y.shortcuts_close_id()
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Escape, ui.Mods {})
+    assert !h.app.shortcuts_open
+    assert rafiq.ui.harness.focused_id(h) == rafiq.ui.a11y.nav_id("onboarding")
+}
+
+test "shortcuts are ignored while typing and during IME composition" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.TogglePalette)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.PaletteQuery("x"))
+    assert h.app.text_editing
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.TogglePalette)
+    assert h.app.palette_open
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.CloseTransient)
+    assert !h.app.palette_open
+
+    let composing: rafiq.ui.shell.AppState = rafiq.ui.shell.new_app()
+    composing.ime_composing = true
+    rafiq.ui.harness.set_app(mut h, composing)
+    let _k2: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Char { ch: 107u32 }, ui.Mods { ctrl: true })
+    assert !h.app.palette_open
+    rafiq.ui.harness.press_key(mut h, ui.KeyIn.Char { ch: 63u32 }, ui.Mods { shift: true })
+    assert !h.app.shortcuts_open
+}
+
+test "log screen buttons log prayers additively" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.Log))
+    rafiq.ui.harness.activate(mut h, ui.key("root").child("main").child("content").child("log_dhuhr"))
+    assert rafiq.ui.shell.is_logged(h.app, rafiq.domain.LogPrayer.Dhuhr)
+    rafiq.ui.harness.activate(mut h, ui.key("root").child("main").child("content").child("log_dhuhr"))
+    assert rafiq.ui.shell.logged_count(h.app) == 1u64
+    rafiq.ui.harness.activate(mut h, ui.key("root").child("main").child("content").child("log_asr"))
+    assert rafiq.ui.shell.logged_count(h.app) == 2u64
+}
+
+test "settings toggles appearance and reduced motion" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.Settings))
+    assert rafiq.ui.harness.speak(h, ui.key("root").child("main").child("content").child("dark_mode").child("action")).contains("Dark mode")
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ToggleDarkMode)
+    assert h.app.appearance == rafiq.ui.theme.Appearance.Light
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetDarkMode(true))
+    assert h.app.appearance == rafiq.ui.theme.Appearance.Dark
+    assert rafiq.ui.shell.motion_pref(h.app) == ui.MotionPref.Full
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.ToggleReducedMotion)
+    assert h.app.reduced_motion
+    assert rafiq.ui.shell.motion_pref(h.app) == ui.MotionPref.Reduced
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.SetReducedMotion(false))
+    assert !h.app.reduced_motion
+}
+
+test "palette reaches onboarding from any screen" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.Navigate(rafiq.ui.shell.Screen.Settings))
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.PaletteRun("nav.onboarding"))
+    assert h.app.screen == rafiq.ui.shell.Screen.Onboarding
+    assert rafiq.ui.harness.focused_id(h) == rafiq.ui.a11y.nav_id("onboarding")
+}
+
+test "typing in the palette search field updates the query" {
+    let h: rafiq.ui.harness.Harness = rafiq.ui.harness.open_wide()
+    let _k: ui.engine.FrameKind = rafiq.ui.harness.render(mut h)
+    rafiq.ui.harness.dispatch(mut h, rafiq.ui.shell.Msg.TogglePalette)
+    rafiq.ui.harness.focus(mut h, rafiq.ui.a11y.palette_search_id())
+    rafiq.ui.harness.send_input(mut h, ui.Input.Key { key: ui.KeyIn.Char { ch: 116u32 }, mods: ui.Mods {} })
+    assert h.app.palette_query.contains("t")
+    assert h.app.text_editing
+}

@@ -1,0 +1,101 @@
+namespace rafiq.ui.harness
+
+/// Headless `ui.Scene`/`ui.FakeShell` harness helpers (P4.T1.3).
+///
+/// Mirrors the installed `ui` test pattern: open a scene, prefer instant
+/// motion for deterministic frames, step with `ui.OutlineText` and the
+/// shell's free draw/on functions, then inspect the accessibility tree
+/// (`speak`/`node`), declaration count, and keyboard focus. The shell's
+/// real motion policy is applied when `reduced_motion` is set (Reduced);
+/// otherwise the harness pins Instant so layout/focus assertions never
+/// depend on animation tracks.
+pub struct Harness {
+    pub window: ui.Scene<rafiq.ui.shell.Msg>,
+    pub app: rafiq.ui.shell.AppState,
+    pub shell: ui.FakeShell,
+}
+
+pub fn open_with(app: rafiq.ui.shell.AppState, width: f32, height: f32) -> Harness {
+    let w: ui.Scene<rafiq.ui.shell.Msg> = ui.Scene.open<rafiq.ui.shell.Msg>(512, width, height)
+    w.prefer(ui.MotionPref.Instant)
+    Harness { window: w, app: app.clone(), shell: ui.FakeShell {} }
+}
+
+pub fn open(width: f32, height: f32) -> Harness {
+    open_with(rafiq.ui.shell.new_app(), width, height)
+}
+
+/// Wide desktop-sized harness (sidebar layout).
+pub fn open_wide() -> Harness {
+    open(1024.0, 700.0)
+}
+
+/// Narrow harness (header layout, below the 720pt breakpoint).
+pub fn open_narrow() -> Harness {
+    open(400.0, 700.0)
+}
+
+/// One headless frame with the deterministic text backend.
+pub fn render(mut h: Harness) -> ui.engine.FrameKind {
+    if h.app.reduced_motion {
+        h.window.prefer(ui.MotionPref.Reduced)
+    } else {
+        h.window.prefer(ui.MotionPref.Instant)
+    }
+    h.window.step_with(h.app.clone(), mut h.shell, ui.OutlineText {}, rafiq.ui.shell.draw_app)
+}
+
+/// Dispatches a shell message and then renders one frame.
+pub fn dispatch(mut h: Harness, move msg: rafiq.ui.shell.Msg) {
+    ui.dispatch_with(mut h.window, mut h.app, move msg, rafiq.ui.shell.draw_app, rafiq.ui.shell.on_app)
+    let _ = render(mut h)
+}
+
+/// Sends one raw input event (key, activation, focus, ...) and renders.
+pub fn press_key(mut h: Harness, key: ui.KeyIn, mods: ui.Mods) {
+    h.window.input_with(mut h.app, ui.Input.Key { key, mods }, rafiq.ui.shell.draw_app, rafiq.ui.shell.on_app)
+    let _ = render(mut h)
+}
+
+pub fn send_input(mut h: Harness, ev: ui.Input) {
+    h.window.input_with(mut h.app, ev, rafiq.ui.shell.draw_app, rafiq.ui.shell.on_app)
+    let _ = render(mut h)
+}
+
+/// Activates the control at `id` (pointer activation path).
+pub fn activate(mut h: Harness, id: ui.Id) {
+    send_input(mut h, ui.Input.Activate { id })
+}
+
+/// Moves keyboard focus to `id` (traversal path).
+pub fn focus(mut h: Harness, id: ui.Id) {
+    send_input(mut h, ui.Input.Focus { id })
+}
+
+/// Spoken accessible name for `id` ("" when unknown).
+pub fn speak(h: Harness, id: ui.Id) -> str {
+    h.window.a11y.speak(id)
+}
+
+pub fn node_exists(h: Harness, id: ui.Id) -> bool {
+    match h.window.a11y.node(id) {
+        Option.Some { value: _value } => true,
+        Option.None => false,
+    }
+}
+
+/// Currently focused node id (`ui.Id.none()` when nothing is focused).
+pub fn focused_id(h: Harness) -> ui.Id {
+    h.window.eph.focus
+}
+
+pub fn decl_count(h: Harness) -> u64 {
+    h.window.slab.v.decl.len()
+}
+
+/// Sets app state outside the message loop (test setup / host wiring) and
+/// marks the scene dirty so the next render picks the change up.
+pub fn set_app(mut h: Harness, app: rafiq.ui.shell.AppState) {
+    h.app = app.clone()
+    h.window.invalidate()
+}

@@ -1,0 +1,305 @@
+namespace rafiq.ui.i18n
+
+/// Typed EN/ID localization for shell strings (P4.T3, FR-14).
+///
+/// Both locales are `Catalog` values with identical fields, so a missing
+/// translation is a compile error rather than a runtime gap; the parity
+/// test additionally proves identical key sets and non-empty values.
+/// `lookup` is the single access API every screen uses. Locale codes are
+/// normalized through the domain rule (`rafiq.domain.normalize_language`:
+/// `"id"` stays Indonesian, everything else falls back to English), kept
+/// in step with the persisted `AppSettings.language`.
+@derive(std.Eq, std.Show, Copy)
+pub enum Locale {
+    En,
+    Id,
+}
+
+pub fn locale_from_code(code: str) -> Locale {
+    match rafiq.domain.normalize_language(code) {
+        "id" => Locale.Id,
+        _ => Locale.En,
+    }
+}
+
+pub fn locale_code(locale: Locale) -> str {
+    match locale {
+        Locale.En => "en",
+        Locale.Id => "id",
+    }
+}
+
+pub fn other_locale(locale: Locale) -> Locale {
+    match locale {
+        Locale.En => Locale.Id,
+        Locale.Id => Locale.En,
+    }
+}
+
+/// Every user-visible shell string, keyed by field. Screens read fields
+/// through `lookup` or directly from `catalog_for`.
+pub struct Catalog {
+    pub app_title: str,
+    pub nav_onboarding: str,
+    pub nav_today: str,
+    pub nav_quran_list: str,
+    pub nav_quran_reader: str,
+    pub nav_quran_bookmarks: str,
+    pub nav_log: str,
+    pub nav_calendar: str,
+    pub nav_settings: str,
+    pub onboarding_title: str,
+    pub onboarding_body: str,
+    pub onboarding_begin: str,
+    pub today_title: str,
+    pub today_body: str,
+    pub quran_list_title: str,
+    pub quran_list_body: str,
+    pub quran_reader_title: str,
+    pub quran_reader_body: str,
+    pub quran_bookmarks_title: str,
+    pub quran_bookmarks_body: str,
+    pub log_title: str,
+    pub log_body: str,
+    pub calendar_title: str,
+    pub calendar_body: str,
+    pub settings_title: str,
+    pub settings_body: str,
+    pub settings_language: str,
+    pub settings_dark_mode: str,
+    pub settings_reduced_motion: str,
+    pub palette_search_label: str,
+    pub palette_search_placeholder: str,
+    pub palette_no_results: str,
+    pub palette_hint: str,
+    pub palette_log_verb: str,
+    pub shortcuts_title: str,
+    pub shortcuts_open_palette: str,
+    pub shortcuts_close: str,
+    pub shortcuts_help_sheet: str,
+    pub shortcuts_navigate: str,
+    pub shortcuts_escape: str,
+    pub prayer_fajr: str,
+    pub prayer_dhuhr: str,
+    pub prayer_asr: str,
+    pub prayer_maghrib: str,
+    pub prayer_isha: str,
+    pub prayer_logged: str,
+    pub reader_surah: str,
+    pub reader_ayah: str,
+    pub common_close: str,
+}
+
+pub fn catalog_for(locale: Locale) -> Catalog {
+    match locale {
+        Locale.En => rafiq.i18n.en.catalog(),
+        Locale.Id => rafiq.i18n.id.catalog(),
+    }
+}
+
+/// Stable key list, in `Catalog` field order. Parity tests compare this
+/// order across locales via `catalog_entries`.
+pub fn catalog_keys() -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for key in [
+        "app_title",
+        "nav_onboarding",
+        "nav_today",
+        "nav_quran_list",
+        "nav_quran_reader",
+        "nav_quran_bookmarks",
+        "nav_log",
+        "nav_calendar",
+        "nav_settings",
+        "onboarding_title",
+        "onboarding_body",
+        "onboarding_begin",
+        "today_title",
+        "today_body",
+        "quran_list_title",
+        "quran_list_body",
+        "quran_reader_title",
+        "quran_reader_body",
+        "quran_bookmarks_title",
+        "quran_bookmarks_body",
+        "log_title",
+        "log_body",
+        "calendar_title",
+        "calendar_body",
+        "settings_title",
+        "settings_body",
+        "settings_language",
+        "settings_dark_mode",
+        "settings_reduced_motion",
+        "palette_search_label",
+        "palette_search_placeholder",
+        "palette_no_results",
+        "palette_hint",
+        "palette_log_verb",
+        "shortcuts_title",
+        "shortcuts_open_palette",
+        "shortcuts_close",
+        "shortcuts_help_sheet",
+        "shortcuts_navigate",
+        "shortcuts_escape",
+        "prayer_fajr",
+        "prayer_dhuhr",
+        "prayer_asr",
+        "prayer_maghrib",
+        "prayer_isha",
+        "prayer_logged",
+        "reader_surah",
+        "reader_ayah",
+        "common_close",
+    ] {
+        out.push(key.clone())
+    }
+    out
+}
+
+/// `(key, value)` pairs for a catalog, in `catalog_keys` order.
+pub fn catalog_entries(c: Catalog) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = Vec.new()
+    out.push(("app_title", c.app_title.clone()))
+    out.push(("nav_onboarding", c.nav_onboarding.clone()))
+    out.push(("nav_today", c.nav_today.clone()))
+    out.push(("nav_quran_list", c.nav_quran_list.clone()))
+    out.push(("nav_quran_reader", c.nav_quran_reader.clone()))
+    out.push(("nav_quran_bookmarks", c.nav_quran_bookmarks.clone()))
+    out.push(("nav_log", c.nav_log.clone()))
+    out.push(("nav_calendar", c.nav_calendar.clone()))
+    out.push(("nav_settings", c.nav_settings.clone()))
+    out.push(("onboarding_title", c.onboarding_title.clone()))
+    out.push(("onboarding_body", c.onboarding_body.clone()))
+    out.push(("onboarding_begin", c.onboarding_begin.clone()))
+    out.push(("today_title", c.today_title.clone()))
+    out.push(("today_body", c.today_body.clone()))
+    out.push(("quran_list_title", c.quran_list_title.clone()))
+    out.push(("quran_list_body", c.quran_list_body.clone()))
+    out.push(("quran_reader_title", c.quran_reader_title.clone()))
+    out.push(("quran_reader_body", c.quran_reader_body.clone()))
+    out.push(("quran_bookmarks_title", c.quran_bookmarks_title.clone()))
+    out.push(("quran_bookmarks_body", c.quran_bookmarks_body.clone()))
+    out.push(("log_title", c.log_title.clone()))
+    out.push(("log_body", c.log_body.clone()))
+    out.push(("calendar_title", c.calendar_title.clone()))
+    out.push(("calendar_body", c.calendar_body.clone()))
+    out.push(("settings_title", c.settings_title.clone()))
+    out.push(("settings_body", c.settings_body.clone()))
+    out.push(("settings_language", c.settings_language.clone()))
+    out.push(("settings_dark_mode", c.settings_dark_mode.clone()))
+    out.push(("settings_reduced_motion", c.settings_reduced_motion.clone()))
+    out.push(("palette_search_label", c.palette_search_label.clone()))
+    out.push(("palette_search_placeholder", c.palette_search_placeholder.clone()))
+    out.push(("palette_no_results", c.palette_no_results.clone()))
+    out.push(("palette_hint", c.palette_hint.clone()))
+    out.push(("palette_log_verb", c.palette_log_verb.clone()))
+    out.push(("shortcuts_title", c.shortcuts_title.clone()))
+    out.push(("shortcuts_open_palette", c.shortcuts_open_palette.clone()))
+    out.push(("shortcuts_close", c.shortcuts_close.clone()))
+    out.push(("shortcuts_help_sheet", c.shortcuts_help_sheet.clone()))
+    out.push(("shortcuts_navigate", c.shortcuts_navigate.clone()))
+    out.push(("shortcuts_escape", c.shortcuts_escape.clone()))
+    out.push(("prayer_fajr", c.prayer_fajr.clone()))
+    out.push(("prayer_dhuhr", c.prayer_dhuhr.clone()))
+    out.push(("prayer_asr", c.prayer_asr.clone()))
+    out.push(("prayer_maghrib", c.prayer_maghrib.clone()))
+    out.push(("prayer_isha", c.prayer_isha.clone()))
+    out.push(("prayer_logged", c.prayer_logged.clone()))
+    out.push(("reader_surah", c.reader_surah.clone()))
+    out.push(("reader_ayah", c.reader_ayah.clone()))
+    out.push(("common_close", c.common_close.clone()))
+    out
+}
+
+pub fn has_key(key: str) -> bool {
+    for known in catalog_keys().view_of() {
+        if known == key { return true }
+    }
+    false
+}
+
+/// The single lookup API used by all screens. Unknown keys return the key
+/// itself so a missing string is visible on screen instead of silent; the
+/// parity test keeps the known set complete for both locales.
+pub fn lookup(locale: Locale, key: str) -> str {
+    let c: Catalog = catalog_for(locale)
+    match key {
+        "app_title" => c.app_title.clone(),
+        "nav_onboarding" => c.nav_onboarding.clone(),
+        "nav_today" => c.nav_today.clone(),
+        "nav_quran_list" => c.nav_quran_list.clone(),
+        "nav_quran_reader" => c.nav_quran_reader.clone(),
+        "nav_quran_bookmarks" => c.nav_quran_bookmarks.clone(),
+        "nav_log" => c.nav_log.clone(),
+        "nav_calendar" => c.nav_calendar.clone(),
+        "nav_settings" => c.nav_settings.clone(),
+        "onboarding_title" => c.onboarding_title.clone(),
+        "onboarding_body" => c.onboarding_body.clone(),
+        "onboarding_begin" => c.onboarding_begin.clone(),
+        "today_title" => c.today_title.clone(),
+        "today_body" => c.today_body.clone(),
+        "quran_list_title" => c.quran_list_title.clone(),
+        "quran_list_body" => c.quran_list_body.clone(),
+        "quran_reader_title" => c.quran_reader_title.clone(),
+        "quran_reader_body" => c.quran_reader_body.clone(),
+        "quran_bookmarks_title" => c.quran_bookmarks_title.clone(),
+        "quran_bookmarks_body" => c.quran_bookmarks_body.clone(),
+        "log_title" => c.log_title.clone(),
+        "log_body" => c.log_body.clone(),
+        "calendar_title" => c.calendar_title.clone(),
+        "calendar_body" => c.calendar_body.clone(),
+        "settings_title" => c.settings_title.clone(),
+        "settings_body" => c.settings_body.clone(),
+        "settings_language" => c.settings_language.clone(),
+        "settings_dark_mode" => c.settings_dark_mode.clone(),
+        "settings_reduced_motion" => c.settings_reduced_motion.clone(),
+        "palette_search_label" => c.palette_search_label.clone(),
+        "palette_search_placeholder" => c.palette_search_placeholder.clone(),
+        "palette_no_results" => c.palette_no_results.clone(),
+        "palette_hint" => c.palette_hint.clone(),
+        "palette_log_verb" => c.palette_log_verb.clone(),
+        "shortcuts_title" => c.shortcuts_title.clone(),
+        "shortcuts_open_palette" => c.shortcuts_open_palette.clone(),
+        "shortcuts_close" => c.shortcuts_close.clone(),
+        "shortcuts_help_sheet" => c.shortcuts_help_sheet.clone(),
+        "shortcuts_navigate" => c.shortcuts_navigate.clone(),
+        "shortcuts_escape" => c.shortcuts_escape.clone(),
+        "prayer_fajr" => c.prayer_fajr.clone(),
+        "prayer_dhuhr" => c.prayer_dhuhr.clone(),
+        "prayer_asr" => c.prayer_asr.clone(),
+        "prayer_maghrib" => c.prayer_maghrib.clone(),
+        "prayer_isha" => c.prayer_isha.clone(),
+        "prayer_logged" => c.prayer_logged.clone(),
+        "reader_surah" => c.reader_surah.clone(),
+        "reader_ayah" => c.reader_ayah.clone(),
+        "common_close" => c.common_close.clone(),
+        _ => key.clone(),
+    }
+}
+
+/// Localized display name for a prayer.
+pub fn prayer_name(c: Catalog, prayer: rafiq.domain.LogPrayer) -> str {
+    match prayer {
+        rafiq.domain.LogPrayer.Fajr => c.prayer_fajr.clone(),
+        rafiq.domain.LogPrayer.Dhuhr => c.prayer_dhuhr.clone(),
+        rafiq.domain.LogPrayer.Asr => c.prayer_asr.clone(),
+        rafiq.domain.LogPrayer.Maghrib => c.prayer_maghrib.clone(),
+        rafiq.domain.LogPrayer.Isha => c.prayer_isha.clone(),
+    }
+}
+
+/// `"Log Fajr"` / `"Catat Fajr"` style action label.
+pub fn log_prayer_label(c: Catalog, prayer: rafiq.domain.LogPrayer) -> str {
+    "${c.palette_log_verb} ${prayer_name(c, prayer)}"
+}
+
+/// `"2:255"` surah/ayah reference (locale-independent numerals).
+pub fn surah_ayah_ref(surah: u64, ayah: u64) -> str {
+    "${surah}:${ayah}"
+}
+
+/// `"3/5"` progress counter label.
+pub fn count_label(value: u64, total: u64) -> str {
+    "${value}/${total}"
+}

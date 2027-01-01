@@ -1,0 +1,324 @@
+namespace rafiq.ui.palette
+
+/// Command palette model (P4.T4): the full command list, query filtering,
+/// surah/ayah jump parsing, and the logged-prayer mask shared with the
+/// shell. Commands are data categorized by `PaletteKind`; running one is
+/// resolved by the shell's `on` and never silently destructive — every
+/// command here is navigation, an additive prayer log, or opening the
+/// shortcut sheet. There is no delete/overwrite command in the catalog.
+@derive(std.Eq, Copy)
+pub enum PaletteKind {
+    Screen(rafiq.ui.shell.Screen),
+    LogPrayer(rafiq.domain.LogPrayer),
+    SurahJump { surah: u64, ayah: u64 },
+    Shortcuts,
+}
+
+@derive(std.Eq)
+pub struct PaletteCommand {
+    pub id: str,
+    pub title: str,
+    pub hint: str,
+    pub kind: PaletteKind,
+}
+
+/// The five obligatory prayers, in canonical order.
+pub fn all_prayers() -> Vec<rafiq.domain.LogPrayer> {
+    let out: Vec<rafiq.domain.LogPrayer> = Vec.new()
+    out.push(rafiq.domain.LogPrayer.Fajr)
+    out.push(rafiq.domain.LogPrayer.Dhuhr)
+    out.push(rafiq.domain.LogPrayer.Asr)
+    out.push(rafiq.domain.LogPrayer.Maghrib)
+    out.push(rafiq.domain.LogPrayer.Isha)
+    out
+}
+
+pub fn prayer_bit(prayer: rafiq.domain.LogPrayer) -> u64 {
+    match prayer {
+        rafiq.domain.LogPrayer.Fajr => 0x01u64,
+        rafiq.domain.LogPrayer.Dhuhr => 0x02u64,
+        rafiq.domain.LogPrayer.Asr => 0x04u64,
+        rafiq.domain.LogPrayer.Maghrib => 0x08u64,
+        rafiq.domain.LogPrayer.Isha => 0x10u64,
+    }
+}
+
+pub fn mask_has(mask: u64, prayer: rafiq.domain.LogPrayer) -> bool {
+    (mask & prayer_bit(prayer)) != 0u64
+}
+
+/// Additive log: setting a bit never clears another prayer.
+pub fn mask_add(mask: u64, prayer: rafiq.domain.LogPrayer) -> u64 {
+    mask | prayer_bit(prayer)
+}
+
+pub fn mask_count(mask: u64) -> u64 {
+    let count: u64 = 0u64
+    for prayer in all_prayers().view_of() {
+        if mask_has(mask, prayer) { count = count + 1u64 }
+    }
+    count
+}
+
+fn push_codepoint(mut b: std.bytes.Bytes, cp: u64) {
+    if cp < 128u64 {
+        b.push_byte(cp.to_u8())
+    } else if cp < 2048u64 {
+        b.push_byte((192u64 + cp / 64u64).to_u8())
+        b.push_byte((128u64 + cp % 64u64).to_u8())
+    } else if cp < 65536u64 {
+        b.push_byte((224u64 + cp / 4096u64).to_u8())
+        b.push_byte((128u64 + (cp / 64u64) % 64u64).to_u8())
+        b.push_byte((128u64 + cp % 64u64).to_u8())
+    } else {
+        b.push_byte((240u64 + cp / 262144u64).to_u8())
+        b.push_byte((128u64 + (cp / 4096u64) % 64u64).to_u8())
+        b.push_byte((128u64 + (cp / 64u64) % 64u64).to_u8())
+        b.push_byte((128u64 + cp % 64u64).to_u8())
+    }
+}
+
+/// Byte-range substring (bounds are byte offsets on codepoint boundaries,
+/// as produced by the scan loops here over ASCII separators).
+fn substring_bytes(text: str, start: u64, end: u64) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    let at: u64 = start
+    while at < end && at < text.len() {
+        let decoded: std.text.Decoded = std.text.decode_char(text, at)
+        push_codepoint(mut b, decoded.c.to_u64())
+        at = at + decoded.len
+    }
+    b.to_str() ?? ""
+}
+
+fn has_prefix(text: str, prefix: str) -> bool {
+    if text.len() < prefix.len() { return false }
+    substring_bytes(text, 0u64, prefix.len()) == prefix
+}
+
+/// Eight screen destinations plus the shortcut-sheet command.
+pub fn screen_commands(c: rafiq.ui.i18n.Catalog) -> Vec<PaletteCommand> {
+    let out: Vec<PaletteCommand> = Vec.new()
+    for screen in rafiq.ui.shell.all_screens().view_of() {
+        let scr: rafiq.ui.shell.Screen = screen
+        out.push(PaletteCommand {
+            id: "nav.${rafiq.ui.shell.screen_key(scr)}",
+            title: rafiq.ui.shell.screen_nav_label(c, scr),
+            hint: "",
+            kind: PaletteKind.Screen(scr),
+        })
+    }
+    out.push(PaletteCommand {
+        id: "help.shortcuts",
+        title: c.shortcuts_title.clone(),
+        hint: c.shortcuts_open_palette.clone(),
+        kind: PaletteKind.Shortcuts,
+    })
+    out
+}
+
+/// One "log today's prayer" command per prayer not yet logged today.
+/// Required selection: a prayer is only logged when its command runs.
+pub fn log_commands(c: rafiq.ui.i18n.Catalog, logged_mask: u64) -> Vec<PaletteCommand> {
+    let out: Vec<PaletteCommand> = Vec.new()
+    for prayer in all_prayers().view_of() {
+        let p: rafiq.domain.LogPrayer = prayer
+        if !mask_has(logged_mask, p) {
+            out.push(PaletteCommand {
+                id: "log.${rafiq.domain.log_prayer_name(p)}",
+                title: rafiq.ui.i18n.log_prayer_label(c, p),
+                hint: rafiq.ui.i18n.prayer_name(c, p),
+                kind: PaletteKind.LogPrayer(p),
+            })
+        }
+    }
+    out
+}
+
+fn parse_u64_digits(text: str) -> Option<u64> {
+    if text.len() == 0u64 { return Option.None }
+    let value: u64 = 0u64
+    let at: u64 = 0u64
+    while at < text.len() {
+        let decoded: std.text.Decoded = std.text.decode_char(text, at)
+        let cp: u64 = decoded.c.to_u64()
+        if cp < 0x30u64 || cp > 0x39u64 { return Option.None }
+        value = value * 10u64 + (cp - 0x30u64)
+        if value > 100000u64 { return Option.None }
+        at = at + decoded.len
+    }
+    Option.Some(value)
+}
+
+/// Parses a palette query of the exact form `surah:ayah` (surrounding
+/// whitespace tolerated). Surah must be 1..=114 and ayah 1..=286 (the
+/// longest surah); anything else is not a jump.
+pub fn parse_sur_ayah_jump(query: str) -> Option<(u64, u64)> {
+    let q: str = query.trim()
+    let colon: u64 = q.len()
+    let at: u64 = 0u64
+    let found: bool = false
+    while at < q.len() {
+        let decoded: std.text.Decoded = std.text.decode_char(q, at)
+        if decoded.c.to_u64() == 0x3Au64 {
+            if found { return Option.None }
+            found = true
+            colon = at
+        }
+        at = at + decoded.len
+    }
+    if !found { return Option.None }
+    let left: str = substring_bytes(q, 0u64, colon)
+    let right: str = substring_bytes(q, colon + 1u64, q.len())
+    match parse_u64_digits(left) {
+        Option.Some(surah) => match parse_u64_digits(right) {
+            Option.Some(ayah) => {
+                if surah >= 1u64 && surah <= 114u64 && ayah >= 1u64 && ayah <= 286u64 {
+                    Option.Some((surah, ayah))
+                } else {
+                    Option.None
+                }
+            }
+            Option.None => Option.None,
+        },
+        Option.None => Option.None,
+    }
+}
+
+pub fn jump_command_id(surah: u64, ayah: u64) -> str {
+    "jump.${surah}.${ayah}"
+}
+
+pub fn jump_command(c: rafiq.ui.i18n.Catalog, surah: u64, ayah: u64) -> PaletteCommand {
+    let reference: str = rafiq.ui.i18n.surah_ayah_ref(surah, ayah)
+    PaletteCommand {
+        id: jump_command_id(surah, ayah),
+        title: "${c.reader_surah} ${reference}",
+        hint: reference.clone(),
+        kind: PaletteKind.SurahJump { surah, ayah },
+    }
+}
+
+/// Parses a `jump.<surah>.<ayah>` command id back into its reference.
+pub fn parse_jump_id(id: str) -> Option<(u64, u64)> {
+    if !has_prefix(id, "jump.") { return Option.None }
+    let rest: str = substring_bytes(id, 5u64, id.len())
+    let dot: u64 = rest.len()
+    let at: u64 = 0u64
+    let found: bool = false
+    while at < rest.len() {
+        let decoded: std.text.Decoded = std.text.decode_char(rest, at)
+        if decoded.c.to_u64() == 0x2Eu64 {
+            if found { return Option.None }
+            found = true
+            dot = at
+        }
+        at = at + decoded.len
+    }
+    if !found { return Option.None }
+    let left: str = substring_bytes(rest, 0u64, dot)
+    let right: str = substring_bytes(rest, dot + 1u64, rest.len())
+    match parse_u64_digits(left) {
+        Option.Some(surah) => match parse_u64_digits(right) {
+            Option.Some(ayah) => Option.Some((surah, ayah)),
+            Option.None => Option.None,
+        },
+        Option.None => Option.None,
+    }
+}
+
+/// Subsequence test over codepoints (fuzzy fallback for filter queries).
+pub fn is_subsequence(needle: str, haystack: str) -> bool {
+    if needle.len() == 0u64 { return true }
+    let n_at: u64 = 0u64
+    let h_at: u64 = 0u64
+    while h_at < haystack.len() && n_at < needle.len() {
+        let h: std.text.Decoded = std.text.decode_char(haystack, h_at)
+        let n: std.text.Decoded = std.text.decode_char(needle, n_at)
+        if h.c.to_u64() == n.c.to_u64() { n_at = n_at + n.len }
+        h_at = h_at + h.len
+    }
+    n_at >= needle.len()
+}
+
+/// Query match used by the filter: every normalized token (domain search
+/// normalization) must appear in the lowered title, or the joined query
+/// is a subsequence of it. Empty query matches everything.
+pub fn matches_query(query: str, text: str) -> bool {
+    let tokens: Vec<str> = rafiq.domain.query_tokens(query)
+    if tokens.is_empty() { return true }
+    let lowered: str = text.lower()
+    let all: bool = true
+    let joined: str = ""
+    for token in tokens.view_of() {
+        let t: str = token
+        if !lowered.contains(t) { all = false }
+        joined = "${joined}${t}"
+    }
+    if all { return true }
+    is_subsequence(joined, lowered)
+}
+
+/// The full filtered command list for `query`: a surah/ayah jump parsed
+/// from the exact query first (when valid), then matching screen, help,
+/// and unlogged-prayer commands.
+pub fn all_commands(c: rafiq.ui.i18n.Catalog, logged_mask: u64, query: str) -> Vec<PaletteCommand> {
+    let out: Vec<PaletteCommand> = Vec.new()
+    match parse_sur_ayah_jump(query) {
+        Option.Some(pair) => {
+            let (surah, ayah): (u64, u64) = pair
+            out.push(jump_command(c, surah, ayah))
+        }
+        Option.None => {}
+    }
+    for cmd in screen_commands(c).view_of() {
+        let command: PaletteCommand = cmd.clone()
+        if matches_query(query, command.title) || matches_query(query, command.hint) {
+            out.push(command)
+        }
+    }
+    for cmd in log_commands(c, logged_mask).view_of() {
+        let command: PaletteCommand = cmd.clone()
+        if matches_query(query, command.title) || matches_query(query, command.hint) {
+            out.push(command)
+        }
+    }
+    out
+}
+
+/// Resolves a command id (from a palette button or keyboard activation)
+/// against the query-independent catalog plus jump ids. Unknown or stale
+/// ids (for example a prayer logged since the list was built) resolve to
+/// `Option.None` and the shell treats them as a no-op.
+pub fn resolve_command(id: str, c: rafiq.ui.i18n.Catalog, logged_mask: u64) -> Option<PaletteCommand> {
+    for cmd in screen_commands(c).view_of() {
+        if cmd.id == id { return Option.Some(cmd.clone()) }
+    }
+    for cmd in log_commands(c, logged_mask).view_of() {
+        if cmd.id == id { return Option.Some(cmd.clone()) }
+    }
+    match parse_jump_id(id) {
+        Option.Some(pair) => {
+            let (surah, ayah): (u64, u64) = pair
+            Option.Some(jump_command(c, surah, ayah))
+        }
+        Option.None => Option.None,
+    }
+}
+
+/// No command in the Phase 4 catalog is destructive: screen jumps and the
+/// shortcut sheet are navigation, prayer logging is additive (the log
+/// screen keeps an explicit logged state), and surah jumps only move the
+/// reader. Future destructive commands must return `true` here and the
+/// shell must confirm before running them.
+pub fn is_destructive(_cmd: PaletteCommand) -> bool {
+    false
+}
+
+/// Cursor movement with wrap-around; an empty list keeps cursor 0.
+pub fn move_cursor(cursor: u64, count: u64, forward: bool) -> u64 {
+    if count == 0u64 { return 0u64 }
+    if forward { return (cursor + 1u64) % count }
+    if cursor == 0u64 { return count - 1u64 }
+    cursor - 1u64
+}

@@ -1,0 +1,544 @@
+namespace rafiq.ui.shell
+
+/// Rafiq application shell (P4.T1, P4.T4, P4.T5): top-level App state,
+/// the screen router, responsive sidebar/header layout, placeholder
+/// screen builders, global key bindings, and the command palette /
+/// shortcut sheet policy. Rendering is headless-testable through
+/// `ui.Scene` + `ui.FakeShell` (see `rafiq.ui.harness`); the native
+/// window entry point arrives with a later phase.
+///
+/// State deliberately holds plain values (settings-derived locale and
+/// appearance, logged-prayer mask, reader reference) rather than the
+/// `sql.Db` handle: store loaders take the handle as a capability at the
+/// composition root, so App state stays `Clone`/`Storable`-friendly for
+/// the ui engine.
+@derive(std.Eq, std.Hash, Copy)
+pub enum Screen {
+    Onboarding,
+    Today,
+    QuranList,
+    QuranReader,
+    QuranBookmarks,
+    Log,
+    Calendar,
+    Settings,
+}
+
+pub fn all_screens() -> Vec<Screen> {
+    let out: Vec<Screen> = Vec.new()
+    out.push(Screen.Onboarding)
+    out.push(Screen.Today)
+    out.push(Screen.QuranList)
+    out.push(Screen.QuranReader)
+    out.push(Screen.QuranBookmarks)
+    out.push(Screen.Log)
+    out.push(Screen.Calendar)
+    out.push(Screen.Settings)
+    out
+}
+
+/// Stable nav key for a screen (also the palette command suffix).
+pub fn screen_key(screen: Screen) -> str {
+    match screen {
+        Screen.Onboarding => "onboarding",
+        Screen.Today => "today",
+        Screen.QuranList => "quran_list",
+        Screen.QuranReader => "quran_reader",
+        Screen.QuranBookmarks => "quran_bookmarks",
+        Screen.Log => "log",
+        Screen.Calendar => "calendar",
+        Screen.Settings => "settings",
+    }
+}
+
+pub fn screen_from_key(key: str) -> Option<Screen> {
+    match key {
+        "onboarding" => Option.Some(Screen.Onboarding),
+        "today" => Option.Some(Screen.Today),
+        "quran_list" => Option.Some(Screen.QuranList),
+        "quran_reader" => Option.Some(Screen.QuranReader),
+        "quran_bookmarks" => Option.Some(Screen.QuranBookmarks),
+        "log" => Option.Some(Screen.Log),
+        "calendar" => Option.Some(Screen.Calendar),
+        "settings" => Option.Some(Screen.Settings),
+        _ => Option.None,
+    }
+}
+
+pub fn screen_nav_label(c: rafiq.ui.i18n.Catalog, screen: Screen) -> str {
+    match screen {
+        Screen.Onboarding => c.nav_onboarding.clone(),
+        Screen.Today => c.nav_today.clone(),
+        Screen.QuranList => c.nav_quran_list.clone(),
+        Screen.QuranReader => c.nav_quran_reader.clone(),
+        Screen.QuranBookmarks => c.nav_quran_bookmarks.clone(),
+        Screen.Log => c.nav_log.clone(),
+        Screen.Calendar => c.nav_calendar.clone(),
+        Screen.Settings => c.nav_settings.clone(),
+    }
+}
+
+pub fn screen_title(c: rafiq.ui.i18n.Catalog, screen: Screen) -> str {
+    match screen {
+        Screen.Onboarding => c.onboarding_title.clone(),
+        Screen.Today => c.today_title.clone(),
+        Screen.QuranList => c.quran_list_title.clone(),
+        Screen.QuranReader => c.quran_reader_title.clone(),
+        Screen.QuranBookmarks => c.quran_bookmarks_title.clone(),
+        Screen.Log => c.log_title.clone(),
+        Screen.Calendar => c.calendar_title.clone(),
+        Screen.Settings => c.settings_title.clone(),
+    }
+}
+
+pub fn screen_body(c: rafiq.ui.i18n.Catalog, screen: Screen) -> str {
+    match screen {
+        Screen.Onboarding => c.onboarding_body.clone(),
+        Screen.Today => c.today_body.clone(),
+        Screen.QuranList => c.quran_list_body.clone(),
+        Screen.QuranReader => c.quran_reader_body.clone(),
+        Screen.QuranBookmarks => c.quran_bookmarks_body.clone(),
+        Screen.Log => c.log_body.clone(),
+        Screen.Calendar => c.calendar_body.clone(),
+        Screen.Settings => c.settings_body.clone(),
+    }
+}
+
+/// Shell messages. Variants mirror the reference app's interactions:
+/// navigation, palette/shortcut transients, additive prayer logging,
+/// reader reference jumps, and preference toggles.
+pub enum Msg {
+    Navigate(Screen),
+    BeginOnboarding,
+    TogglePalette,
+    ToggleShortcuts,
+    CloseTransient,
+    PaletteQuery(str),
+    PaletteRun(str),
+    PaletteMove(bool),
+    PaletteActivate,
+    LogPrayer(rafiq.domain.LogPrayer),
+    SetReaderRef { surah: u64, ayah: u64 },
+    SetLocale(rafiq.ui.i18n.Locale),
+    SetDarkMode(bool),
+    ToggleDarkMode,
+    SetReducedMotion(bool),
+    ToggleReducedMotion,
+    ResizeObserved(f32),
+}
+
+/// Top-level App state (P4.T1.1). `logged_mask` is the bit mask from
+/// `rafiq.ui.palette`; `return_focus_key` is the nav key focus returns
+/// to when a transient (palette/sheet) closes.
+pub struct AppState {
+    pub screen: Screen,
+    pub locale: rafiq.ui.i18n.Locale,
+    pub appearance: rafiq.ui.theme.Appearance,
+    pub reduced_motion: bool,
+    pub onboarded: bool,
+    pub palette_open: bool,
+    pub shortcuts_open: bool,
+    pub palette_query: str,
+    pub palette_cursor: u64,
+    pub text_editing: bool,
+    pub ime_composing: bool,
+    pub logged_mask: u64,
+    pub reader_surah: u64,
+    pub reader_ayah: u64,
+    pub viewport_width: f32,
+    pub return_focus_key: str,
+}
+
+pub fn new_app() -> AppState {
+    AppState {
+        screen: Screen.Onboarding,
+        locale: rafiq.ui.i18n.Locale.En,
+        appearance: rafiq.ui.theme.Appearance.Dark,
+        reduced_motion: false,
+        onboarded: false,
+        palette_open: false,
+        shortcuts_open: false,
+        palette_query: "",
+        palette_cursor: 0u64,
+        text_editing: false,
+        ime_composing: false,
+        logged_mask: 0u64,
+        reader_surah: 1u64,
+        reader_ayah: 1u64,
+        viewport_width: 1024.0,
+        return_focus_key: "onboarding",
+    }
+}
+
+pub fn catalog(s: AppState) -> rafiq.ui.i18n.Catalog {
+    rafiq.ui.i18n.catalog_for(s.locale)
+}
+
+/// Responsive breakpoint: at/above 720pt the shell uses a sidebar rail;
+/// below it a header row. Width arrives via `Msg.ResizeObserved`/the
+/// native entry point; headless tests set it on the state directly.
+pub const SIDEBAR_MIN_WIDTH: f32 = 720.0
+
+pub fn is_sidebar_layout(s: AppState) -> bool {
+    s.viewport_width >= SIDEBAR_MIN_WIDTH
+}
+
+pub fn is_logged(s: AppState, prayer: rafiq.domain.LogPrayer) -> bool {
+    rafiq.ui.palette.mask_has(s.logged_mask, prayer)
+}
+
+pub fn logged_count(s: AppState) -> u64 {
+    rafiq.ui.palette.mask_count(s.logged_mask)
+}
+
+pub fn motion_pref(s: AppState) -> ui.MotionPref {
+    rafiq.ui.theme.motion_pref(s.reduced_motion)
+}
+
+/// Clamps a reader reference to the bundled Quran bounds (114 surahs,
+/// ayah at least 1; per-surah counts are enforced by the reader phase).
+pub fn clamped_reader_ref(surah: u64, ayah: u64) -> (u64, u64) {
+    let s2: u64 = if surah < 1u64 { 1u64 } else if surah > 114u64 { 114u64 } else { surah }
+    let a2: u64 = if ayah < 1u64 { 1u64 } else { ayah }
+    (s2, a2)
+}
+
+fn draw_screen(
+    mut v: ui.View<Msg>,
+    screen: Screen,
+    c: rafiq.ui.i18n.Catalog,
+    logged_mask: u64,
+    reader_surah: u64,
+    reader_ayah: u64,
+    appearance: rafiq.ui.theme.Appearance,
+    reduced_motion: bool,
+    heading_st: ui.StyleId,
+    body_st: ui.StyleId,
+    muted_st: ui.StyleId,
+    primary_st: ui.StyleId,
+    idle_st: ui.StyleId,
+    active_st: ui.StyleId,
+    arabic_st: ui.StyleId,
+) {
+    v.text("screen_title", screen_title(c, screen), heading_st)
+    v.describe_heading()
+    v.text("screen_body", screen_body(c, screen), body_st)
+    match screen {
+        Screen.Onboarding => {
+            v.text("onboarding_language", c.settings_language.clone(), body_st)
+            v.row("onboarding_locales", ui.Box { gap: 8.0 }, |mut v| {
+                v.button_styled("locale_en", "English", idle_st, Msg.SetLocale(rafiq.ui.i18n.Locale.En))
+                v.button_styled("locale_id", "Bahasa Indonesia", idle_st, Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
+            })
+            v.button_styled("onboarding_begin", c.onboarding_begin.clone(), primary_st, Msg.BeginOnboarding)
+        }
+        Screen.Today => {
+            v.text("today_count", rafiq.ui.i18n.count_label(rafiq.ui.palette.mask_count(logged_mask), 5u64), muted_st)
+            let logged_text: str = c.prayer_logged.clone()
+            for prayer in rafiq.ui.palette.all_prayers().view_of() {
+                let name: str = rafiq.domain.log_prayer_name(prayer)
+                let logged: bool = rafiq.ui.palette.mask_has(logged_mask, prayer)
+                let prayer_label: str = rafiq.ui.i18n.prayer_name(c, prayer)
+                v.row("today_${name}", ui.Box { gap: 8.0 }, |mut v| {
+                    v.text("name", prayer_label.clone(), body_st)
+                    if logged { v.text("state", logged_text.clone(), muted_st) }
+                })
+            }
+        }
+        Screen.QuranList => {
+            v.text("list_ref", rafiq.ui.i18n.surah_ayah_ref(reader_surah, reader_ayah), muted_st)
+            v.button_styled("open_reader", c.quran_reader_title.clone(), primary_st, Msg.Navigate(Screen.QuranReader))
+        }
+        Screen.QuranReader => {
+            v.text("reader_surah_label", "${c.reader_surah} ${reader_surah}", body_st)
+            v.text("reader_ayah_label", "${c.reader_ayah} ${reader_ayah}", body_st)
+            rafiq.ui.text.draw(mut v, "reader_arabic", "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", arabic_st)
+        }
+        Screen.QuranBookmarks => {
+            v.text("bookmarks_ref", rafiq.ui.i18n.surah_ayah_ref(reader_surah, reader_ayah), muted_st)
+        }
+        Screen.Log => {
+            for prayer in rafiq.ui.palette.all_prayers().view_of() {
+                let name: str = rafiq.domain.log_prayer_name(prayer)
+                let logged: bool = rafiq.ui.palette.mask_has(logged_mask, prayer)
+                let prayer_label: str = rafiq.ui.i18n.prayer_name(c, prayer)
+                let label: str = if logged {
+                    "${prayer_label}: ${c.prayer_logged}"
+                } else {
+                    rafiq.ui.i18n.log_prayer_label(c, prayer)
+                }
+                let st: ui.StyleId = if logged { active_st } else { idle_st }
+                v.button_box("log_${name}", label, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 34.0 }, st, Msg.LogPrayer(prayer))
+                rafiq.ui.a11y.mark_selected(mut v, logged)
+            }
+        }
+        Screen.Calendar => {
+            v.text("calendar_count", rafiq.ui.i18n.count_label(rafiq.ui.palette.mask_count(logged_mask), 5u64), muted_st)
+        }
+        Screen.Settings => {
+            v.text("settings_language_label", c.settings_language.clone(), body_st)
+            v.row("settings_locales", ui.Box { gap: 8.0 }, |mut v| {
+                v.button_styled("locale_en", "English", idle_st, Msg.SetLocale(rafiq.ui.i18n.Locale.En))
+                v.button_styled("locale_id", "Bahasa Indonesia", idle_st, Msg.SetLocale(rafiq.ui.i18n.Locale.Id))
+            })
+            ui.kit.switch(mut v, "dark_mode", c.settings_dark_mode.clone(), rafiq.ui.theme.is_dark(appearance), Msg.ToggleDarkMode, if rafiq.ui.theme.is_dark(appearance) { .Dark } else { .Light })
+            ui.kit.switch(mut v, "reduced_motion", c.settings_reduced_motion.clone(), reduced_motion, Msg.ToggleReducedMotion, if rafiq.ui.theme.is_dark(appearance) { .Dark } else { .Light })
+        }
+    }
+}
+
+/// Shell draw (free-function form for `ui.Scene.step_with`/`input_with`).
+pub fn draw_app(s: AppState, mut v: ui.View<Msg>) {
+    let c: rafiq.ui.i18n.Catalog = catalog(s)
+    let p: rafiq.ui.theme.Palette = rafiq.ui.theme.palette(s.appearance)
+    let root_st: ui.StyleId = v.style(rafiq.ui.theme.root_style(p))
+    let panel_st: ui.StyleId = v.style(rafiq.ui.theme.panel_style(p))
+    let heading_st: ui.StyleId = v.style(rafiq.ui.theme.heading_style(p, 22.0))
+    let small_heading_st: ui.StyleId = v.style(rafiq.ui.theme.heading_style(p, 16.0))
+    let body_st: ui.StyleId = v.style(rafiq.ui.theme.body_style(p))
+    let muted_st: ui.StyleId = v.style(rafiq.ui.theme.muted_body_style(p))
+    let nav_active_st: ui.StyleId = v.style(rafiq.ui.theme.nav_button_style(p, true))
+    let nav_idle_st: ui.StyleId = v.style(rafiq.ui.theme.nav_button_style(p, false))
+    let primary_st: ui.StyleId = v.style(rafiq.ui.theme.primary_button_style(p))
+    let field_st: ui.StyleId = v.style(rafiq.ui.theme.text_field_style(p))
+    let arabic_st: ui.StyleId = v.style(rafiq.ui.text.arabic_style(p, 28.0))
+    let sidebar: bool = is_sidebar_layout(s)
+    v.col("root", ui.Box { h: ui.Sizing.Fill, style: root_st }, |mut v| {
+        // Global bindings (P4.T4.2). Field typing claims unmodified and
+        // shifted Char keys before these fire, and modified chords still
+        // land here while a field is focused — `apply_msg` re-checks the
+        // editing/IME flags so typing never toggles transients.
+        v.key(.Char { ch: 107u32 }, ui.Mods { ctrl: true }, Msg.TogglePalette)
+        v.key(.Char { ch: 107u32 }, ui.Mods { cmd: true }, Msg.TogglePalette)
+        v.key(.Char { ch: 63u32 }, ui.Mods { shift: true }, Msg.ToggleShortcuts)
+        v.key(.Char { ch: 63u32 }, ui.Mods {}, Msg.ToggleShortcuts)
+        v.key(.Escape, ui.Mods {}, Msg.CloseTransient)
+        if s.palette_open {
+            v.key(.Down, ui.Mods {}, Msg.PaletteMove(true))
+            v.key(.Up, ui.Mods {}, Msg.PaletteMove(false))
+            v.key(.Enter, ui.Mods {}, Msg.PaletteActivate)
+        }
+        if sidebar {
+            v.row("main", ui.Box { h: ui.Sizing.Fill }, |mut v| {
+                v.col("nav", ui.Box { w: ui.Sizing.Fixed { pt: 224.0 }, h: ui.Sizing.Fill, style: panel_st, gap: 6.0 }, |mut v| {
+                    v.text("app_title", c.app_title.clone(), small_heading_st)
+                    for screen in all_screens().view_of() {
+                        let active: bool = screen == s.screen
+                        let st: ui.StyleId = if active { nav_active_st } else { nav_idle_st }
+                        v.button_box(screen_key(screen), screen_nav_label(c.clone(), screen), ui.Sizing.Fill, ui.Sizing.Fixed { pt: 34.0 }, st, Msg.Navigate(screen))
+                        rafiq.ui.a11y.mark_selected(mut v, active)
+                    }
+                    v.button("open_palette", c.palette_search_label.clone(), Msg.TogglePalette)
+                    v.button("open_shortcuts", c.shortcuts_title.clone(), Msg.ToggleShortcuts)
+                })
+                v.col("content", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill, style: panel_st, gap: 10.0 }, |mut v| {
+                    draw_screen(mut v, s.screen, c.clone(), s.logged_mask, s.reader_surah, s.reader_ayah, s.appearance, s.reduced_motion, heading_st, body_st, muted_st, primary_st, nav_idle_st, nav_active_st, arabic_st)
+                })
+            })
+        } else {
+            v.col("main", ui.Box { h: ui.Sizing.Fill }, |mut v| {
+                v.row("nav", ui.Box { h: ui.Sizing.Fixed { pt: 48.0 }, style: panel_st, gap: 6.0 }, |mut v| {
+                    v.text("app_title", c.app_title.clone(), small_heading_st)
+                    for screen in all_screens().view_of() {
+                        let active: bool = screen == s.screen
+                        let st: ui.StyleId = if active { nav_active_st } else { nav_idle_st }
+                        v.button_box(screen_key(screen), screen_nav_label(c.clone(), screen), ui.Sizing.Hug, ui.Sizing.Fixed { pt: 34.0 }, st, Msg.Navigate(screen))
+                        rafiq.ui.a11y.mark_selected(mut v, active)
+                    }
+                })
+                v.col("content", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill, style: panel_st, gap: 10.0 }, |mut v| {
+                    draw_screen(mut v, s.screen, c.clone(), s.logged_mask, s.reader_surah, s.reader_ayah, s.appearance, s.reduced_motion, heading_st, body_st, muted_st, primary_st, nav_idle_st, nav_active_st, arabic_st)
+                })
+            })
+        }
+        if s.palette_open {
+            v.col("palette", ui.Box { style: panel_st, gap: 8.0 }, |mut v| {
+                v.field("search", c.palette_search_label.clone(), s.palette_query.clone(), ui.FieldSpec { style: field_st }, |move next| Msg.PaletteQuery(move next))
+                let commands: Vec<rafiq.ui.palette.PaletteCommand> = rafiq.ui.palette.all_commands(c.clone(), s.logged_mask, s.palette_query.clone())
+                if commands.is_empty() {
+                    v.text("no_results", c.palette_no_results.clone(), muted_st)
+                }
+                v.col("items", ui.Box { gap: 4.0 }, |mut v| {
+                    let ix: u64 = 0u64
+                    while ix < commands.len() {
+                        let command: rafiq.ui.palette.PaletteCommand = commands[ix].clone()
+                        let active: bool = ix == s.palette_cursor
+                        let st: ui.StyleId = if active { nav_active_st } else { nav_idle_st }
+                        v.button_box("item_${ix}", command.title.clone(), ui.Sizing.Fill, ui.Sizing.Fixed { pt: 32.0 }, st, Msg.PaletteRun(command.id.clone()))
+                        rafiq.ui.a11y.mark_selected(mut v, active)
+                        ix = ix + 1u64
+                    }
+                })
+                v.text("palette_hint", c.palette_hint.clone(), muted_st)
+            })
+        }
+        if s.shortcuts_open {
+            v.col("shortcuts", ui.Box { style: panel_st, gap: 6.0 }, |mut v| {
+                v.text("shortcuts_title", c.shortcuts_title.clone(), small_heading_st)
+                v.describe_heading()
+                v.text("sc_open", "${c.shortcuts_open_palette}: Ctrl/Cmd+K", body_st)
+                v.text("sc_close", "${c.shortcuts_close}: Esc", body_st)
+                v.text("sc_help", "${c.shortcuts_help_sheet}: ?", body_st)
+                v.text("sc_nav", "${c.shortcuts_navigate}: Up/Down", body_st)
+                v.text("sc_escape", c.shortcuts_escape.clone(), body_st)
+                v.button("close", c.common_close.clone(), Msg.CloseTransient)
+            })
+        }
+    })
+}
+
+/// Message policy (shared by the free-function and trait forms). Pushes
+/// effects into `cmds`; `mut s`/`mut cmds` are in-out parameters.
+pub fn apply_msg(mut s: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        Msg.Navigate(screen) => {
+            s.screen = screen
+            s.return_focus_key = screen_key(screen)
+        }
+        Msg.BeginOnboarding => {
+            s.onboarded = true
+            s.screen = Screen.Today
+            s.return_focus_key = screen_key(Screen.Today)
+        }
+        Msg.TogglePalette => {
+            if !rafiq.ui.a11y.shortcut_suppressed(s.text_editing, s.ime_composing) {
+                if s.palette_open {
+                    s.palette_open = false
+                    s.text_editing = false
+                    cmds.focus(rafiq.ui.a11y.nav_id(s.return_focus_key.clone()))
+                } else {
+                    s.return_focus_key = screen_key(s.screen)
+                    s.palette_open = true
+                    s.shortcuts_open = false
+                    s.palette_query = ""
+                    s.palette_cursor = 0u64
+                    s.text_editing = true
+                    cmds.focus(rafiq.ui.a11y.palette_search_id())
+                }
+            }
+        }
+        Msg.ToggleShortcuts => {
+            if !rafiq.ui.a11y.shortcut_suppressed(s.text_editing, s.ime_composing) {
+                if s.shortcuts_open {
+                    s.shortcuts_open = false
+                    cmds.focus(rafiq.ui.a11y.nav_id(s.return_focus_key.clone()))
+                } else {
+                    s.return_focus_key = screen_key(s.screen)
+                    s.shortcuts_open = true
+                    s.palette_open = false
+                    s.text_editing = false
+                    cmds.focus(rafiq.ui.a11y.shortcuts_close_id())
+                }
+            }
+        }
+        Msg.CloseTransient => {
+            if s.palette_open {
+                s.palette_open = false
+                s.text_editing = false
+                cmds.focus(rafiq.ui.a11y.nav_id(s.return_focus_key.clone()))
+            } else if s.shortcuts_open {
+                s.shortcuts_open = false
+                cmds.focus(rafiq.ui.a11y.nav_id(s.return_focus_key.clone()))
+            }
+        }
+        Msg.PaletteQuery(next) => {
+            s.palette_query = next
+            s.palette_cursor = 0u64
+            s.text_editing = true
+        }
+        Msg.PaletteActivate => {
+            if s.palette_open {
+                let commands: Vec<rafiq.ui.palette.PaletteCommand> = rafiq.ui.palette.all_commands(catalog(s), s.logged_mask, s.palette_query.clone())
+                if s.palette_cursor < commands.len() {
+                    let command: rafiq.ui.palette.PaletteCommand = commands[s.palette_cursor].clone()
+                    cmds.send(Msg.PaletteRun(command.id.clone()))
+                }
+            }
+        }
+        Msg.PaletteMove(forward) => {
+            if s.palette_open {
+                let count: u64 = rafiq.ui.palette.all_commands(catalog(s), s.logged_mask, s.palette_query.clone()).len()
+                s.palette_cursor = rafiq.ui.palette.move_cursor(s.palette_cursor, count, forward)
+            }
+        }
+        Msg.PaletteRun(id) => {
+            let c: rafiq.ui.i18n.Catalog = catalog(s)
+            match rafiq.ui.palette.resolve_command(id, c, s.logged_mask) {
+                Option.Some(command) => {
+                    match command.kind {
+                        rafiq.ui.palette.PaletteKind.Screen(screen) => {
+                            s.screen = screen
+                            s.return_focus_key = screen_key(screen)
+                            s.palette_open = false
+                            s.text_editing = false
+                            cmds.focus(rafiq.ui.a11y.nav_id(s.return_focus_key.clone()))
+                        }
+                        rafiq.ui.palette.PaletteKind.LogPrayer(prayer) => {
+                            s.logged_mask = rafiq.ui.palette.mask_add(s.logged_mask, prayer)
+                            s.palette_open = false
+                            s.text_editing = false
+                            cmds.focus(rafiq.ui.a11y.nav_id(s.return_focus_key.clone()))
+                        }
+                        rafiq.ui.palette.PaletteKind.SurahJump { surah, ayah } => {
+                            s.reader_surah = surah
+                            s.reader_ayah = ayah
+                            s.screen = Screen.QuranReader
+                            s.return_focus_key = screen_key(Screen.QuranReader)
+                            s.palette_open = false
+                            s.text_editing = false
+                            cmds.focus(rafiq.ui.a11y.nav_id(s.return_focus_key.clone()))
+                        }
+                        rafiq.ui.palette.PaletteKind.Shortcuts => {
+                            s.palette_open = false
+                            s.text_editing = false
+                            s.shortcuts_open = true
+                            cmds.focus(rafiq.ui.a11y.shortcuts_close_id())
+                        }
+                    }
+                }
+                Option.None => {}
+            }
+        }
+        Msg.LogPrayer(prayer) => {
+            s.logged_mask = rafiq.ui.palette.mask_add(s.logged_mask, prayer)
+        }
+        Msg.SetReaderRef { surah, ayah } => {
+            let (rs, ra): (u64, u64) = clamped_reader_ref(surah, ayah)
+            s.reader_surah = rs
+            s.reader_ayah = ra
+        }
+        Msg.SetLocale(locale) => {
+            s.locale = locale
+        }
+        Msg.SetDarkMode(dark) => {
+            s.appearance = rafiq.ui.theme.appearance_from_dark(dark)
+        }
+        Msg.ToggleDarkMode => {
+            s.appearance = rafiq.ui.theme.toggle_appearance(s.appearance)
+        }
+        Msg.SetReducedMotion(reduced) => {
+            s.reduced_motion = reduced
+        }
+        Msg.ToggleReducedMotion => {
+            s.reduced_motion = !s.reduced_motion
+        }
+        Msg.ResizeObserved(width) => {
+            s.viewport_width = width
+        }
+    }
+}
+
+/// Free-function `on` form for `ui.dispatch_with`/`Scene.input_with`.
+pub fn on_app(mut s: AppState, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    apply_msg(mut s, move msg, mut cmds)
+    cmds
+}
+
+impl ui.App<Msg> for AppState {
+    fn draw(s: AppState, mut v: ui.View<Msg>) {
+        draw_app(s, mut v)
+    }
+    fn on(mut s: AppState, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        apply_msg(mut s, msg.clone(), mut cmds)
+    }
+}

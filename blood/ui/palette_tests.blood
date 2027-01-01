@@ -1,0 +1,124 @@
+namespace rafiq.ui.palette_tests
+
+// Command palette model cases (P4.T4): full reachability, additive prayer
+// logging (required selection, no silent duplicates), surah/ayah jumps,
+// query filtering, and the no-destructive-commands invariant.
+
+test "screen commands cover every screen plus the shortcut sheet" {
+    let c: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let commands: Vec<rafiq.ui.palette.PaletteCommand> = rafiq.ui.palette.screen_commands(c)
+    assert commands.len() == 9u64
+    for screen in rafiq.ui.shell.all_screens().view_of() {
+        match rafiq.ui.palette.resolve_command("nav.${rafiq.ui.shell.screen_key(screen)}", c, 0u64) {
+            Option.Some(command) => match command.kind {
+                rafiq.ui.palette.PaletteKind.Screen(found) => assert found == screen,
+                _ => assert false,
+            },
+            Option.None => assert false,
+        }
+    }
+    match rafiq.ui.palette.resolve_command("help.shortcuts", c, 0u64) {
+        Option.Some(command) => match command.kind {
+            rafiq.ui.palette.PaletteKind.Shortcuts => assert true,
+            _ => assert false,
+        },
+        Option.None => assert false,
+    }
+    assert rafiq.ui.palette.resolve_command("nav.bogus", c, 0u64) == Option.None
+}
+
+test "log commands exist only for prayers not yet logged today" {
+    let c: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    assert rafiq.ui.palette.log_commands(c, 0u64).len() == 5u64
+    let after_fajr: u64 = rafiq.ui.palette.mask_add(0u64, rafiq.domain.LogPrayer.Fajr)
+    assert rafiq.ui.palette.log_commands(c, after_fajr).len() == 4u64
+    assert rafiq.ui.palette.resolve_command("log.fajr", c, after_fajr) == Option.None
+    match rafiq.ui.palette.resolve_command("log.fajr", c, 0u64) {
+        Option.Some(command) => match command.kind {
+            rafiq.ui.palette.PaletteKind.LogPrayer(prayer) => assert prayer == rafiq.domain.LogPrayer.Fajr,
+            _ => assert false,
+        },
+        Option.None => assert false,
+    }
+}
+
+test "logged mask is additive with no silent duplicates" {
+    let once: u64 = rafiq.ui.palette.mask_add(0u64, rafiq.domain.LogPrayer.Asr)
+    let twice: u64 = rafiq.ui.palette.mask_add(once, rafiq.domain.LogPrayer.Asr)
+    assert once == twice
+    assert rafiq.ui.palette.mask_has(twice, rafiq.domain.LogPrayer.Asr)
+    assert !rafiq.ui.palette.mask_has(twice, rafiq.domain.LogPrayer.Fajr)
+    assert rafiq.ui.palette.mask_count(twice) == 1u64
+    assert rafiq.ui.palette.mask_count(0u64) == 0u64
+}
+
+test "surah ayah jump parsing accepts exact refs only" {
+    assert rafiq.ui.palette.parse_sur_ayah_jump("2:255") == Option.Some((2u64, 255u64))
+    assert rafiq.ui.palette.parse_sur_ayah_jump(" 1:1 ") == Option.Some((1u64, 1u64))
+    assert rafiq.ui.palette.parse_sur_ayah_jump("114:6") == Option.Some((114u64, 6u64))
+    assert rafiq.ui.palette.parse_sur_ayah_jump("0:1") == Option.None
+    assert rafiq.ui.palette.parse_sur_ayah_jump("115:1") == Option.None
+    assert rafiq.ui.palette.parse_sur_ayah_jump("2:0") == Option.None
+    assert rafiq.ui.palette.parse_sur_ayah_jump("2:") == Option.None
+    assert rafiq.ui.palette.parse_sur_ayah_jump("2:255:1") == Option.None
+    assert rafiq.ui.palette.parse_sur_ayah_jump("abc") == Option.None
+    assert rafiq.ui.palette.parse_sur_ayah_jump("") == Option.None
+    assert rafiq.ui.palette.jump_command_id(2u64, 255u64) == "jump.2.255"
+    assert rafiq.ui.palette.parse_jump_id("jump.2.255") == Option.Some((2u64, 255u64))
+    assert rafiq.ui.palette.parse_jump_id("nav.today") == Option.None
+}
+
+test "query matching is token and over titles with subsequence fallback" {
+    assert rafiq.ui.palette.matches_query("", "Today")
+    assert rafiq.ui.palette.matches_query("qur", "Quran List")
+    assert rafiq.ui.palette.matches_query("quran reader", "Quran Reader")
+    assert rafiq.ui.palette.matches_query("tdy", "Today")
+    assert rafiq.ui.palette.matches_query("TODAY", "today")
+    assert !rafiq.ui.palette.matches_query("xyz", "Today")
+    assert !rafiq.ui.palette.matches_query("quran log", "Quran Reader")
+}
+
+test "all commands puts a valid jump first then filtered destinations" {
+    let c: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let jumped: Vec<rafiq.ui.palette.PaletteCommand> = rafiq.ui.palette.all_commands(c, 0u64, "2:255")
+    assert jumped.len() >= 1u64
+    match jumped[0u64].kind {
+        rafiq.ui.palette.PaletteKind.SurahJump { surah, ayah } => {
+            assert surah == 2u64
+            assert ayah == 255u64
+        }
+        _ => assert false,
+    }
+    let prayer_only: Vec<rafiq.ui.palette.PaletteCommand> = rafiq.ui.palette.all_commands(c, 0u64, "log fajr")
+    assert prayer_only.len() == 1u64
+    match rafiq.ui.palette.resolve_command("jump.2.255", c, 0u64) {
+        Option.Some(command) => match command.kind {
+            rafiq.ui.palette.PaletteKind.SurahJump { surah, ayah } => {
+                assert surah == 2u64
+                assert ayah == 255u64
+            }
+            _ => assert false,
+        },
+        Option.None => assert false,
+    }
+}
+
+test "no palette command is destructive" {
+    let c: rafiq.ui.i18n.Catalog = rafiq.ui.i18n.catalog_for(rafiq.ui.i18n.Locale.En)
+    let commands: Vec<rafiq.ui.palette.PaletteCommand> = rafiq.ui.palette.all_commands(c, 0u64, "")
+    assert commands.len() == 14u64
+    let ix: u64 = 0u64
+    while ix < commands.len() {
+        assert !rafiq.ui.palette.is_destructive(commands[ix])
+        ix = ix + 1u64
+    }
+}
+
+test "cursor movement wraps at both ends" {
+    assert rafiq.ui.palette.move_cursor(0u64, 3u64, true) == 1u64
+    assert rafiq.ui.palette.move_cursor(2u64, 3u64, true) == 0u64
+    assert rafiq.ui.palette.move_cursor(0u64, 3u64, false) == 2u64
+    assert rafiq.ui.palette.move_cursor(1u64, 3u64, false) == 0u64
+    assert rafiq.ui.palette.move_cursor(0u64, 0u64, true) == 0u64
+    assert rafiq.ui.palette.move_cursor(5u64, 0u64, false) == 0u64
+}

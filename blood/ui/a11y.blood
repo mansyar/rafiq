@@ -1,0 +1,104 @@
+namespace rafiq.ui.a11y
+
+/// Accessibility semantics for the shell (P4.T5): stable focus-target ids
+/// matching the shell layout, the shortcut suppression policy, a pure
+/// focus-trap cycling helper, and `describe` markers for active/checked
+/// state. Accessible names come from visible text: buttons speak their
+/// label (`"<label>, button"`) and nav buttons additionally carry the
+/// `SELECTED` flag when their route is active (P4.T5.1). Tab order is
+/// declaration order — nav first, then content controls, then the
+/// palette search field and its items while the palette is open.
+/// Shortcut policy (P4.T4.2): global shortcuts are suppressed while a
+/// text field is being edited or an IME composition is in progress, so
+/// typing never opens/closes transients.
+pub fn shortcut_suppressed(text_editing: bool, ime_composing: bool) -> bool {
+    text_editing || ime_composing
+}
+
+pub fn root_id() -> ui.Id {
+    ui.key("root")
+}
+
+/// Nav button for a screen key (`rafiq.ui.shell.screen_key`).
+pub fn nav_id(screen_key: str) -> ui.Id {
+    ui.key("root").child("main").child("nav").child(screen_key)
+}
+
+/// Screen heading text node.
+pub fn content_title_id() -> ui.Id {
+    ui.key("root").child("main").child("content").child("screen_title")
+}
+
+/// Palette search field.
+pub fn palette_search_id() -> ui.Id {
+    ui.key("root").child("palette").child("search")
+}
+
+/// Palette result button by zero-based index.
+pub fn palette_item_id(index: u64) -> ui.Id {
+    ui.key("root").child("palette").child("items").child("item_${index}")
+}
+
+/// Shortcut sheet close button.
+pub fn shortcuts_close_id() -> ui.Id {
+    ui.key("root").child("shortcuts").child("close")
+}
+
+/// Shortcut sheet heading text node.
+pub fn shortcuts_title_id() -> ui.Id {
+    ui.key("root").child("shortcuts").child("shortcuts_title")
+}
+
+/// Cycles `current` within `ids` with wrap-around (focus trap). When
+/// `current` is not in the list, forward enters at the first id and
+/// backward at the last. An empty list keeps `current`.
+pub fn trap_next(ids: Vec<ui.Id>, current: ui.Id, forward: bool) -> ui.Id {
+    let count: u64 = ids.len()
+    if count == 0u64 { return current }
+    let found: u64 = count
+    let ix: u64 = 0u64
+    while ix < count {
+        if ids[ix] == current { found = ix }
+        ix = ix + 1u64
+    }
+    if found == count {
+        if forward { return ids[0u64] }
+        return ids[count - 1u64]
+    }
+    if forward { return ids[(found + 1u64) % count] }
+    if found == 0u64 { return ids[count - 1u64] }
+    ids[found - 1u64]
+}
+
+/// Tab order while the palette is open: search field first, then every
+/// result item. Escape leaves the trap and restores the pre-palette
+/// focus (see shell `CloseTransient`).
+pub fn palette_tab_order(count: u64) -> Vec<ui.Id> {
+    let out: Vec<ui.Id> = Vec.new()
+    out.push(palette_search_id())
+    let ix: u64 = 0u64
+    while ix < count {
+        out.push(palette_item_id(ix))
+        ix = ix + 1u64
+    }
+    out
+}
+
+/// Tab order for the navigation rail (screen keys in declaration order).
+pub fn nav_tab_order(screen_keys: Vec<str>) -> Vec<ui.Id> {
+    let out: Vec<ui.Id> = Vec.new()
+    for key in screen_keys.view_of() {
+        out.push(nav_id(key))
+    }
+    out
+}
+
+/// Marks the most recently declared node selected (active route/item).
+pub fn mark_selected<Msg>(mut v: ui.View<Msg>, active: bool) {
+    if active { v.describe(ui.SELECTED, "") }
+}
+
+/// Marks the most recently declared node checked (toggle state).
+pub fn mark_checked<Msg>(mut v: ui.View<Msg>, checked: bool) {
+    v.describe(if checked { ui.CHECKED } else { 0u8 }, "")
+}
